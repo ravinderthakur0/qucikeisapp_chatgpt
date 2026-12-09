@@ -4,6 +4,8 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +37,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,13 +66,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.example.data.research.ResearchAnalysis
 import com.example.data.research.ResearchBenchmark
 import com.example.data.research.ResearchDiscovery
-import com.example.data.research.ResearchInference
 import com.example.data.research.ResearchMode
-import com.example.data.research.ResearchModelStore
 import com.example.data.research.ResearchPrompt
 import com.example.data.research.ResearchRecord
 import com.example.data.research.ResearchSettings
-import com.example.data.research.ResearchStore
 import com.example.data.research.researchModels
 import com.example.data.research.samplePrompts
 import com.example.model.Article
@@ -90,7 +88,7 @@ import java.text.DateFormat
 import java.util.Date
 
 private enum class ResearchPage(val title: String) {
-    RESEARCH("Quickies Intelligence"), MODELS("AI Models"), PROMPTS("Research prompts"), HISTORY("Research history")
+    RESEARCH("Intelligence"), MODELS("AI Models"), PROMPTS("Research prompts"), HISTORY("Research history")
 }
 
 @Composable
@@ -100,18 +98,22 @@ internal fun ResearchWorkspace(
     externalProviders: List<String>,
     legacyPrompt: String,
     dark: Boolean,
+    adminLimit: Int,
     onClose: () -> Unit
 ) = MonochromeContent(dark, Modifier.fillMaxSize().background(QuickiesChromeBlack).statusBarsPadding().navigationBarsPadding()) {
     val context = LocalContext.current
     val archive by archiveState.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
-    val local = remember(context) { ResearchStore(context.applicationContext).apply { importLegacyPrompt(legacyPrompt) } }
+    val tasks = remember(context) { com.example.data.research.ResearchTasks.get(context) }
+    val local = remember(tasks, legacyPrompt) { tasks.store.apply { importLegacyPrompt(legacyPrompt) } }
+    val running by tasks.running.collectAsStateWithLifecycle()
+    val revision by tasks.revision.collectAsStateWithLifecycle()
     val externalSettings = remember(context) { ExternalResearchSettings(context.applicationContext) }
-    val files = remember(context) { ResearchModelStore(context.applicationContext) }
-    val inference = remember(context) { ResearchInference(context.applicationContext, files) }
+    val files = tasks.files
+    val inference = tasks.inference
     val analysis = remember(context) { ResearchAnalysis(ResearchDiscovery(context.applicationContext), inference) }
-    var page by rememberSaveable { mutableStateOf(ResearchPage.RESEARCH) }
+    var page by rememberSaveable { mutableStateOf(if (seed != null && tasks.defaultModel() == null && running == null) ResearchPage.MODELS else ResearchPage.RESEARCH) }
     var topic by rememberSaveable(seed?.id) { mutableStateOf(seed?.headline.orEmpty()) }
     var settings by remember { mutableStateOf(local.settings()) }
     var prompts by remember { mutableStateOf(local.prompts()) }
@@ -145,8 +147,11 @@ internal fun ResearchWorkspace(
     var metrics by remember { mutableStateOf<ResearchBenchmark?>(null) }
     val recommended = researchModels.firstOrNull(files::compatible)
     val installed = remember(modelsRevision) { researchModels.filter(files::downloaded) }
-    val active = if (automatic) installed.sortedBy { it.minimumFreeRam }.firstOrNull(files::available)
-        else installed.firstOrNull { it.id == activeModelId && files.available(it) }
+    val active = installed.firstOrNull { it.id == activeModelId && files.available(it) }
+        ?: if (automatic) installed.firstOrNull(files::available) else null
+    val maximum = coverageLimit(active, settings, context.getSystemService(android.os.PowerManager::class.java).isPowerSaveMode, adminLimit)
+    var modelMenu by remember { mutableStateOf(false) }
+    var researchId by rememberSaveable { mutableStateOf<String?>(null) }
     val busy = operation != null
 
     fun start(label: String, action: suspend () -> Unit) {
@@ -210,6 +215,25 @@ internal fun ResearchWorkspace(
         val subject = old?.topic ?: topic.trim()
         if (subject.length < 3) return
         val effectivePrompt = prompts[promptIndex].takeIf { it.instructions.isNotBlank() } ?: samplePrompts[0]
+        if (model != null) {
+            if (running != null) {
+                error = "Research is already running."
+                return
+            }
+            val scoped = settings.copy(count = settings.count.coerceIn(5, maximum))
+            val cached = if (update) null else records.firstOrNull {
+                it.status == "Completed" && it.topic.equals(subject, true) &&
+                    it.articleId == seed?.id.orEmpty() && it.modelId == model.id &&
+                    it.prompt == effectivePrompt.instructions && it.settings == scoped.toString() &&
+                    System.currentTimeMillis() - it.date in 0..900_000
+            }
+            if (cached != null) current = cached else {
+                current = null
+                tasks.start(com.example.data.research.ResearchRequest(subject, seed, archive, model, scoped, effectivePrompt, old))
+                researchId = tasks.running.value?.id
+            }
+            return
+        }
         start("Finding evidence…") {
             val selectedSettings = settings
             val externalApi = if (useExternal) ExternalResearchApi(withContext(Dispatchers.IO) { externalSettings.read() }) else null
@@ -234,7 +258,10 @@ internal fun ResearchWorkspace(
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(local) { records = withContext(Dispatchers.IO) { local.records() } }
+    LaunchedEffect(local, revision) {
+        records = withContext(Dispatchers.IO) { local.records() }
+        records.firstOrNull { it.id == researchId }?.let { current = it }
+    }
 
     if (confirmExternal) AlertDialog(
         onDismissRequest = { confirmExternal = false }, title = { Text("Send evidence to external AI?") },
@@ -247,7 +274,7 @@ internal fun ResearchWorkspace(
         onDismissRequest = { deleteHistory = false }, title = { Text("Delete research history?") },
         text = { Text("This removes local reports, sources, and follow-up conversations.") },
         confirmButton = { TextButton({ deleteHistory = false; start("Deleting…") {
-            withContext(Dispatchers.IO) { local.clear() }; records = emptyList(); current = null
+            withContext(Dispatchers.IO) { local.clear() }; tasks.invalidateHistory(); records = emptyList(); current = null
         } }) { Text("Delete history") } },
         dismissButton = { TextButton({ deleteHistory = false }) { Text("Cancel") } }
     )
@@ -265,7 +292,8 @@ internal fun ResearchWorkspace(
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = ::closeOrBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text(page.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+            Text(page.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            if (page == ResearchPage.RESEARCH && !busy) TextButton({ page = ResearchPage.HISTORY }) { Text("History") }
             if (busy) TextButton({ operation?.cancel() }) { Text(if (transferring != null) "Pause" else "Cancel") }
         }
         if (busy) {
@@ -290,11 +318,7 @@ internal fun ResearchWorkspace(
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (page) {
                 ResearchPage.RESEARCH -> {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton({ page = ResearchPage.MODELS }, enabled = !busy) { Text("AI Models") }
-                        TextButton({ page = ResearchPage.PROMPTS }, enabled = !busy) { Text("Prompts") }
-                        TextButton({ page = ResearchPage.HISTORY }, enabled = !busy) { Text("History") }
-                    }
+                    running?.let { ResearchProgressCard(it, tasks::stop, tasks::shorten) }
                     if (installed.isEmpty() && !skipIntro) {
                         Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier.fillMaxWidth()) {
@@ -304,7 +328,7 @@ internal fun ResearchWorkspace(
                                 recommended?.let {
                                     val hasPartial = files.partialBytes(it) > 0
                                     Button({ download(it) }, enabled = !busy) {
-                                        Text(if (hasPartial) "Resume ${it.name}" else "Download ${it.name} · ${it.sizeLabel}")
+                                        Text(if (hasPartial) "Resume ${it.friendlyModel}" else "Download ${it.friendlyModel} · ${it.sizeLabel}")
                                     }
                                 }
                                 if (recommended == null) Text("The listed models require a compatible device.")
@@ -317,23 +341,58 @@ internal fun ResearchWorkspace(
                     }
                     OutlinedTextField(topic, { topic = it.take(350) }, label = { Text("Research topic") },
                         modifier = Modifier.fillMaxWidth(), enabled = !busy, maxLines = 3)
-                    ResearchChoice("Mode", settings.mode, ResearchMode.entries, { it.label }, !busy) { settings = settings.copy(mode = it) }
-                    ResearchChoice("Prompt", promptIndex, prompts.indices.filter { prompts[it].instructions.isNotBlank() },
-                        { prompts[it].name.ifBlank { "Prompt ${it + 1}" } }, !busy) { promptIndex = it }
-                    TextButton({ page = ResearchPage.MODELS }, enabled = !busy) { Text(active?.name ?: "Choose a model") }
-                    TextButton({ advanced = !advanced }) { Text(if (advanced) "Hide research settings" else "Research settings") }
-                    if (advanced) {
-                        ResearchSettingsControls(settings, !busy) { settings = it }
-                        TextButton({ local.saveSettings(settings); local.defaultPrompt = promptIndex }, enabled = !busy) {
-                            Text("Save as defaults")
+                    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text("AI model", style = MaterialTheme.typography.labelLarge)
+                                Box {
+                                    TextButton({ modelMenu = true }, enabled = !busy && running == null) {
+                                        Text((active?.friendlyModel ?: "Choose a model") + " ⌄")
+                                    }
+                                    DropdownMenu(modelMenu, { modelMenu = false }) {
+                                        installed.filter(files::compatible).forEach { model ->
+                                            DropdownMenuItem({ Text(model.friendlyModel) }, {
+                                                modelMenu = false
+                                                automatic = false
+                                                local.automaticModel = false
+                                                activeModelId = model.id
+                                                local.selectedModel = model.id
+                                            })
+                                        }
+                                        DropdownMenuItem({ Text("Browse AI models") }, { modelMenu = false; page = ResearchPage.MODELS })
+                                    }
+                                }
+                            }
+                            HorizontalDivider()
+                            ResearchControls(settings, active, maximum, !busy && running == null) {
+                                settings = it
+                                local.saveSettings(it)
+                            }
+                            Button({ research() }, enabled = !busy && running == null && topic.trim().length >= 3 && active != null,
+                                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp)) { Text("✦ Research") }
                         }
                     }
-                    Button({ research() }, enabled = !busy && topic.trim().length >= 3 && active != null) { Text("Research") }
+                    TextButton({ advanced = !advanced }) { Text(if (advanced) "Hide advanced settings" else "Advanced settings") }
+                    if (advanced) {
+                        ResearchChoice("Mode", settings.mode, ResearchMode.entries, { it.label }, !busy) {
+                            settings = settings.copy(mode = it)
+                            local.saveSettings(settings)
+                        }
+                        TextButton({ page = ResearchPage.PROMPTS }) { Text("Research prompts") }
+                        ResearchSettingsControls(settings, !busy && running == null) { settings = it; local.saveSettings(it) }
+                    }
                     current?.let { record ->
                         HorizontalDivider()
                         Text(record.topic, style = MaterialTheme.typography.titleLarge)
                         Text("AI-generated research. Check the evidence for important decisions.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(record.report)
+                        if (record.status != "Completed") {
+                            Text(record.status, style = MaterialTheme.typography.titleSmall)
+                            if (record.report.isNotBlank()) Text(record.report)
+                            TextButton({ researchId = null; research() }, enabled = !busy && running == null && active != null) { Text("Restart research") }
+                            return@let
+                        }
+                        ResearchReport(record)
                         SourceDetails(record)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton({ research(update = true) }, enabled = !busy && active != null) { Text("What’s changed?") }
@@ -355,12 +414,11 @@ internal fun ResearchWorkspace(
                             val answerModel = active ?: return@Button
                             val message = question.trim()
                             start("Answering from existing sources…") {
-                                val updated = analysis.followUp(record, answerModel, message) { stream = it }
-                                withContext(Dispatchers.IO) { local.save(updated) }
+                                val updated = tasks.followUp(record, answerModel, message) { stream = it }
                                 current = updated
                                 question = ""
                             }
-                        }, enabled = !busy && active != null && question.isNotBlank()) { Text("Ask") }
+                        }, enabled = !busy && running == null && active != null && question.isNotBlank()) { Text("Ask") }
                     }
                     if (stream.isNotBlank()) Text(stream)
                     TextButton({ external = !external }, enabled = !busy) { Text("Optional external AI") }
@@ -413,20 +471,56 @@ internal fun ResearchWorkspace(
                     }
                     sorted.forEach { model ->
                         key(model.id) {
-                            val number = researchModels.indexOf(model) + 1
+                            var details by rememberSaveable(model.id) { mutableStateOf(false) }
                             val partial = files.partialBytes(model)
                             val compatibility = files.compatible(model)
                             val installedHere = model in installed
-                            val activeHere = active?.id == model.id
-                            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant,
+                            val activeHere = activeModelId == model.id
+                            val speed = when {
+                                model.parametersMillions < 700 -> 5
+                                model.parametersMillions < 2_000 -> 4
+                                model.parametersMillions < 4_000 -> 3
+                                model.parametersMillions < 6_000 -> 2
+                                else -> 1
+                            }
+                            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant,
                                 modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                                    Text("$number. ${model.name}", style = MaterialTheme.typography.titleMedium)
-                                    Text("${model.sizeLabel} · ${model.quantization} · ${model.developer}",
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text("${model.parameters} · ${model.languages} · est. ${model.minimumFreeRam / 100_000_000 / 10f} GB RAM",
-                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    if (!compatibility) Text("Requires more memory or a supported 64-bit device.", style = MaterialTheme.typography.bodySmall)
+                                Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text("✦ " + model.friendlyModel, style = MaterialTheme.typography.titleSmall)
+                                            val description = when {
+                                                speed >= 5 -> "Quick everyday answers"
+                                                speed >= 4 -> "Everyday research"
+                                                speed >= 3 -> "Advanced analysis"
+                                                else -> "Higher-memory analysis"
+                                            }
+                                            Text(if (compatibility) description else "Device requirements not met",
+                                                style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        Text(model.sizeLabel, style = MaterialTheme.typography.labelLarge)
+                                        TextButton({ details = !details }) { Text(if (details) "⌃" else "⌄") }
+                                    }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        ModelRating("Speed", speed, Color(0xFF32AA80))
+                                        ModelRating("Intelligence", 0, MaterialTheme.colorScheme.primary)
+                                    }
+                                    AnimatedVisibility(details) {
+                                        Column {
+                                            HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                    Text(model.name, style = MaterialTheme.typography.titleSmall)
+                                                    Text("${model.parameters} parameters · ${model.quantization}", style = MaterialTheme.typography.bodySmall)
+                                                    Text("${model.minimumFreeRam / 100_000_000 / 10f} GB est. free RAM", style = MaterialTheme.typography.bodySmall)
+                                                    Text("${model.developer} · ${model.languages}", style = MaterialTheme.typography.bodySmall)
+                                                }
+                                                ModelRadar(speed, (6 - (model.bytes / 650_000_000).toInt()).coerceIn(1, 5))
+                                            }
+                                            Text("Speed and efficiency estimated. Accuracy, research and reasoning untested.",
+                                                style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
                                     if (!installedHere && partial > 0 && transferring?.id != model.id) {
                                         val fraction = (partial.toDouble() / model.bytes).toFloat().coerceIn(0f, 1f)
                                         Text("Paused · ${(fraction * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
@@ -437,18 +531,18 @@ internal fun ResearchWorkspace(
                                             TextButton({
                                                 automatic = false; local.automaticModel = false
                                                 local.selectedModel = model.id; activeModelId = model.id
-                                            }, enabled = !busy && !activeHere && compatibility) { Text(if (activeHere) "Active" else "Use") }
-                                            TextButton({ start("Benchmarking ${model.name}…") { metrics = inference.benchmark(model) } },
-                                                enabled = !busy && compatibility) { Text("Benchmark") }
+                                            }, enabled = !busy && running == null && !activeHere && compatibility) { Text(if (activeHere) "✓ Default" else "Set default") }
+                                            if (details) TextButton({ start("Benchmarking ${model.name}…") { metrics = inference.benchmark(model) } },
+                                                enabled = !busy && running == null && compatibility) { Text("Benchmark") }
                                         } else {
                                             TextButton({ download(model) }, enabled = !busy && compatibility) {
                                                 Text(if (partial > 0) "Resume" else "Download")
                                             }
                                         }
-                                        if (installedHere || partial > 0)
+                                        if (details && (installedHere || partial > 0))
                                             TextButton({ start("Deleting…") { files.delete(model); modelsRevision += 1 } },
-                                                enabled = !busy) { Text("Delete") }
-                                        TextButton({ openExternalUrl(context, model.url.substringBefore("/resolve/")) }) { Text("Details") }
+                                                enabled = !busy && running == null) { Text("Delete") }
+                                        if (details) TextButton({ openExternalUrl(context, model.url.substringBefore("/resolve/")) }) { Text("Model card") }
                                     }
                                 }
                             }
@@ -459,7 +553,26 @@ internal fun ResearchWorkspace(
                     prompts.forEachIndexed { index, prompt ->
                         var name by remember(prompt) { mutableStateOf(prompt.name) }
                         var instructions by remember(prompt) { mutableStateOf(prompt.instructions) }
-                        Text("Prompt ${index + 1}", style = MaterialTheme.typography.titleMedium)
+                        var editing by rememberSaveable(index) { mutableStateOf(false) }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(prompt.name.ifBlank { "Custom prompt ${index - 1}" }, style = MaterialTheme.typography.titleSmall)
+                                val description = when (index) {
+                                    0 -> "Detailed, neutral, evidence-based research"
+                                    1 -> "Simple language and essential facts"
+                                    else -> "Your research instructions"
+                                }
+                                Text(description, style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (prompt.instructions.isNotBlank()) TextButton({
+                                local.defaultPrompt = index
+                                promptIndex = index
+                            }, enabled = promptIndex != index) { Text(if (promptIndex == index) "✓ Default" else "Set default") }
+                            TextButton({ editing = !editing }) {
+                                Text(if (editing) "Close" else if (prompt.instructions.isBlank()) "Add" else "Edit")
+                            }
+                        }
+                        if (editing) {
                         OutlinedTextField(name, { name = it.take(60) }, label = { Text("Name") }, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(instructions, { instructions = it.take(3000) }, label = { Text("Instructions") },
                             modifier = Modifier.fillMaxWidth(), minLines = 2)
@@ -467,29 +580,42 @@ internal fun ResearchWorkspace(
                             TextButton({
                                 local.savePrompt(index, ResearchPrompt(name.trim(), instructions.trim()))
                                 prompts = local.prompts()
+                                editing = false
                             }, enabled = instructions.isNotBlank()) { Text("Save") }
                             TextButton({
                                 local.savePrompt(index, samplePrompts[index]); prompts = local.prompts()
                                 if (index >= 2 && promptIndex == index) promptIndex = 0
                                 if (index >= 2 && local.defaultPrompt == index) local.defaultPrompt = 0
                             }) { Text(if (index < 2) "Reset" else "Delete") }
-                            TextButton({ local.defaultPrompt = index; promptIndex = index },
-                                enabled = prompt.instructions.isNotBlank() && promptIndex != index) {
-                                Text(if (promptIndex == index) "Selected" else "Default")
-                            }
                         }
+                        }
+                        HorizontalDivider()
                     }
                 }
                 ResearchPage.HISTORY -> {
+                    running?.let { activeTask ->
+                        TextButton({ researchId = activeTask.id; page = ResearchPage.RESEARCH }) {
+                            Text("Running · ${activeTask.request.topic}")
+                        }
+                    }
                     if (records.isEmpty()) Text("No research saved on this device.")
-                    else TextButton({ deleteHistory = true }, enabled = !busy) { Text("Delete history") }
-                    records.forEach { record ->
+                    else TextButton({ deleteHistory = true }, enabled = !busy && running == null) { Text("Delete history") }
+                    records.filterNot { it.id == running?.id }.forEach { record ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TextButton({
                                 current = record; topic = record.topic; page = ResearchPage.RESEARCH
-                            }, modifier = Modifier.weight(1f), enabled = !busy) { Text(record.topic) }
+                            }, modifier = Modifier.weight(1f), enabled = !busy) {
+                                Column {
+                                    Text(record.topic)
+                                    val model = researchModels.firstOrNull { it.id == record.modelId }?.friendlyModel ?: record.modelId
+                                    Text("${record.status} · $model", style = MaterialTheme.typography.labelSmall)
+                                    Text("${record.evidence.elapsedMs / 1000}s · ${DateFormat.getDateInstance().format(Date(record.date))}",
+                                        style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
                             TextButton({ start("Deleting…") {
                                 withContext(Dispatchers.IO) { local.remove(record.id) }
+                                tasks.invalidateHistory()
                                 if (current?.id == record.id) current = null
                                 records = withContext(Dispatchers.IO) { local.records() }
                             } }, enabled = !busy) { Text("Delete") }
@@ -505,22 +631,11 @@ internal fun ResearchWorkspace(
 @Composable
 private fun ResearchSettingsControls(settings: ResearchSettings, enabled: Boolean, change: (ResearchSettings) -> Unit) {
     if (settings.mode == ResearchMode.CUSTOM) {
-        Text("Maximum sources · ${settings.count.coerceIn(3, 50)}")
-        Slider(value = settings.count.coerceIn(3, 50).toFloat(), onValueChange = { change(settings.copy(count = it.toInt())) },
-            enabled = enabled, valueRange = 3f..50f, steps = 46)
-        val days = mapOf(-1 to "Automatic", 1 to "Last 24 hours", 3 to "Last 3 days", 7 to "Last 7 days",
-            30 to "Last 30 days", 90 to "Last 90 days", 365 to "Last year", 0 to "All available")
-        ResearchChoice("Search history", settings.historyDays, days.keys.toList(), { days.getValue(it) }, enabled) {
-            change(settings.copy(historyDays = it))
-        }
         val durations = mapOf(-1 to "Automatic", 15 to "15 seconds", 30 to "30 seconds", 60 to "1 minute",
             180 to "3 minutes", 0 to "No selected limit")
         ResearchChoice("Duration", settings.seconds, durations.keys.toList(), { durations.getValue(it) }, enabled) {
             change(settings.copy(seconds = it))
         }
-    }
-    ResearchChoice("Answer length", settings.length, listOf("Short", "Medium", "Detailed", "Follow prompt"), { it }, enabled) {
-        change(settings.copy(length = it))
     }
     ResearchChoice("Source geography", settings.geography,
         listOf("Automatic", "Canada", "Worldwide", "United States", "United Kingdom", "India", "France"), { it }, enabled) {
@@ -559,7 +674,7 @@ private fun <T> ResearchChoice(label: String, value: T, choices: List<T>, name: 
 }
 
 @Composable
-private fun SourceDetails(record: ResearchRecord) {
+internal fun SourceDetails(record: ResearchRecord) {
     val context = LocalContext.current
     val evidence = record.evidence
     var expanded by rememberSaveable(record.id) { mutableStateOf(false) }

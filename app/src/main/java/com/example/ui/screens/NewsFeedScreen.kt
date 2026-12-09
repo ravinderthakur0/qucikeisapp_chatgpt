@@ -85,6 +85,7 @@ fun NewsFeedScreen(
     offlineMode: Boolean,
     adEnabled: Boolean,
     adFrequency: Int,
+    sponsoredCards: List<Article> = emptyList(),
     customPrompt: String,
     masterPrompt: String,
     providers: List<String>,
@@ -92,6 +93,8 @@ fun NewsFeedScreen(
     hiddenArticles: Set<String>,
     onSignal: (Article, String) -> Unit,
     onAi: (Article) -> Unit,
+    researchArchive: List<Article> = emptyList(),
+    researchMaxArticles: Int = 40,
     onSelectCategory: (String) -> Unit,
     onRefreshFeed: () -> Unit,
     onToggleSave: (Article) -> Unit,
@@ -316,10 +319,13 @@ fun NewsFeedScreen(
                             val attempted = remember(topic, adEnabled) { mutableSetOf<String>() }
                             DisposableEffect(ads) { onDispose { ads.values.forEach(NativeAd::destroy) } }
                             val anchors = adInsertionAnchors(clusters.map { it.clusterId }, adFrequency)
+                            val sponsoredSlots = anchors.zip(sponsoredCards).toMap()
                             val items = buildList {
                                 for (cluster in clusters) {
                                     add(NewsFeedItem.Editorial(cluster))
-                                    if (cluster.clusterId in anchors) {
+                                    val sponsor = sponsoredSlots[cluster.clusterId]
+                                    if (sponsor != null) add(NewsFeedItem.Sponsored(cluster.clusterId, sponsor))
+                                    else if (adEnabled && cluster.clusterId in anchors) {
                                         ads[cluster.clusterId]?.let { add(NewsFeedItem.Advertisement(cluster.clusterId, it)) }
                                     }
                                 }
@@ -328,6 +334,7 @@ fun NewsFeedScreen(
                             val pageKey = when (val item = items.getOrNull(verticalPagerState.settledPage)) {
                                 is NewsFeedItem.Editorial -> item.story.clusterId
                                 is NewsFeedItem.Advertisement -> item.afterStory
+                                is NewsFeedItem.Sponsored -> item.afterStory
                                 null -> ""
                             }
                             val storyIndex = clusters.indexOfFirst { it.clusterId == pageKey }
@@ -338,7 +345,7 @@ fun NewsFeedScreen(
                                 clusters.indexOfFirst { it.clusterId == anchor } - storyIndex <= 3
                             }
                             LaunchedEffect(adEnabled, nearSlot, topicPage == horizontalPagerState.settledPage) {
-                                if (adEnabled && nearSlot != null && topicPage == horizontalPagerState.settledPage && attempted.add(nearSlot)) {
+                                if (adEnabled && nearSlot != null && nearSlot !in sponsoredSlots && topicPage == horizontalPagerState.settledPage && attempted.add(nearSlot)) {
                                     val ad = loadTestNativeAd(context)
                                     if (ad != null) {
                                         if (ads.size >= 2) {
@@ -371,6 +378,11 @@ fun NewsFeedScreen(
                                 val item = items.getOrNull(page) ?: return@VerticalPager
                                 if (item is NewsFeedItem.Advertisement) {
                                     NativeAdvertisementCard(item.ad, darkCardTheme)
+                                    return@VerticalPager
+                                }
+                                if (item is NewsFeedItem.Sponsored) {
+                                    StoryReadingCard(StoryCluster(item.key, item.article), darkCardTheme, false,
+                                        onToggleSave = {}, onOpenDetails = {}, enabledProviders = emptyList(), sponsoredCard = true)
                                     return@VerticalPager
                                 }
                                 val cluster = (item as NewsFeedItem.Editorial).story
@@ -425,6 +437,9 @@ fun NewsFeedScreen(
                                         onShare = { onSignal(lead, "share") },
                                         onNotInterested = { onSignal(lead, "hide") },
                                         onRunAnalysis = if (intelligenceEnabled) ({ onAi(lead) }) else null,
+                                        inlineResearch = intelligenceEnabled,
+                                        researchArchive = researchArchive,
+                                        researchMaxArticles = researchMaxArticles,
                                         onToggleSave = { onToggleSave(lead) },
                                         onOpenDetails = { onOpenDetails(cluster, null) },
                                         onOpenAllSources = { onOpenDetails(cluster, StoryDetailOption.ALL_SOURCES) }

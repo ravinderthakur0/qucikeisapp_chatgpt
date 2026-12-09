@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quickies Admin</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="portal.mjs"></script>
+</head>
+<body>
+<header><h1>Quickies Admin</h1><button id="sign-in" hidden>Sign in with Google</button><button id="sign-out" hidden>Sign out</button></header>
+<main>
+<p id="status" role="status">Connecting to Quickies…</p>
+<section id="workspace" hidden>
+  <nav aria-label="Administration">
+    <button data-panel="feeds" aria-pressed="true">RSS feeds</button>
+    <button data-panel="articles" aria-pressed="false">News queue</button>
+    <button data-panel="settings" aria-pressed="false">Published settings</button>
+  </nav>
+  <section id="feeds" class="panel">
+    <h2>RSS feeds</h2>
+    <form id="feed-form">
+      <label>Name<input name="name" required maxlength="120"></label>
+      <label>Feed URL<input name="url" required type="url" maxlength="1000"></label>
+      <label>Category<select name="category" data-categories></select></label>
+      <label>Publish mode<select name="publishMode"><option value="review">Review first</option><option value="auto">Automatic</option></select></label>
+      <button>Add feed</button>
+    </form>
+    <div id="feed-list"></div>
+  </section>
+  <section id="articles" class="panel" hidden>
+    <h2>News queue</h2>
+    <form id="article-form">
+      <label>Headline<input name="headline" required maxlength="300"></label>
+      <label>Publisher<input name="publisher" required maxlength="120"></label>
+      <label>Article URL<input name="originalUrl" required type="url" maxlength="1000"></label>
+      <label>Image URL<input name="imageUrl" required type="url" maxlength="1000"></label>
+      <label>Category<select name="category" data-categories></select></label>
+      <label>Summary<textarea name="summary" maxlength="2500"></textarea></label>
+      <label><input name="sponsored" type="checkbox"> Sponsored advertisement</label>
+      <label>Sponsor priority<input name="sponsorPriority" type="number" min="0" max="100" value="0"></label>
+      <button>Save for review</button>
+    </form>
+    <div id="article-list"></div>
+  </section>
+  <section id="settings" class="panel" hidden>
+    <h2>Published settings</h2>
+    <form id="settings-form">
+      <label><input name="adsEnabled" type="checkbox" checked> Show advertisements</label>
+      <label><input name="sponsorshipsEnabled" type="checkbox"> Show published sponsor cards</label>
+      <label>News cards between advertisements<input name="adFrequency" type="number" min="3" max="30" value="6" required></label>
+      <label>Maximum research coverage<input name="researchMaxArticles" type="number" min="5" max="50" value="40" required></label>
+      <label>External AI editorial prompt<textarea name="masterPrompt" maxlength="6000"></textarea></label>
+      <button>Save settings</button>
+    </form>
+    <h2>Published RSS catalogue</h2>
+    <form id="rss-form">
+      <label>RSS sources (JSON)<textarea name="sources" rows="8" required></textarea></label>
+      <button>Save published sources</button>
+    </form>
+  </section>
+</section>
+</main>
+</body>
+</html>

@@ -74,12 +74,17 @@ fun StoryReadingCard(
     onShare: () -> Unit = {},
     onNotInterested: (() -> Unit)? = null,
     onRunAnalysis: (() -> Unit)? = null,
-    animateAi: Boolean = true
+    animateAi: Boolean = true,
+    inlineResearch: Boolean = false,
+    researchArchive: List<Article> = emptyList(),
+    researchMaxArticles: Int = 40,
+    sponsoredCard: Boolean = false
 ) {
     val article = cluster.leadArticle
     val palette = if (darkCard) DarkReadingCardPalette else LightReadingCardPalette
     val publisherColor = if (darkCard) palette.headline else palette.accent
     val context = LocalContext.current
+    val research = if (inlineResearch) com.example.ui.screens.rememberCardResearch(article, researchArchive, researchMaxArticles, onRunAnalysis ?: {}) else null
     var showProviders by remember(article.id) { mutableStateOf(false) }
     var reporting by rememberSaveable(article.id) { mutableStateOf(false) }
     if (reporting) ReportArticleDialog(article) { reporting = false }
@@ -92,7 +97,7 @@ fun StoryReadingCard(
             Column(Modifier.fillMaxSize()) {
                 StoryHeroWithSeamNotches(article, Modifier.fillMaxWidth().height(heroHeight), onOpenDetails,
                     onOpenAllSources.takeIf { cluster.totalSources > 1 }, onNotInterested, { reporting = true },
-                    palette.surface, palette.body, isSaved, onToggleSave, { onShare(); shareArticle(context, article) })
+                    palette.surface, palette.body, isSaved, onToggleSave, { onShare(); shareArticle(context, article) }, sponsoredCard)
                 val scroll = rememberScrollState()
                 val scrollBoundary = remember(article.id) {
                     object : NestedScrollConnection {
@@ -113,8 +118,12 @@ fun StoryReadingCard(
                 Column(Modifier.weight(1f).fillMaxWidth().nestedScroll(scrollBoundary)
                     .verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (research?.visible == true) {
+                        com.example.ui.screens.CardResearchBody(research, darkCard)
+                    } else {
                         Text(article.headline, style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.SansSerif, fontSize = 22.sp, lineHeight = 27.sp), fontWeight = FontWeight.SemiBold)
                         if (article.summary.isNotBlank()) Text(article.summary, color = palette.body, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp, fontFamily = FontFamily.SansSerif))
+                    }
                 }
                 HorizontalDivider(color = palette.divider)
                 Row(
@@ -139,7 +148,7 @@ fun StoryReadingCard(
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                article.publisher.ifBlank { "Read original" },
+                                if (sponsoredCard) "Visit sponsor" else article.publisher.ifBlank { "Read original" },
                                 color = publisherColor,
                                 style = MaterialTheme.typography.labelLarge,
                                 maxLines = 1,
@@ -152,7 +161,7 @@ fun StoryReadingCard(
                     }
                     if (onRunAnalysis != null) {
                         AnimatedAiBorder(Modifier.size(48.dp), visible = animateAi) {
-                            IconButton(onClick = onRunAnalysis) {
+                            IconButton(onClick = { if (research != null) research.open() else onRunAnalysis() }) {
                                 Icon(Icons.Outlined.AutoAwesome,
                                     "Quickies Intelligence",
                                     tint = QuickiesIntelligenceAccent)
@@ -204,7 +213,8 @@ private fun StoryHeroWithSeamNotches(
     foreground: Color,
     isSaved: Boolean,
     onToggleSave: () -> Unit,
-    onShare: () -> Unit
+    onShare: () -> Unit,
+    sponsoredCard: Boolean
 ) {
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
@@ -215,6 +225,13 @@ private fun StoryHeroWithSeamNotches(
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().padding(bottom = 24.dp)
         )
+        if (sponsoredCard) {
+            Surface(color = Color.Black.copy(alpha = .8f), shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) {
+                Text("Sponsored", color = Color.White, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(6.dp))
+            }
+            return@Box
+        }
         Surface(color = surface, shape = RoundedCornerShape(topStart = 14.dp, topEnd = 8.dp),
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -267,7 +284,13 @@ fun ExternalAiProviders(article: Article, customPrompt: String, master: String, 
                 Icon(painterResource(logo), contentDescription = null, modifier = Modifier.size(22.dp))
             }, onClick = {
                 onSelected()
-                openExternalUrl(context, url + Uri.encode(buildStoryPrompt(context, article, customPrompt, master)))
+                val prompt = buildStoryPrompt(context, article, customPrompt, master, name)
+                val encoded = Uri.encode(prompt)
+                if (name == "Grok" || (url.length + encoded.length) > 6_000) {
+                    context.getSystemService(android.content.ClipboardManager::class.java)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("Quickies research prompt", prompt))
+                    openExternalUrl(context, url.substringBefore('?'))
+                } else openExternalUrl(context, url + encoded)
             })
         }
     }

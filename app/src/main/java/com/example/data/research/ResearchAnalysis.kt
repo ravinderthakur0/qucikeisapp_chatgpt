@@ -10,19 +10,27 @@ internal class ResearchAnalysis(private val discovery: ResearchDiscovery, privat
     suspend fun research(
         model: DownloadableModel?, topic: String, seed: Article?, archive: List<Article>, settings: ResearchSettings,
         prompt: ResearchPrompt, previous: ResearchRecord?, onProgress: (String) -> Unit, onText: (String) -> Unit,
-        external: ExternalResearchApi? = null
+        external: ExternalResearchApi? = null,
+        onStage: (ResearchProgress) -> Unit = {}, shorten: () -> Boolean = { false }
     ): ResearchRecord {
         check((model != null) != (external != null)) { "Select exactly one research model." }
         val start = SystemClock.elapsedRealtime()
         val budget = discovery.budget(settings, topic)
         return withTimeoutOrNull(budget.seconds * 1000L) {
             onProgress(if (settings.offline) "Finding cached evidence…" else "Finding sources…")
-            val evidence = discovery.collect(topic, seed, archive, settings, previous?.evidence?.sources.orEmpty(), previous?.date ?: 0)
+            var progress = ResearchProgress("Discovering sources")
+            onStage(progress)
+            val evidence = discovery.collect(topic, seed, archive, settings, previous?.evidence?.sources.orEmpty(), previous?.date ?: 0,
+                onStage = { progress = it; onStage(it) }, shorten = shorten)
             check(evidence.sources.isNotEmpty()) { "No matching evidence was found. Try a different topic or widen the research filters." }
             val additions = evidence.sources.filterNot { source -> previous?.evidence?.sources?.any { it.url == source.url } == true }
             val sources = evidence.sources
             val selected = when {
-                previous == null -> sources.indices.take(if (settings.batterySaver) 3 else 8)
+                previous == null -> sources.indices.take(when {
+                    settings.batterySaver || model?.parametersMillions?.let { it < 1_000 } == true -> 3
+                    shorten() -> 4
+                    else -> 8
+                })
                 additions.isEmpty() -> emptyList()
                 else -> {
                     val changed = sources.indices.filter { sources[it] in additions }.take(4)
@@ -30,6 +38,7 @@ internal class ResearchAnalysis(private val discovery: ResearchDiscovery, privat
                 }
             }
             val citationIds = selected.map { it + 1 }.toSet()
+            progress = progress.copy(publishers = evidence.independent(citationIds))
             val report = if (selected.isEmpty()) {
                 "No new matching evidence was found since the previous research."
             } else if (external != null) {
@@ -40,12 +49,19 @@ internal class ResearchAnalysis(private val discovery: ResearchDiscovery, privat
                 }
             } else inference.run(checkNotNull(model), saver = settings.batterySaver) { engine ->
                 val packets = selected.map { index -> evidencePacket(index, sources[index], topic, 190) }
-                val workingEvidence = if (packets.size > 4 && !settings.batterySaver) {
+                val workingEvidence = if (packets.size > 4 && !settings.batterySaver && !shorten()) {
                     onProgress("Comparing evidence…")
-                    packets.chunked(3).map { chunk ->
+                    var analyzed = 0
+                    progress = progress.copy(stage = "Comparing sources", totalToAnalyze = packets.size)
+                    onStage(progress)
+                    packets.chunked(3).mapNotNull { chunk ->
+                        if (shorten() && analyzed > 0) return@mapNotNull null
                         val notes = inference.generate(engine, policy,
                             "Extract only key facts and disagreements from this JSON evidence. Retain names, numbers, dates, and [S#] identifiers.\n" +
                                 org.json.JSONArray(chunk).toString().take(1_500), 85)
+                        analyzed += chunk.size
+                        progress = progress.copy(analyzed = analyzed)
+                        onStage(progress)
                         clipUtf8(stripUnsupportedCitations(notes, citationIds), 300)
                     }.joinToString("\n")
                 } else packets.joinToString("\n").let { clipUtf8(it, 1_100) }
@@ -55,8 +71,9 @@ internal class ResearchAnalysis(private val discovery: ResearchDiscovery, privat
                     "Follow prompt" -> "Use the language requested by the prompt."
                     else -> "Write in ${settings.outputLanguage}."
                 }
-                val answerTokens = when (settings.length) { "Short" -> 160; "Detailed" -> 350; else -> 250 }
+                val answerTokens = when (settings.length) { "Simple" -> 110; "Short" -> 160; "Detailed" -> 320; "Deep" -> 350; else -> 230 }
                 onProgress("Writing on this device…")
+                onStage(progress.copy(stage = "Generating your report"))
                 inference.generate(
                     engine, policy, "Topic: ${clipUtf8(topic, 160)}\n$changes $language\n" +
                         "Format: ${clipUtf8(prompt.instructions, 440)}\nEvidence:\n$workingEvidence",
@@ -64,10 +81,13 @@ internal class ResearchAnalysis(private val discovery: ResearchDiscovery, privat
                 ) { onText(stripUnsupportedCitations(it, citationIds)) }
             }
             val clean = stripUnsupportedCitations(report, citationIds).trim()
+            check(!clean.startsWith("{") && !clean.startsWith("[{") && !clean.contains("<|")) {
+                "The model returned an invalid report. Try a shorter prompt or a different model."
+            }
             check(clean.isNotBlank()) { "The model did not produce a report. Try Quick research or a shorter prompt." }
             ResearchRecord(
                 UUID.randomUUID().toString(), topic, seed?.id ?: previous?.articleId.orEmpty(), model?.id ?: checkNotNull(external).modelLabel,
-                prompt.instructions, System.currentTimeMillis(), evidence.copy(elapsedMs = SystemClock.elapsedRealtime() - start), clean, settings.toString(), citationIds
+                prompt.instructions, System.currentTimeMillis(), evidence.copy(elapsedMs = SystemClock.elapsedRealtime() - start), clean, settings.toString(), citationIds, limited = shorten()
             )
         } ?: error("The research time limit was reached. Choose a longer duration or fewer sources.")
     }

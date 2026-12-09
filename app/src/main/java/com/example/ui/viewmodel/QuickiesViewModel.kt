@@ -243,6 +243,12 @@ class QuickiesViewModel(
             initialValue = emptyList()
         )
 
+    val sponsoredCards = combine(livePublishedState, appConfig) { state, config ->
+        if (!config.adsEnabled || !config.sponsorshipsEnabled) emptyList()
+        else (state as? UiState.Success)?.data.orEmpty().filter { it.sponsored }
+            .sortedWith(compareByDescending<Article> { it.sponsorPriority }.thenByDescending { it.publishedAtMs })
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     private val rawSourceArticles: StateFlow<UiState<List<Article>>> = combine(
         livePublishedState,
         _publicRssArticles,
@@ -256,12 +262,7 @@ class QuickiesViewModel(
         if (combinedRaw.isEmpty() && rssLoading) {
             UiState.Loading
         } else {
-            val sponsorFiltered = if (config.sponsorshipsEnabled) {
-                combinedRaw
-            } else {
-                combinedRaw.filterNot { it.sponsored }
-            }
-            UiState.Success(sponsorFiltered)
+            UiState.Success(combinedRaw.filterNot { it.sponsored })
         }
     }.stateIn(
         scope = viewModelScope,

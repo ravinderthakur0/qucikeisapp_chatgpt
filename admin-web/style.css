@@ -1,0 +1,20 @@
+:root { color-scheme: light dark; font: 16px system-ui, sans-serif; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: Canvas; color: CanvasText; }
+header, main { max-width: 56rem; margin: auto; padding: 1rem; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+h1 { font-size: 1.4rem; margin: 0; }
+h2 { font-size: 1.1rem; }
+button, input, select, textarea { font: inherit; }
+button { cursor: pointer; min-height: 2.75rem; padding: .4rem .7rem; border: 1px solid GrayText; border-radius: .55rem; }
+button[aria-pressed=true] { border-color: currentColor; font-weight: 650; }
+button:disabled { cursor: default; }
+nav { display: flex; flex-wrap: wrap; gap: .5rem; }
+form { display: grid; gap: .65rem; border: 1px solid GrayText; border-radius: .7rem; padding: .8rem; margin-bottom: 1rem; }
+label { display: grid; gap: .35rem; }
+label:has(input[type=checkbox]) { display: flex; align-items: center; }
+input:not([type=checkbox]), select, textarea { display: block; width: 100%; padding: .45rem; }
+.entry { border-block-start: 1px solid GrayText; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .8rem; padding: .65rem 0; }
+.entry strong, .entry small { display: block; overflow-wrap: anywhere; }
+.entry div { min-width: 0; }

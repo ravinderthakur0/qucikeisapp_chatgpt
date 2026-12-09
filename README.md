@@ -25,3 +25,11 @@ GitHub Actions builds a release APK, then signs it with the same certificate as 
 Grant the Codex GitHub connection access to this repository and select it in a cloud environment. Use the Linux setup above during environment setup so dependencies can be fetched before an offline agent phase. Warm the Gradle and Robolectric caches with the build and test command if the environment runs with restricted internet after setup. Signed APK releases run on GitHub's standard Linux runners and require no laptop or signing key in Codex. The workflow uses the plan's included Actions quota.
 
 The [beta verification baseline](docs/verification/2.1-beta-local.txt) includes the Firebase, Gemini and AdMob deployment prerequisites. The APK workflow uses a demo Firestore emulator for rules tests and makes no production deployments.
+
+## Browser admin
+
+The static portal in `admin-web/` targets `admin.quickies.online`. Its Hosting-only configuration is `firebase.admin-hosting.json`. Use project `quickiesnewsapp` and its named Firestore database `ai-studio-android-quickies-bfc94563-431e-4789-b1a4-e04417eac82a`.
+
+Before a production launch, register a Web App under that project, connect the subdomain to its Firebase Hosting site, and authorize the subdomain in Firebase Authentication. Check the live rules separately. The rules in this checkout cover the new editorial fields, while the deployed rules checked on December 9 lacked the public configuration paths. Test Google sign-in, a non-admin account, the article workflow and the published configuration with the intended client before retiring the in-app console. Production Hosting and rules changes require owner approval.
+
+The portal uses Firebase client configuration and Google session authentication. Firestore rules authorize each administrative operation. Keep service-account credentials and private data out of the Hosting directory.

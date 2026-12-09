@@ -69,6 +69,7 @@ service cloud.firestore {
              isValidOptionalString(data, 'feedId', 128) &&
              data.status is string && data.status in ['review', 'published', 'unpublished'] &&
              data.sponsored is bool &&
+             isValidOptionalInt(data, 'sponsorPriority', 0, 100) &&
              data.publishedAtIso is string && data.publishedAtIso.size() >= 1 && data.publishedAtIso.size() <= 64 &&
              data.publishedAtMs is int && data.publishedAtMs >= 0 &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
@@ -159,7 +160,7 @@ service cloud.firestore {
                        isValidId(articleId) &&
                        isValidArticle(incoming()) &&
                        incoming().keys().hasAll(['headline', 'summary', 'category', 'publisher', 'originalUrl', 'canonicalHash', 'showImage', 'status', 'sponsored', 'publishedAtIso', 'publishedAtMs', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['headline', 'summary', 'category', 'publisher', 'author', 'creditText', 'originalUrl', 'canonicalHash', 'imageUrl', 'showImage', 'feedId', 'status', 'sponsored', 'publishedAtIso', 'publishedAtMs', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['headline', 'summary', 'category', 'publisher', 'author', 'creditText', 'originalUrl', 'canonicalHash', 'imageUrl', 'showImage', 'feedId', 'status', 'sponsored', 'sponsorPriority', 'publishedAtIso', 'publishedAtMs', 'createdAt', 'updatedAt']) &&
                        isAdmin();
 
       allow update: if isSignedIn() &&
@@ -167,7 +168,7 @@ service cloud.firestore {
                        isValidArticle(incoming()) &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().canonicalHash == existing().canonicalHash &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['headline', 'summary', 'category', 'publisher', 'author', 'creditText', 'originalUrl', 'imageUrl', 'showImage', 'status', 'sponsored', 'publishedAtIso', 'publishedAtMs', 'updatedAt']) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['headline', 'summary', 'category', 'publisher', 'author', 'creditText', 'originalUrl', 'imageUrl', 'showImage', 'status', 'sponsored', 'sponsorPriority', 'publishedAtIso', 'publishedAtMs', 'updatedAt']) &&
                        isAdmin();
 
       allow delete: if isSignedIn() && isValidId(articleId) && isAdmin();
@@ -220,14 +221,17 @@ service cloud.firestore {
         (configId == 'rss' && incoming().keys().hasOnly(['sources']) &&
           incoming().sources is list && incoming().sources.size() <= 32) ||
         (configId == 'editorial' && incoming().keys().hasOnly([
-          'adsEnabled', 'adFrequency', 'engagementEnabled', 'activeRefreshMinutes',
+          'adsEnabled', 'adFrequency', 'engagementEnabled', 'activeRefreshMinutes', 'researchMaxArticles',
           'backgroundRefreshMinutes', 'articleLimit', 'myFeedLimit', 'retentionHours',
           'imageCacheMb', 'clusterStories', 'detectDuplicates', 'freshnessWeight',
           'interestWeight', 'importanceWeight', 'unreadWeight', 'discoveryWeight',
-          'externalAiProviders', 'cloudBookmarksFuture', 'aiPlusEnabled', 'masterPrompt', 'masterPromptVersion'
+          'externalAiProviders', 'cloudBookmarksFuture', 'aiPlusEnabled', 'masterPrompt', 'masterPromptVersion', 'sponsorshipsEnabled'
         ]) && incoming().adsEnabled is bool && incoming().engagementEnabled is bool &&
           incoming().externalAiProviders is list &&
           incoming().externalAiProviders.hasOnly(['ChatGPT', 'Perplexity', 'Grok']) &&
+          (!('sponsorshipsEnabled' in incoming()) || incoming().sponsorshipsEnabled is bool) &&
+          isValidOptionalInt(incoming(), 'researchMaxArticles', 5, 50) &&
+          isValidOptionalInt(incoming(), 'adFrequency', 3, 30) &&
           isValidOptionalString(incoming(), 'masterPrompt', 6000) &&
           isValidOptionalInt(incoming(), 'masterPromptVersion', 1, 10000))
       );

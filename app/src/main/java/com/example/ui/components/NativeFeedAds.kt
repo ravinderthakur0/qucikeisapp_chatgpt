@@ -40,6 +40,10 @@ sealed interface NewsFeedItem {
         override val key = story.clusterId
     }
 
+    data class Sponsored(val afterStory: String, val article: com.example.model.Article) : NewsFeedItem {
+        override val key = "sponsored_$afterStory"
+    }
+
     data class Advertisement(val afterStory: String, val ad: NativeAd) : NewsFeedItem {
         override val key = "advertisement_$afterStory"
     }

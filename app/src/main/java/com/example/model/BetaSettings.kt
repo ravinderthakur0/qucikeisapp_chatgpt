@@ -11,6 +11,7 @@ internal data class BetaSettings(
 
 internal fun publicEditorial(config: AppConfig): Map<String, Any> = mapOf(
     "adsEnabled" to config.adsEnabled, "adFrequency" to config.adFrequency, "engagementEnabled" to config.engagementEnabled,
+    "researchMaxArticles" to config.researchMaxArticles, "sponsorshipsEnabled" to config.sponsorshipsEnabled,
     "activeRefreshMinutes" to config.activeRefreshMinutes, "backgroundRefreshMinutes" to config.backgroundRefreshMinutes,
     "articleLimit" to config.articleLimit, "myFeedLimit" to config.myFeedLimit, "retentionHours" to config.retentionHours,
     "imageCacheMb" to config.imageCacheMb, "clusterStories" to config.clusterStories, "detectDuplicates" to config.detectDuplicates,
@@ -30,6 +31,8 @@ internal fun readPublicEditorial(read: (String) -> Any?): AppConfig {
     return AppConfig(
         adsEnabled = flag("adsEnabled", true), adFrequency = number("adFrequency", 6, 3, 30),
         engagementEnabled = flag("engagementEnabled", false),
+        sponsorshipsEnabled = flag("sponsorshipsEnabled", false),
+        researchMaxArticles = number("researchMaxArticles", 40, 5, 50),
         activeRefreshMinutes = number("activeRefreshMinutes", 15, 5, 120),
         backgroundRefreshMinutes = number("backgroundRefreshMinutes", 60, 15, 1440),
         articleLimit = number("articleLimit", 2000, 100, 5000), myFeedLimit = number("myFeedLimit", 500, 20, 1000),

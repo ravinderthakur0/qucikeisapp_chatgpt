@@ -142,22 +142,27 @@ internal class ResearchDiscovery(private val context: Context) {
 
     suspend fun collect(
         topic: String, seed: Article?, archive: List<Article>, settings: ResearchSettings,
-        previous: List<ResearchSource> = emptyList(), since: Long = 0
+        previous: List<ResearchSource> = emptyList(), since: Long = 0,
+        onStage: (ResearchProgress) -> Unit = {}, shorten: () -> Boolean = { false }
     ): ResearchEvidence = coroutineScope {
         val start = SystemClock.elapsedRealtime()
         var limits = budget(settings, topic)
         val archivedStory = seed != null && seed.publishedAtMs > 0 && seed.publishedAtMs < System.currentTimeMillis() - 7 * 86_400_000L
         if (settings.mode == ResearchMode.AUTOMATIC && archivedStory && limits.count > 5) limits = limits.copy(days = 30)
-        val keywords = terms(topic)
+        val headlineWords = terms(topic)
+        val contextWords = terms(seed?.summary.orEmpty().take(650))
+        val keywords = headlineWords + contextWords
+        val query = (headlineWords.take(4) + contextWords.filterNot { it in headlineWords }.take(2)).joinToString(" ")
         val seedSource = seed?.researchSource()
         val nasa = async { if (settings.offline || settings.geography == "Canada") emptyList() else sourceAttempt { nasaFeed() } }
         val statistics = async {
             if (settings.offline || settings.geography !in setOf("Automatic", "Canada", "Worldwide")) emptyList()
             else sourceAttempt { statisticsCanadaFeed() }
         }
-        val web = async { if (settings.offline) emptyList() else sourceAttempt { gdelt(topic, settings, limits.days, since) } }
-        val candidatesInWindow = (listOfNotNull(seedSource) + previous + archive.mapNotNull { it.researchSource() } + nasa.await() + statistics.await() + web.await())
-            .filter { it.title.isNotBlank() }
+        val web = async { if (settings.offline) emptyList() else sourceAttempt { gdelt(query, settings, limits.days, since) } }
+        val discoveredCandidates = (listOfNotNull(seedSource) + previous + archive.mapNotNull { it.researchSource() } +
+            nasa.await() + statistics.await() + web.await()).filter { it.title.isNotBlank() }
+        val candidatesInWindow = discoveredCandidates
             .distinctBy { it.url }
             .filter { source ->
                 if (source.url == seedSource?.url || source in previous) return@filter true
@@ -165,7 +170,11 @@ internal class ResearchDiscovery(private val context: Context) {
                     source.publication >= System.currentTimeMillis() - limits.days * 86_400_000L
                 val languageMatches = settings.sourceLanguage == "Automatic" || source.language.equals(settings.sourceLanguage, true)
                 val countryMatches = settings.geography in setOf("Automatic", "Worldwide") || source.country.equals(settings.geography, true)
-                val relevant = terms(source.title + " " + source.text).any { it in keywords }
+                val candidateWords = terms(source.title + " " + source.text)
+                val relevant = headlineWords.isNotEmpty() && (
+                    candidateWords.count { it in headlineWords } >= minOf(2, headlineWords.size) ||
+                    (candidateWords.any { it in headlineWords } && candidateWords.count { it in keywords } >= 3)
+                )
                 (publishedInRange || settings.mode == ResearchMode.AUTOMATIC) && languageMatches && countryMatches && relevant
             }
         val cutoff = System.currentTimeMillis() - limits.days * 86_400_000L
@@ -183,30 +192,27 @@ internal class ResearchDiscovery(private val context: Context) {
         }.thenByDescending { it.publication })
         if (settings.mode == ResearchMode.AUTOMATIC && sorted.take(5).any { "dispute" in terms(it.title) || "denies" in terms(it.title) })
             limits = budget(settings, topic, conflicting = true)
-        val candidates = mutableListOf<ResearchSource>()
-        val publishers = mutableSetOf<String>()
-        for (source in sorted) {
-            if (publishers.add(publisherIdentity(source)) && !candidates.any { duplicate(it, source) }) candidates.add(source)
-            if (candidates.size >= limits.count) break
-        }
-        if (candidates.size < limits.count) {
-            for (source in sorted) {
-                if (candidates.none { duplicate(it, source) }) candidates.add(source)
-                if (candidates.size >= limits.count) break
-            }
-        }
+        val unique = mutableListOf<ResearchSource>()
+        val shortlist = sorted.take(150)
+        shortlist.forEach { source -> if (unique.none { duplicate(it, source) }) unique += source }
+        val duplicates = discoveredCandidates.size - discoveredCandidates.distinctBy { it.url }.size + shortlist.size - unique.size
+        val diverse = unique.distinctBy(::publisherIdentity)
+        val candidates = (diverse + unique.filterNot { it in diverse }).take(if (shorten()) minOf(5, limits.count) else limits.count)
+        val progress = ResearchProgress("Retrieving sources", discoveredCandidates.size, duplicates, unique.size)
+        onStage(progress)
         val concurrency = Semaphore(limits.concurrency)
         val sources = candidates.map { candidate ->
             async {
                 concurrency.withPermit {
-                    if (settings.offline || !candidate.official || candidate.status == Retrieval.FULL) candidate
+                    if (settings.offline || shorten() || !candidate.official || candidate.status == Retrieval.FULL) candidate
                     else sourceAttempt { listOf(retrieveOfficial(candidate)) }.firstOrNull() ?: candidate
                 }
             }
         }.awaitAll()
-        ResearchEvidence(sources, discovered.size,
-            sources.count { it.status == Retrieval.FULL || it.status == Retrieval.PARTIAL },
-            sources.count { it.status == Retrieval.UNAVAILABLE }, SystemClock.elapsedRealtime() - start)
+        val retrieved = sources.count { it.status == Retrieval.FULL || it.status == Retrieval.PARTIAL }
+        val unavailable = sources.count { it.status == Retrieval.UNAVAILABLE }
+        onStage(progress.copy(stage = "Preparing evidence", retrieved = retrieved, unavailable = unavailable))
+        ResearchEvidence(sources, discoveredCandidates.size, retrieved, unavailable, SystemClock.elapsedRealtime() - start)
     }
 
     private fun duplicate(first: ResearchSource, second: ResearchSource): Boolean {
@@ -222,7 +228,7 @@ internal class ResearchDiscovery(private val context: Context) {
     }
 
     private suspend fun gdelt(topic: String, settings: ResearchSettings, days: Int, since: Long): List<ResearchSource> {
-        val query = terms(topic).take(4).joinToString(" ")
+        val query = terms(topic).take(6).joinToString(" ")
         if (query.isBlank()) return emptyList()
         val language = mapOf("English" to "english", "French" to "french", "Hindi" to "hindi", "Punjabi" to "punjabi",
             "Spanish" to "spanish", "Arabic" to "arabic", "Chinese" to "chinese", "Russian" to "russian")[settings.sourceLanguage]

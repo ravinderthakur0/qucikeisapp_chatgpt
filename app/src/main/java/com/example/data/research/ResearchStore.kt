@@ -9,11 +9,11 @@ import java.io.File
 internal data class ResearchPrompt(val name: String, val instructions: String)
 
 internal val samplePrompts = listOf(
-    ResearchPrompt("Detailed news research",
+    ResearchPrompt("Independent news analyst",
         "Write a neutral report: about 60 words in simple language; what, when, where, who, why and significance; " +
             "timeline; documented perspectives; Canadian impact where relevant; fact check; confirmed versus unverified; " +
             "missing information and citations. Distinguish allegations, opinions, predictions and evidence."),
-    ResearchPrompt("Quick news explanation",
+    ResearchPrompt("Quick explanation",
         "Explain simply and neutrally what happened, why it happened and matters, who is affected, " +
             "what could happen next, and cite the evidence. Keep it concise."),
     ResearchPrompt("", ""),
@@ -24,7 +24,8 @@ internal data class ResearchTurn(val question: String, val answer: String)
 internal data class ResearchRecord(
     val id: String, val topic: String, val articleId: String, val modelId: String, val prompt: String,
     val date: Long, val evidence: ResearchEvidence, val report: String, val settings: String = "",
-    val usedSources: Set<Int> = emptySet(), val turns: List<ResearchTurn> = emptyList()
+    val usedSources: Set<Int> = emptySet(), val turns: List<ResearchTurn> = emptyList(),
+    val status: String = "Completed", val limited: Boolean = false
 )
 
 internal class ResearchStore(context: Context) {
@@ -32,9 +33,9 @@ internal class ResearchStore(context: Context) {
     private val history = AtomicFile(File(context.noBackupFilesDir, "local-research.json"))
 
     fun settings(): ResearchSettings = ResearchSettings(
-        mode = runCatching { ResearchMode.valueOf(prefs.getString("mode", "AUTOMATIC").orEmpty()) }.getOrDefault(ResearchMode.AUTOMATIC),
-        count = prefs.getInt("count", 10), historyDays = prefs.getInt("days", -1), seconds = prefs.getInt("seconds", -1),
-        length = prefs.getString("length", "Follow prompt").orEmpty(),
+        mode = runCatching { ResearchMode.valueOf(prefs.getString("mode", "CUSTOM").orEmpty()) }.getOrDefault(ResearchMode.AUTOMATIC),
+        count = prefs.getInt("count", 15), historyDays = prefs.getInt("days", 30), seconds = prefs.getInt("seconds", -1),
+        length = prefs.getString("length", "Medium").orEmpty(),
         geography = prefs.getString("geography", "Automatic").orEmpty(),
         sourceLanguage = prefs.getString("source_language", "Automatic").orEmpty(),
         outputLanguage = prefs.getString("output_language", "Automatic").orEmpty(),
@@ -126,6 +127,7 @@ private fun ResearchRecord.json() = JSONObject().put("id", id).put("topic", topi
     .put("model", modelId).put("prompt", prompt).put("date", date).put("report", report).put("settings", settings)
     .put("sources", JSONArray(evidence.sources.map { it.json() })).put("discovered", evidence.discovered)
     .put("retrieved", evidence.retrieved).put("unavailable", evidence.unavailable).put("elapsed", evidence.elapsedMs)
+    .put("status", status).put("limited", limited)
     .put("used_sources", JSONArray(usedSources.toList()))
     .put("turns", JSONArray(turns.map { JSONObject().put("question", it.question).put("answer", it.answer) }))
 
@@ -134,5 +136,6 @@ private fun JSONObject.record() = ResearchRecord(
     ResearchEvidence(getJSONArray("sources").objects().mapNotNull { it.source() }, getInt("discovered"), getInt("retrieved"),
         getInt("unavailable"), getLong("elapsed")), getString("report"), optString("settings"),
     optJSONArray("used_sources")?.let { ids -> (0 until ids.length()).map(ids::optInt).toSet() }.orEmpty(),
-    optJSONArray("turns")?.objects().orEmpty().map { ResearchTurn(it.getString("question"), it.getString("answer")) }
+    optJSONArray("turns")?.objects().orEmpty().map { ResearchTurn(it.getString("question"), it.getString("answer")) },
+    optString("status", "Completed"), optBoolean("limited")
 )

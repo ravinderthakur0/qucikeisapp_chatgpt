@@ -100,6 +100,7 @@ fun QuickiesAppShell(
     val snackbarHostState = remember { SnackbarHostState() }
     var researchOpen by remember { mutableStateOf(false) }
     var researchArticle by remember { mutableStateOf<Article?>(null) }
+    var showExit by remember { mutableStateOf(false) }
     fun openResearch(article: Article?) {
         researchArticle = article
         researchOpen = true
@@ -125,6 +126,7 @@ fun QuickiesAppShell(
         com.example.data.repository.NewsRefreshWorker.schedule(context, appConfig.backgroundRefreshMinutes)
     }
     val adConsent by rememberAdConsent(appConfig.adsEnabled)
+    val sponsoredCards by viewModel.sponsoredCards.collectAsStateWithLifecycle()
     val radioDirectory by viewModel.radioDirectory.collectAsStateWithLifecycle()
     val manualStations by viewModel.manualStations.collectAsStateWithLifecycle()
     val manualRadioFavorites by viewModel.manualRadioFavorites.collectAsStateWithLifecycle()
@@ -141,6 +143,9 @@ fun QuickiesAppShell(
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.refreshWhileForeground() }
     }
     val customPrompt by viewModel.customAiPrompt.collectAsStateWithLifecycle()
+    val researchArchive by viewModel.allSearchableArchive.collectAsStateWithLifecycle()
+    val researchTasks = remember(context) { com.example.data.research.ResearchTasks.get(context) }
+    LaunchedEffect(customPrompt) { researchTasks.store.importLegacyPrompt(customPrompt) }
     val personalizationEnabled by viewModel.personalizationEnabled.collectAsStateWithLifecycle()
     val aiArticleId by viewModel.aiArticleId.collectAsStateWithLifecycle()
     val hidden by viewModel.hiddenArticles.collectAsStateWithLifecycle()
@@ -152,13 +157,24 @@ fun QuickiesAppShell(
     val adminBusy by viewModel.adminBusy.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
 
-    BackHandler(enabled = detailCluster != null || selectedTab != BottomTab.NEWS || selectedCategory != "My Feed") {
+    BackHandler {
         when {
             detailCluster != null -> viewModel.closeStoryDetails()
             selectedTab != BottomTab.NEWS -> viewModel.selectTab(BottomTab.NEWS)
-            else -> viewModel.selectCategory("My Feed")
+            selectedCategory != "My Feed" -> viewModel.selectCategory("My Feed")
+            else -> showExit = true
         }
     }
+
+    if (showExit) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { showExit = false },
+        title = { Text("Exit Quickies?") },
+        confirmButton = { androidx.compose.material3.TextButton({
+            showExit = false
+            (context as? android.app.Activity)?.finish()
+        }) { Text("Exit") } },
+        dismissButton = { androidx.compose.material3.TextButton({ showExit = false }) { Text("Stay") } }
+    )
 
     var pendingPlayStation by remember { mutableStateOf<RadioStation?>(null) }
     var notificationPermAsked by remember { mutableStateOf(false) }
@@ -227,7 +243,7 @@ fun QuickiesAppShell(
     }
 
     if (researchOpen) {
-        ResearchWorkspace(researchArticle, viewModel.allSearchableArchive, appConfig.externalAiProviders, customPrompt, darkCardTheme) {
+        ResearchWorkspace(researchArticle, viewModel.allSearchableArchive, appConfig.externalAiProviders, customPrompt, darkCardTheme, appConfig.researchMaxArticles.toInt()) {
             researchOpen = false
             researchArticle = null
         }
@@ -278,7 +294,7 @@ fun QuickiesAppShell(
                     LaunchedEffect(Unit) { viewModel.openRadioDirectory() }
                     RadioScreen(
                         directoryState = radioDirectory,
-                        dark = darkCardTheme,
+                        dark = true,
                         playbackState = playbackState,
                         favoriteStations = mergedFavoriteStations,
                         recentStations = recentStations,
@@ -305,6 +321,7 @@ fun QuickiesAppShell(
                         offlineMode = offlineBanner,
                         adEnabled = appConfig.adsEnabled && adConsent,
                         adFrequency = appConfig.adFrequency.toInt(),
+                        sponsoredCards = sponsoredCards,
                         customPrompt = customPrompt,
                         providers = appConfig.externalAiProviders,
                         masterPrompt = appConfig.masterPrompt,
@@ -312,6 +329,8 @@ fun QuickiesAppShell(
                         hiddenArticles = hidden,
                         onSignal = viewModel::recordReadingSignal,
                         onAi = { openResearch(it) },
+                        researchArchive = researchArchive,
+                        researchMaxArticles = appConfig.researchMaxArticles.toInt(),
                         onSelectCategory = { viewModel.selectCategory(it) },
                         onRefreshFeed = { viewModel.refreshPublicLiveRss(userTriggered = true) },
                         onToggleSave = { viewModel.toggleSave(it) },

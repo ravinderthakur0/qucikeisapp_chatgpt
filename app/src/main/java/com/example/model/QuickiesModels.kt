@@ -83,7 +83,8 @@ data class Article(
     val publishedAtMs: Long = 0L,
     val createdAt: Timestamp? = null,
     val updatedAt: Timestamp? = null,
-    val localPreview: Boolean = false
+    val localPreview: Boolean = false,
+    val sponsorPriority: Long = 0
 )
 
 @Keep
@@ -114,6 +115,7 @@ data class AppConfig(
     val masterPromptVersion: Long = 1,
     val adsEnabled: Boolean = true,
     val adFrequency: Long = 6,
+    val researchMaxArticles: Long = 40,
     val engagementEnabled: Boolean = false,
     val activeRefreshMinutes: Long = 15,
     val backgroundRefreshMinutes: Long = 60,
