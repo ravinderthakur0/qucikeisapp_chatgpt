@@ -1,0 +1,261 @@
+const {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} = require("@firebase/rules-unit-testing");
+const { test, before, after, beforeEach } = require("node:test");
+const fs = require("node:fs");
+
+let testEnv;
+const PROJECT_ID = process.env.GCP_PROJECT || "demo-quickies-beta";
+const READER_UID = "reader_alice";
+const OTHER_UID = "reader_bob";
+const ADMIN_UID = "admin_preety";
+const ADMIN_EMAIL = "preetythakur1992@gmail.com";
+
+const [emulatorHost, emulatorPortStr] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085").split(":");
+const emulatorPort = parseInt(emulatorPortStr, 10);
+
+function validArticlePayload(overrides = {}) {
+  const now = new Date(Date.now() - 1000);
+  return {
+    headline: "Ottawa announces clean grid financing framework",
+    summary: "Federal ministers outlined new clean electricity investments across provinces.",
+    category: "Canada",
+    publisher: "CBC Canada",
+    author: "Staff Reporter",
+    creditText: "Source: CBC News",
+    originalUrl: "https://www.cbc.ca/news/canada/clean-grid-2026",
+    canonicalHash: "cbc_clean_grid_2026",
+    imageUrl: "https://i.cbc.ca/sample.jpg",
+    showImage: true,
+    feedId: "cbc_canada",
+    status: "review",
+    sponsored: false,
+    publishedAtIso: "2026-12-02T14:00:00Z",
+    publishedAtMs: Date.now() - 60000,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+function validFeedPayload(overrides = {}) {
+  const now = new Date(Date.now() - 1000);
+  return {
+    name: "CBC Canada",
+    url: "https://www.cbc.ca/webfeed/rss/rss-canada",
+    category: "Canada",
+    publishMode: "review",
+    enabled: true,
+    showImages: true,
+    creditText: "Headline & summary via CBC News",
+    importedCount: 0,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+before(async () => {
+  const rules = fs.readFileSync("./firestore.rules", "utf8");
+  testEnv = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: {
+      rules,
+      host: emulatorHost,
+      port: emulatorPort,
+    },
+  });
+});
+
+after(async () => {
+  if (testEnv) {
+    await testEnv.cleanup();
+  }
+});
+
+beforeEach(async () => {
+  if (testEnv) {
+    await testEnv.clearFirestore();
+  }
+});
+
+test("Guests: published stories and sanitized public configuration only", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  await assertFails(unauthDb.collection("articles").where("status", "==", "published").get());
+  await assertFails(unauthDb.collection("feeds").get());
+  await assertFails(unauthDb.collection("app_config").doc("editorial").get());
+  await assertFails(unauthDb.collection("users").doc(READER_UID).get());
+});
+
+test("Articles: readers can only read/list published articles; review queue hidden; writes denied", async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("articles").doc("art_pub").set(validArticlePayload({ status: "published" }));
+    await db.collection("articles").doc("art_rev").set(validArticlePayload({ status: "review", canonicalHash: "rev_1" }));
+  });
+
+  const readerDb = testEnv.authenticatedContext(READER_UID).firestore();
+  // Reader can get published article
+  await assertSucceeds(readerDb.collection("articles").doc("art_pub").get());
+  // Reader CANNOT get review article
+  await assertFails(readerDb.collection("articles").doc("art_rev").get());
+  // Reader filtered list of published succeeds (matches NewsRepository)
+  await assertSucceeds(readerDb.collection("articles").where("status", "==", "published").limit(100).get());
+  // Reader unfiltered list fails
+  await assertFails(readerDb.collection("articles").get());
+  // Reader cannot create or update articles
+  await assertFails(readerDb.collection("articles").doc("art_new").set(validArticlePayload()));
+  await assertFails(readerDb.collection("articles").doc("art_pub").update({ status: "unpublished", updatedAt: new Date(Date.now() - 500) }));
+});
+
+test("Articles & Feeds: verified admin succeeds; spoofed unverified email rejected", async () => {
+  const verifiedAdminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
+    .firestore();
+  const spoofedAdminDb = testEnv
+    .authenticatedContext("spoof_uid", { email: ADMIN_EMAIL, email_verified: false })
+    .firestore();
+
+  // Spoofed unverified email must fail
+  await assertFails(spoofedAdminDb.collection("feeds").doc("cbc_canada").set(validFeedPayload()));
+  await assertFails(spoofedAdminDb.collection("articles").doc("art_1").set(validArticlePayload()));
+
+  // Verified admin creates feed and review article
+  await assertSucceeds(verifiedAdminDb.collection("feeds").doc("cbc_canada").set(validFeedPayload()));
+  await assertSucceeds(verifiedAdminDb.collection("articles").doc("art_1").set(validArticlePayload()));
+
+  // Verified admin lists review queue and approves/publishes article
+  await assertSucceeds(verifiedAdminDb.collection("articles").where("status", "==", "review").get());
+  await assertSucceeds(
+    verifiedAdminDb.collection("articles").doc("art_1").update({
+      status: "published",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Reject ghost field ("id") on create and tampered future timestamp
+  await assertFails(
+    verifiedAdminDb.collection("articles").doc("art_bad_id").set(validArticlePayload({ id: "art_bad_id" }))
+  );
+  await assertFails(
+    verifiedAdminDb.collection("articles").doc("art_future").set(
+      validArticlePayload({ createdAt: new Date(Date.now() + 60000), updatedAt: new Date(Date.now() + 60000) })
+    )
+  );
+});
+
+test("Legacy configuration: verified admin only", async () => {
+  const verifiedAdminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
+    .firestore();
+  const readerDb = testEnv.authenticatedContext(READER_UID).firestore();
+
+  const configPayload = {
+    aiPlusEnabled: true,
+    dailyAiLimit: 10,
+    sponsorshipsEnabled: false,
+    sponsorLabel: "Sponsored",
+    updatedAt: new Date(Date.now() - 1000),
+  };
+
+  await assertFails(readerDb.collection("app_config").doc("editorial").set(configPayload));
+  await assertSucceeds(verifiedAdminDb.collection("app_config").doc("editorial").set(configPayload));
+  await assertFails(readerDb.collection("app_config").doc("editorial").get());
+  await assertFails(readerDb.collection("app_config").get());
+});
+
+test("User profile, saved articles & favorite radio stations: strict per-user isolation", async () => {
+  const aliceDb = testEnv.authenticatedContext(READER_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(OTHER_UID).firestore();
+  const now = new Date(Date.now() - 1000);
+
+  // User profile create & partial update
+  await assertSucceeds(
+    aliceDb.collection("users").doc(READER_UID).set({
+      userId: READER_UID,
+      displayName: "Alice",
+      darkCardTheme: false,
+      plusPlan: "free",
+      dailyAiDate: "2026-12-02",
+      dailyAiUsed: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(READER_UID).update({
+      darkCardTheme: true,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  // Shadow field injection rejected
+  await assertFails(
+    aliceDb.collection("users").doc(READER_UID).update({
+      role: "admin",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  // Cross-user profile read/write rejected
+  await assertFails(bobDb.collection("users").doc(READER_UID).get());
+  await assertFails(bobDb.collection("users").get());
+
+  // Saved articles subcollection (including empty list before create)
+  await assertSucceeds(aliceDb.collection("users").doc(READER_UID).collection("saved_articles").get());
+  await assertSucceeds(
+    aliceDb.collection("users").doc(READER_UID).collection("saved_articles").doc("art_pub").set({
+      userId: READER_UID,
+      articleId: "art_pub",
+      headline: "Canada grid update",
+      summary: "Summary text.",
+      category: "Canada",
+      publisher: "CBC Canada",
+      originalUrl: "https://www.cbc.ca/news/canada/clean-grid-2026",
+      showImage: true,
+      publishedAtIso: "2026-12-02T14:00:00Z",
+      publishedAtMs: Date.now() - 60000,
+      createdAt: now,
+    })
+  );
+  await assertFails(bobDb.collection("users").doc(READER_UID).collection("saved_articles").get());
+
+  // Favorite stations subcollection
+  await assertSucceeds(aliceDb.collection("users").doc(READER_UID).collection("favorite_stations").get());
+  await assertSucceeds(
+    aliceDb.collection("users").doc(READER_UID).collection("favorite_stations").doc("station_cbc1").set({
+      userId: READER_UID,
+      stationUuid: "station_cbc1",
+      name: "CBC Radio One Toronto",
+      streamUrl: "https://cbcradiolive.akamaized.net/hls/live/2041036/ES_R1ETR/master.m3u8",
+      country: "Canada",
+      state: "Ontario",
+      tags: "news,talk,canada",
+      codec: "AAC",
+      bitrate: 128,
+      createdAt: now,
+    })
+  );
+  await assertFails(bobDb.collection("users").doc(READER_UID).collection("favorite_stations").get());
+});
+
+test("Beta rules expose bounded published queries and permitted public settings", async () => {
+  const admin = testEnv.authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true }).firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
+  const reader = testEnv.authenticatedContext(READER_UID).firestore();
+  await assertSucceeds(admin.collection("public_config").doc("editorial").set({
+    adsEnabled: false, engagementEnabled: false, externalAiProviders: ["ChatGPT"]
+  }));
+  await assertSucceeds(guest.collection("public_config").doc("editorial").get());
+  await assertFails(guest.collection("public_config").get());
+  await assertFails(reader.collection("public_config").doc("rss").set({ sources: [] }));
+  await assertFails(admin.collection("public_config").doc("editorial").update({ providerSecret: "invalid" }));
+  await assertSucceeds(admin.collection("articles").doc("article_test_public").set(validArticlePayload({ status: "published" })));
+  await assertSucceeds(guest.collection("articles").where("status", "==", "published").limit(100).get());
+  await assertFails(admin.collection("articles").doc("article_test_no_photo").set(validArticlePayload({ status: "published", imageUrl: null })));
+  await assertFails(reader.collection("backend_config").doc("ai").get());
+  for (const path of ["ai_user_quota", "ai_spending", "engagement", "engagement_actor", "coin_balances"]) {
+    await assertFails(reader.collection(path).doc("record").set({ value: 1 }));
+    await assertFails(reader.collection(path).doc("record").get());
+  }
+});

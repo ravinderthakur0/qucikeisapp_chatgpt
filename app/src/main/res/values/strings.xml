@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Quickies</string>
+    <string name="tab_radio">Radio</string>
+    <string name="tab_news">News</string>
+    <string name="tab_saved">Saved</string>
+    <string name="action_save">Save</string>
+    <string name="action_saved">Saved</string>
+    <string name="action_share">Share</string>
+    <string name="action_original">Original</string>
+    <string name="action_details">Details</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="card_theme_switch_desc">Switch reading card between white and black mode</string>
+    <string name="admin_console_title">Editorial Admin</string>
+</resources>

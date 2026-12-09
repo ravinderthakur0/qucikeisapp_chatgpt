@@ -1,0 +1,399 @@
+{
+  "entities": {
+    "Article": {
+      "title": "Article",
+      "description": "An editorial news story imported from an RSS feed or created manually by an admin.",
+      "type": "object",
+      "properties": {
+        "headline": {
+          "type": "string",
+          "description": "Original sanitized headline from the RSS feed."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Original sanitized description/excerpt from the RSS feed."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Canada", "Politics", "Finance", "Business", "Tech", "Climate", "Sports", "Culture", "World"],
+          "description": "Topic filter category."
+        },
+        "publisher": {
+          "type": "string",
+          "description": "Source publication name."
+        },
+        "author": {
+          "type": "string",
+          "description": "Optional author byline when supplied by the RSS feed."
+        },
+        "creditText": {
+          "type": "string",
+          "description": "Optional required credit line configured for the source."
+        },
+        "originalUrl": {
+          "type": "string",
+          "description": "Canonical external article URL."
+        },
+        "canonicalHash": {
+          "type": "string",
+          "description": "Deterministic hash of feed item GUID or canonical URL for deduplication."
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Optional hero image URL from the RSS feed."
+        },
+        "showImage": {
+          "type": "boolean",
+          "description": "Whether the feed image is enabled for display."
+        },
+        "feedId": {
+          "type": "string",
+          "description": "Optional ID of the source RSS feed."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["review", "published", "unpublished"],
+          "description": "Editorial workflow state. Readers can only view published articles."
+        },
+        "sponsored": {
+          "type": "boolean",
+          "description": "Whether this item is a sponsored card."
+        },
+        "publishedAtIso": {
+          "type": "string",
+          "description": "Normalized ISO-8601 publication timestamp."
+        },
+        "publishedAtMs": {
+          "type": "integer",
+          "description": "Epoch milliseconds for chronological sorting."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "headline",
+        "summary",
+        "category",
+        "publisher",
+        "originalUrl",
+        "canonicalHash",
+        "showImage",
+        "status",
+        "sponsored",
+        "publishedAtIso",
+        "publishedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RssFeed": {
+      "title": "RssFeed",
+      "description": "Admin-managed RSS source configuration and sync health status.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Publisher display name."
+        },
+        "url": {
+          "type": "string",
+          "description": "Validated HTTPS RSS/Atom feed URL."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Canada", "Politics", "Business", "Tech", "Climate", "Sports", "Culture", "World"]
+        },
+        "publishMode": {
+          "type": "string",
+          "enum": ["review", "auto"],
+          "description": "Defaults to review for all new feeds."
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "showImages": {
+          "type": "boolean"
+        },
+        "creditText": {
+          "type": "string"
+        },
+        "importedCount": {
+          "type": "integer"
+        },
+        "lastRefreshAtMs": {
+          "type": "integer"
+        },
+        "lastSuccessAtMs": {
+          "type": "integer"
+        },
+        "lastError": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "name",
+        "url",
+        "category",
+        "publishMode",
+        "enabled",
+        "showImages",
+        "importedCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Editorial platform controls for AI Plus limits and sponsorship toggle.",
+      "type": "object",
+      "properties": {
+        "aiPlusEnabled": {
+          "type": "boolean"
+        },
+        "dailyAiLimit": {
+          "type": "integer"
+        },
+        "sponsorshipsEnabled": {
+          "type": "boolean"
+        },
+        "sponsorLabel": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "aiPlusEnabled",
+        "dailyAiLimit",
+        "sponsorshipsEnabled",
+        "updatedAt"
+      ]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Verified admin user record.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string"
+        },
+        "grantedBy": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "grantedBy", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Per-user reading preferences, Quickies AI Plus plan state, and daily AI usage counter.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string"
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "darkCardTheme": {
+          "type": "boolean"
+        },
+        "plusPlan": {
+          "type": "string",
+          "enum": ["free", "monthly", "annual"]
+        },
+        "dailyAiDate": {
+          "type": "string"
+        },
+        "dailyAiUsed": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "darkCardTheme",
+        "plusPlan",
+        "dailyAiDate",
+        "dailyAiUsed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedArticle": {
+      "title": "SavedArticle",
+      "description": "A story bookmarked by a signed-in reader.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string"
+        },
+        "articleId": {
+          "type": "string"
+        },
+        "headline": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Canada", "Politics", "Business", "Tech", "Climate", "Sports", "Culture", "World"]
+        },
+        "publisher": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        },
+        "creditText": {
+          "type": "string"
+        },
+        "originalUrl": {
+          "type": "string"
+        },
+        "imageUrl": {
+          "type": "string"
+        },
+        "showImage": {
+          "type": "boolean"
+        },
+        "publishedAtIso": {
+          "type": "string"
+        },
+        "publishedAtMs": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "articleId",
+        "headline",
+        "summary",
+        "category",
+        "publisher",
+        "originalUrl",
+        "showImage",
+        "publishedAtIso",
+        "publishedAtMs",
+        "createdAt"
+      ]
+    },
+    "FavoriteStation": {
+      "title": "FavoriteStation",
+      "description": "A live radio station favorited by a signed-in user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string"
+        },
+        "stationUuid": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "streamUrl": {
+          "type": "string"
+        },
+        "country": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "string"
+        },
+        "favicon": {
+          "type": "string"
+        },
+        "codec": {
+          "type": "string"
+        },
+        "bitrate": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "stationUuid",
+        "name",
+        "streamUrl",
+        "country",
+        "bitrate",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/articles/{articleId}": {
+      "schema": { "$ref": "#/entities/Article" },
+      "description": "Published news feed stories and admin review queue articles."
+    },
+    "/feeds/{feedId}": {
+      "schema": { "$ref": "#/entities/RssFeed" },
+      "description": "Admin-managed RSS feeds and import health telemetry."
+    },
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Editorial configuration including AI Plus toggle, daily limits, and sponsorship controls."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Verified editorial administrators."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private per-user preferences, Plus plan status, and daily AI usage counter."
+    },
+    "/users/{userId}/saved_articles/{articleId}": {
+      "schema": { "$ref": "#/entities/SavedArticle" },
+      "description": "Reader's saved news stories synced across devices."
+    },
+    "/users/{userId}/favorite_stations/{stationId}": {
+      "schema": { "$ref": "#/entities/FavoriteStation" },
+      "description": "Reader's favorited live radio stations."
+    }
+  }
+}

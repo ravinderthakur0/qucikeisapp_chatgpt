@@ -1,0 +1,110 @@
+name: Build, test and release Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install Android SDK packages
+        run: bash scripts/setup-android.sh
+      - name: Restore optional Firebase client configuration
+        env:
+          FIREBASE_ANDROID_CONFIG_B64: ${{ secrets.FIREBASE_ANDROID_CONFIG_B64 }}
+        run: |
+          if [[ -n "$FIREBASE_ANDROID_CONFIG_B64" ]]; then
+            umask 077
+            printf '%s' "$FIREBASE_ANDROID_CONFIG_B64" | base64 --decode > app/google-services.json
+          fi
+      - name: Build APK and run Android tests
+        env:
+          QUICKIES_VERSION_CODE: ${{ github.run_number }}
+        run: ./gradlew --no-daemon --console=plain :app:assembleRelease :app:testDebugUnitTest
+      - name: Verify backend policy and Firestore rules
+        run: |
+          mkdir -p verification
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test functions/policy.test.js | tee verification/backend-policy.tap
+          npm run test:rules | tee verification/firestore-rules.txt
+      - name: Collect build verification
+        run: |
+          mkdir -p verification/android
+          cp app/build/test-results/testDebugUnitTest/TEST-*.xml verification/android/
+          cp docs/verification/2.1-beta-local.txt verification/beta-baseline.txt
+          printf 'Commit: %s\nActions run: %s/%s/actions/runs/%s\nAndroid, backend policy and Firestore checks passed.\n' \
+            "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > verification/build.txt
+      - name: Retain test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: verification-${{ github.run_attempt }}
+          path: |
+            app/build/test-results/testDebugUnitTest/TEST-*.xml
+            verification/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Hand off unsigned APK and verification
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-build
+          overwrite: true
+          path: |
+            app/build/outputs/apk/release/app-release-unsigned.apk
+            verification/
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    name: Sign and publish
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    concurrency:
+      group: quickies-main-release
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: android-build
+          path: release-input
+      - name: Install signing tools
+        run: sdkmanager 'build-tools;36.0.0'
+      - name: Sign APK and verify certificate
+        env:
+          APK_KEYSTORE_B64: ${{ secrets.APK_KEYSTORE_B64 }}
+          APK_KEYSTORE_PASSWORD: ${{ secrets.APK_KEYSTORE_PASSWORD }}
+        run: bash scripts/sign-apk.sh
+      - name: Publish latest successful APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/publish-apk.sh

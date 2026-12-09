@@ -1,0 +1,352 @@
+package com.example.data.rss
+
+import android.net.Uri
+import android.util.Xml
+import androidx.core.text.HtmlCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.xmlpull.v1.XmlPullParser
+import java.io.StringReader
+import java.net.URI
+import java.net.URLDecoder
+import java.net.UnknownHostException
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.TimeUnit
+
+data class ParsedRssItem(
+    val canonicalHash: String,
+    val headline: String,
+    val summary: String,
+    val author: String?,
+    val originalUrl: String,
+    val imageUrl: String?,
+    val publishedAtIso: String,
+    val publishedAtMs: Long,
+    val categories: List<String> = emptyList()
+)
+
+data class RssFetchResult(
+    val feedTitle: String?,
+    val items: List<ParsedRssItem>,
+    val etag: String? = null,
+    val lastModified: String? = null,
+    val unchanged: Boolean = false
+)
+
+class RssFeedParser(
+    private val client: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .callTimeout(22, TimeUnit.SECONDS)
+        .dns(object : okhttp3.Dns {
+            override fun lookup(hostname: String) = okhttp3.Dns.SYSTEM.lookup(hostname).filterNot { address ->
+                address.isLoopbackAddress || address.isSiteLocalAddress || address.isLinkLocalAddress ||
+                    address.isAnyLocalAddress || address.isMulticastAddress ||
+                    (address.address.size == 16 && (address.address[0].toInt() and 0xfe) == 0xfc)
+            }.ifEmpty { throw UnknownHostException("Non-public feed host") }
+        })
+        .followRedirects(true)
+        .build()
+) {
+    suspend fun fetchAndParse(feedUrl: String, etag: String? = null, lastModified: String? = null): RssFetchResult = withContext(Dispatchers.IO) {
+        val validatedUrl = validateSafeHttpUrl(feedUrl)
+        val request = Request.Builder()
+            .url(validatedUrl)
+            .header("User-Agent", "QuickiesNews/1.0 (Android RSS Reader)")
+            .header("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
+            .apply {
+                etag?.let { header("If-None-Match", it) }
+                lastModified?.let { header("If-Modified-Since", it) }
+            }
+            .build()
+
+        client.newCall(request).execute().use { response ->
+            if (response.code == 304) return@withContext RssFetchResult(null, emptyList(), unchanged = true)
+            if (!response.isSuccessful) {
+                throw IllegalStateException("Feed returned HTTP ${response.code}")
+            }
+            val xmlBody = response.body?.source()?.let { source ->
+                require(!source.request(4L * 1024 * 1024 + 1)) { "Feed exceeds 4 MiB" }
+                source.readUtf8()
+            }.orEmpty()
+            if (xmlBody.isBlank()) {
+                throw IllegalStateException("Feed returned an empty response body.")
+            }
+            parseXml(xmlBody).copy(etag = response.header("ETag"), lastModified = response.header("Last-Modified"))
+        }
+    }
+
+    fun validateSafeHttpUrl(rawUrl: String): String {
+        val trimmed = rawUrl.trim()
+        val uri = Uri.parse(trimmed)
+        val scheme = uri.scheme?.lowercase(Locale.ROOT)
+        if (scheme != "https" && scheme != "http") {
+            throw IllegalArgumentException("Feed URL must use https:// or http://")
+        }
+        val host = uri.host?.lowercase(Locale.ROOT)
+            ?: throw IllegalArgumentException("Feed URL is missing a valid hostname.")
+        if (host == "localhost" || host.endsWith(".local") || host.endsWith(".internal")) {
+            throw IllegalArgumentException("Private or local network feed hosts are blocked.")
+        }
+        return trimmed
+    }
+
+    fun sanitizePlainText(raw: String?): String {
+        if (raw.isNullOrBlank()) return ""
+        val withoutScripts = raw
+            .replace(Regex("(?is)<script.*?>.*?</script>"), " ")
+            .replace(Regex("(?is)<style.*?>.*?</style>"), " ")
+        val decoded = HtmlCompat.fromHtml(withoutScripts, HtmlCompat.FROM_HTML_MODE_LEGACY).toString()
+        return decoded
+            .replace('\u00A0', ' ')
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    fun normalizeCanonicalUrl(rawUrl: String): String = canonicalArticleUrl(rawUrl)
+
+    fun computeCanonicalHash(canonicalUrl: String): String = stableArticleId(canonicalUrl)
+
+    internal fun parseXml(xml: String): RssFetchResult {
+        val parser = Xml.newPullParser().apply {
+            setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+            setInput(StringReader(xml))
+        }
+
+        var feedTitle: String? = null
+        val items = mutableListOf<ParsedRssItem>()
+        val seenHashes = mutableSetOf<String>()
+
+        var inItem = false
+        var currentTitle = ""
+        var currentDescription = ""
+        var currentContent = ""
+        var currentLink = ""
+        var currentAuthor = ""
+        var currentPubDate = ""
+        var currentImage: String? = null
+        var currentImageWidth = 0
+        var currentCategories = mutableListOf<String>()
+
+        var eventType = parser.eventType
+        while (eventType != XmlPullParser.END_DOCUMENT) {
+            when (eventType) {
+                XmlPullParser.START_TAG -> {
+                    val tag = parser.name.orEmpty().lowercase(Locale.ROOT)
+                    when {
+                        tag == "item" || tag == "entry" -> {
+                            inItem = true
+                            currentTitle = ""
+                            currentDescription = ""
+                            currentContent = ""
+                            currentLink = ""
+                            currentAuthor = ""
+                            currentPubDate = ""
+                            currentImage = null
+                            currentImageWidth = 0
+                            currentCategories = mutableListOf()
+                        }
+                        inItem -> {
+                            when (tag) {
+                                "title" -> currentTitle = safeNextText(parser)
+                                "description", "summary" -> {
+                                    val raw = safeNextText(parser)
+                                    if (currentDescription.isBlank()) currentDescription = raw
+                                    if (currentImage == null) currentImage = extractImageFromHtml(raw)
+                                }
+                                "content:encoded", "content" -> {
+                                    val raw = safeNextText(parser)
+                                    if (currentContent.isBlank()) currentContent = raw
+                                    if (currentImage == null) currentImage = extractImageFromHtml(raw)
+                                }
+                                "link" -> {
+                                    val href = parser.getAttributeValue(null, "href")
+                                    val text = safeNextText(parser)
+                                    if (currentLink.isBlank()) {
+                                        currentLink = (href ?: text).trim()
+                                    }
+                                }
+                                "author", "dc:creator", "creator" -> {
+                                    val raw = safeNextText(parser)
+                                    if (raw.isNotBlank() && currentAuthor.isBlank()) {
+                                        currentAuthor = raw
+                                    }
+                                }
+                                "pubdate", "published", "updated", "dc:date" -> {
+                                    val raw = safeNextText(parser)
+                                    if (raw.isNotBlank() && currentPubDate.isBlank()) {
+                                        currentPubDate = raw
+                                    }
+                                }
+                                "category", "dc:subject" -> {
+                                    val termAttr = parser.getAttributeValue(null, "term")
+                                    val labelAttr = parser.getAttributeValue(null, "label")
+                                    val text = sanitizePlainText(safeNextText(parser))
+                                    val candidate = listOfNotNull(termAttr, labelAttr, text)
+                                        .firstOrNull { it.isNotBlank() }
+                                        ?.trim()
+                                    if (!candidate.isNullOrBlank()) {
+                                        currentCategories.add(candidate)
+                                    }
+                                }
+                                "media:content", "media:thumbnail", "enclosure" -> {
+                                    val urlAttr = validPhotoUrl(parser.getAttributeValue(null, "url"))
+                                    val typeAttr = parser.getAttributeValue(null, "type").orEmpty()
+                                    val widthAttr = parser.getAttributeValue(null, "width")?.toIntOrNull() ?: 0
+                                    if (!urlAttr.isNullOrBlank() &&
+                                        (typeAttr.startsWith("image/") || isLikelyImageUrl(urlAttr) ||
+                                            (typeAttr.isBlank() && tag.startsWith("media:") &&
+                                                parser.getAttributeValue(null, "medium") != "video"))
+                                    ) {
+                                        val isHigherRes = widthAttr > currentImageWidth && widthAttr >= 400
+                                        if (currentImage == null || isHigherRes) {
+                                            currentImage = urlAttr.trim()
+                                            if (widthAttr > 0) currentImageWidth = widthAttr
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        tag == "title" && feedTitle == null -> {
+                            feedTitle = sanitizePlainText(safeNextText(parser))
+                        }
+                    }
+                }
+                XmlPullParser.END_TAG -> {
+                    val tag = parser.name.orEmpty().lowercase(Locale.ROOT)
+                    if ((tag == "item" || tag == "entry") && inItem) {
+                        inItem = false
+                        val cleanHeadline = sanitizePlainText(currentTitle).take(290)
+                        val rawDesc = currentDescription.ifBlank { currentContent }
+                        val cleanSummary = sanitizePlainText(rawDesc).take(2400)
+                        val canonicalUrl = normalizeCanonicalUrl(currentLink)
+                        if (cleanHeadline.isNotBlank() && canonicalUrl.isNotBlank() && currentImage != null) {
+                            val hash = computeCanonicalHash(canonicalUrl)
+                            if (seenHashes.add(hash)) {
+                                val (iso, ms) = parseDateToIsoAndMs(currentPubDate)
+                                val cleanAuthor = sanitizePlainText(currentAuthor)
+                                    .takeIf { it.isNotBlank() }
+                                    ?.take(115)
+                                items.add(
+                                    ParsedRssItem(
+                                        canonicalHash = hash,
+                                        headline = cleanHeadline,
+                                        summary = cleanSummary,
+                                        author = cleanAuthor,
+                                        originalUrl = canonicalUrl,
+                                        imageUrl = currentImage,
+                                        publishedAtIso = iso,
+                                        publishedAtMs = ms,
+                                        categories = currentCategories.distinct()
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            eventType = parser.next()
+        }
+
+        return RssFetchResult(feedTitle = feedTitle, items = items)
+    }
+
+    private fun safeNextText(parser: XmlPullParser): String {
+        return try {
+            parser.nextText().orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun extractImageFromHtml(html: String): String? {
+        val match = Regex("""<img[^>]+src\s*=\s*["'](https?://[^"']+)["']""", RegexOption.IGNORE_CASE)
+            .find(html)
+        return validPhotoUrl(match?.groupValues?.getOrNull(1)?.replace("&amp;", "&"))
+    }
+
+    private fun isLikelyImageUrl(url: String): Boolean {
+        val lower = url.substringBefore('?').lowercase(Locale.ROOT)
+        return lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") || lower.endsWith(".webp")
+    }
+
+    private fun parseDateToIsoAndMs(raw: String): Pair<String, Long> {
+        val isoFormatter = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        val trimmed = raw.trim()
+        if (trimmed.isBlank()) {
+            val now = System.currentTimeMillis()
+            return isoFormatter.format(Date(now)) to now
+        }
+        val patterns = listOf(
+            "EEE, dd MMM yyyy HH:mm:ss Z",
+            "EEE, dd MMM yyyy HH:mm:ss zzz",
+            "EEE, d MMM yyyy HH:mm:ss Z",
+            "EEE, d MMM yyyy HH:mm:ss zzz",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+            "yyyy-MM-dd HH:mm:ss"
+        )
+        for (pattern in patterns) {
+            try {
+                val fmt = SimpleDateFormat(pattern, Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                    isLenient = false
+                }
+                val parsed = fmt.parse(trimmed)
+                if (parsed != null) {
+                    return isoFormatter.format(parsed) to parsed.time
+                }
+            } catch (_: Exception) {
+                // try next pattern
+            }
+        }
+        val fallbackNow = System.currentTimeMillis()
+        return isoFormatter.format(Date(fallbackNow)) to fallbackNow
+    }
+}
+
+fun validPhotoUrl(rawUrl: String?): String? {
+    val url = rawUrl?.trim()?.toHttpUrlOrNull() ?: return null
+    return url.takeIf {
+        it.username.isEmpty() && it.password.isEmpty() && it.host.contains('.') &&
+            it.host != "localhost" && !it.host.endsWith(".local") && !it.host.endsWith(".internal")
+    }?.toString()
+}
+
+fun canonicalArticleUrl(rawUrl: String): String {
+    val uri = runCatching { URI(rawUrl.trim()) }.getOrNull() ?: return ""
+    val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return ""
+    val host = uri.host?.lowercase(Locale.ROOT) ?: return ""
+    if (scheme !in setOf("http", "https") || uri.userInfo != null) return ""
+    val port = uri.port.takeUnless { it == -1 || (scheme == "https" && it == 443) || (scheme == "http" && it == 80) }
+    val tracking = setOf("fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid")
+    val query = uri.rawQuery?.split('&')?.filterNot { field ->
+        val name = runCatching { URLDecoder.decode(field.substringBefore('='), "UTF-8") }
+            .getOrDefault(field.substringBefore('=')).lowercase(Locale.ROOT)
+        name.startsWith("utm_") || name in tracking
+    }?.joinToString("&")?.takeIf { it.isNotEmpty() }
+    return buildString {
+        append(scheme).append("://").append(host)
+        if (port != null) append(':').append(port)
+        append(uri.rawPath.ifEmpty { "/" })
+        if (query != null) append('?').append(query)
+    }
+}
+
+fun stableArticleId(canonicalUrl: String): String =
+    okio.ByteString.of(*MessageDigest.getInstance("SHA-256")
+        .digest(canonicalUrl.toByteArray(Charsets.UTF_8))).base64Url().trimEnd('=')
+
+fun articleIdentity(originalUrl: String, legacyId: String): String =
+    stableArticleId(canonicalArticleUrl(originalUrl).ifEmpty { "quickies:legacy:$legacyId" })

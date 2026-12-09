@@ -1,0 +1,91 @@
+QUICKIES 2.1 BETA
+Android implementation and verification
+December 9, 2026
+
+Delivery
+- Repository ravinderthakur0/App-quickies-mobile at base 024d8f225574dcea20d64d18083b51f2382feb87. The patch includes the entire working change. No GitHub push or Firebase deployment was made.
+- Quickies-2.1-beta-debug.apk, 31,623,058 bytes (30.16 MiB). SHA-256 B6E5B272A5A0BD682975C6A19428225A882A836ED167318F3F0DF6F88CFBF8EB. Android APK Signature Scheme v2 verified. Application ID com.aistudio.quickiesnews.krxvpz, version code 3, min SDK 24, target SDK 36. Locally debug-signed, so updating a differently signed APK requires a build with its original signing key.
+- Debug and release BuildConfig contain empty Telegram values by default. The existing hidden developer delivery helper remains available when the developer supplies the existing .env values and builds with -PquickiesDeveloperApkDelivery=true. No Telegram delivery was sent during testing.
+
+Implemented
+- Guest startup into My Feed and optional existing Google sign-in through Profile. Added three compact nav icons, playback-gated radio bars, folding newspaper panels, selected underline and the deep-red reading palette.
+- Photo-first story cards with publisher, story menu, fixed metadata and action footer. Coil validates photos on demand, retries once, and preloads nearby cards. Missing or failed photos are excluded from the visible feed. Reading and AI analysis use measured Compose scrolling inside the existing pager.
+- Canadian direct RSS, configurable public feed sources, conditional HTTP requests, bounded refresh, image cache, WorkManager, incremental Room updates and a version 1-to-2 migration. Regular article retention and limits are independent of saved articles. Existing cloud bookmarks are imported into Room once per signed-in account when Firebase is available.
+- Canonical URL SHA-256 IDs, bounded story comparisons, alternate coverage, local recommendations, local reading and reaction history, and a bounded global engagement queue. Firebase receives engagement IDs and events rather than article content. Ads use a distinct native item and bypass editorial actions.
+- A shared master prompt, ChatGPT/Perplexity/Grok launch menu, local custom prompt settings, and an in-card Quickies Intelligence panel with structured rendering and a locally cached completed analysis. The callable streams Gemini responses, validates inputs and App Check, deduplicates requests, limits fallback to one eligible attempt, and reserves quota before provider calls. Free beta is the supported billing mode. The future coin setting leaves requests paused.
+- Admin settings for public RSS, refresh and cache, recommendation, engagements, ad cadence, provider selection, AI limits and future options. Admin and backend data are protected separately from guest-readable configuration.
+
+Reused
+- Native Android application and signing setup, Compose shell and pagers, StoryCluster and RSS categorization, Room cache and bookmark/favourite entities, Coil, OkHttp, Firebase project and existing Credential Manager sign-in flow, radio controller and media service, Admin Console and APK delivery helper. The old RSS ZIP was inspected for compatibility. Its Next.js code was not imported.
+
+Tests executed
+- Gradle :app:assembleDebug :app:testDebugUnitTest :app:generateReleaseBuildConfig with Java 21 and Gradle 9.3.1. Successful. Android JVM/Robolectric tests 9 passed. Covered URL normalization, full SHA-256, distinct developments, recommendation scoring, retention, advertisement anchors, real RSS XML parsing and the no-photo filter, migration of bookmark IDs, and preservation of radio favourites.
+- Node policy tests 4 passed. Covered fail-closed limits, deduplication keys, mutually exclusive reactions with idempotent events, and bounded fallback. The callable module loaded with its locked dependencies. The production dependency audit reported zero known vulnerabilities.
+- Firebase local Firestore rules emulator 6 passed. Covered guest reads, verified admin access, account isolation, protected quotas and engagement records, and rejection of published stories without a photo.
+- Android API 36 emulator smoke test passed for direct My Feed with a live photo, nav and footer actions, the three external provider menu entries, local reaction actions, Profile settings, a saved bookmark through APK update, vertical story swiping, and reopening an existing cached article with its photo while offline. The intelligence panel kept the photo and handled the missing backend without interrupting news. Android dispatched browser intents to all three provider hosts. These runs did not verify how each website handled the encoded prompt or a live Gemini response.
+- A fresh installation on the Play Store-enabled Android 36 emulator displayed Google's native Google Ads test creative with Advertisement attribution and an INSTALL CTA. Editorial controls were absent from the sponsored card and vertical swiping resumed editorial news. The default six-story cadence passed the insertion unit test. A Google APIs-only emulator rejected the test creative's click actions, and editorial swiping continued.
+- Radio playback passed on the emulator. Android reported an active Quickies MediaPlayer while foregrounded and after pressing Home. Pixel comparisons showed the radio bars moving during playback and staying static after pause.
+- Signed APK verified with apksigner. Git diff --check passed and the patch reverse-application check matched the workspace.
+
+Firebase setup, pending approval
+1. Use the existing Firebase project and Android app ID above. Supply its existing app/google-services.json. Register the intended signing SHA fingerprints and enable Google and Anonymous Authentication. Register debug App Check tokens for testing and complete the existing production App Check provider setup.
+2. Deploy the patch's Firestore rules to the existing named database ai-studio-android-quickies-bfc94563-431e-4789-b1a4-e04417eac82a. Deploy the Node 22 callables explainStory, recordEngagement and readPopularity to us-central1. Use the existing project explicitly. Cloud Functions and Secret Manager can require the Blaze plan.
+3. Create the Secret Manager secret QUICKIES_GEMINI_API_KEY for the Functions service account. Preserve the named database setting QUICKIES_FIRESTORE_DATABASE unless the deployment uses a different database. Populate public_config/editorial and public_config/rss through the Admin Console with approved sources. Enable engagement after App Check and the callable smoke test. Configure Firestore TTL field expiresAt on ai_responses, ai_user_quota, ai_spending and engagement_rate.
+4. Seed backend_config/ai with enabled=false and billingMode=FREE_BETA. Use gemini-3.5-flash-lite as primary and gemini-3.6-flash as fallback. Set the daily per-reader quota, globalDailySpendMicros, maxOutputTokens, timeoutMs, retryLimit and masterPromptVersion before enabling. The price reservation is conservative and assumes a dedicated Gemini project. Grounded requests additionally reserve USD 42 per application day for two possible 1,500-query provider windows. Leave the provider query quota at or below that limit. This bounds provider usage charged by the app under those assumptions. Cloud Functions, Firestore and other infrastructure charges are separate.
+5. For a grounded rollout, confirm Google's permissions for storing reader-specific analysis and Search Suggestions in history before setting QUICKIES_GROUNDED_HISTORY_APPROVED=true and grounding=true. The backend otherwise keeps that configuration paused. A separately approved AI evaluation can use grounding=false. The application uses official Google Search grounding when enabled and shows the returned Search Suggestions. Complete a live streaming, caching, citation rendering and fallback smoke test on the configured project.
+
+AdMob setup, pending approval
+- The debug APK uses Google's sample app ID and native test unit. Native rendering and attribution passed on a Play Store-enabled emulator. The production account still needs consent and AdChoices validation. For production, supply the real app ID and native unit ID, publish the account's UMP privacy messages, configure test devices, and approve the production ad build. The current code requests only debug test ads.
+- Obtain explicit redistribution and photograph permissions for any sources used in a public release. Public RSS availability alone does not establish those rights.
+
+References
+- Google Search grounding https://ai.google.dev/gemini-api/docs/google-search
+- Gemini API terms https://ai.google.dev/gemini-api/terms
+- Native test units https://developers.google.com/admob/android/test-ads
+- UMP https://developers.google.com/admob/android/privacy
+- Firestore TTL https://cloud.google.com/sdk/gcloud/reference/firestore/fields/ttls/update
+- Global News RSS and licensing https://globalnews.ca/pages/feeds/ and https://globalnews.ca/pages/global-news-licensing-requests/
+
+MODIFIED FILES (25)
+.env.example
+app/build.gradle.kts
+app/src/main/AndroidManifest.xml
+app/src/main/java/com/example/MainActivity.kt
+app/src/main/java/com/example/data/ai/QuickiesAiPlusService.kt
+app/src/main/java/com/example/data/local/QuickiesDatabase.kt
+app/src/main/java/com/example/data/repository/QuickiesRepository.kt
+app/src/main/java/com/example/data/rss/PublicRssFeedService.kt
+app/src/main/java/com/example/data/rss/RssFeedParser.kt
+app/src/main/java/com/example/data/rss/StoryClusterEngine.kt
+app/src/main/java/com/example/firebase/GoogleAuthHelper.kt
+app/src/main/java/com/example/model/QuickiesModels.kt
+app/src/main/java/com/example/ui/components/StoryReadingCard.kt
+app/src/main/java/com/example/ui/screens/AdminConsoleScreen.kt
+app/src/main/java/com/example/ui/screens/NewsFeedScreen.kt
+app/src/main/java/com/example/ui/screens/ProfileScreen.kt
+app/src/main/java/com/example/ui/screens/QuickiesAppShell.kt
+app/src/main/java/com/example/ui/screens/StoryDetailsSheet.kt
+app/src/main/java/com/example/ui/theme/Color.kt
+app/src/main/java/com/example/ui/viewmodel/QuickiesViewModel.kt
+app/src/test/java/com/example/ExampleRobolectricTest.kt
+firebase.json
+firestore.rules
+firestore.test.js
+gradle/libs.versions.toml
+
+NEW FILES (15)
+app/src/main/java/com/example/QuickiesApplication.kt
+app/src/main/java/com/example/data/repository/NewsRefreshWorker.kt
+app/src/main/java/com/example/data/repository/ReaderPreferences.kt
+app/src/main/java/com/example/model/BetaSettings.kt
+app/src/main/java/com/example/ui/components/NativeFeedAds.kt
+app/src/main/res/drawable/provider_chatgpt.xml
+app/src/main/res/drawable/provider_grok.xml
+app/src/main/res/drawable/provider_perplexity.xml
+app/src/test/java/com/example/BetaPoliciesTest.kt
+functions/index.js
+functions/master-prompt.txt
+functions/package-lock.json
+functions/package.json
+functions/policy.js
+functions/policy.test.js

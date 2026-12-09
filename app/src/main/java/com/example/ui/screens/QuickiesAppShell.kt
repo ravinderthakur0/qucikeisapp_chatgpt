@@ -1,0 +1,549 @@
+package com.example.ui.screens
+
+import android.Manifest
+import android.provider.Settings
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import kotlin.math.PI
+import kotlin.math.sin
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import coil.imageLoader
+import com.example.ui.components.rememberAdConsent
+import com.example.model.BottomTab
+import com.example.model.RadioStation
+import com.example.model.toRadioStation
+import com.example.radio.RadioPlaybackController
+import com.example.radio.RadioPlaybackState
+import com.example.ui.theme.MapleCrimson
+import com.example.ui.theme.QuickiesChromeBlack
+import com.example.ui.theme.QuickiesChromeBorder
+import com.example.ui.theme.QuickiesChromeMuted
+import com.example.ui.theme.QuickiesChromeOnPrimary
+import com.example.ui.theme.QuickiesChromeSurface
+import com.example.ui.viewmodel.QuickiesViewModel
+
+@OptIn(coil.annotation.ExperimentalCoilApi::class)
+@Composable
+fun QuickiesAppShell(
+    viewModel: QuickiesViewModel,
+    onSignOut: () -> Unit,
+    onRequestSignIn: () -> Unit
+) {
+    val context = LocalContext.current
+    val tabState = rememberSaveableStateHolder()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
+    val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
+    val darkCardTheme by viewModel.darkCardTheme.collectAsStateWithLifecycle()
+    val clustersByCategoryState by viewModel.clustersByCategoryState.collectAsStateWithLifecycle()
+    val isRefreshingFeed by viewModel.isRefreshingFeed.collectAsStateWithLifecycle()
+    val offlineBanner by viewModel.offlineBanner.collectAsStateWithLifecycle()
+    val savedArticles by viewModel.savedArticles.collectAsStateWithLifecycle()
+    val favoriteStationsCloud by viewModel.favoriteStations.collectAsStateWithLifecycle()
+    val favoriteStationsLocal by viewModel.localFavoriteStations.collectAsStateWithLifecycle()
+    val appConfig by viewModel.appConfig.collectAsStateWithLifecycle()
+    val betaSettings by viewModel.betaSettings.collectAsStateWithLifecycle()
+    LaunchedEffect(appConfig.backgroundRefreshMinutes) {
+        context.getSharedPreferences("quickies_beta", android.content.Context.MODE_PRIVATE).edit()
+            .putLong("background_refresh_minutes", appConfig.backgroundRefreshMinutes).apply()
+        com.example.data.repository.NewsRefreshWorker.schedule(context, appConfig.backgroundRefreshMinutes)
+    }
+    val adConsent by rememberAdConsent(appConfig.adsEnabled)
+    val radioDirectory by viewModel.radioDirectory.collectAsStateWithLifecycle()
+    val playbackState by RadioPlaybackController.state.collectAsStateWithLifecycle()
+    val detailCluster by viewModel.detailCluster.collectAsStateWithLifecycle()
+    val detailInitialTab by viewModel.detailInitialTab.collectAsStateWithLifecycle()
+    val archiveFilter by viewModel.archiveFilter.collectAsStateWithLifecycle()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.refreshWhileForeground() }
+    }
+    val customPrompt by viewModel.customAiPrompt.collectAsStateWithLifecycle()
+    val aiArticleId by viewModel.aiArticleId.collectAsStateWithLifecycle()
+    val reactions by viewModel.reactions.collectAsStateWithLifecycle()
+    val hidden by viewModel.hiddenArticles.collectAsStateWithLifecycle()
+    val aiState by viewModel.aiState.collectAsStateWithLifecycle()
+    val isAdmin by viewModel.isAdmin.collectAsStateWithLifecycle()
+    val showAdminConsole by viewModel.showAdminConsole.collectAsStateWithLifecycle()
+    val adminFeeds by viewModel.adminFeeds.collectAsStateWithLifecycle()
+    val adminArticles by viewModel.adminArticles.collectAsStateWithLifecycle()
+    val adminBusy by viewModel.adminBusy.collectAsStateWithLifecycle()
+    val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
+
+    var pendingPlayStation by remember { mutableStateOf<RadioStation?>(null) }
+    var notificationPermAsked by remember { mutableStateOf(false) }
+
+    val notificationPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        pendingPlayStation?.let { RadioPlaybackController.playStation(context, it) }
+        pendingPlayStation = null
+    }
+
+    fun startStationWithNotificationCheck(station: RadioStation) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationPermAsked) {
+            notificationPermAsked = true
+            pendingPlayStation = station
+            notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            RadioPlaybackController.playStation(context, station)
+        }
+    }
+
+    LaunchedEffect(snackbarMessage) {
+        val msg = snackbarMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.consumeSnackbar()
+        }
+    }
+
+    if (showAdminConsole && isAdmin) {
+        AdminConsoleScreen(
+            feeds = adminFeeds,
+            articles = adminArticles,
+            appConfig = appConfig,
+            busy = adminBusy,
+            onClose = { viewModel.closeAdminConsole() },
+            onAddFeed = { name, url, cat, mode, img, credit ->
+                viewModel.addFeedAndOptionallyTest(name, url, cat, mode, img, credit)
+            },
+            onUpdateFeed = { id, name, url, cat, mode, enabled, img, credit ->
+                viewModel.updateFeed(id, name, url, cat, mode, enabled, img, credit)
+            },
+            onTestFeedUrl = { url, cb -> viewModel.testFeedUrl(url, cb) },
+            onToggleFeedEnabled = { viewModel.toggleFeedEnabled(it) },
+            onDeleteFeed = { viewModel.deleteFeed(it) },
+            onRefreshFeed = { viewModel.refreshFeed(it) },
+            onRefreshAllFeeds = { viewModel.refreshAllEnabledFeeds() },
+            onApproveArticle = { viewModel.approveArticle(it) },
+            onUnpublishArticle = { viewModel.unpublishArticle(it) },
+            onDeleteArticle = { viewModel.deleteArticle(it) },
+            onCreateManualStory = { h, s, c, p, a, cr, u, img, showImg, pubNow, spon ->
+                viewModel.createManualStory(h, s, c, p, a, cr, u, img, showImg, pubNow, spon)
+            },
+            betaSettings = betaSettings,
+            onSaveSettings = viewModel::saveBetaSettings
+        )
+        return
+    }
+
+    val savedArticleIds = remember(savedArticles) {
+        savedArticles.flatMap { listOf(it.articleId, it.originalUrl) }.toSet()
+    }
+    val mergedFavoriteStations = remember(favoriteStationsCloud, favoriteStationsLocal) {
+        if (favoriteStationsCloud.isNotEmpty()) {
+            favoriteStationsCloud.map { it.toRadioStation() }
+        } else {
+            favoriteStationsLocal
+        }
+    }
+    val favoriteStationIds = remember(mergedFavoriteStations) {
+        mergedFavoriteStations.map { it.stationUuid }.toSet()
+    }
+
+    Scaffold(
+        containerColor = QuickiesChromeBlack,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        bottomBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(QuickiesChromeBlack)
+            ) {
+                // Compact persistent radio mini-player docked above bottom bar while browsing Feed & Profile
+                AnimatedVisibility(
+                    visible = playbackState.activeStation != null && selectedTab != BottomTab.RADIO
+                ) {
+                    playbackState.activeStation?.let { activeStation ->
+                        RadioMiniPlayerBar(
+                            station = activeStation,
+                            playbackState = playbackState,
+                            onTapBar = { viewModel.selectTab(BottomTab.RADIO) },
+                            onTogglePlayPause = { RadioPlaybackController.togglePlayPause(context) },
+                            onStop = { RadioPlaybackController.stop(context) }
+                        )
+                    }
+                }
+
+                // SLEEK, COMPACT ICON-ONLY TRUE AMOLED (#000000) BOTTOM NAVIGATION BAR
+                QuickiesCompactIconBottomBar(
+                    selectedTab = selectedTab,
+                    radioPlaying = playbackState.playing,
+                    onSelectTab = { viewModel.selectTab(it) }
+                )
+            }
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(QuickiesChromeBlack)
+                .padding(innerPadding)
+                .statusBarsPadding()
+        ) {
+            when (selectedTab) {
+                BottomTab.RADIO -> {
+                    RadioScreen(
+                        directoryState = radioDirectory,
+                        playbackState = playbackState,
+                        favoriteStations = mergedFavoriteStations,
+                        favoriteIds = favoriteStationIds,
+                        onQueryChange = { viewModel.updateRadioQuery(it) },
+                        onSelectWorldwide = { viewModel.toggleRadioWorldwide(it) },
+                        onSelectFavoritesOnly = { viewModel.toggleRadioFavoritesFilter(it) },
+                        onRetryDirectory = { viewModel.reloadRadioStations() },
+                        onPlayStation = { startStationWithNotificationCheck(it) },
+                        onToggleFavorite = { viewModel.toggleFavoriteStation(it) },
+                        onDismissPlaybackError = { RadioPlaybackController.clearError() }
+                    )
+                }
+                BottomTab.NEWS -> tabState.SaveableStateProvider("news") {
+                    NewsFeedScreen(
+                        clustersByCategoryState = clustersByCategoryState,
+                        selectedCategory = selectedCategory,
+                        darkCardTheme = darkCardTheme,
+                        savedArticleIds = savedArticleIds,
+                        offlineMode = offlineBanner,
+                        adEnabled = appConfig.adsEnabled && adConsent,
+                        adFrequency = appConfig.adFrequency.toInt(),
+                        aiState = aiState,
+                        aiArticleId = aiArticleId,
+                        customPrompt = customPrompt,
+                        providers = appConfig.externalAiProviders,
+                        masterPrompt = appConfig.masterPrompt,
+                        intelligenceEnabled = appConfig.aiPlusEnabled,
+                        reactions = reactions,
+                        hiddenArticles = hidden,
+                        onReaction = viewModel::reactToArticle,
+                        onSignal = viewModel::recordReadingSignal,
+                        onAi = viewModel::runQuickiesAiPlus,
+                        onSelectCategory = { viewModel.selectCategory(it) },
+                        onRefreshFeed = { viewModel.refreshPublicLiveRss(userTriggered = true) },
+                        onToggleSave = { viewModel.toggleSave(it) },
+                        onOpenDetails = { cluster, tab -> viewModel.openStoryDetails(cluster, tab) }
+                    )
+                }
+                BottomTab.PROFILE -> {
+                    ProfileScreen(
+                        isAuthenticated = viewModel.isAuthenticated,
+                        isAdmin = isAdmin,
+                        darkCardTheme = darkCardTheme,
+                        isRefreshingFeed = isRefreshingFeed,
+                        savedArticles = savedArticles,
+                        radioFavorites = mergedFavoriteStations,
+                        onOpenRadioFavorites = {
+                            viewModel.toggleRadioFavoritesFilter(true)
+                            viewModel.selectTab(BottomTab.RADIO)
+                        },
+                        customPrompt = customPrompt,
+                        onSavePrompt = viewModel::saveCustomAiPrompt,
+                        onClearCache = { viewModel.clearReadingCache(); context.imageLoader.diskCache?.clear(); context.imageLoader.memoryCache?.clear() },
+                        onResetPersonalization = viewModel::resetPersonalization,
+                        onFavoriteCategory = viewModel::favorCategory,
+                        onToggleCardTheme = { viewModel.toggleCardTheme() },
+                        onRefreshFeed = { viewModel.refreshPublicLiveRss(userTriggered = true) },
+                        onSignIn = onRequestSignIn,
+                        onSignOut = onSignOut,
+                        onOpenAdmin = { viewModel.openAdminConsole() },
+                        onRemoveSaved = { viewModel.toggleSave(it) },
+                        onOpenDetails = { viewModel.openStoryDetailsForArticle(it) }
+                    )
+                }
+            }
+        }
+    }
+
+    // Story Coverage & Details Bottom Sheet (All Sources | Free Archive | AI Plus | ChatGPT)
+    val activeCluster = detailCluster
+    if (activeCluster != null) {
+        val archiveMatches = remember(activeCluster, archiveFilter, clustersByCategoryState) {
+            viewModel.searchArchive(activeCluster.leadArticle, archiveFilter)
+        }
+        StoryDetailsSheet(
+            cluster = activeCluster,
+            initialTab = detailInitialTab,
+            customPrompt = customPrompt,
+            providers = appConfig.externalAiProviders,
+            masterPrompt = appConfig.masterPrompt,
+            archiveFilter = archiveFilter,
+            archiveMatches = archiveMatches,
+            aiState = if (aiArticleId == activeCluster.leadArticle.id) aiState else com.example.model.AiExplainState.Idle,
+            onDismiss = { viewModel.closeStoryDetails() },
+            onUpdateArchiveFilter = { viewModel.updateArchiveFilter(it) },
+            onRunAiPlus = { viewModel.runQuickiesAiPlus(activeCluster.leadArticle) }
+        )
+    }
+}
+
+@Composable
+private fun RadioMiniPlayerBar(
+    station: RadioStation,
+    playbackState: RadioPlaybackState,
+    onTapBar: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onStop: () -> Unit
+) {
+    Surface(
+        color = QuickiesChromeSurface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onTapBar)
+            .testTag("radio_mini_player")
+    ) {
+        Column {
+            HorizontalDivider(color = QuickiesChromeBorder)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(if (playbackState.playing) MapleCrimson else QuickiesChromeMuted)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = station.name,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            color = QuickiesChromeOnPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = when {
+                            playbackState.buffering -> "Connecting…"
+                            playbackState.playing -> "Live · ${station.country}"
+                            !playbackState.errorMessage.isNullOrBlank() -> "Stream unavailable"
+                            else -> "Paused · Tap to open Radio"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(color = QuickiesChromeMuted),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(
+                    onClick = onTogglePlayPause,
+                    modifier = Modifier.testTag("mini_player_toggle")
+                ) {
+                    if (playbackState.buffering) {
+                        CircularProgressIndicator(
+                            color = MapleCrimson,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (playbackState.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = if (playbackState.playing) "Pause radio" else "Resume radio",
+                            tint = QuickiesChromeOnPrimary
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onStop,
+                    modifier = Modifier.testTag("mini_player_stop")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = "Stop radio",
+                        tint = QuickiesChromeMuted
+                    )
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun QuickiesCompactIconBottomBar(
+    selectedTab: BottomTab,
+    radioPlaying: Boolean,
+    onSelectTab: (BottomTab) -> Unit
+) {
+    val resolver = LocalContext.current.contentResolver
+    val reduceMotion = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    val fold = remember { Animatable(1f) }
+    LaunchedEffect(selectedTab, reduceMotion) {
+        fold.snapTo(1f)
+        if (selectedTab == BottomTab.NEWS && !reduceMotion) {
+            fold.animateTo(0f, tween(270))
+            fold.animateTo(1f, tween(380))
+        }
+    }
+    val wave = if (radioPlaying && !reduceMotion) {
+        val transition = rememberInfiniteTransition(label = "Radio wave")
+        transition.animateFloat(
+            0f, 1f,
+            infiniteRepeatable(tween(720, easing = LinearEasing), RepeatMode.Restart),
+            label = "Wave position"
+        )
+    } else null
+
+    Column(Modifier.fillMaxWidth().background(QuickiesChromeBlack).navigationBarsPadding()) {
+        HorizontalDivider(color = QuickiesChromeBorder, thickness = 0.75.dp)
+        Row(Modifier.fillMaxWidth().height(48.dp).selectableGroup()) {
+            CompactIconNavItem(
+                "Live Radio", selectedTab == BottomTab.RADIO, { onSelectTab(BottomTab.RADIO) },
+                "bottom_tab_radio", Modifier.weight(1f)
+            ) {
+                Canvas(Modifier.size(25.dp)) {
+                    val center = size.height / 2
+                    repeat(5) { index ->
+                        val x = size.width * (index + 1) / 6
+                        val half = if (wave == null) {
+                            size.height * if (index % 2 == 0) 0.20f else 0.29f
+                        } else {
+                            val phase = (wave.value + index * 0.17) * 2 * PI
+                            size.height * (0.24 + 0.17 * sin(phase)).toFloat()
+                        }
+                        drawLine(MapleCrimson, Offset(x, center - half), Offset(x, center + half), 2.dp.toPx(), StrokeCap.Round)
+                    }
+                }
+            }
+            CompactIconNavItem(
+                "My Feed", selectedTab == BottomTab.NEWS, { onSelectTab(BottomTab.NEWS) },
+                "bottom_tab_news", Modifier.weight(1f)
+            ) { tint ->
+                Canvas(Modifier.size(26.dp)) {
+                    val center = size.width / 2
+                    val line = 1.55.dp.toPx()
+                    for (direction in listOf(-1, 1)) {
+                        val openness = if (direction < 0) fold.value else fold.value * fold.value
+                        val edge = center + direction * center * (0.25f + 0.63f * openness)
+                        val foldLift = (1f - openness) * size.height * 0.16f
+                        val panel = Path().apply {
+                            moveTo(center, size.height * 0.23f)
+                            lineTo(edge, size.height * 0.15f + direction * foldLift)
+                            lineTo(edge, size.height * 0.76f + direction * foldLift)
+                            lineTo(center, size.height * 0.84f)
+                            close()
+                        }
+                        drawPath(panel, tint, style = Stroke(line))
+                        for (row in 0..2) {
+                            val y = size.height * (0.36f + row * 0.12f)
+                            drawLine(tint, Offset(center + (edge - center) * .24f, y),
+                                Offset(center + (edge - center) * .74f, y + direction * foldLift * .7f), line, StrokeCap.Round)
+                        }
+                    }
+                }
+            }
+            CompactIconNavItem(
+                "Profile", selectedTab == BottomTab.PROFILE, { onSelectTab(BottomTab.PROFILE) },
+                "bottom_tab_profile", Modifier.weight(1f)
+            ) { tint ->
+                Canvas(Modifier.size(24.dp)) {
+                    val line = 1.65.dp.toPx()
+                    drawCircle(tint, size.width * .15f, Offset(size.width * .5f, size.height * .31f), style = Stroke(line))
+                    val shoulders = Path().apply {
+                        moveTo(size.width * .15f, size.height * .83f)
+                        cubicTo(size.width * .16f, size.height * .54f, size.width * .84f, size.height * .54f,
+                            size.width * .85f, size.height * .83f)
+                    }
+                    drawPath(shoulders, tint, style = Stroke(line, cap = StrokeCap.Round))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactIconNavItem(
+    description: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier,
+    icon: @Composable (androidx.compose.ui.graphics.Color) -> Unit
+) {
+    Box(
+        modifier = modifier.height(48.dp)
+            .selectable(selected = selected, onClick = onClick, role = Role.Tab)
+            .semantics { contentDescription = description }
+            .testTag(testTag),
+        contentAlignment = Alignment.Center
+    ) {
+        icon(if (selected) QuickiesChromeOnPrimary else QuickiesChromeMuted)
+        if (selected) {
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp)
+                .size(width = 15.dp, height = 2.dp).background(MapleCrimson, CircleShape))
+        }
+    }
+}

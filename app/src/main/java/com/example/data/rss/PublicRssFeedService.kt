@@ -1,0 +1,120 @@
+package com.example.data.rss
+
+import com.example.model.Article
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+
+data class PublicRssSource(
+    val id: String,
+    val publisher: String,
+    val url: String,
+    val defaultCategory: String,
+    val creditText: String,
+    val region: String = "Canada",
+    val priority: Int = 50,
+    val enabled: Boolean = true
+)
+
+class PublicRssFeedService(
+    private val parser: RssFeedParser = RssFeedParser()
+) {
+    val defaultSources = listOf(
+        PublicRssSource(
+            id = "cbc_canada",
+            publisher = "CBC Canada",
+            url = "https://www.cbc.ca/webfeed/rss/rss-canada",
+            defaultCategory = "Canada",
+            creditText = "Source: CBC News Canada"
+        ),
+        PublicRssSource(
+            id = "cbc_politics",
+            publisher = "CBC Politics",
+            url = "https://www.cbc.ca/webfeed/rss/rss-politics",
+            defaultCategory = "Politics",
+            creditText = "Source: CBC Politics"
+        ),
+        PublicRssSource(
+            id = "cbc_business",
+            publisher = "CBC Business",
+            url = "https://www.cbc.ca/webfeed/rss/rss-business",
+            defaultCategory = "Finance",
+            creditText = "Source: CBC Business"
+        ),
+        PublicRssSource(
+            id = "cbc_sports",
+            publisher = "CBC Sports",
+            url = "https://www.cbc.ca/webfeed/rss/rss-sports",
+            defaultCategory = "Sports",
+            creditText = "Source: CBC Sports"
+        ),
+        PublicRssSource(
+            id = "cbc_tech",
+            publisher = "CBC Tech",
+            url = "https://www.cbc.ca/webfeed/rss/rss-technology",
+            defaultCategory = "Tech",
+            creditText = "Source: CBC Technology"
+        ),
+        PublicRssSource(
+            id = "global_news",
+            publisher = "Global News",
+            url = "https://globalnews.ca/canada/feed/",
+            defaultCategory = "Canada",
+            creditText = "Source: Global News Canada"
+        )
+    )
+
+    suspend fun fetchLiveMultiSourceFeed(
+        sources: List<PublicRssSource>,
+        validators: (PublicRssSource) -> Pair<String?, String?>,
+        storeResponse: suspend (PublicRssSource, RssFetchResult, List<Article>) -> Unit
+    ): Boolean = coroutineScope {
+        val permits = Semaphore(4)
+        sources.filter { it.enabled }.sortedByDescending { it.priority }.take(32).map { source ->
+            async {
+                try {
+                    permits.withPermit {
+                        val (etag, modified) = validators(source)
+                        val result = parser.fetchAndParse(source.url, etag, modified)
+                        val articles = result.items.take(150).map { item ->
+                            val autoCategory = RssCategorizer.classify(
+                            headline = item.headline,
+                            summary = item.summary,
+                            rawCategories = item.categories,
+                            feedDefaultCategory = source.defaultCategory
+                        )
+                        Article(
+                            id = item.canonicalHash,
+                            headline = item.headline,
+                            summary = item.summary,
+                            category = autoCategory,
+                            publisher = source.publisher,
+                            author = item.author,
+                            creditText = source.creditText,
+                            originalUrl = item.originalUrl,
+                            canonicalHash = item.canonicalHash,
+                            imageUrl = item.imageUrl,
+                            showImage = !item.imageUrl.isNullOrBlank(),
+                            feedId = source.id,
+                            status = "published",
+                            sponsored = false,
+                            publishedAtIso = item.publishedAtIso,
+                            publishedAtMs = item.publishedAtMs,
+                            localPreview = false
+                        )
+                    }
+                        storeResponse(source, result, articles)
+                        result.unchanged || articles.isNotEmpty()
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    false
+                }
+            }
+        }.awaitAll().any { it }
+    }
+}

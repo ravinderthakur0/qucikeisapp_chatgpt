@@ -1,0 +1,315 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVE HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+             'email' in request.auth.token &&
+             'email_verified' in request.auth.token &&
+             request.auth.token.email == 'preetythakur1992@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidCategory(cat) {
+      return cat is string && cat in ['Canada', 'Politics', 'Finance', 'Business', 'Tech', 'Climate', 'Sports', 'Culture', 'World'];
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidOptionalInt(data, key, minVal, maxVal) {
+      return !(key in data) || data[key] == null || (data[key] is int && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+
+    function isValidArticle(data) {
+      return data.headline is string && data.headline.size() >= 1 && data.headline.size() <= 300 &&
+             data.summary is string && data.summary.size() <= 2500 &&
+             isValidCategory(data.category) &&
+             data.publisher is string && data.publisher.size() >= 1 && data.publisher.size() <= 120 &&
+             isValidOptionalString(data, 'author', 120) &&
+             isValidOptionalString(data, 'creditText', 200) &&
+             data.originalUrl is string && data.originalUrl.size() >= 1 && data.originalUrl.size() <= 1000 &&
+             data.canonicalHash is string && data.canonicalHash.size() >= 1 && data.canonicalHash.size() <= 128 &&
+             isValidOptionalString(data, 'imageUrl', 1000) &&
+             data.showImage is bool &&
+             (data.status != 'published' || (data.showImage && data.imageUrl is string && data.imageUrl.matches('^https?://.+'))) &&
+             isValidOptionalString(data, 'feedId', 128) &&
+             data.status is string && data.status in ['review', 'published', 'unpublished'] &&
+             data.sponsored is bool &&
+             data.publishedAtIso is string && data.publishedAtIso.size() >= 1 && data.publishedAtIso.size() <= 64 &&
+             data.publishedAtMs is int && data.publishedAtMs >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRssFeed(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             data.url is string && data.url.size() >= 8 && data.url.size() <= 1000 &&
+             data.url.matches('^https?://.*') &&
+             isValidCategory(data.category) &&
+             data.publishMode is string && data.publishMode in ['review', 'auto'] &&
+             data.enabled is bool &&
+             data.showImages is bool &&
+             isValidOptionalString(data, 'creditText', 200) &&
+             data.importedCount is int && data.importedCount >= 0 && data.importedCount <= 1000000 &&
+             isValidOptionalInt(data, 'lastRefreshAtMs', 0, 9999999999999) &&
+             isValidOptionalInt(data, 'lastSuccessAtMs', 0, 9999999999999) &&
+             isValidOptionalString(data, 'lastError', 500) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAppConfig(data) {
+      return data.aiPlusEnabled is bool &&
+             data.dailyAiLimit is int && data.dailyAiLimit >= 1 && data.dailyAiLimit <= 500 &&
+             data.sponsorshipsEnabled is bool &&
+             isValidOptionalString(data, 'sponsorLabel', 80) &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdminMember(data) {
+      return data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+             data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             isValidOptionalString(data, 'displayName', 100) &&
+             data.darkCardTheme is bool &&
+             data.plusPlan is string && data.plusPlan in ['free', 'monthly', 'annual'] &&
+             data.dailyAiDate is string && data.dailyAiDate.size() <= 20 &&
+             data.dailyAiUsed is int && data.dailyAiUsed >= 0 && data.dailyAiUsed <= 500 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSavedArticle(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.articleId is string && isValidId(data.articleId) &&
+             data.headline is string && data.headline.size() >= 1 && data.headline.size() <= 300 &&
+             data.summary is string && data.summary.size() <= 2500 &&
+             isValidCategory(data.category) &&
+             data.publisher is string && data.publisher.size() >= 1 && data.publisher.size() <= 120 &&
+             isValidOptionalString(data, 'author', 120) &&
+             isValidOptionalString(data, 'creditText', 200) &&
+             data.originalUrl is string && data.originalUrl.size() >= 1 && data.originalUrl.size() <= 1000 &&
+             isValidOptionalString(data, 'imageUrl', 1000) &&
+             data.showImage is bool &&
+             data.publishedAtIso is string && data.publishedAtIso.size() >= 1 && data.publishedAtIso.size() <= 64 &&
+             data.publishedAtMs is int && data.publishedAtMs >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidFavoriteStation(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.stationUuid is string && isValidId(data.stationUuid) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 150 &&
+             data.streamUrl is string && data.streamUrl.size() >= 8 && data.streamUrl.size() <= 1000 &&
+             data.country is string && data.country.size() <= 100 &&
+             isValidOptionalString(data, 'state', 100) &&
+             isValidOptionalString(data, 'tags', 250) &&
+             isValidOptionalString(data, 'favicon', 1000) &&
+             isValidOptionalString(data, 'codec', 40) &&
+             data.bitrate is int && data.bitrate >= 0 && data.bitrate <= 2000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- COLLECTION RULES ---
+
+    match /articles/{articleId} {
+      // Readers can only read status == 'published'; admins can read all statuses
+      allow get: if isValidId(articleId) && (existing().status == 'published' || isAdmin());
+      allow list: if isAdmin() || (request.query.limit <= 100 && existing().status == 'published');
+
+      allow create: if isSignedIn() &&
+                       isValidId(articleId) &&
+                       isValidArticle(incoming()) &&
+                       incoming().keys().hasAll(['headline', 'summary', 'category', 'publisher', 'originalUrl', 'canonicalHash', 'showImage', 'status', 'sponsored', 'publishedAtIso', 'publishedAtMs', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['headline', 'summary', 'category', 'publisher', 'author', 'creditText', 'originalUrl', 'canonicalHash', 'imageUrl', 'showImage', 'feedId', 'status', 'sponsored', 'publishedAtIso', 'publishedAtMs', 'createdAt', 'updatedAt']) &&
+                       isAdmin();
+
+      allow update: if isSignedIn() &&
+                       isValidId(articleId) &&
+                       isValidArticle(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().canonicalHash == existing().canonicalHash &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['headline', 'summary', 'category', 'publisher', 'author', 'creditText', 'originalUrl', 'imageUrl', 'showImage', 'status', 'sponsored', 'publishedAtIso', 'publishedAtMs', 'updatedAt']) &&
+                       isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(articleId) && isAdmin();
+    }
+
+    match /feeds/{feedId} {
+      allow get: if isSignedIn() && isValidId(feedId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(feedId) &&
+                       isValidRssFeed(incoming()) &&
+                       incoming().keys().hasAll(['name', 'url', 'category', 'publishMode', 'enabled', 'showImages', 'importedCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'url', 'category', 'publishMode', 'enabled', 'showImages', 'creditText', 'importedCount', 'lastRefreshAtMs', 'lastSuccessAtMs', 'lastError', 'createdAt', 'updatedAt']) &&
+                       isAdmin();
+
+      allow update: if isSignedIn() &&
+                       isValidId(feedId) &&
+                       isValidRssFeed(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'url', 'category', 'publishMode', 'enabled', 'showImages', 'creditText', 'importedCount', 'lastRefreshAtMs', 'lastSuccessAtMs', 'lastError', 'updatedAt']) &&
+                       isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(feedId) && isAdmin();
+    }
+
+    match /app_config/{configId} {
+      allow get: if isAdmin() && isValidId(configId);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(configId) &&
+                       isValidAppConfig(incoming()) &&
+                       incoming().keys().hasAll(['aiPlusEnabled', 'dailyAiLimit', 'sponsorshipsEnabled', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['aiPlusEnabled', 'dailyAiLimit', 'sponsorshipsEnabled', 'sponsorLabel', 'updatedAt']) &&
+                       isAdmin();
+
+      allow update: if isSignedIn() &&
+                       isValidId(configId) &&
+                       isValidAppConfig(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['aiPlusEnabled', 'dailyAiLimit', 'sponsorshipsEnabled', 'sponsorLabel', 'updatedAt']) &&
+                       isAdmin();
+
+      allow delete: if false;
+    }
+
+    match /public_config/{configId} {
+      allow get: if configId in ['editorial', 'rss'];
+      allow create, update: if isAdmin() && (
+        (configId == 'rss' && incoming().keys().hasOnly(['sources']) &&
+          incoming().sources is list && incoming().sources.size() <= 32) ||
+        (configId == 'editorial' && incoming().keys().hasOnly([
+          'adsEnabled', 'adFrequency', 'engagementEnabled', 'activeRefreshMinutes',
+          'backgroundRefreshMinutes', 'articleLimit', 'myFeedLimit', 'retentionHours',
+          'imageCacheMb', 'clusterStories', 'detectDuplicates', 'freshnessWeight',
+          'interestWeight', 'importanceWeight', 'unreadWeight', 'discoveryWeight',
+          'externalAiProviders', 'cloudBookmarksFuture', 'aiPlusEnabled', 'masterPrompt', 'masterPromptVersion'
+        ]) && incoming().adsEnabled is bool && incoming().engagementEnabled is bool &&
+          incoming().externalAiProviders is list &&
+          incoming().externalAiProviders.hasOnly(['ChatGPT', 'Perplexity', 'Grok']) &&
+          isValidOptionalString(incoming(), 'masterPrompt', 6000) &&
+          isValidOptionalInt(incoming(), 'masterPromptVersion', 1, 10000))
+      );
+    }
+
+    match /backend_config/ai {
+      allow get: if isAdmin();
+      allow create, update: if isAdmin() && incoming().keys().hasOnly([
+        'enabled', 'billingMode', 'grounding', 'primaryProvider', 'primaryModel',
+        'fallbackProvider', 'fallbackModel', 'maxOutputTokens', 'timeoutMs', 'retryLimit',
+        'dailyUserQuota', 'globalDailySpendMicros', 'masterPromptVersion', 'masterPrompt'
+      ]) && incoming().enabled is bool && incoming().grounding is bool &&
+        incoming().billingMode in ['FREE_BETA', 'COINS'] &&
+        incoming().primaryProvider == 'gemini' && incoming().fallbackProvider == 'gemini' &&
+        incoming().globalDailySpendMicros is int && incoming().globalDailySpendMicros >= 0 &&
+        incoming().globalDailySpendMicros <= 100000000;
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(adminUid) &&
+                       isValidAdminMember(incoming()) &&
+                       incoming().keys().hasAll(['email', 'grantedBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['email', 'grantedBy', 'createdAt']) &&
+                       isAdmin();
+
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(adminUid) && isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().plusPlan == 'free' && incoming().dailyAiUsed == 0 &&
+                       incoming().keys().hasAll(['userId', 'darkCardTheme', 'plusPlan', 'dailyAiDate', 'dailyAiUsed', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'darkCardTheme', 'plusPlan', 'dailyAiDate', 'dailyAiUsed', 'createdAt', 'updatedAt']);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'darkCardTheme', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /saved_articles/{articleId} {
+        allow get: if isOwner(userId) && isValidId(articleId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(articleId) &&
+                         isValidSavedArticle(incoming(), userId) &&
+                         incoming().articleId == articleId &&
+                         incoming().keys().hasAll(['userId', 'articleId', 'headline', 'summary', 'category', 'publisher', 'originalUrl', 'showImage', 'publishedAtIso', 'publishedAtMs', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'articleId', 'headline', 'summary', 'category', 'publisher', 'author', 'creditText', 'originalUrl', 'imageUrl', 'showImage', 'publishedAtIso', 'publishedAtMs', 'createdAt']);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(articleId);
+      }
+
+      match /favorite_stations/{stationId} {
+        allow get: if isOwner(userId) && isValidId(stationId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(stationId) &&
+                         isValidFavoriteStation(incoming(), userId) &&
+                         incoming().stationUuid == stationId &&
+                         incoming().keys().hasAll(['userId', 'stationUuid', 'name', 'streamUrl', 'country', 'bitrate', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'stationUuid', 'name', 'streamUrl', 'country', 'state', 'tags', 'favicon', 'codec', 'bitrate', 'createdAt']);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(stationId);
+      }
+    }
+  }
+}
