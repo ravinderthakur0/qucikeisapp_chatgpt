@@ -15,6 +15,8 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -153,7 +155,9 @@ internal class ResearchDiscovery(private val context: Context) {
         val contextWords = terms(seed?.summary.orEmpty().take(650))
         val keywords = headlineWords + contextWords
         val query = (headlineWords.take(4) + contextWords.filterNot { it in headlineWords }.take(2)).joinToString(" ")
-        val seedSource = seed?.researchSource()
+        val seedSource = seed?.researchSource()?.let { source ->
+            source.copy(official = source.url.toHttpUrl().host in setOf("www.nasa.gov", "www150.statcan.gc.ca"))
+        }
         val nasa = async { if (settings.offline || settings.geography == "Canada") emptyList() else sourceAttempt { nasaFeed() } }
         val statistics = async {
             if (settings.offline || settings.geography !in setOf("Automatic", "Canada", "Worldwide")) emptyList()
@@ -201,14 +205,22 @@ internal class ResearchDiscovery(private val context: Context) {
         val progress = ResearchProgress("Retrieving sources", discoveredCandidates.size, duplicates, unique.size)
         onStage(progress)
         val concurrency = Semaphore(limits.concurrency)
-        val sources = candidates.map { candidate ->
-            async {
-                concurrency.withPermit {
-                    if (settings.offline || shorten() || !candidate.official || candidate.status == Retrieval.FULL) candidate
-                    else sourceAttempt { listOf(retrieveOfficial(candidate)) }.firstOrNull() ?: candidate
-                }
+        val retrievedByUrl = ConcurrentHashMap<String, ResearchSource>()
+        val retrievalTimeLeft = (limits.seconds * 1_000L / 2 - (SystemClock.elapsedRealtime() - start)).coerceIn(500L, 20_000L)
+        if (!settings.offline && !shorten()) {
+            withTimeoutOrNull(retrievalTimeLeft) {
+                candidates.filter { it.official && it.status != Retrieval.FULL }.map { candidate ->
+                    async {
+                        concurrency.withPermit {
+                            if (!shorten()) {
+                                sourceAttempt { listOf(retrieveOfficial(candidate)) }.firstOrNull()?.let { retrievedByUrl[candidate.url] = it }
+                            }
+                        }
+                    }
+                }.awaitAll()
             }
-        }.awaitAll()
+        }
+        val sources = candidates.map { retrievedByUrl[it.url] ?: it }
         val retrieved = sources.count { it.status == Retrieval.FULL || it.status == Retrieval.PARTIAL }
         val unavailable = sources.count { it.status == Retrieval.UNAVAILABLE }
         onStage(progress.copy(stage = "Preparing evidence", retrieved = retrieved, unavailable = unavailable))

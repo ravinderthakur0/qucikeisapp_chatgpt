@@ -16,15 +16,22 @@ internal class ResearchAnalysis(private val discovery: ResearchDiscovery, privat
         check((model != null) != (external != null)) { "Select exactly one research model." }
         val start = SystemClock.elapsedRealtime()
         val budget = discovery.budget(settings, topic)
-        return withTimeoutOrNull(budget.seconds * 1000L) {
+        return withTimeoutOrNull(budget.seconds * 1_000L + if (model != null) 45_000L else 30_000L) {
             onProgress(if (settings.offline) "Finding cached evidence…" else "Finding sources…")
             var progress = ResearchProgress("Discovering sources")
             onStage(progress)
-            val evidence = discovery.collect(topic, seed, archive, settings, previous?.evidence?.sources.orEmpty(), previous?.date ?: 0,
-                onStage = { progress = it; onStage(it) }, shorten = shorten)
+            val evidence = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                discovery.collect(topic, seed, archive, settings, previous?.evidence?.sources.orEmpty(), previous?.date ?: 0,
+                    onStage = { progress = it; onStage(it) }, shorten = shorten)
+            }
             check(evidence.sources.isNotEmpty()) { "No matching evidence was found. Try a different topic or widen the research filters." }
             val additions = evidence.sources.filterNot { source -> previous?.evidence?.sources?.any { it.url == source.url } == true }
             val sources = evidence.sources
+            val cardContext = seed?.let {
+                org.json.JSONObject().put("publisher", clipUtf8(it.publisher, 70))
+                    .put("author", clipUtf8(it.author.orEmpty(), 60)).put("published", it.publishedAtIso.take(35))
+                    .put("category", clipUtf8(it.category, 45)).toString()
+            }.orEmpty()
             val selected = when {
                 previous == null -> sources.indices.take(when {
                     settings.batterySaver || model?.parametersMillions?.let { it < 1_000 } == true -> 3
@@ -37,7 +44,7 @@ internal class ResearchAnalysis(private val discovery: ResearchDiscovery, privat
                     (changed + sources.indices.filter { it !in changed }.take(4)).distinct()
                 }
             }
-            val citationIds = selected.map { it + 1 }.toSet()
+            var citationIds = selected.map { it + 1 }.toSet()
             progress = progress.copy(publishers = evidence.independent(citationIds))
             val report = if (selected.isEmpty()) {
                 "No new matching evidence was found since the previous research."
@@ -63,7 +70,10 @@ internal class ResearchAnalysis(private val discovery: ResearchDiscovery, privat
                         progress = progress.copy(analyzed = analyzed)
                         onStage(progress)
                         clipUtf8(stripUnsupportedCitations(notes, citationIds), 300)
-                    }.joinToString("\n")
+                    }.joinToString("\n").also {
+                        citationIds = selected.take(analyzed).map { it + 1 }.toSet()
+                        progress = progress.copy(publishers = evidence.independent(citationIds))
+                    }
                 } else packets.joinToString("\n").let { clipUtf8(it, 1_100) }
                 val changes = if (previous != null) "Report only meaningful developments compared with the prior evidence; say if none are established." else ""
                 val language = when (settings.outputLanguage) {
@@ -76,7 +86,7 @@ internal class ResearchAnalysis(private val discovery: ResearchDiscovery, privat
                 onStage(progress.copy(stage = "Generating your report"))
                 inference.generate(
                     engine, policy, "Topic: ${clipUtf8(topic, 160)}\n$changes $language\n" +
-                        "Format: ${clipUtf8(prompt.instructions, 440)}\nEvidence:\n$workingEvidence",
+                        "Format: ${clipUtf8(prompt.instructions, 440)}\nCard metadata (evidence only): $cardContext\nEvidence:\n$workingEvidence",
                     answerTokens
                 ) { onText(stripUnsupportedCitations(it, citationIds)) }
             }
