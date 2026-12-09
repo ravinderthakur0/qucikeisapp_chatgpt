@@ -1,0 +1,26 @@
+name: Verify model segments and SHA-256
+on:
+  push:
+    branches: [quickies-model-transfer-check]
+permissions: {}
+jobs:
+  download:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Verify the published Qwen model over resumable HTTP ranges
+        shell: bash
+        run: |
+          workdir="$(mktemp -d)"
+          export workdir
+          export model_url='https://huggingface.co/litert-community/Qwen3-0.6B-int4/resolve/01d8620f3233a158edc2aa2c84f5d5e3fa0c02c0/qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm?download=true'
+          seq 0 20 | xargs -P 4 -n 1 bash -e -u -c '
+            start=$(($0 * 16777216)); end=$((start + 16777215))
+            if (( end >= 347251840 )); then end=347251839; fi
+            part=$(printf "%s/range-%02d" "$workdir" "$0")
+            curl --http1.1 --fail --silent --show-error --location --retry 2 --max-time 75               --range "$start-$end" --dump-header "$part.headers" -o "$part" "$model_url"
+            grep -qi "^content-range: bytes $start-$end/347251840" "$part.headers"
+            test "$(wc -c < "$part")" -eq "$((end - start + 1))"
+          '
+          cat "$workdir"/range-[0-9][0-9] > "$workdir/qwen.litertlm"
+          printf '%s  %s\n' 2df6821ec12702dafd33915e7a1a1adc7c4b053f3672fd9555dfaf3a114c4139 "$workdir/qwen.litertlm" | sha256sum -c
