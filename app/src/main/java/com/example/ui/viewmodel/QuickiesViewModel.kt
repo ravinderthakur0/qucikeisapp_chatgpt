@@ -7,6 +7,7 @@ import com.example.data.ai.GeminiQuickiesAiService
 import com.example.data.ai.NewsAiProvider
 import com.example.data.radio.RadioBrowserApi
 import com.example.data.radio.RadioCategory
+import com.example.data.radio.RadioFilters
 import com.example.data.radio.WorldwideRadioDirectory
 import com.example.data.radio.isManualRadioStation
 import com.example.data.radio.validRadioUrl
@@ -56,7 +57,9 @@ private const val TAG = "QuickiesViewModel"
 data class RadioDirectoryState(
     val query: String = "",
     val category: RadioCategory = RadioCategory.POPULAR,
+    val filters: RadioFilters = RadioFilters(),
     val favoritesOnly: Boolean = false,
+    val favoritesQuery: String = "",
     val loading: Boolean = false,
     val stations: List<RadioStation> = emptyList(),
     val error: String? = null
@@ -566,8 +569,14 @@ class QuickiesViewModel(
     }
 
     fun updateRadioQuery(query: String) {
-        _radioDirectory.value = _radioDirectory.value.copy(query = query.take(100))
-        if (!_radioDirectory.value.favoritesOnly) loadRadioStations(debounce = true)
+        val current = _radioDirectory.value
+        val text = query.take(100)
+        if (current.favoritesOnly) {
+            _radioDirectory.value = current.copy(favoritesQuery = text)
+        } else {
+            _radioDirectory.value = current.copy(query = text)
+            loadRadioStations(debounce = true)
+        }
     }
 
     fun selectRadioCategory(category: RadioCategory, query: String = "") {
@@ -576,8 +585,16 @@ class QuickiesViewModel(
     }
 
     fun toggleRadioFavoritesFilter(favoritesOnly: Boolean) {
-        _radioDirectory.value = _radioDirectory.value.copy(favoritesOnly = favoritesOnly)
+        val current = _radioDirectory.value
+        if (current.favoritesOnly == favoritesOnly) return
+        _radioDirectory.value = current.copy(favoritesOnly = favoritesOnly, favoritesQuery = "")
         if (favoritesOnly) radioSearchJob?.cancel() else loadRadioStations()
+    }
+
+    fun setRadioFilters(filters: RadioFilters) {
+        if (_radioDirectory.value.filters == filters) return
+        _radioDirectory.value = _radioDirectory.value.copy(filters = filters)
+        loadRadioStations()
     }
 
     fun reloadRadioStations() = loadRadioStations(refresh = true)
@@ -589,7 +606,7 @@ class QuickiesViewModel(
         radioSearchJob = viewModelScope.launch {
             if (debounce) delay(325)
             var available = false
-            worldwideRadio.search(request.query.trim(), request.category, refresh).collect { update ->
+            worldwideRadio.search(request.query.trim(), request.category, request.filters, refresh).collect { update ->
                 available = update.anySourceAvailable
                 _radioDirectory.value = _radioDirectory.value.copy(stations = update.stations)
             }

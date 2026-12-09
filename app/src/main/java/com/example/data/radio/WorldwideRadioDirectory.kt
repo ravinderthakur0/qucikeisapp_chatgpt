@@ -22,6 +22,24 @@ enum class RadioCategory(val title: String) {
     POPULAR("Popular"), NEWS("News"), MUSIC("Music"), TALK("Talk"), LANGUAGES("Languages"), COUNTRIES("Countries")
 }
 
+data class RadioFilters(val language: String? = null, val country: String? = null)
+
+internal fun radioLanguageTerms(language: String): List<String> = when (language.lowercase(Locale.ROOT)) {
+    "mandarin", "chinese (mandarin)" -> listOf("mandarin", "chinese")
+    "cantonese" -> listOf("cantonese", "yue")
+    "tagalog", "filipino / tagalog" -> listOf("tagalog", "filipino", "pilipino")
+    "punjabi" -> listOf("punjabi", "panjabi")
+    else -> listOf(language.lowercase(Locale.ROOT))
+}
+
+internal fun RadioFilters.matches(station: RadioStation): Boolean {
+    if (country != null && radioCountryCode(country)?.let { it == radioCountryCode(station.country) } != true) return false
+    val acceptedLanguages = language?.let(::radioLanguageTerms)?.map(::radioSearchKey).orEmpty()
+    val languageMatches = acceptedLanguages.isEmpty() ||
+        (station.language + "," + station.tags).split(',', ';', '/', '|').any { metadata -> radioSearchKey(metadata) in acceptedLanguages }
+    return languageMatches
+}
+
 internal data class RadioSearchUpdate(val stations: List<RadioStation>, val anySourceAvailable: Boolean)
 
 private data class DirectorySnapshot(val stations: List<RadioStation>, val loadedAt: Long = System.currentTimeMillis()) {
@@ -29,18 +47,23 @@ private data class DirectorySnapshot(val stations: List<RadioStation>, val loade
 }
 
 internal class WorldwideRadioDirectory(private val radioBrowser: RadioBrowserApi) {
-    private val browserCache = LinkedHashMap<Pair<String, RadioCategory>, DirectorySnapshot>()
-    private val onlineCache = LinkedHashMap<String, DirectorySnapshot>()
+    private val browserCache = LinkedHashMap<Triple<String, RadioCategory, RadioFilters>, DirectorySnapshot>()
+    private val onlineCache = LinkedHashMap<Pair<String, String?>, DirectorySnapshot>()
     private val xiphLock = Mutex()
     private var xiphSnapshot: DirectorySnapshot? = null
 
-    fun search(query: String, category: RadioCategory, refresh: Boolean = false): Flow<RadioSearchUpdate> = flow {
-        val key = query.lowercase(Locale.ROOT) to category
+    fun search(query: String, category: RadioCategory, filters: RadioFilters, refresh: Boolean = false): Flow<RadioSearchUpdate> = flow {
+        val key = Triple(query.lowercase(Locale.ROOT), category, filters)
         val now = System.currentTimeMillis()
+        val genre = when (category) {
+            RadioCategory.NEWS, RadioCategory.MUSIC, RadioCategory.TALK -> category
+            else -> RadioCategory.POPULAR
+        }
+        fun eligible(station: RadioStation) = filters.matches(station) && matchesRadio(station, "", genre)
         val previous = synchronized(browserCache) { browserCache[key] }
         val browserFresh = !refresh && previous?.fresh(now, 5 * 60_000) == true
         val browser = if (browserFresh) emptyFlow() else flow {
-            val stations = radioResult { radioBrowser.searchStations(query, category) }
+            val stations = radioResult { radioBrowser.searchStations(query, category, filters) }
             if (stations != null) synchronized(browserCache) {
                 browserCache[key] = DirectorySnapshot(stations)
                 if (browserCache.size > 35) browserCache.remove(browserCache.keys.first())
@@ -54,31 +77,34 @@ internal class WorldwideRadioDirectory(private val radioBrowser: RadioBrowserApi
                 else radioResult {
                     parseIcecastDirectory(readRadioDocument("https://dir.xiph.org/yp.xml", 16_000_000))
                 }?.also { xiphSnapshot = DirectorySnapshot(it) } ?: cached?.stations
-            }?.filter { matchesRadio(it, query, category) }?.take(75))
+            }?.filter { eligible(it) && matchesRadio(it, query, category) }?.take(75))
         }
-        val onlineQuery = query.trim().take(80)
-        val onlineKey = onlineQuery.lowercase(Locale.ROOT)
+        val onlineQuery = query.trim().ifBlank { filters.language?.let(::radioLanguageTerms)?.first().orEmpty() }.take(80)
+        val onlineCountry = filters.country?.let(::radioCountryCode) ?: radioCountryCode(onlineQuery)
+        val onlineText = onlineQuery.takeUnless { radioCountryCode(it) == onlineCountry && onlineCountry != null }.orEmpty()
+        val onlineKey = onlineText.lowercase(Locale.ROOT) to onlineCountry
         val previousOnline = synchronized(onlineCache) { onlineCache[onlineKey] }
-        val online = if (onlineQuery.length < 2 || (!refresh && previousOnline?.fresh(now, 60 * 60_000L) == true)) {
+        val online = if ((onlineText.length < 2 && onlineCountry == null) || (!refresh && previousOnline?.fresh(now, 60 * 60_000L) == true)) {
             emptyFlow()
         } else flow {
-            val stations = radioResult { searchOnlineRadios(onlineQuery) }
+            val stations = radioResult { searchOnlineRadios(onlineText, onlineCountry) }
             if (stations != null) synchronized(onlineCache) {
                 onlineCache[onlineKey] = DirectorySnapshot(stations)
                 if (onlineCache.size > 35) onlineCache.remove(onlineCache.keys.first())
             }
             emit(3 to stations)
         }
-        val official = paradisePlaylists.filter { matchesRadio(it, query, category) }
+        val official = paradisePlaylists.filter { eligible(it) && matchesRadio(it, query, category) }
         val results = mutableMapOf(0 to previous?.stations, 2 to official, 3 to previousOnline?.stations)
+        fun mergedResults() = mergeRadioStations(query, results.values.filterNotNull().flatten().filter(::eligible)).take(180)
         if (official.isNotEmpty() || previous != null || previousOnline != null) emit(RadioSearchUpdate(
-            mergeRadioStations(query, results.values.filterNotNull().flatten()).take(180),
+            mergedResults(),
             previous != null || previousOnline != null
         ))
         merge(browser, xiph, online).collect { (source, stations) ->
             if (stations != null) results[source] = stations
             emit(RadioSearchUpdate(
-                mergeRadioStations(query, results.values.filterNotNull().flatten()).take(180),
+                mergedResults(),
                 results.any { (source, list) -> source != 2 && list != null }
             ))
         }
@@ -87,13 +113,12 @@ internal class WorldwideRadioDirectory(private val radioBrowser: RadioBrowserApi
 
 internal const val ONLINE_RADIOS_ATTRIBUTION_URL = "https://www.onlineradios.app/radio-api"
 
-private suspend fun searchOnlineRadios(query: String): List<RadioStation> {
-    val countryCode = radioCountryCode(query)
+private suspend fun searchOnlineRadios(query: String, countryCode: String?): List<RadioStation> {
     val url = "https://www.onlineradios.app/api/v1/stations".toHttpUrl().newBuilder()
         .addQueryParameter("limit", "60")
         .apply {
-            if (countryCode == null) addQueryParameter("q", query)
-            else addQueryParameter("country", countryCode.lowercase(Locale.ROOT))
+            if (query.length >= 2) addQueryParameter("q", query)
+            if (countryCode != null) addQueryParameter("country", countryCode.lowercase(Locale.ROOT))
         }.build()
     val stations = JSONObject(readRadioDocument(url.toString(), 512_000)).getJSONArray("stations")
     return buildList {
@@ -178,7 +203,7 @@ private val countryAliases = mapOf(
     "usa" to "US", "us" to "US", "theunitedstatesofamerica" to "US", "unitedstatesofamerica" to "US",
     "uk" to "GB", "unitedkingdomofgreatbritainandnorthernireland" to "GB",
     "theunitedkingdomofgreatbritainandnorthernireland" to "GB", "uae" to "AE", "theunitedarabemirates" to "AE",
-    "thenetherlands" to "NL"
+    "thenetherlands" to "NL", "russianfederation" to "RU", "russia" to "RU"
 )
 private val countriesByName by lazy {
     Locale.getISOCountries().associateBy { radioSearchKey(Locale.Builder().setRegion(it).build().getDisplayCountry(Locale.ENGLISH)) }
@@ -197,7 +222,8 @@ internal fun matchesRadio(station: RadioStation, query: String, category: RadioC
     }
     return when (category) {
         RadioCategory.NEWS -> "news" in radioSearchKey(station.tags)
-        RadioCategory.MUSIC -> "music" in radioSearchKey(station.tags)
+        RadioCategory.MUSIC -> listOf("music", "rock", "pop", "jazz", "classical", "dance", "country", "hiphop")
+            .any { it in radioSearchKey(station.tags) }
         RadioCategory.TALK -> "talk" in radioSearchKey(station.tags)
         RadioCategory.LANGUAGES -> station.language.isNotBlank()
         RadioCategory.COUNTRIES -> station.country.isNotBlank()

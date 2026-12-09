@@ -14,8 +14,8 @@ import java.util.Locale
 class RadioBrowserApi {
     private val mirrors = listOf("de1", "nl1", "at1")
 
-    internal suspend fun searchStations(query: String, category: RadioCategory): List<RadioStation> = supervisorScope {
-        val fields = radioSearchFields(query, category)
+    internal suspend fun searchStations(query: String, category: RadioCategory, filters: RadioFilters): List<RadioStation> = supervisorScope {
+        val fields = radioSearchFields(query, category, filters)
         val responses = fields.map { field ->
             async { withTimeoutOrNull(14_000) { radioResult { searchMirrors(field) } } }
         }.awaitAll()
@@ -67,7 +67,40 @@ class RadioBrowserApi {
     }
 }
 
-internal fun radioSearchFields(query: String, category: RadioCategory): List<Map<String, String>> {
+internal fun radioSearchFields(
+    query: String,
+    category: RadioCategory,
+    filters: RadioFilters = RadioFilters()
+): List<Map<String, String>> {
+    val options = radioQueryFields(query, category)
+    val genre = when (category) {
+        RadioCategory.NEWS, RadioCategory.MUSIC, RadioCategory.TALK -> category.title.lowercase(Locale.ROOT)
+        else -> null
+    }
+    val countryCode = filters.country?.let(::radioCountryCode)
+    val languages = filters.language?.let(::radioLanguageTerms) ?: listOf(null)
+    return languages.flatMap { language ->
+        options.filterNot { candidate ->
+            (language != null && candidate["language"]?.let { it != language } == true) ||
+                (countryCode != null && ("country" in candidate ||
+                    candidate["countrycode"]?.let { it != countryCode } == true))
+        }.map { candidate ->
+            candidate.toMutableMap().apply {
+                if (countryCode != null) {
+                    put("countrycode", countryCode)
+                }
+                if (language != null) put("language", language)
+                if (genre != null) {
+                    val extraTag = remove("tag")
+                    if (extraTag == null || extraTag == genre) put("tag", genre)
+                    else put("tagList", "$genre,$extraTag")
+                }
+            }
+        }
+    }.distinct()
+}
+
+private fun radioQueryFields(query: String, category: RadioCategory): List<Map<String, String>> {
     val term = query.trim()
     if (term.isBlank()) return listOf(when (category) {
         RadioCategory.NEWS, RadioCategory.MUSIC, RadioCategory.TALK ->

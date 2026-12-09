@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Add
@@ -58,7 +60,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.radio.RadioCategory
+import com.example.data.radio.RadioFilters
 import com.example.data.radio.isManualRadioStation
+import com.example.data.radio.matches
 import com.example.data.radio.matchesRadio
 import com.example.data.radio.validRadioUrl
 import com.example.data.radio.verifyRadioPlayback
@@ -71,8 +75,15 @@ import com.example.ui.theme.QuickiesChromeMuted
 import com.example.ui.theme.QuickiesChromeOnPrimary
 import com.example.ui.viewmodel.RadioDirectoryState
 
-private val languages = listOf("Punjabi", "Hindi", "Tamil", "French", "Urdu", "English", "Spanish", "Arabic")
-private val countries = listOf("India", "Canada", "Australia", "USA", "UK", "France", "Pakistan", "Germany")
+private val languages = listOf(
+    "English", "French", "Spanish", "Chinese (Mandarin)", "Punjabi", "Arabic", "Filipino / Tagalog", "Cantonese",
+    "Hindi", "Russian", "Bengali", "Portuguese", "Urdu", "Indonesian", "Japanese", "Tamil", "Amharic", "German"
+)
+// Canada first, followed by the ten largest countries in the UN's 2026 population projection and other presets.
+private val countries = listOf(
+    "Canada", "India", "China", "United States", "Indonesia", "Pakistan", "Nigeria", "Brazil",
+    "Bangladesh", "Russia", "Ethiopia", "Philippines", "Mexico", "Japan", "United Kingdom", "France", "Germany", "Australia"
+)
 
 @Composable
 internal fun RadioScreen(
@@ -84,6 +95,7 @@ internal fun RadioScreen(
     onQueryChange: (String) -> Unit,
     onSelectCategory: (RadioCategory, String) -> Unit,
     onSelectFavoritesOnly: (Boolean) -> Unit,
+    onChangeFilters: (RadioFilters) -> Unit,
     onRetryDirectory: () -> Unit,
     onPlayStation: (RadioStation) -> Unit,
     onToggleFavorite: (RadioStation) -> Unit,
@@ -109,20 +121,16 @@ internal fun RadioScreen(
         }
     }
 
-    val query = directoryState.query
     val category = directoryState.category
     val favoritesOnly = directoryState.favoritesOnly
+    val query = if (favoritesOnly) directoryState.favoritesQuery else directoryState.query
+    val filters = directoryState.filters
     val backToDirectory = { onSelectFavoritesOnly(false) }
     BackHandler(enabled = favoritesOnly, onBack = backToDirectory)
     val favoriteIds = remember(favoriteStations) { favoriteStations.map { it.stationUuid }.toSet() }
     val favoriteUrls = remember(favoriteStations) { favoriteStations.map { it.streamUrl }.toSet() }
-    val matchingManual = manualStations.filter { matchesRadio(it, query, RadioCategory.POPULAR) }
-    val recent = if (category == RadioCategory.POPULAR && query.isBlank()) recentStations else emptyList()
-    val options = when (category) {
-        RadioCategory.LANGUAGES -> languages
-        RadioCategory.COUNTRIES -> countries
-        else -> emptyList()
-    }
+    val matchingManual = manualStations.filter { filters.matches(it) && matchesRadio(it, query, RadioCategory.POPULAR) }
+    val recent = if (category == RadioCategory.POPULAR && query.isBlank()) recentStations.filter(filters::matches) else emptyList()
     val groups = if (favoritesOnly) {
         listOf("Favourites" to favoriteStations.filter { matchesRadio(it, query, RadioCategory.POPULAR) })
     } else {
@@ -141,11 +149,6 @@ internal fun RadioScreen(
                 }
             }
             Text("Live Radio", Modifier.weight(1f), color = QuickiesChromeOnPrimary, style = MaterialTheme.typography.headlineSmall)
-            IconButton({ onSelectFavoritesOnly(!favoritesOnly) }) {
-                Icon(if (favoritesOnly) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                    if (favoritesOnly) "Show all stations" else "Show favourites",
-                    tint = if (favoritesOnly) MapleCrimson else QuickiesChromeOnPrimary)
-            }
             IconButton({ editorId = "" }) { Icon(Icons.Outlined.Add, "Add station", tint = QuickiesChromeOnPrimary) }
         }
         OutlinedTextField(query, onQueryChange, Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("radio_search"),
@@ -154,18 +157,37 @@ internal fun RadioScreen(
             trailingIcon = if (query.isBlank()) null else {
                 { IconButton({ onQueryChange("") }) { Icon(Icons.Outlined.Close, "Clear search") } }
             })
-        if (!favoritesOnly) {
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FilterChip(
+                selected = favoritesOnly,
+                onClick = { onSelectFavoritesOnly(!favoritesOnly) },
+                label = {
+                    Icon(
+                        if (favoritesOnly) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                        "Favourites",
+                        tint = if (favoritesOnly) MapleCrimson else QuickiesChromeOnPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            )
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(end = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 RadioCategory.entries.forEach { option ->
-                    FilterChip(category == option, { onSelectCategory(option, "") }, { Text(option.title) })
+                    FilterChip(!favoritesOnly && category == option, { onSelectCategory(option, "") }, { Text(option.title) })
                 }
             }
-            if (options.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                options.forEach { option ->
-                    FilterChip(option == query, { onSelectCategory(category, option) }, { Text(option) })
-                }
+        }
+        if (!favoritesOnly) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                RadioFilterMenu("Language", filters.language, languages) { onChangeFilters(filters.copy(language = it)) }
+                RadioFilterMenu("Country", filters.country, countries) { onChangeFilters(filters.copy(country = it)) }
             }
         }
 
@@ -205,6 +227,25 @@ internal fun RadioScreen(
             if (seenIds.isEmpty() && (favoritesOnly || !directoryState.loading) && (favoritesOnly || directoryState.error == null)) item {
                 Text(if (favoritesOnly && query.isBlank()) "No favourite stations yet." else "No stations match your search.",
                     Modifier.padding(vertical = 14.dp), color = QuickiesChromeMuted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RadioFilterMenu(label: String, selected: String?, options: List<String>, onChange: (String?) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        FilterChip(
+            selected = selected != null,
+            onClick = { expanded = !expanded },
+            label = { Text(selected ?: label) },
+            trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null, modifier = Modifier.size(18.dp)) }
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(text = { Text("Any ${label.lowercase()}") }, onClick = { expanded = false; onChange(null) })
+            options.forEach { option ->
+                DropdownMenuItem(text = { Text(option) }, onClick = { expanded = false; onChange(option) })
             }
         }
     }

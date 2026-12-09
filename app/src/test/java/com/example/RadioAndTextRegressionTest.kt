@@ -7,6 +7,8 @@ import com.example.data.local.toArticle
 import com.example.data.local.toCachedEntity
 import com.example.data.radio.LocalRadioStations
 import com.example.data.radio.RadioCategory
+import com.example.data.radio.RadioFilters
+import com.example.data.radio.matches
 import com.example.data.radio.matchesRadio
 import com.example.data.radio.mergeRadioStations
 import com.example.data.radio.parseIcecastDirectory
@@ -64,6 +66,23 @@ class RadioAndTextRegressionTest {
         assertEquals(listOf(duplicate, another), mergeRadioStations("redfm", listOf(first, duplicate, another)))
         assertTrue(matchesRadio(another, "Punjabi", RadioCategory.POPULAR))
         assertTrue(matchesRadio(first.copy(country = "The United States of America"), "USA", RadioCategory.POPULAR))
+    }
+
+    @Test
+    fun radioLanguageCountryAndGenreFiltersCanBeCombined() {
+        val filters = RadioFilters(language = "English", country = "Canada")
+        assertEquals(
+            listOf(mapOf("tag" to "news", "language" to "english", "countrycode" to "CA")),
+            radioSearchFields("", RadioCategory.NEWS, filters)
+        )
+        val search = radioSearchFields("Toronto", RadioCategory.NEWS, filters)
+        assertTrue(search.any { it["state"] == "Toronto" })
+        assertTrue(search.all { it["language"] == "english" && it["countrycode"] == "CA" })
+        val filipino = RadioStation("1", "Example", "https://example.com/live", "Canada", language = "French,Filipino")
+        val filipinoFilter = filters.copy(language = "Filipino / Tagalog")
+        assertTrue(filipinoFilter.matches(filipino))
+        assertFalse(filipinoFilter.matches(filipino.copy(country = "Philippines")))
+        assertFalse(filipinoFilter.matches(filipino.copy(language = "French")))
     }
 
     @Test

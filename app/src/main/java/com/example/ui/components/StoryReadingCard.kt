@@ -37,6 +37,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.painterResource
 import com.example.R
 import androidx.compose.ui.text.SpanStyle
@@ -87,13 +88,16 @@ fun StoryReadingCard(
     var reporting by rememberSaveable(article.id) { mutableStateOf(false) }
     BackHandler(enabled = analysis && animateAi) { analysis = false }
     if (reporting) ReportArticleDialog(article) { reporting = false }
-    Surface(modifier.fillMaxSize(), color = palette.surface, contentColor = palette.headline) {
+    Surface(
+        modifier.fillMaxSize(), shape = RoundedCornerShape(18.dp),
+        color = palette.surface, contentColor = palette.headline
+    ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val heroHeight = maxHeight * if (analysis) .23f else .41f
             Column(Modifier.fillMaxSize()) {
                 StoryHeroWithSeamNotches(article, Modifier.fillMaxWidth().height(heroHeight), onOpenDetails,
                     onOpenAllSources.takeIf { cluster.totalSources > 1 }, onNotInterested, { reporting = true },
-                    palette.surface, palette.headline, isSaved, onToggleSave, { onShare(); shareArticle(context, article) })
+                    palette.surface, palette.body, isSaved, onToggleSave, { onShare(); shareArticle(context, article) })
                 val scroll = rememberScrollState()
                 val analysisScroll = rememberScrollState()
                 val activeScroll = if (analysis) analysisScroll else scroll
@@ -133,27 +137,27 @@ fun StoryReadingCard(
                     }
                 }
                 HorizontalDivider(color = palette.divider)
-                Text(
-                    listOfNotNull(RelativeTimeFormatter.formatRelative(article.publishedAtMs),
-                        article.author?.takeIf(String::isNotBlank)).joinToString(" · "),
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, color = palette.meta,
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)
-                )
                 Row(
-                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, bottom = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 2.dp, bottom = 3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(Modifier.weight(1f)) {
-                        TextButton(
-                            onClick = {
+                    Column(
+                        Modifier.weight(1f).heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(role = Role.Button, onClickLabel = "Open original article") {
                                 onReadOriginal()
                                 openExternalUrl(context, article.originalUrl)
-                            },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                            contentPadding = PaddingValues(end = 8.dp)
-                        ) {
+                            }.padding(horizontal = 4.dp, vertical = 3.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            listOfNotNull(RelativeTimeFormatter.formatRelative(article.publishedAtMs),
+                                article.author?.takeIf(String::isNotBlank)).joinToString(" · "),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, color = palette.meta,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 article.publisher.ifBlank { "Read original" },
                                 color = publisherColor,
@@ -208,7 +212,7 @@ fun StoryReadingCard(
 @Composable
 private fun FooterAction(icon: ImageVector, label: String, tint: Color, selected: Boolean? = null, onClick: () -> Unit) {
     val state = if (selected == null) Modifier else Modifier.semantics { this.selected = selected }
-    IconButton(onClick = onClick, modifier = state.size(48.dp)) { Icon(icon, label, tint = tint) }
+    IconButton(onClick = onClick, modifier = state.size(48.dp)) { Icon(icon, label, tint = tint, modifier = Modifier.size(20.dp)) }
 }
 
 @Composable
@@ -232,10 +236,10 @@ private fun StoryHeroWithSeamNotches(
             model = remember(article.imageUrl, context) { storyPhotoRequest(context, article.imageUrl, 0) },
             contentDescription = "Article photograph",
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().padding(bottom = 12.dp).clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
+            modifier = Modifier.fillMaxSize().padding(bottom = 24.dp)
         )
-        Surface(color = surface, shape = RoundedCornerShape(16.dp), shadowElevation = 1.dp,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp)) {
+        Surface(color = surface, shape = RoundedCornerShape(topStart = 14.dp, topEnd = 8.dp),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FooterAction(if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                     if (isSaved) "Remove bookmark" else "Bookmark", if (isSaved) MapleCrimson else foreground, isSaved, onToggleSave)

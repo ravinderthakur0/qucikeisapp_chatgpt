@@ -271,6 +271,7 @@ fun QuickiesAppShell(
                         onQueryChange = { viewModel.updateRadioQuery(it) },
                         onSelectCategory = viewModel::selectRadioCategory,
                         onSelectFavoritesOnly = { viewModel.toggleRadioFavoritesFilter(it) },
+                        onChangeFilters = viewModel::setRadioFilters,
                         onRetryDirectory = { viewModel.reloadRadioStations() },
                         onPlayStation = { startStationWithNotificationCheck(it) },
                         onToggleFavorite = viewModel::toggleFavoriteStation,
@@ -462,7 +463,7 @@ private fun QuickiesCompactIconBottomBar(
 
     Column(Modifier.fillMaxWidth().background(QuickiesChromeBlack).navigationBarsPadding()) {
         HorizontalDivider(color = QuickiesChromeBorder, thickness = 0.75.dp)
-        Row(Modifier.fillMaxWidth().height(48.dp).selectableGroup()) {
+        Row(Modifier.fillMaxWidth().height(44.dp).selectableGroup()) {
             CompactIconNavItem(
                 "Live Radio", selectedTab == BottomTab.RADIO, { onSelectTab(BottomTab.RADIO) },
                 "bottom_tab_radio", Modifier.weight(1f)
@@ -472,7 +473,8 @@ private fun QuickiesCompactIconBottomBar(
                     val phase = pulse?.value ?: 0f
                     val color = if (radioPlaying) MapleCrimson else tint
                     val stroke = Stroke(1.4.dp.toPx())
-                    drawCircle(color, radius * .19f)
+                    val dotAlpha = if (pulse == null) 1f else .32f + .68f * phase
+                    drawCircle(color.copy(alpha = dotAlpha), radius * (.19f + .04f * phase))
                     drawCircle(color.copy(alpha = .90f - .16f * phase), radius * (.47f + .05f * phase), style = stroke)
                     drawCircle(color.copy(alpha = .72f - .26f * phase), radius * (.78f + .09f * phase), style = stroke)
                 }
@@ -529,7 +531,7 @@ private fun CompactIconNavItem(
     icon: @Composable (androidx.compose.ui.graphics.Color) -> Unit
 ) {
     Box(
-        modifier = modifier.height(48.dp)
+        modifier = modifier.height(44.dp)
             .selectable(selected = selected, onClick = onClick, role = Role.Tab)
             .semantics { contentDescription = description }
             .testTag(testTag),
