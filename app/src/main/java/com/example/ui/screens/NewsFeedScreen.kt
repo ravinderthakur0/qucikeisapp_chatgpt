@@ -24,7 +24,6 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Newspaper
@@ -43,6 +42,7 @@ import com.example.ui.components.adInsertionAnchors
 import com.example.ui.components.loadTestNativeAd
 import com.google.android.gms.ads.nativead.NativeAd
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -56,18 +56,16 @@ import coil.request.ErrorResult
 import com.example.ui.components.storyPhotoRequest
 import com.example.model.AiExplainState
 import kotlinx.coroutines.delay
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.rss.StoryCluster
 import com.example.model.Article
-import com.example.model.QuickiesConstants
 import com.example.model.StoryDetailOption
 import com.example.model.UiState
 import com.example.ui.components.StoryReadingCard
@@ -76,11 +74,12 @@ import com.example.ui.theme.QuickiesChromeBlack
 import com.example.ui.theme.QuickiesChromeMuted
 import com.example.ui.theme.QuickiesChromeOnPrimary
 import com.example.ui.theme.QuickiesChromeSurface
-import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 @Composable
 fun NewsFeedScreen(
     clustersByCategoryState: UiState<Map<String, List<StoryCluster>>>,
+    topics: List<String>,
     selectedCategory: String,
     darkCardTheme: Boolean,
     savedArticleIds: Set<String>,
@@ -93,9 +92,7 @@ fun NewsFeedScreen(
     masterPrompt: String,
     providers: List<String>,
     intelligenceEnabled: Boolean,
-    reactions: Map<String, Int>,
     hiddenArticles: Set<String>,
-    onReaction: (Article, Int) -> Unit,
     onSignal: (Article, String) -> Unit,
     onAi: (Article) -> Unit,
     onSelectCategory: (String) -> Unit,
@@ -107,21 +104,20 @@ fun NewsFeedScreen(
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val photos = remember { mutableStateMapOf<String, Boolean>() }
-    val topics = QuickiesConstants.TOPIC_FILTERS
     val initialTopicIndex = topics.indexOf(selectedCategory).coerceAtLeast(0)
-    val horizontalPagerState = rememberPagerState(
-        initialPage = initialTopicIndex,
-        pageCount = { topics.size }
-    )
+    val horizontalPagerState = key(topics) {
+        rememberPagerState(initialPage = initialTopicIndex, pageCount = { topics.size })
+    }
     val categoryListState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
 
     // Sync HorizontalPager swipes -> selectedCategory & auto-scroll top category tab bar
-    LaunchedEffect(horizontalPagerState.currentPage) {
-        val currentTopic = topics.getOrNull(horizontalPagerState.currentPage) ?: topics.first()
+    LaunchedEffect(horizontalPagerState, horizontalPagerState.settledPage) {
+        val currentTopic = topics[horizontalPagerState.settledPage]
         if (currentTopic != selectedCategory) {
             onSelectCategory(currentTopic)
         }
+    }
+    LaunchedEffect(horizontalPagerState, horizontalPagerState.currentPage) {
         categoryListState.animateScrollToItem(
             index = horizontalPagerState.currentPage,
             scrollOffset = -120
@@ -129,7 +125,7 @@ fun NewsFeedScreen(
     }
 
     // Sync external selectedCategory changes (e.g. "Show My Feed" button) -> HorizontalPager
-    LaunchedEffect(selectedCategory) {
+    LaunchedEffect(horizontalPagerState, selectedCategory) {
         val targetIndex = topics.indexOf(selectedCategory)
         if (targetIndex >= 0 && targetIndex != horizontalPagerState.currentPage) {
             horizontalPagerState.animateScrollToPage(targetIndex)
@@ -165,35 +161,22 @@ fun NewsFeedScreen(
                 .testTag("category_tabs_bar")
         ) {
             itemsIndexed(topics, key = { _, topic -> topic }) { index, topic ->
-                val selected = index == horizontalPagerState.currentPage
+                val distance = abs(index - horizontalPagerState.currentPage - horizontalPagerState.currentPageOffsetFraction)
+                val emphasis = 1f - distance.coerceIn(0f, 1f)
                 Row(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
-                        .clickable {
-                            onSelectCategory(topic)
-                            scope.launch {
-                                horizontalPagerState.animateScrollToPage(index)
-                            }
-                        }
+                        .clickable { onSelectCategory(topic) }
                         .testTag("topic_filter_${topic.lowercase().replace(" ", "_")}")
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (selected) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(MapleCrimson)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                    }
                     Text(
                         text = topic,
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontSize = 14.5.sp,
-                            color = if (selected) Color(0xFFFF4D57) else Color(0xFF9EA6B2),
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            color = lerp(Color(0xFF9EA6B2), Color(0xFFFF4D57), emphasis),
+                            fontWeight = FontWeight.Medium
                         )
                     )
                 }
@@ -442,8 +425,6 @@ fun NewsFeedScreen(
                                         customPrompt = customPrompt,
                                         masterPrompt = masterPrompt,
                                         enabledProviders = providers,
-                                        reaction = reactions[lead.id] ?: 0,
-                                        onReaction = { onReaction(lead, it) },
                                         onReadOriginal = { onSignal(lead, "original") },
                                         onShare = { onSignal(lead, "share") },
                                         onNotInterested = { onSignal(lead, "hide") },

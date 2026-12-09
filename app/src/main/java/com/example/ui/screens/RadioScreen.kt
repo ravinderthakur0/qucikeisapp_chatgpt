@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -18,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -110,6 +112,8 @@ internal fun RadioScreen(
     val query = directoryState.query
     val category = directoryState.category
     val favoritesOnly = directoryState.favoritesOnly
+    val backToDirectory = { onSelectFavoritesOnly(false) }
+    BackHandler(enabled = favoritesOnly, onBack = backToDirectory)
     val favoriteIds = remember(favoriteStations) { favoriteStations.map { it.stationUuid }.toSet() }
     val favoriteUrls = remember(favoriteStations) { favoriteStations.map { it.streamUrl }.toSet() }
     val matchingManual = manualStations.filter { matchesRadio(it, query, RadioCategory.POPULAR) }
@@ -127,7 +131,15 @@ internal fun RadioScreen(
     }
 
     Column(Modifier.fillMaxSize().background(Color.Black)) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = if (favoritesOnly) 4.dp else 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (favoritesOnly) {
+                IconButton(onClick = backToDirectory) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to radio directory", tint = QuickiesChromeOnPrimary)
+                }
+            }
             Text("Live Radio", Modifier.weight(1f), color = QuickiesChromeOnPrimary, style = MaterialTheme.typography.headlineSmall)
             IconButton({ onSelectFavoritesOnly(!favoritesOnly) }) {
                 Icon(if (favoritesOnly) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,

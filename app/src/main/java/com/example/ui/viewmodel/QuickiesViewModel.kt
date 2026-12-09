@@ -91,17 +91,30 @@ class QuickiesViewModel(
         if (signal == "hide") _hiddenArticles.value = repository.reader.hidden()
     }
 
-    private val _preferredCategories = MutableStateFlow(repository.reader.preferredCategories())
-    val preferredCategories = _preferredCategories.asStateFlow()
+    private val _feedCategoryOrder = MutableStateFlow(repository.reader.feedCategoryOrder())
+    val feedCategoryOrder = _feedCategoryOrder.asStateFlow()
+    private val _hiddenFeedCategories = MutableStateFlow(repository.reader.hiddenFeedCategories())
+    val hiddenFeedCategories = _hiddenFeedCategories.asStateFlow()
     private val _personalizationEnabled = MutableStateFlow(repository.reader.personalizationEnabled())
     val personalizationEnabled = _personalizationEnabled.asStateFlow()
 
-    fun togglePreferredCategory(category: String) {
-        val selected = _preferredCategories.value
-        val updated = if (category in selected) selected - category else selected + category
-        repository.reader.setPreferredCategories(updated)
-        _preferredCategories.value = updated
-        rankingRevision.value += 1
+    fun moveFeedCategory(category: String, offset: Int) {
+        val order = _feedCategoryOrder.value
+        val from = order.indexOf(category)
+        val to = from + offset
+        if (from < 0 || to !in order.indices || to == from) return
+        val updated = order.toMutableList().apply { add(to, removeAt(from)) }
+        repository.reader.setFeedCategoryOrder(updated)
+        _feedCategoryOrder.value = updated
+    }
+
+    fun toggleFeedCategoryVisibility(category: String) {
+        if (category !in _feedCategoryOrder.value) return
+        val hidden = _hiddenFeedCategories.value
+        val updated = if (category in hidden) hidden - category else hidden + category
+        if (category in updated && _selectedCategory.value == category) selectCategory("My Feed")
+        repository.reader.setHiddenFeedCategories(updated)
+        _hiddenFeedCategories.value = updated
     }
 
     fun setPersonalizationEnabled(enabled: Boolean) {
@@ -112,7 +125,6 @@ class QuickiesViewModel(
 
     fun resetPersonalization() {
         repository.reader.clearPersonalization()
-        _preferredCategories.value = emptySet()
         _hiddenArticles.value = emptySet()
         rankingRevision.value += 1
         showMessage("Personalization reset")
@@ -259,7 +271,7 @@ class QuickiesViewModel(
      * between categories instantaneously with zero recomputation lag.
      */
     val clustersByCategoryState: StateFlow<UiState<Map<String, List<StoryCluster>>>> =
-        combine(rawSourceArticles, appConfig, rankingRevision) { rawState, config, _ ->
+        combine(rawSourceArticles, appConfig, rankingRevision, hiddenFeedCategories) { rawState, config, _, hiddenCategories ->
             when (rawState) {
                 is UiState.Loading -> UiState.Loading
                 is UiState.Error -> UiState.Error(rawState.message)
@@ -270,7 +282,10 @@ class QuickiesViewModel(
                             if (topic == "My Feed") {
                                 val weights = RankingWeights(config.freshnessWeight, config.interestWeight,
                                     config.importanceWeight, config.unreadWeight, config.discoveryWeight)
-                                repository.reader.rank(allClustered, weights).take(config.myFeedLimit.toInt())
+                                val visible = allClustered.filterNot { cluster ->
+                                    RssCategorizer.normalizeCategory(cluster.leadArticle.category) in hiddenCategories
+                                }
+                                repository.reader.rank(visible, weights).take(config.myFeedLimit.toInt())
                             } else allClustered
                         } else {
                             val normalizedTopic = RssCategorizer.normalizeCategory(topic)
@@ -489,7 +504,7 @@ class QuickiesViewModel(
     }
 
     fun selectCategory(category: String) {
-        _selectedCategory.value = category
+        _selectedCategory.value = if (category in _hiddenFeedCategories.value) "My Feed" else category
     }
 
     fun toggleCardTheme() {

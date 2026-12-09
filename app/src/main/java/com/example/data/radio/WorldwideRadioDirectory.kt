@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 import java.io.StringReader
 import java.text.Normalizer
@@ -28,6 +30,7 @@ private data class DirectorySnapshot(val stations: List<RadioStation>, val loade
 
 internal class WorldwideRadioDirectory(private val radioBrowser: RadioBrowserApi) {
     private val browserCache = LinkedHashMap<Pair<String, RadioCategory>, DirectorySnapshot>()
+    private val onlineCache = LinkedHashMap<String, DirectorySnapshot>()
     private val xiphLock = Mutex()
     private var xiphSnapshot: DirectorySnapshot? = null
 
@@ -53,19 +56,69 @@ internal class WorldwideRadioDirectory(private val radioBrowser: RadioBrowserApi
                 }?.also { xiphSnapshot = DirectorySnapshot(it) } ?: cached?.stations
             }?.filter { matchesRadio(it, query, category) }?.take(75))
         }
+        val onlineQuery = query.trim().take(80)
+        val onlineKey = onlineQuery.lowercase(Locale.ROOT)
+        val previousOnline = synchronized(onlineCache) { onlineCache[onlineKey] }
+        val online = if (onlineQuery.length < 2 || (!refresh && previousOnline?.fresh(now, 60 * 60_000L) == true)) {
+            emptyFlow()
+        } else flow {
+            val stations = radioResult { searchOnlineRadios(onlineQuery) }
+            if (stations != null) synchronized(onlineCache) {
+                onlineCache[onlineKey] = DirectorySnapshot(stations)
+                if (onlineCache.size > 35) onlineCache.remove(onlineCache.keys.first())
+            }
+            emit(3 to stations)
+        }
         val official = paradisePlaylists.filter { matchesRadio(it, query, category) }
-        val results = mutableMapOf(0 to previous?.stations, 2 to official)
-        if (official.isNotEmpty() || previous != null) emit(RadioSearchUpdate(
-            mergeRadioStations(query, previous?.stations.orEmpty() + official), previous != null
+        val results = mutableMapOf(0 to previous?.stations, 2 to official, 3 to previousOnline?.stations)
+        if (official.isNotEmpty() || previous != null || previousOnline != null) emit(RadioSearchUpdate(
+            mergeRadioStations(query, results.values.filterNotNull().flatten()).take(180),
+            previous != null || previousOnline != null
         ))
-        merge(browser, xiph).collect { (source, stations) ->
+        merge(browser, xiph, online).collect { (source, stations) ->
             if (stations != null) results[source] = stations
             emit(RadioSearchUpdate(
-                mergeRadioStations(query, results.values.filterNotNull().flatten()).take(150),
+                mergeRadioStations(query, results.values.filterNotNull().flatten()).take(180),
                 results.any { (source, list) -> source != 2 && list != null }
             ))
         }
     }.flowOn(Dispatchers.IO)
+}
+
+internal const val ONLINE_RADIOS_ATTRIBUTION_URL = "https://www.onlineradios.app/radio-api"
+
+private suspend fun searchOnlineRadios(query: String): List<RadioStation> {
+    val countryCode = radioCountryCode(query)
+    val url = "https://www.onlineradios.app/api/v1/stations".toHttpUrl().newBuilder()
+        .addQueryParameter("limit", "60")
+        .apply {
+            if (countryCode == null) addQueryParameter("q", query)
+            else addQueryParameter("country", countryCode.lowercase(Locale.ROOT))
+        }.build()
+    val stations = JSONObject(readRadioDocument(url.toString(), 512_000)).getJSONArray("stations")
+    return buildList {
+        for (index in 0 until stations.length()) {
+            val station = stations.optJSONObject(index) ?: continue
+            val id = station.optLong("id")
+            val name = station.optString("name").trim().take(145)
+            val streamUrl = validRadioUrl(station.optString("stream_url")) ?: continue
+            val codec = if (station.isNull("content_type")) ""
+                else station.optString("content_type").substringAfter('/').uppercase(Locale.ROOT)
+            if (id <= 0L || name.isBlank() || !supportedRadioCodec(codec, station.optBoolean("hls"))) continue
+            val region = station.optString("country")
+            val country = if (region.length == 2 && region.all { it.isLetter() }) {
+                runCatching { Locale.Builder().setRegion(region).build().getDisplayCountry(Locale.ENGLISH) }.getOrDefault(region)
+            } else ""
+            val tags = station.optJSONArray("tags")
+            add(RadioStation(
+                stationUuid = "online_$id", name = name, streamUrl = streamUrl, country = country,
+                tags = (0 until (tags?.length() ?: 0)).joinToString(",") { tags?.optString(it).orEmpty() }.take(240),
+                codec = codec, reliability = 1,
+                sourceWebsite = validRadioUrl(station.optString("website"))
+                    ?: validRadioUrl(station.optString("station_url")).orEmpty()
+            ))
+        }
+    }
 }
 
 // Radio Paradise publishes these playlists for third-party players. Playback resolves their audio URLs.

@@ -3,6 +3,7 @@ package com.example.data.repository
 import android.content.SharedPreferences
 import com.example.data.rss.StoryCluster
 import com.example.model.Article
+import com.example.model.QuickiesConstants
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.exp
@@ -87,6 +88,22 @@ internal class ReaderPreferences(private val prefs: SharedPreferences?) {
 
     fun setPreferredCategories(categories: Set<String>) {
         prefs?.edit()?.putStringSet("preferred_categories", categories.toSet())?.apply()
+    }
+
+    fun feedCategoryOrder(): List<String> {
+        val defaults = QuickiesConstants.ARTICLE_CATEGORIES
+        val saved = prefs?.getString("feed_category_order", null).orEmpty().split('|')
+        return (saved.filter { it in defaults } + defaults).distinct()
+    }
+
+    fun setFeedCategoryOrder(categories: List<String>) {
+        prefs?.edit()?.putString("feed_category_order", categories.joinToString("|"))?.apply()
+    }
+
+    fun hiddenFeedCategories(): Set<String> = prefs?.getStringSet("feed_category_hidden", emptySet()).orEmpty().toSet()
+
+    fun setHiddenFeedCategories(categories: Set<String>) {
+        prefs?.edit()?.putStringSet("feed_category_hidden", categories.toSet())?.apply()
     }
 
     fun personalizationEnabled(): Boolean = prefs?.getBoolean("personalization_enabled", true) ?: true

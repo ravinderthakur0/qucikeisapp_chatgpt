@@ -3,12 +3,11 @@ package com.example.ui.components
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,13 +17,10 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.ThumbDown
-import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.ThumbDown
-import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -32,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -42,7 +37,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import com.example.R
 import androidx.compose.ui.text.SpanStyle
@@ -51,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -77,8 +72,6 @@ fun StoryReadingCard(
     customPrompt: String = "",
     masterPrompt: String = "",
     enabledProviders: List<String> = listOf("ChatGPT", "Perplexity", "Grok"),
-    reaction: Int = 0,
-    onReaction: (Int) -> Unit = {},
     onReadOriginal: () -> Unit = {},
     onShare: () -> Unit = {},
     onNotInterested: (() -> Unit)? = null,
@@ -87,10 +80,12 @@ fun StoryReadingCard(
 ) {
     val article = cluster.leadArticle
     val palette = if (darkCard) DarkReadingCardPalette else LightReadingCardPalette
+    val publisherColor = if (darkCard) palette.headline else palette.accent
     val context = LocalContext.current
     var analysis by rememberSaveable(article.id) { mutableStateOf(false) }
-    var providers by remember { mutableStateOf(false) }
+    var showProviders by remember(article.id) { mutableStateOf(false) }
     var reporting by rememberSaveable(article.id) { mutableStateOf(false) }
+    BackHandler(enabled = analysis && animateAi) { analysis = false }
     if (reporting) ReportArticleDialog(article) { reporting = false }
     Surface(modifier.fillMaxSize(), color = palette.surface, contentColor = palette.headline) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -140,41 +135,36 @@ fun StoryReadingCard(
                 HorizontalDivider(color = palette.divider)
                 Text(
                     listOfNotNull(RelativeTimeFormatter.formatRelative(article.publishedAtMs),
-                        article.author?.takeIf(String::isNotBlank), article.publisher).joinToString(" · "),
+                        article.author?.takeIf(String::isNotBlank)).joinToString(" · "),
                     maxLines = 2, overflow = TextOverflow.Ellipsis, color = palette.meta,
                     style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)
                 )
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = {
-                        onReadOriginal()
-                        openExternalUrl(context, article.originalUrl)
-                    }, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                        Text("Read original", color = MapleCrimson, fontSize = 12.sp)
-                        Spacer(Modifier.width(3.dp))
-                        Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(14.dp), tint = MapleCrimson)
-                    }
-                    Row(Modifier.border(1.dp, palette.divider, RoundedCornerShape(24.dp)),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        FooterAction(if (reaction == 1) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
-                            "Like", if (reaction == 1) MapleCrimson else palette.meta, selected = reaction == 1) { onReaction(if (reaction == 1) 0 else 1) }
-                        Box(Modifier.height(20.dp).width(1.dp).background(palette.divider))
-                        FooterAction(if (reaction == -1) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
-                            "Dislike", if (reaction == -1) MapleCrimson else palette.meta, selected = reaction == -1) { onReaction(if (reaction == -1) 0 else -1) }
-                    }
-                    Spacer(Modifier.width(4.dp))
-                    if (enabledProviders.isNotEmpty()) Box {
-                        AnimatedAiBorder(Modifier.size(48.dp).align(Alignment.Center), intelligence = false, visible = animateAi) {
-                            IconButton(onClick = { providers = !providers }) {
-                                Icon(Icons.Filled.Bolt, "External AI providers", tint = MapleCrimson)
-                            }
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, bottom = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        TextButton(
+                            onClick = {
+                                onReadOriginal()
+                                openExternalUrl(context, article.originalUrl)
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(end = 8.dp)
+                        ) {
+                            Text(
+                                article.publisher.ifBlank { "Read original" },
+                                color = publisherColor,
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(14.dp), tint = publisherColor)
                         }
-                        DropdownMenu(
-                            expanded = providers,
-                            onDismissRequest = { providers = false },
-                            offset = androidx.compose.ui.unit.DpOffset(0.dp, (-52).dp)
-                        ) { ExternalAiProviders(article, customPrompt, masterPrompt, enabledProviders) { providers = false } }
                     }
                     if (onRunAnalysis != null) {
                         AnimatedAiBorder(Modifier.size(48.dp), visible = animateAi) {
@@ -186,6 +176,27 @@ fun StoryReadingCard(
                                     if (analysis) "Return to original news" else "Quickies Intelligence",
                                     tint = QuickiesIntelligenceAccent)
                             }
+                        }
+                    }
+                    if (enabledProviders.isNotEmpty()) Box {
+                        AnimatedAiBorder(Modifier.size(48.dp), intelligence = false, visible = animateAi) {
+                            IconButton(onClick = { showProviders = !showProviders }) {
+                                Icon(
+                                    if (showProviders) Icons.Outlined.Close else Icons.Filled.Bolt,
+                                    if (showProviders) "Close AI providers" else "External AI providers",
+                                    tint = MapleCrimson
+                                )
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = showProviders,
+                            onDismissRequest = { showProviders = false },
+                            offset = DpOffset(0.dp, 4.dp),
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = Color(0xEA1C1B22),
+                            shadowElevation = 4.dp
+                        ) {
+                            ExternalAiProviders(article, customPrompt, masterPrompt, enabledProviders) { showProviders = false }
                         }
                     }
                 }
@@ -221,16 +232,10 @@ private fun StoryHeroWithSeamNotches(
             model = remember(article.imageUrl, context) { storyPhotoRequest(context, article.imageUrl, 0) },
             contentDescription = "Article photograph",
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().padding(bottom = 20.dp).clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
+            modifier = Modifier.fillMaxSize().padding(bottom = 12.dp).clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
         )
-        Surface(color = surface, shape = RoundedCornerShape(20.dp), shadowElevation = 3.dp,
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 112.dp)) {
-            Text(article.publisher, color = foreground, fontWeight = FontWeight.SemiBold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp))
-        }
-        Surface(color = surface, shape = RoundedCornerShape(24.dp), shadowElevation = 3.dp,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp)) {
+        Surface(color = surface, shape = RoundedCornerShape(16.dp), shadowElevation = 1.dp,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FooterAction(if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                     if (isSaved) "Remove bookmark" else "Bookmark", if (isSaved) MapleCrimson else foreground, isSaved, onToggleSave)

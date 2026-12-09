@@ -6,9 +6,11 @@ import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -32,6 +35,10 @@ import androidx.compose.material.icons.outlined.BookmarkRemove
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.DragHandle
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.SendToMobile
 import androidx.compose.material3.Button
@@ -50,28 +57,33 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
+import com.example.data.radio.ONLINE_RADIOS_ATTRIBUTION_URL
 import com.example.data.rss.StoryCluster
 import com.example.model.Article
 import com.example.model.SavedArticle
 import com.example.model.toArticle
 import com.example.ui.components.StoryReadingCard
+import com.example.ui.components.openExternalUrl
 import com.example.ui.theme.DarkReadingCardPalette
 import com.example.ui.theme.LightReadingCardPalette
 import com.example.ui.theme.MapleCrimson
@@ -97,19 +109,85 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import com.example.model.QuickiesConstants
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import com.example.ui.components.AnimatedAiBorder
+
+@Composable
+private fun FeedCategoryEditor(
+    order: List<String>,
+    hidden: Set<String>,
+    onToggle: (String) -> Unit,
+    onMove: (String, Int) -> Unit
+) {
+    val move by rememberUpdatedState(onMove)
+    Column {
+        Text("Feed categories", color = QuickiesChromeOnPrimary, style = MaterialTheme.typography.titleMedium)
+        Text("Drag to reorder. Tap the eye to show or hide a category.", color = QuickiesChromeMuted,
+            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
+        Column(Modifier.fillMaxWidth().background(QuickiesChromeSurface, RoundedCornerShape(14.dp))) {
+            order.forEachIndexed { index, category ->
+                key(category) {
+                    val visible = category !in hidden
+                    var dragging by remember { mutableStateOf(false) }
+                    Row(
+                        Modifier.fillMaxWidth().height(48.dp)
+                            .background(if (dragging) MapleCrimson.copy(alpha = .22f) else Color.Transparent)
+                            .padding(start = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier.size(48.dp).semantics {
+                                customActions = buildList {
+                                    if (index > 0) add(CustomAccessibilityAction("Move $category up") { move(category, -1); true })
+                                    if (index < order.lastIndex) add(CustomAccessibilityAction("Move $category down") { move(category, 1); true })
+                                }
+                            }.pointerInput(category) {
+                                var distance = 0f
+                                val rowHeight = 48.dp.toPx()
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = { distance = 0f; dragging = true },
+                                    onDragEnd = { dragging = false },
+                                    onDragCancel = { dragging = false }
+                                ) { change, delta ->
+                                    change.consume()
+                                    distance += delta.y
+                                    while (kotlin.math.abs(distance) >= rowHeight) {
+                                        val direction = if (distance > 0) 1 else -1
+                                        move(category, direction)
+                                        distance -= direction * rowHeight
+                                    }
+                                }
+                            },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Outlined.DragHandle, "Reorder $category", tint = QuickiesChromeMuted)
+                        }
+                        Text(category, Modifier.weight(1f), color = if (visible) QuickiesChromeOnPrimary else QuickiesChromeMuted)
+                        IconButton(onClick = { onToggle(category) }) {
+                            Icon(
+                                if (visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
+                                if (visible) "Hide $category" else "Show $category",
+                                tint = if (visible) QuickiesChromeOnPrimary else QuickiesChromeMuted
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 private enum class ProfilePage(val title: String) {
     HOME("Profile"), INTELLIGENCE("Quickies Intelligence"), SAVED("Saved Articles"),
-    APPEARANCE("Reading Appearance"), PREFERENCES("Preferences"),
-    STORAGE("Storage Management"), ABOUT("About Quickies")
+    PREFERENCES("Preferences"), ABOUT("About Quickies")
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ProfileScreen(
     isAuthenticated: Boolean,
@@ -119,14 +197,18 @@ internal fun ProfileScreen(
     customPrompt: String,
     confirmedAiAnalyses: Int,
     onRefreshAiUsage: () -> Unit,
-    preferredCategories: Set<String>,
+    categoryOrder: List<String>,
+    hiddenCategories: Set<String>,
     personalizationEnabled: Boolean,
     onSetPersonalization: (Boolean) -> Unit,
     onSavePrompt: (String) -> Unit,
     onClearCache: () -> Unit,
     onResetPersonalization: () -> Unit,
-    onToggleCategory: (String) -> Unit,
+    onToggleCategoryVisibility: (String) -> Unit,
+    onMoveCategory: (String, Int) -> Unit,
     onToggleCardTheme: () -> Unit,
+    isRefreshingFeed: Boolean,
+    onRefreshFeed: () -> Unit,
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
     onOpenAdmin: () -> Unit,
@@ -147,25 +229,25 @@ internal fun ProfileScreen(
     var apkStatusText by remember { mutableStateOf("") }
     var apkStatusCopied by remember { mutableStateOf(false) }
 
-    var page by rememberSaveable { mutableStateOf(ProfilePage.HOME) }
-    var confirmation by rememberSaveable { mutableStateOf<ProfilePage?>(null) }
-    val back = { page = if (page == ProfilePage.STORAGE) ProfilePage.PREFERENCES else ProfilePage.HOME }
+    var page by rememberSaveable(key = "profile_page_v2") { mutableStateOf(ProfilePage.HOME) }
+    val listState = key(page) { rememberLazyListState() }
+    var clearCacheConfirmation by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val back = { page = ProfilePage.HOME }
     BackHandler(page != ProfilePage.HOME && selectedArticle == null, onBack = back)
 
-    confirmation?.let { action ->
-        val clearing = action == ProfilePage.STORAGE
+    clearCacheConfirmation?.let { clearing ->
         AlertDialog(
-            onDismissRequest = { confirmation = null },
+            onDismissRequest = { clearCacheConfirmation = null },
             title = { Text(if (clearing) "Clear reading cache?" else "Reset personalization?") },
             text = { Text(if (clearing) "Downloaded feed articles, images and cached analysis will be cleared. Saved articles and settings are kept."
                 else "Clear preferred categories and learned reading interests.") },
             confirmButton = {
                 TextButton({
-                    confirmation = null
+                    clearCacheConfirmation = null
                     if (clearing) onClearCache() else onResetPersonalization()
                 }) { Text(if (clearing) "Clear cache" else "Reset") }
             },
-            dismissButton = { TextButton({ confirmation = null }) { Text("Cancel") } }
+            dismissButton = { TextButton({ clearCacheConfirmation = null }) { Text("Cancel") } }
         )
     }
 
@@ -215,18 +297,27 @@ internal fun ProfileScreen(
     }
 
     val bookmarkCardPalette = if (darkCardTheme) DarkReadingCardPalette else LightReadingCardPalette
+    val heading: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier.fillMaxWidth().background(QuickiesChromeBlack),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (page != ProfilePage.HOME) IconButton(onClick = back) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to profile", tint = QuickiesChromeOnPrimary)
+            }
+            Text(page.title, color = QuickiesChromeOnPrimary, style = MaterialTheme.typography.headlineSmall)
+        }
+    }
     LazyColumn(
+        state = listState,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier.fillMaxSize().background(Color.Black).testTag("profile_screen_list")
     ) {
-        item(key = "header") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (page != ProfilePage.HOME) IconButton(onClick = back) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = QuickiesChromeOnPrimary)
-                }
-                Text(page.title, color = QuickiesChromeOnPrimary, style = MaterialTheme.typography.headlineSmall)
-            }
+        if (page == ProfilePage.HOME) {
+            item(key = "header") { heading() }
+        } else {
+            stickyHeader(key = "header") { heading() }
         }
         when (page) {
             ProfilePage.HOME -> {
@@ -257,8 +348,25 @@ internal fun ProfileScreen(
                     }
                 }
                 item { ProfileEntry("Saved Articles", Icons.Outlined.Bookmarks, "${savedArticles.size} saved") { page = ProfilePage.SAVED } }
-                item { ProfileEntry("Reading Appearance", Icons.Outlined.DarkMode) { page = ProfilePage.APPEARANCE } }
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().background(QuickiesChromeSurface, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Outlined.DarkMode, null, tint = QuickiesChromeOnPrimary)
+                        Text("Dark reading cards", Modifier.weight(1f), color = QuickiesChromeOnPrimary)
+                        Switch(darkCardTheme, { onToggleCardTheme() }, modifier = Modifier.testTag("profile_theme_toggle"))
+                    }
+                }
                 item { ProfileEntry("Preferences", Icons.Outlined.Settings) { page = ProfilePage.PREFERENCES } }
+                item {
+                    TextButton(onClick = onRefreshFeed, enabled = !isRefreshingFeed,
+                        modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (isRefreshingFeed) "Refreshing live feeds…" else "Refresh live feeds")
+                    }
+                }
                 item { ProfileEntry("About Quickies", Icons.Outlined.Info) { page = ProfilePage.ABOUT } }
                 if (isAuthenticated && isAdmin) item {
                     ProfileEntry("Admin", Icons.Outlined.AdminPanelSettings,
@@ -282,12 +390,6 @@ internal fun ProfileScreen(
                     }
                 }
             }
-            ProfilePage.APPEARANCE -> item {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Dark reading cards", Modifier.weight(1f), color = QuickiesChromeOnPrimary)
-                    Switch(darkCardTheme, { onToggleCardTheme() }, modifier = Modifier.testTag("profile_theme_toggle"))
-                }
-            }
             ProfilePage.PREFERENCES -> {
                 item {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -295,12 +397,11 @@ internal fun ProfileScreen(
                         Switch(personalizationEnabled, onSetPersonalization)
                     }
                 }
-                item { Text("Preferred categories", color = QuickiesChromeOnPrimary, style = MaterialTheme.typography.titleMedium) }
-                items(QuickiesConstants.ARTICLE_CATEGORIES.distinct(), key = { it }) { category ->
-                    FilterChip(category in preferredCategories, { onToggleCategory(category) }, { Text(category) })
+                item {
+                    FeedCategoryEditor(categoryOrder, hiddenCategories, onToggleCategoryVisibility, onMoveCategory)
                 }
-                item { TextButton({ confirmation = ProfilePage.PREFERENCES }) { Text("Reset personalization") } }
-                item { ProfileEntry("Storage Management", Icons.Outlined.Storage) { page = ProfilePage.STORAGE } }
+                item { ProfileEntry("Clear reading cache", Icons.Outlined.Storage) { clearCacheConfirmation = true } }
+                item { TextButton({ clearCacheConfirmation = false }) { Text("Reset personalization") } }
                 item {
                     val activity = context as? android.app.Activity
                     if (activity != null && BuildConfig.DEBUG &&
@@ -308,12 +409,6 @@ internal fun ProfileScreen(
                         com.google.android.ump.ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED) {
                         TextButton({ com.example.ui.components.showAdPrivacyOptions(activity) }) { Text("Advertising privacy choices") }
                     }
-                }
-            }
-            ProfilePage.STORAGE -> item {
-                Column {
-                    Text("Quickies automatically limits temporary reading storage.", color = QuickiesChromeMuted)
-                    TextButton({ confirmation = ProfilePage.STORAGE }) { Text("Clear Cache") }
                 }
             }
             ProfilePage.SAVED -> Unit
@@ -416,6 +511,11 @@ internal fun ProfileScreen(
         }
 
         if (page == ProfilePage.ABOUT) {
+            item(key = "radio_attribution") {
+                TextButton({ openExternalUrl(context, ONLINE_RADIOS_ATTRIBUTION_URL) }) {
+                    Text("Radio data by Online Radios", color = QuickiesChromeOnPrimary)
+                }
+            }
             // 4. App Version Footer + Hidden APK Push to Phone (revealed after 5 taps)
             item(key = "version_footer") {
                 Column(

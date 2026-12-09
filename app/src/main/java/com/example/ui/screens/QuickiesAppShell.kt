@@ -2,7 +2,7 @@ package com.example.ui.screens
 
 import android.Manifest
 import android.provider.Settings
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -23,8 +24,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,6 +38,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -100,6 +100,10 @@ fun QuickiesAppShell(
 
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
+    val categoryOrder by viewModel.feedCategoryOrder.collectAsStateWithLifecycle()
+    val hiddenCategories by viewModel.hiddenFeedCategories.collectAsStateWithLifecycle()
+    val feedTopics = remember(categoryOrder, hiddenCategories) { listOf("My Feed") + categoryOrder.filterNot { it in hiddenCategories } }
+    val refreshingFeed by viewModel.isRefreshingFeed.collectAsStateWithLifecycle()
     val darkCardTheme by viewModel.darkCardTheme.collectAsStateWithLifecycle()
     val clustersByCategoryState by viewModel.clustersByCategoryState.collectAsStateWithLifecycle()
     val offlineBanner by viewModel.offlineBanner.collectAsStateWithLifecycle()
@@ -131,10 +135,8 @@ fun QuickiesAppShell(
     }
     val customPrompt by viewModel.customAiPrompt.collectAsStateWithLifecycle()
     val aiUsage by viewModel.confirmedAiAnalyses.collectAsStateWithLifecycle()
-    val preferredCategories by viewModel.preferredCategories.collectAsStateWithLifecycle()
     val personalizationEnabled by viewModel.personalizationEnabled.collectAsStateWithLifecycle()
     val aiArticleId by viewModel.aiArticleId.collectAsStateWithLifecycle()
-    val reactions by viewModel.reactions.collectAsStateWithLifecycle()
     val hidden by viewModel.hiddenArticles.collectAsStateWithLifecycle()
     val aiState by viewModel.aiState.collectAsStateWithLifecycle()
     val isAdmin by viewModel.isAdmin.collectAsStateWithLifecycle()
@@ -143,6 +145,14 @@ fun QuickiesAppShell(
     val adminArticles by viewModel.adminArticles.collectAsStateWithLifecycle()
     val adminBusy by viewModel.adminBusy.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
+
+    BackHandler(enabled = detailCluster != null || selectedTab != BottomTab.NEWS || selectedCategory != "My Feed") {
+        when {
+            detailCluster != null -> viewModel.closeStoryDetails()
+            selectedTab != BottomTab.NEWS -> viewModel.selectTab(BottomTab.NEWS)
+            else -> viewModel.selectCategory("My Feed")
+        }
+    }
 
     var pendingPlayStation by remember { mutableStateOf<RadioStation?>(null) }
     var notificationPermAsked by remember { mutableStateOf(false) }
@@ -220,15 +230,13 @@ fun QuickiesAppShell(
                     .fillMaxWidth()
                     .background(QuickiesChromeBlack)
             ) {
-                // Compact persistent radio mini-player docked above bottom bar while browsing Feed & Profile
                 AnimatedVisibility(
-                    visible = playbackState.activeStation != null && selectedTab != BottomTab.RADIO
+                    visible = playbackState.activeStation != null && selectedTab == BottomTab.RADIO
                 ) {
                     playbackState.activeStation?.let { activeStation ->
                         RadioMiniPlayerBar(
                             station = activeStation,
                             playbackState = playbackState,
-                            onTapBar = { viewModel.selectTab(BottomTab.RADIO) },
                             onTogglePlayPause = { RadioPlaybackController.togglePlayPause(context) },
                             onStop = { RadioPlaybackController.stop(context) }
                         )
@@ -274,6 +282,7 @@ fun QuickiesAppShell(
                 BottomTab.NEWS -> tabState.SaveableStateProvider("news") {
                     NewsFeedScreen(
                         clustersByCategoryState = clustersByCategoryState,
+                        topics = feedTopics,
                         selectedCategory = selectedCategory,
                         darkCardTheme = darkCardTheme,
                         savedArticleIds = savedArticleIds,
@@ -286,9 +295,7 @@ fun QuickiesAppShell(
                         providers = appConfig.externalAiProviders,
                         masterPrompt = appConfig.masterPrompt,
                         intelligenceEnabled = appConfig.aiPlusEnabled,
-                        reactions = reactions,
                         hiddenArticles = hidden,
-                        onReaction = viewModel::reactToArticle,
                         onSignal = viewModel::recordReadingSignal,
                         onAi = viewModel::runQuickiesAiPlus,
                         onSelectCategory = { viewModel.selectCategory(it) },
@@ -306,14 +313,18 @@ fun QuickiesAppShell(
                         customPrompt = customPrompt,
                         confirmedAiAnalyses = aiUsage,
                         onRefreshAiUsage = viewModel::refreshAiUsage,
-                        preferredCategories = preferredCategories,
+                        categoryOrder = categoryOrder,
+                        hiddenCategories = hiddenCategories,
                         personalizationEnabled = personalizationEnabled,
                         onSetPersonalization = viewModel::setPersonalizationEnabled,
                         onSavePrompt = viewModel::saveCustomAiPrompt,
                         onClearCache = { viewModel.clearReadingCache(); context.imageLoader.diskCache?.clear(); context.imageLoader.memoryCache?.clear() },
                         onResetPersonalization = viewModel::resetPersonalization,
-                        onToggleCategory = viewModel::togglePreferredCategory,
+                        onToggleCategoryVisibility = viewModel::toggleFeedCategoryVisibility,
+                        onMoveCategory = viewModel::moveFeedCategory,
                         onToggleCardTheme = { viewModel.toggleCardTheme() },
+                        isRefreshingFeed = refreshingFeed,
+                        onRefreshFeed = { viewModel.refreshPublicLiveRss() },
                         onSignIn = onRequestSignIn,
                         onSignOut = onSignOut,
                         onOpenAdmin = { viewModel.openAdminConsole() },
@@ -351,19 +362,18 @@ fun QuickiesAppShell(
 private fun RadioMiniPlayerBar(
     station: RadioStation,
     playbackState: RadioPlaybackState,
-    onTapBar: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onStop: () -> Unit
 ) {
     Surface(
         color = QuickiesChromeSurface,
+        shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onTapBar)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
             .testTag("radio_mini_player")
     ) {
         Column {
-            HorizontalDivider(color = QuickiesChromeBorder)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -379,22 +389,22 @@ private fun RadioMiniPlayerBar(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
+                        text = when {
+                            playbackState.buffering -> "Connecting…"
+                            playbackState.playing -> "Now playing"
+                            !playbackState.errorMessage.isNullOrBlank() -> "Stream unavailable"
+                            else -> "Paused"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(color = QuickiesChromeMuted),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
                         text = station.name,
                         style = MaterialTheme.typography.labelLarge.copy(
                             color = QuickiesChromeOnPrimary,
                             fontWeight = FontWeight.SemiBold
                         ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = when {
-                            playbackState.buffering -> "Connecting…"
-                            playbackState.playing -> "Live · ${station.country}"
-                            !playbackState.errorMessage.isNullOrBlank() -> "Stream unavailable"
-                            else -> "Paused · Tap to open Radio"
-                        },
-                        style = MaterialTheme.typography.labelSmall.copy(color = QuickiesChromeMuted),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -441,12 +451,12 @@ private fun QuickiesCompactIconBottomBar(
 ) {
     val resolver = LocalContext.current.contentResolver
     val reduceMotion = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-    val wave = if (radioPlaying && !reduceMotion) {
-        val transition = rememberInfiniteTransition(label = "Radio wave")
+    val pulse = if (radioPlaying && !reduceMotion) {
+        val transition = rememberInfiniteTransition(label = "Radio playback")
         transition.animateFloat(
             0f, 1f,
-            infiniteRepeatable(tween(1500, easing = LinearEasing), RepeatMode.Restart),
-            label = "Wave position"
+            infiniteRepeatable(tween(1_800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "Radio pulse"
         )
     } else null
 
@@ -456,15 +466,15 @@ private fun QuickiesCompactIconBottomBar(
             CompactIconNavItem(
                 "Live Radio", selectedTab == BottomTab.RADIO, { onSelectTab(BottomTab.RADIO) },
                 "bottom_tab_radio", Modifier.weight(1f)
-            ) {
+            ) { tint ->
                 Canvas(Modifier.size(25.dp)) {
                     val radius = size.minDimension / 2
-                    drawCircle(MapleCrimson, radius * .19f)
-                    repeat(2) { index ->
-                        val phase = if (wave == null) .35f + index * .4f else (wave.value + index * .5f) % 1f
-                        drawCircle(MapleCrimson.copy(alpha = if (wave == null) .65f else 1f - phase),
-                            radius * (.30f + .60f * phase), style = Stroke(1.4.dp.toPx()))
-                    }
+                    val phase = pulse?.value ?: 0f
+                    val color = if (radioPlaying) MapleCrimson else tint
+                    val stroke = Stroke(1.4.dp.toPx())
+                    drawCircle(color, radius * .19f)
+                    drawCircle(color.copy(alpha = .90f - .16f * phase), radius * (.47f + .05f * phase), style = stroke)
+                    drawCircle(color.copy(alpha = .72f - .26f * phase), radius * (.78f + .09f * phase), style = stroke)
                 }
             }
             CompactIconNavItem(
