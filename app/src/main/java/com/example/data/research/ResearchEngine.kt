@@ -42,7 +42,8 @@ internal data class ResearchSettings(
     val sourceLanguage: String = "Automatic",
     val outputLanguage: String = "Automatic",
     val batterySaver: Boolean = false,
-    val offline: Boolean = false
+    val offline: Boolean = false,
+    val articleCap: Int = 50
 )
 
 internal data class ResearchBudget(val count: Int, val days: Int, val seconds: Int, val concurrency: Int)
@@ -61,7 +62,8 @@ internal fun ResearchSettings.budget(topic: String, lowPower: Boolean, conflicti
         else -> ResearchBudget(count.coerceIn(3, 50), historyDays.takeUnless { it == -1 } ?: 7,
             when (seconds) { -1 -> 60; 0 -> 240; else -> seconds.coerceIn(15, 180) }, 4)
     }
-    return if (efficient) normal.copy(count = normal.count.coerceAtMost(5), concurrency = 1) else normal
+    val bounded = normal.copy(count = normal.count.coerceAtMost(articleCap.coerceIn(5, 50)))
+    return if (efficient) bounded.copy(count = bounded.count.coerceAtMost(5), concurrency = 1) else bounded
 }
 
 internal enum class Retrieval(val label: String) {

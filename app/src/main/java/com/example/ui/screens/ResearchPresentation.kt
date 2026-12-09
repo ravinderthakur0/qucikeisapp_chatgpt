@@ -183,8 +183,8 @@ internal fun ResearchReport(record: ResearchRecord) {
         val tone = when {
             heading.contains("support", true) -> Color(0xFF507AC4)
             heading.contains("concern", true) || heading.contains("opposing", true) -> Color(0xFFD76F76)
+            heading.contains("uncertain", true) || heading.contains("unverified", true) || heading.contains("unconfirmed", true) -> MaterialTheme.colorScheme.onSurfaceVariant
             heading.contains("confirmed", true) || heading.contains("verified facts", true) -> Color(0xFF50A986)
-            heading.contains("uncertain", true) || heading.contains("unverified", true) -> MaterialTheme.colorScheme.onSurfaceVariant
             else -> null
         }
         val content: @Composable () -> Unit = {

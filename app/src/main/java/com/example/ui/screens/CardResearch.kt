@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.research.ResearchRequest
 import com.example.data.research.ResearchTasks
@@ -61,7 +62,7 @@ internal fun rememberCardResearch(article: Article, archive: List<Article>, admi
         val settings = tasks.store.settings()
         val prompt = tasks.store.prompts()[tasks.store.defaultPrompt].takeIf { it.instructions.isNotBlank() } ?: samplePrompts[0]
         val request = ResearchRequest(article.headline, article, archive, model,
-            settings.copy(count = settings.count.coerceIn(5, coverageLimit(model, settings, context.getSystemService(android.os.PowerManager::class.java).isPowerSaveMode, adminLimit))), prompt)
+            settings.copy(articleCap = coverageLimit(model, settings, context.getSystemService(android.os.PowerManager::class.java).isPowerSaveMode, adminLimit)), prompt)
         if (tasks.running.value != null) conflict = request else {
             missingModel = false
             visible = true

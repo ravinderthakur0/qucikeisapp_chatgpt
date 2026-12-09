@@ -220,7 +220,7 @@ internal fun ResearchWorkspace(
                 error = "Research is already running."
                 return
             }
-            val scoped = settings.copy(count = settings.count.coerceIn(5, maximum))
+            val scoped = settings.copy(articleCap = maximum)
             val cached = if (update) null else records.firstOrNull {
                 it.status == "Completed" && it.topic.equals(subject, true) &&
                     it.articleId == seed?.id.orEmpty() && it.modelId == model.id &&
@@ -603,7 +603,7 @@ internal fun ResearchWorkspace(
                     records.filterNot { it.id == running?.id }.forEach { record ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TextButton({
-                                current = record; topic = record.topic; page = ResearchPage.RESEARCH
+                                researchId = record.id; current = record; topic = record.topic; page = ResearchPage.RESEARCH
                             }, modifier = Modifier.weight(1f), enabled = !busy) {
                                 Column {
                                     Text(record.topic)
