@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import android.Manifest
 import android.provider.Settings
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.selection.selectable
@@ -14,8 +13,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import kotlin.math.PI
-import kotlin.math.sin
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -440,19 +437,11 @@ private fun QuickiesCompactIconBottomBar(
 ) {
     val resolver = LocalContext.current.contentResolver
     val reduceMotion = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-    val fold = remember { Animatable(1f) }
-    LaunchedEffect(selectedTab, reduceMotion) {
-        fold.snapTo(1f)
-        if (selectedTab == BottomTab.NEWS && !reduceMotion) {
-            fold.animateTo(0f, tween(270))
-            fold.animateTo(1f, tween(380))
-        }
-    }
     val wave = if (radioPlaying && !reduceMotion) {
         val transition = rememberInfiniteTransition(label = "Radio wave")
         transition.animateFloat(
             0f, 1f,
-            infiniteRepeatable(tween(720, easing = LinearEasing), RepeatMode.Restart),
+            infiniteRepeatable(tween(1500, easing = LinearEasing), RepeatMode.Restart),
             label = "Wave position"
         )
     } else null
@@ -465,16 +454,12 @@ private fun QuickiesCompactIconBottomBar(
                 "bottom_tab_radio", Modifier.weight(1f)
             ) {
                 Canvas(Modifier.size(25.dp)) {
-                    val center = size.height / 2
-                    repeat(5) { index ->
-                        val x = size.width * (index + 1) / 6
-                        val half = if (wave == null) {
-                            size.height * if (index % 2 == 0) 0.20f else 0.29f
-                        } else {
-                            val phase = (wave.value + index * 0.17) * 2 * PI
-                            size.height * (0.24 + 0.17 * sin(phase)).toFloat()
-                        }
-                        drawLine(MapleCrimson, Offset(x, center - half), Offset(x, center + half), 2.dp.toPx(), StrokeCap.Round)
+                    val radius = size.minDimension / 2
+                    drawCircle(MapleCrimson, radius * .19f)
+                    repeat(2) { index ->
+                        val phase = if (wave == null) .35f + index * .4f else (wave.value + index * .5f) % 1f
+                        drawCircle(MapleCrimson.copy(alpha = if (wave == null) .65f else 1f - phase),
+                            radius * (.30f + .60f * phase), style = Stroke(1.4.dp.toPx()))
                     }
                 }
             }
@@ -483,26 +468,22 @@ private fun QuickiesCompactIconBottomBar(
                 "bottom_tab_news", Modifier.weight(1f)
             ) { tint ->
                 Canvas(Modifier.size(26.dp)) {
-                    val center = size.width / 2
-                    val line = 1.55.dp.toPx()
-                    for (direction in listOf(-1, 1)) {
-                        val openness = if (direction < 0) fold.value else fold.value * fold.value
-                        val edge = center + direction * center * (0.25f + 0.63f * openness)
-                        val foldLift = (1f - openness) * size.height * 0.16f
-                        val panel = Path().apply {
-                            moveTo(center, size.height * 0.23f)
-                            lineTo(edge, size.height * 0.15f + direction * foldLift)
-                            lineTo(edge, size.height * 0.76f + direction * foldLift)
-                            lineTo(center, size.height * 0.84f)
-                            close()
-                        }
-                        drawPath(panel, tint, style = Stroke(line))
-                        for (row in 0..2) {
-                            val y = size.height * (0.36f + row * 0.12f)
-                            drawLine(tint, Offset(center + (edge - center) * .24f, y),
-                                Offset(center + (edge - center) * .74f, y + direction * foldLift * .7f), line, StrokeCap.Round)
-                        }
+                    val w = size.width
+                    val h = size.height
+                    val house = Path().apply {
+                        moveTo(w * .12f, h * .43f)
+                        lineTo(w * .5f, h * .10f)
+                        lineTo(w * .88f, h * .43f)
+                        lineTo(w * .88f, h * .88f)
+                        lineTo(w * .62f, h * .88f)
+                        lineTo(w * .62f, h * .61f)
+                        lineTo(w * .38f, h * .61f)
+                        lineTo(w * .38f, h * .88f)
+                        lineTo(w * .12f, h * .88f)
+                        close()
                     }
+                    if (selectedTab == BottomTab.NEWS) drawPath(house, tint)
+                    else drawPath(house, tint, style = Stroke(1.6.dp.toPx()))
                 }
             }
             CompactIconNavItem(
