@@ -17,29 +17,25 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
-      - name: Install Android tools and test system image
+      - name: Install Android SDK packages and enable KVM
         run: |
           bash scripts/setup-android.sh
-          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/.local/share/quickies-android-sdk}}"
-          printf "ANDROID_HOME=%s\n" "$sdk" >> "$GITHUB_ENV"
-          printf "%s\n" "$sdk/platform-tools" >> "$GITHUB_PATH"
-          "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" 'platform-tools' 'emulator' 'system-images;android-34;google_apis;x86_64'
-          sudo chmod a+rw /dev/kvm
-          printf 'no\n' | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd -n quickies-test -k 'system-images;android-34;google_apis;x86_64' --force
-      - name: Start emulator and run the real model
-        run: |
-          "$ANDROID_HOME/emulator/emulator" -avd quickies-test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
-          timeout 180 adb wait-for-device
-          timeout 180 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
-          adb shell settings put global window_animation_scale 0
-          adb shell settings put global transition_animation_scale 0
-          ./gradlew --no-daemon --console=plain :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.example.ResearchRuntimeTest
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disable-animations: true
+          emulator-boot-timeout: 360
+          script: ./gradlew --no-daemon --console=plain :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.example.ResearchRuntimeTest
       - name: Retain verification
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: research-runtime-verification
-          path: |
-            emulator.log
-            app/build/outputs/androidTest-results/
+          path: app/build/outputs/androidTest-results/
           if-no-files-found: ignore
