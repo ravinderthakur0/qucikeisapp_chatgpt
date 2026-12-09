@@ -14,6 +14,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import com.example.data.rss.cleanArticleText
 import com.example.model.Article
 import com.example.model.RadioStation
 import com.example.model.SavedArticle
@@ -174,12 +175,12 @@ abstract class QuickiesDatabase : RoomDatabase() {
 
 fun CachedArticleEntity.toArticle(): Article = Article(
     id = id,
-    headline = headline,
-    summary = summary,
+    headline = cleanArticleText(headline),
+    summary = cleanArticleText(summary),
     category = category,
-    publisher = publisher,
-    author = author,
-    creditText = creditText,
+    publisher = cleanArticleText(publisher),
+    author = cleanArticleText(author).ifBlank { null },
+    creditText = cleanArticleText(creditText).ifBlank { null },
     originalUrl = originalUrl,
     canonicalHash = canonicalHash,
     imageUrl = imageUrl,
@@ -225,12 +226,12 @@ fun LocalSavedArticleEntity.toSavedArticle(): SavedArticle = SavedArticle(
     id = articleId,
     userId = "guest",
     articleId = articleId,
-    headline = headline,
-    summary = summary,
+    headline = cleanArticleText(headline),
+    summary = cleanArticleText(summary),
     category = category,
-    publisher = publisher,
-    author = author,
-    creditText = creditText,
+    publisher = cleanArticleText(publisher),
+    author = cleanArticleText(author).ifBlank { null },
+    creditText = cleanArticleText(creditText).ifBlank { null },
     originalUrl = originalUrl,
     imageUrl = imageUrl,
     showImage = showImage,

@@ -40,6 +40,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import com.example.R
@@ -80,19 +82,22 @@ fun StoryReadingCard(
     onReadOriginal: () -> Unit = {},
     onShare: () -> Unit = {},
     onNotInterested: (() -> Unit)? = null,
-    onRunAnalysis: (() -> Unit)? = null
+    onRunAnalysis: (() -> Unit)? = null,
+    animateAi: Boolean = true
 ) {
     val article = cluster.leadArticle
     val palette = if (darkCard) DarkReadingCardPalette else LightReadingCardPalette
     val context = LocalContext.current
     var analysis by rememberSaveable(article.id) { mutableStateOf(false) }
     var providers by remember { mutableStateOf(false) }
+    var reporting by rememberSaveable(article.id) { mutableStateOf(false) }
+    if (reporting) ReportArticleDialog(article) { reporting = false }
     Surface(modifier.fillMaxSize(), color = palette.surface, contentColor = palette.headline) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val heroHeight = maxHeight * if (analysis) .23f else .41f
             Column(Modifier.fillMaxSize()) {
                 StoryHeroWithSeamNotches(article, Modifier.fillMaxWidth().height(heroHeight), onOpenDetails,
-                    onOpenAllSources.takeIf { cluster.totalSources > 1 }, onNotInterested,
+                    onOpenAllSources.takeIf { cluster.totalSources > 1 }, onNotInterested, { reporting = true },
                     palette.surface, palette.headline, isSaved, onToggleSave, { onShare(); shareArticle(context, article) })
                 val scroll = rememberScrollState()
                 val analysisScroll = rememberScrollState()
@@ -117,8 +122,8 @@ fun StoryReadingCard(
                     .verticalScroll(activeScroll).padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!analysis) {
-                        Text(article.headline.replace('\uFFFC', ' '), style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.SansSerif, fontSize = 22.sp, lineHeight = 27.sp), fontWeight = FontWeight.SemiBold)
-                        if (article.summary.isNotBlank()) Text(article.summary.replace('\uFFFC', ' '), color = palette.body, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp, fontFamily = FontFamily.SansSerif))
+                        Text(article.headline, style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.SansSerif, fontSize = 22.sp, lineHeight = 27.sp), fontWeight = FontWeight.SemiBold)
+                        if (article.summary.isNotBlank()) Text(article.summary, color = palette.body, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp, fontFamily = FontFamily.SansSerif))
                     } else {
                         Text("Quickies Intelligence", color = QuickiesIntelligenceAccent, style = MaterialTheme.typography.titleLarge)
                         when (aiState) {
@@ -153,19 +158,18 @@ fun StoryReadingCard(
                     Row(Modifier.border(1.dp, palette.divider, RoundedCornerShape(24.dp)),
                         verticalAlignment = Alignment.CenterVertically) {
                         FooterAction(if (reaction == 1) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
-                            "Like", if (reaction == 1) MapleCrimson else palette.meta) { onReaction(if (reaction == 1) 0 else 1) }
+                            "Like", if (reaction == 1) MapleCrimson else palette.meta, selected = reaction == 1) { onReaction(if (reaction == 1) 0 else 1) }
                         Box(Modifier.height(20.dp).width(1.dp).background(palette.divider))
                         FooterAction(if (reaction == -1) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
-                            "Dislike", if (reaction == -1) MapleCrimson else palette.meta) { onReaction(if (reaction == -1) 0 else -1) }
+                            "Dislike", if (reaction == -1) MapleCrimson else palette.meta, selected = reaction == -1) { onReaction(if (reaction == -1) 0 else -1) }
                     }
                     Spacer(Modifier.width(4.dp))
                     if (enabledProviders.isNotEmpty()) Box {
-                        IconButton(
-                            onClick = { providers = !providers },
-                            modifier = Modifier.size(48.dp).background(
-                                Brush.radialGradient(listOf(MapleCrimson.copy(alpha = if (providers) .24f else .08f), Color.Transparent))
-                            )
-                        ) { Icon(Icons.Filled.Bolt, "External AI", tint = MapleCrimson) }
+                        AnimatedAiBorder(Modifier.size(48.dp).align(Alignment.Center), intelligence = false, visible = animateAi) {
+                            IconButton(onClick = { providers = !providers }) {
+                                Icon(Icons.Filled.Bolt, "External AI providers", tint = MapleCrimson)
+                            }
+                        }
                         DropdownMenu(
                             expanded = providers,
                             onDismissRequest = { providers = false },
@@ -173,10 +177,15 @@ fun StoryReadingCard(
                         ) { ExternalAiProviders(article, customPrompt, masterPrompt, enabledProviders) { providers = false } }
                     }
                     if (onRunAnalysis != null) {
-                        FooterAction(Icons.Outlined.AutoAwesome,
-                            if (analysis) "Return to original news" else "Quickies Intelligence", QuickiesIntelligenceAccent) {
-                            analysis = !analysis
-                            if (analysis) onRunAnalysis()
+                        AnimatedAiBorder(Modifier.size(48.dp), visible = animateAi) {
+                            IconButton(onClick = {
+                                analysis = !analysis
+                                if (analysis) onRunAnalysis()
+                            }) {
+                                Icon(Icons.Outlined.AutoAwesome,
+                                    if (analysis) "Return to original news" else "Quickies Intelligence",
+                                    tint = QuickiesIntelligenceAccent)
+                            }
                         }
                     }
                 }
@@ -186,8 +195,9 @@ fun StoryReadingCard(
 }
 
 @Composable
-private fun FooterAction(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) { Icon(icon, label, tint = tint) }
+private fun FooterAction(icon: ImageVector, label: String, tint: Color, selected: Boolean? = null, onClick: () -> Unit) {
+    val state = if (selected == null) Modifier else Modifier.semantics { this.selected = selected }
+    IconButton(onClick = onClick, modifier = state.size(48.dp)) { Icon(icon, label, tint = tint) }
 }
 
 @Composable
@@ -197,6 +207,7 @@ private fun StoryHeroWithSeamNotches(
     onOpenMore: () -> Unit,
     onOpenSources: (() -> Unit)?,
     onNotInterested: (() -> Unit)?,
+    onReport: () -> Unit,
     surface: Color,
     foreground: Color,
     isSaved: Boolean,
@@ -222,8 +233,8 @@ private fun StoryHeroWithSeamNotches(
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FooterAction(if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                    if (isSaved) "Remove bookmark" else "Bookmark", if (isSaved) MapleCrimson else foreground, onToggleSave)
-                FooterAction(Icons.Outlined.Share, "Share", foreground, onShare)
+                    if (isSaved) "Remove bookmark" else "Bookmark", if (isSaved) MapleCrimson else foreground, isSaved, onToggleSave)
+                FooterAction(Icons.Outlined.Share, "Share", foreground, onClick = onShare)
             }
         }
         Box(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
@@ -237,6 +248,7 @@ private fun StoryHeroWithSeamNotches(
                 onOpenSources?.let {
                     DropdownMenuItem(text = { Text("Related stories") }, onClick = { menu = false; it() })
                 }
+                DropdownMenuItem(text = { Text("Report article") }, onClick = { menu = false; onReport() })
                 onNotInterested?.let {
                     DropdownMenuItem(text = { Text("Not interested") }, onClick = { menu = false; it() })
                 }

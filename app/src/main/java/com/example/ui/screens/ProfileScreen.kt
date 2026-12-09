@@ -27,16 +27,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.Login
-import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.BookmarkRemove
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SendToMobile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -49,7 +45,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -74,7 +69,6 @@ import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.data.rss.StoryCluster
 import com.example.model.Article
-import com.example.model.RadioStation
 import com.example.model.SavedArticle
 import com.example.model.toArticle
 import com.example.ui.components.StoryReadingCard
@@ -96,22 +90,43 @@ import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import com.example.model.QuickiesConstants
+import com.example.ui.components.AnimatedAiBorder
+
+private enum class ProfilePage(val title: String) {
+    HOME("Profile"), INTELLIGENCE("Quickies Intelligence"), SAVED("Saved Articles"),
+    APPEARANCE("Reading Appearance"), PREFERENCES("Preferences"),
+    STORAGE("Storage Management"), ABOUT("About Quickies")
+}
+
 @Composable
-fun ProfileScreen(
+internal fun ProfileScreen(
     isAuthenticated: Boolean,
     isAdmin: Boolean,
     darkCardTheme: Boolean,
-    isRefreshingFeed: Boolean,
     savedArticles: List<SavedArticle>,
-    radioFavorites: List<RadioStation>,
-    onOpenRadioFavorites: () -> Unit,
     customPrompt: String,
+    confirmedAiAnalyses: Int,
+    onRefreshAiUsage: () -> Unit,
+    preferredCategories: Set<String>,
+    personalizationEnabled: Boolean,
+    onSetPersonalization: (Boolean) -> Unit,
     onSavePrompt: (String) -> Unit,
     onClearCache: () -> Unit,
     onResetPersonalization: () -> Unit,
-    onFavoriteCategory: (String) -> Unit,
+    onToggleCategory: (String) -> Unit,
     onToggleCardTheme: () -> Unit,
-    onRefreshFeed: () -> Unit,
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
     onOpenAdmin: () -> Unit,
@@ -121,7 +136,7 @@ fun ProfileScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val firebaseUser = remember(isAuthenticated) { if (isAuthenticated) Firebase.auth.currentUser else null }
+    val firebaseUser = remember(isAuthenticated) { if (isAuthenticated) runCatching { Firebase.auth.currentUser }.getOrNull() else null }
 
     var selectedArticle by remember { mutableStateOf<Article?>(null) }
     var versionTapCount by rememberSaveable { mutableIntStateOf(0) }
@@ -131,6 +146,28 @@ fun ProfileScreen(
     var apkTotalBytes by remember { mutableLongStateOf(0L) }
     var apkStatusText by remember { mutableStateOf("") }
     var apkStatusCopied by remember { mutableStateOf(false) }
+
+    var page by rememberSaveable { mutableStateOf(ProfilePage.HOME) }
+    var confirmation by rememberSaveable { mutableStateOf<ProfilePage?>(null) }
+    val back = { page = if (page == ProfilePage.STORAGE) ProfilePage.PREFERENCES else ProfilePage.HOME }
+    BackHandler(page != ProfilePage.HOME && selectedArticle == null, onBack = back)
+
+    confirmation?.let { action ->
+        val clearing = action == ProfilePage.STORAGE
+        AlertDialog(
+            onDismissRequest = { confirmation = null },
+            title = { Text(if (clearing) "Clear reading cache?" else "Reset personalization?") },
+            text = { Text(if (clearing) "Downloaded feed articles, images and cached analysis will be cleared. Saved articles and settings are kept."
+                else "Clear preferred categories and learned reading interests.") },
+            confirmButton = {
+                TextButton({
+                    confirmation = null
+                    if (clearing) onClearCache() else onResetPersonalization()
+                }) { Text(if (clearing) "Clear cache" else "Reset") }
+            },
+            dismissButton = { TextButton({ confirmation = null }) { Text("Cancel") } }
+        )
+    }
 
     if (selectedArticle != null) {
         BackHandler { selectedArticle = null }
@@ -150,7 +187,7 @@ fun ProfileScreen(
                 IconButton(onClick = { selectedArticle = null }) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back to Profile and Bookmarks",
+                        contentDescription = "Back to saved articles",
                         tint = QuickiesChromeOnPrimary
                     )
                 }
@@ -178,663 +215,477 @@ fun ProfileScreen(
     }
 
     val bookmarkCardPalette = if (darkCardTheme) DarkReadingCardPalette else LightReadingCardPalette
-
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = modifier
-            .fillMaxSize()
-            .background(QuickiesChromeBlack)
-            .testTag("profile_screen_list")
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier.fillMaxSize().background(Color.Black).testTag("profile_screen_list")
     ) {
-        // Screen title
         item(key = "header") {
-            Text(
-                text = "Profile & Bookmarks",
-                style = MaterialTheme.typography.headlineMedium.copy(color = QuickiesChromeOnPrimary)
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (page != ProfilePage.HOME) IconButton(onClick = back) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = QuickiesChromeOnPrimary)
+                }
+                Text(page.title, color = QuickiesChromeOnPrimary, style = MaterialTheme.typography.headlineSmall)
+            }
         }
-
-        // 1. Google Sign-In / Sign-Out Account Card
-        item(key = "account_card") {
-            Surface(
-                color = QuickiesChromeBlack,
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, QuickiesChromeBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
+        when (page) {
+            ProfilePage.HOME -> {
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().background(QuickiesChromeSurface, RoundedCornerShape(16.dp)).padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Outlined.Person, null, tint = QuickiesChromeMuted)
+                        Column(Modifier.weight(1f)) {
+                            Text(if (isAuthenticated) firebaseUser?.displayName ?: "Quickies reader" else "Guest reader",
+                                color = QuickiesChromeOnPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            firebaseUser?.email?.let {
+                                Text(it, color = QuickiesChromeMuted, style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        TextButton(if (isAuthenticated) onSignOut else onSignIn,
+                            modifier = Modifier.testTag(if (isAuthenticated) "profile_sign_out_button" else "profile_sign_in_button")) {
+                            Text(if (isAuthenticated) "Sign out" else "Sign in with Google", color = QuickiesChromeOnPrimary)
+                        }
+                    }
+                }
+                item {
+                    AnimatedAiBorder(Modifier.fillMaxWidth().height(80.dp), radius = 18.dp) {
+                        ProfileEntry("Quickies Intelligence", Icons.Outlined.AutoAwesome, "Free during beta",
+                            Modifier.fillMaxSize(), 18) { page = ProfilePage.INTELLIGENCE }
+                    }
+                }
+                item { ProfileEntry("Saved Articles", Icons.Outlined.Bookmarks, "${savedArticles.size} saved") { page = ProfilePage.SAVED } }
+                item { ProfileEntry("Reading Appearance", Icons.Outlined.DarkMode) { page = ProfilePage.APPEARANCE } }
+                item { ProfileEntry("Preferences", Icons.Outlined.Settings) { page = ProfilePage.PREFERENCES } }
+                item { ProfileEntry("About Quickies", Icons.Outlined.Info) { page = ProfilePage.ABOUT } }
+                if (isAuthenticated && isAdmin) item {
+                    ProfileEntry("Admin", Icons.Outlined.AdminPanelSettings,
+                        modifier = Modifier.testTag("open_admin_button"), onClick = onOpenAdmin)
+                }
+            }
+            ProfilePage.INTELLIGENCE -> item {
+                LaunchedEffect(Unit) { onRefreshAiUsage() }
+                var draft by rememberSaveable(customPrompt) { mutableStateOf(customPrompt) }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Free during beta", color = QuickiesChromeOnPrimary)
+                    Text("$confirmedAiAnalyses new analyses confirmed on this device today (UTC)",
+                        color = QuickiesChromeOnPrimary)
+                    Text("Account-wide remaining quota is unavailable on this screen. The server enforces beta limits.",
+                        color = QuickiesChromeMuted, style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(draft, { draft = it.take(1500) }, label = { Text("Custom AI instructions") },
+                        modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 8, supportingText = { Text("${draft.length}/1500") })
+                    Row {
+                        Button({ onSavePrompt(draft) }, enabled = draft.trim() != customPrompt) { Text("Save") }
+                        TextButton({ draft = ""; onSavePrompt("") }) { Text("Reset to Default") }
+                    }
+                }
+            }
+            ProfilePage.APPEARANCE -> item {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Dark reading cards", Modifier.weight(1f), color = QuickiesChromeOnPrimary)
+                    Switch(darkCardTheme, { onToggleCardTheme() }, modifier = Modifier.testTag("profile_theme_toggle"))
+                }
+            }
+            ProfilePage.PREFERENCES -> {
+                item {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Personalize My Feed", Modifier.weight(1f), color = QuickiesChromeOnPrimary)
+                        Switch(personalizationEnabled, onSetPersonalization)
+                    }
+                }
+                item { Text("Preferred categories", color = QuickiesChromeOnPrimary, style = MaterialTheme.typography.titleMedium) }
+                items(QuickiesConstants.ARTICLE_CATEGORIES.distinct(), key = { it }) { category ->
+                    FilterChip(category in preferredCategories, { onToggleCategory(category) }, { Text(category) })
+                }
+                item { TextButton({ confirmation = ProfilePage.PREFERENCES }) { Text("Reset personalization") } }
+                item { ProfileEntry("Storage Management", Icons.Outlined.Storage) { page = ProfilePage.STORAGE } }
+                item {
+                    val activity = context as? android.app.Activity
+                    if (activity != null && BuildConfig.DEBUG &&
+                        com.google.android.ump.UserMessagingPlatform.getConsentInformation(activity).privacyOptionsRequirementStatus ==
+                        com.google.android.ump.ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED) {
+                        TextButton({ com.example.ui.components.showAdPrivacyOptions(activity) }) { Text("Advertising privacy choices") }
+                    }
+                }
+            }
+            ProfilePage.STORAGE -> item {
+                Column {
+                    Text("Quickies automatically limits temporary reading storage.", color = QuickiesChromeMuted)
+                    TextButton({ confirmation = ProfilePage.STORAGE }) { Text("Clear Cache") }
+                }
+            }
+            ProfilePage.SAVED -> Unit
+            ProfilePage.ABOUT -> Unit
+        }
+        if (page == ProfilePage.SAVED) {
+            if (savedArticles.isEmpty()) {
+                item(key = "bookmarks_empty") {
+                    Surface(
+                        color = QuickiesChromeBlack,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, QuickiesChromeBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
                             modifier = Modifier
-                                .size(46.dp)
-                                .clip(CircleShape)
-                                .background(if (isAuthenticated) MapleCrimson else QuickiesChromeSurface)
-                                .border(1.dp, QuickiesChromeBorder, CircleShape),
-                            contentAlignment = Alignment.Center
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            if (isAuthenticated) {
-                                val initials = (firebaseUser?.displayName ?: firebaseUser?.email ?: "Q")
-                                    .trim()
-                                    .take(1)
-                                    .uppercase()
+                            Icon(
+                                imageVector = Icons.Outlined.Bookmarks,
+                                contentDescription = null,
+                                tint = QuickiesChromeMuted,
+                                modifier = Modifier.size(34.dp)
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "No saved bookmarks yet",
+                                style = MaterialTheme.typography.titleSmall.copy(color = QuickiesChromeOnPrimary)
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Tap the bookmark icon on any story card to keep it here for offline reading.",
+                                style = MaterialTheme.typography.bodySmall.copy(color = QuickiesChromeMuted)
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(savedArticles, key = { it.articleId }) { item ->
+                    val article = item.toArticle()
+                    Surface(
+                        color = bookmarkCardPalette.surface,
+                        shape = RoundedCornerShape(14.dp),
+                        border = if (darkCardTheme) BorderStroke(1.dp, QuickiesChromeBorder) else null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { selectedArticle = article }
+                            .testTag("saved_bookmark_card_${item.articleId}")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = initials,
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        color = Color.White,
+                                    text = "${item.category.uppercase()}  ·  ${RelativeTimeFormatter.formatRelative(item.publishedAtMs)}",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = MapleCrimson,
                                         fontWeight = FontWeight.Bold
                                     )
                                 )
-                            } else {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = item.headline,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        color = bookmarkCardPalette.headline,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = item.publisher,
+                                    style = MaterialTheme.typography.bodySmall.copy(color = bookmarkCardPalette.meta),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            IconButton(
+                                onClick = { onRemoveSaved(article) },
+                                modifier = Modifier.testTag("remove_saved_${item.articleId}")
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Person,
-                                    contentDescription = "Guest reader",
-                                    tint = QuickiesChromeMuted,
-                                    modifier = Modifier.size(24.dp)
+                                    imageVector = Icons.Outlined.BookmarkRemove,
+                                    contentDescription = "Remove saved bookmark",
+                                    tint = bookmarkCardPalette.meta
                                 )
                             }
                         }
-
-                        Spacer(modifier = Modifier.width(12.dp))
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isAuthenticated) {
-                                    firebaseUser?.displayName?.takeIf { it.isNotBlank() } ?: "Quickies Reader"
-                                } else {
-                                    "Guest Reader"
-                                },
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    color = QuickiesChromeOnPrimary,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = if (isAuthenticated) {
-                                    firebaseUser?.email ?: "Signed in with Google"
-                                } else {
-                                    "Optional Google account · Bookmarks stay on this device"
-                                },
-                                style = MaterialTheme.typography.bodySmall.copy(color = QuickiesChromeMuted),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
                     }
+                }
+            }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+        }
 
-                    if (isAuthenticated) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        if (page == ProfilePage.ABOUT) {
+            // 4. App Version Footer + Hidden APK Push to Phone (revealed after 5 taps)
+            item(key = "version_footer") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp, bottom = 18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    AnimatedVisibility(visible = apkPushUnlocked) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp)
                         ) {
-                            if (isAdmin) {
-                                Button(
-                                    onClick = onOpenAdmin,
-                                    colors = ButtonDefaults.buttonColors(containerColor = MapleCrimson),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(46.dp)
-                                        .testTag("open_admin_button")
-                                ) {
+                            Button(
+                                onClick = {
+                                    if (!isUploadingApk) {
+                                        scope.launch {
+                                            isUploadingApk = true
+                                            apkUploadedBytes = 0L
+                                            apkTotalBytes = 0L
+                                            apkStatusCopied = false
+                                            apkStatusText = "Starting APK push..."
+                                            try {
+                                                ApkPushHelper.pushInstalledApkToTelegram(
+                                                    context = context,
+                                                    onProgress = { uploaded, total ->
+                                                        scope.launch {
+                                                            apkUploadedBytes = uploaded
+                                                            apkTotalBytes = total
+                                                        }
+                                                    },
+                                                    onStatus = { status ->
+                                                        apkStatusText = status
+                                                    }
+                                                )
+                                            } finally {
+                                                isUploadingApk = false
+                                            }
+                                        }
+                                    }
+                                },
+                                enabled = !isUploadingApk,
+                                colors = ButtonDefaults.buttonColors(containerColor = MapleCrimson),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("send_apk_button")
+                            ) {
+                                if (isUploadingApk) {
+                                    CircularProgressIndicator(
+                                        color = Color.White,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Uploading APK…", color = Color.White, fontWeight = FontWeight.Bold)
+                                } else {
                                     Icon(
-                                        imageVector = Icons.Outlined.AdminPanelSettings,
-                                        contentDescription = null,
+                                        imageVector = Icons.Outlined.SendToMobile,
+                                        contentDescription = "Send APK to Phone",
                                         tint = Color.White,
                                         modifier = Modifier.size(18.dp)
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Admin", color = Color.White, fontWeight = FontWeight.Bold)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Send APK to Phone", color = Color.White, fontWeight = FontWeight.Bold)
                                 }
                             }
-                            OutlinedButton(
-                                onClick = onSignOut,
-                                border = BorderStroke(1.dp, QuickiesChromeBorder),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(46.dp)
-                                    .testTag("profile_sign_out_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.Logout,
-                                    contentDescription = null,
-                                    tint = QuickiesChromeOnPrimary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Sign Out", color = QuickiesChromeOnPrimary, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    } else {
-                        Button(
-                            onClick = onSignIn,
-                            colors = ButtonDefaults.buttonColors(containerColor = MapleCrimson),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("profile_sign_in_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.Login,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Sign in with Google", color = Color.White, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-        }
 
-        // 2. Appearance (Light / True Jet-Black #000000) & Live Feed Refresh Card
-        item(key = "theme_card") {
-            Surface(
-                color = QuickiesChromeBlack,
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, QuickiesChromeBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onToggleCardTheme)
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = if (darkCardTheme) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,
-                            contentDescription = "Reading theme mode",
-                            tint = if (darkCardTheme) MapleCrimson else QuickiesChromeOnPrimary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Reading Theme",
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    color = QuickiesChromeOnPrimary,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            )
-                            Text(
-                                text = if (darkCardTheme) "True AMOLED Jet-Black (#000000)" else "Light Paper Cards (#FFFFFF)",
-                                style = MaterialTheme.typography.bodySmall.copy(color = QuickiesChromeMuted)
-                            )
-                        }
-                        Switch(
-                            checked = darkCardTheme,
-                            onCheckedChange = { onToggleCardTheme() },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = MapleCrimson,
-                                uncheckedThumbColor = QuickiesChromeOnPrimary,
-                                uncheckedTrackColor = QuickiesChromeSurface,
-                                uncheckedBorderColor = QuickiesChromeBorder
-                            ),
-                            modifier = Modifier.testTag("profile_theme_toggle")
-                        )
-                    }
-
-                    HorizontalDivider(color = QuickiesChromeBorder)
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .minimumInteractiveComponentSize()
-                            .clickable(enabled = !isRefreshingFeed, onClick = onRefreshFeed)
-                            .testTag("profile_refresh_feeds_button")
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (isRefreshingFeed) {
-                            CircularProgressIndicator(
-                                color = MapleCrimson,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Outlined.Refresh,
-                                contentDescription = "Refresh live RSS feeds",
-                                tint = QuickiesChromeMuted,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Refresh Live RSS Feeds",
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    color = QuickiesChromeOnPrimary,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            )
-                            Text(
-                                text = "Fetch the latest stories from Canadian publishers",
-                                style = MaterialTheme.typography.bodySmall.copy(color = QuickiesChromeMuted)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3. Saved / Bookmarked Articles Section Header
-        item(key = "beta_settings") {
-            var editing by rememberSaveable { mutableStateOf(false) }
-            var draft by rememberSaveable(customPrompt) { mutableStateOf(customPrompt) }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Quickies Intelligence · Free beta", color = QuickiesChromeOnPrimary, style = MaterialTheme.typography.titleMedium)
-                if (editing) {
-                    OutlinedTextField(draft, { draft = it.take(1_500) }, label = { Text("Custom AI instructions") },
-                        modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 6)
-                    TextButton({ onSavePrompt(draft); editing = false }) { Text("Save") }
-                } else {
-                    TextButton({ editing = true }) { Text("Edit custom prompt") }
-                }
-                TextButton({ onSavePrompt(""); draft = ""; editing = false }) { Text("Reset to Default") }
-                var categories by rememberSaveable { mutableStateOf(false) }
-                Box {
-                    TextButton({ categories = true }) { Text("Add a favourite category") }
-                    androidx.compose.material3.DropdownMenu(categories, { categories = false }) {
-                        com.example.model.QuickiesConstants.ARTICLE_CATEGORIES.forEach { category ->
-                            androidx.compose.material3.DropdownMenuItem(text = { Text(category) }, onClick = {
-                                onFavoriteCategory(category)
-                                categories = false
-                            })
-                        }
-                    }
-                }
-                TextButton(onResetPersonalization) { Text("Reset personalization") }
-                TextButton(onClearCache) { Text("Clear Cache") }
-                val activity = context as? android.app.Activity
-                if (activity != null && BuildConfig.DEBUG &&
-                    com.google.android.ump.UserMessagingPlatform.getConsentInformation(activity).privacyOptionsRequirementStatus ==
-                    com.google.android.ump.ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED) {
-                    TextButton({ com.example.ui.components.showAdPrivacyOptions(activity) }) { Text("Advertising privacy choices") }
-                }
-            }
-        }
-        item(key = "radio_favourites") {
-            TextButton(onOpenRadioFavorites) {
-                val count = radioFavorites.size
-                Text(if (count == 0) "Radio favourites" else "Radio favourites ($count)")
-            }
-        }
-        item(key = "bookmarks_header") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Saved Bookmarks",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        color = QuickiesChromeOnPrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-                )
-                Text(
-                    text = "${savedArticles.size}",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        color = MapleCrimson,
-                        fontWeight = FontWeight.Bold
-                    )
-                )
-            }
-        }
-
-        if (savedArticles.isEmpty()) {
-            item(key = "bookmarks_empty") {
-                Surface(
-                    color = QuickiesChromeBlack,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, QuickiesChromeBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Bookmarks,
-                            contentDescription = null,
-                            tint = QuickiesChromeMuted,
-                            modifier = Modifier.size(34.dp)
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "No saved bookmarks yet",
-                            style = MaterialTheme.typography.titleSmall.copy(color = QuickiesChromeOnPrimary)
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Tap the bookmark icon on any story card to keep it here for offline reading.",
-                            style = MaterialTheme.typography.bodySmall.copy(color = QuickiesChromeMuted)
-                        )
-                    }
-                }
-            }
-        } else {
-            items(savedArticles, key = { it.articleId }) { item ->
-                val article = item.toArticle()
-                Surface(
-                    color = bookmarkCardPalette.surface,
-                    shape = RoundedCornerShape(14.dp),
-                    border = if (darkCardTheme) BorderStroke(1.dp, QuickiesChromeBorder) else null,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { selectedArticle = article }
-                        .testTag("saved_bookmark_card_${item.articleId}")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 13.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "${item.category.uppercase()}  ·  ${RelativeTimeFormatter.formatRelative(item.publishedAtMs)}",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    color = MapleCrimson,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = item.headline,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    color = bookmarkCardPalette.headline,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = item.publisher,
-                                style = MaterialTheme.typography.bodySmall.copy(color = bookmarkCardPalette.meta),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(6.dp))
-                        IconButton(
-                            onClick = { onRemoveSaved(article) },
-                            modifier = Modifier.testTag("remove_saved_${item.articleId}")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.BookmarkRemove,
-                                contentDescription = "Remove saved bookmark",
-                                tint = bookmarkCardPalette.meta
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4. App Version Footer + Hidden APK Push to Phone (revealed after 5 taps)
-        item(key = "version_footer") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                AnimatedVisibility(visible = apkPushUnlocked) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                if (!isUploadingApk) {
-                                    scope.launch {
-                                        isUploadingApk = true
-                                        apkUploadedBytes = 0L
-                                        apkTotalBytes = 0L
-                                        apkStatusCopied = false
-                                        apkStatusText = "Starting APK push..."
-                                        try {
-                                            ApkPushHelper.pushInstalledApkToTelegram(
-                                                context = context,
-                                                onProgress = { uploaded, total ->
-                                                    scope.launch {
-                                                        apkUploadedBytes = uploaded
-                                                        apkTotalBytes = total
-                                                    }
-                                                },
-                                                onStatus = { status ->
-                                                    apkStatusText = status
-                                                }
-                                            )
-                                        } finally {
-                                            isUploadingApk = false
-                                        }
-                                    }
+                            if (isUploadingApk || apkStatusText.isNotBlank()) {
+                                val isSuccess = apkStatusText.startsWith("SUCCESS:", ignoreCase = true)
+                                val isError = apkStatusText.startsWith("ERROR:", ignoreCase = true)
+                                val progressFraction = if (apkTotalBytes > 0L) {
+                                    (apkUploadedBytes.toFloat() / apkTotalBytes.toFloat()).coerceIn(0f, 1f)
+                                } else {
+                                    0f
                                 }
-                            },
-                            enabled = !isUploadingApk,
-                            colors = ButtonDefaults.buttonColors(containerColor = MapleCrimson),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("send_apk_button")
-                        ) {
-                            if (isUploadingApk) {
-                                CircularProgressIndicator(
-                                    color = Color.White,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Uploading APK…", color = Color.White, fontWeight = FontWeight.Bold)
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Outlined.SendToMobile,
-                                    contentDescription = "Send APK to Phone",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Send APK to Phone", color = Color.White, fontWeight = FontWeight.Bold)
-                            }
-                        }
+                                val progressPercent = (progressFraction * 100f).toInt()
+                                val uploadedMb = apkUploadedBytes / (1024.0 * 1024.0)
+                                val totalMb = apkTotalBytes / (1024.0 * 1024.0)
+                                val statusColor = when {
+                                    isSuccess -> StatusLiveGreen
+                                    isError -> StatusError
+                                    else -> QuickiesChromeOnPrimary
+                                }
+                                val borderColor = when {
+                                    isSuccess -> StatusLiveGreen.copy(alpha = 0.6f)
+                                    isError -> StatusError.copy(alpha = 0.6f)
+                                    else -> QuickiesChromeBorder
+                                }
 
-                        if (isUploadingApk || apkStatusText.isNotBlank()) {
-                            val isSuccess = apkStatusText.startsWith("SUCCESS:", ignoreCase = true)
-                            val isError = apkStatusText.startsWith("ERROR:", ignoreCase = true)
-                            val progressFraction = if (apkTotalBytes > 0L) {
-                                (apkUploadedBytes.toFloat() / apkTotalBytes.toFloat()).coerceIn(0f, 1f)
-                            } else {
-                                0f
-                            }
-                            val progressPercent = (progressFraction * 100f).toInt()
-                            val uploadedMb = apkUploadedBytes / (1024.0 * 1024.0)
-                            val totalMb = apkTotalBytes / (1024.0 * 1024.0)
-                            val statusColor = when {
-                                isSuccess -> StatusLiveGreen
-                                isError -> StatusError
-                                else -> QuickiesChromeOnPrimary
-                            }
-                            val borderColor = when {
-                                isSuccess -> StatusLiveGreen.copy(alpha = 0.6f)
-                                isError -> StatusError.copy(alpha = 0.6f)
-                                else -> QuickiesChromeBorder
-                            }
+                                Spacer(modifier = Modifier.height(10.dp))
 
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            Surface(
-                                color = QuickiesChromeSurface,
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, borderColor),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("apk_upload_status_box")
-                            ) {
-                                Column(
+                                Surface(
+                                    color = QuickiesChromeSurface,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, borderColor),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(12.dp)
+                                        .testTag("apk_upload_status_box")
                                 ) {
-                                    if (isUploadingApk || apkTotalBytes > 0L) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(12.dp)
+                                    ) {
+                                        if (isUploadingApk || apkTotalBytes > 0L) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = if (apkTotalBytes > 0L) {
+                                                        String.format(
+                                                            Locale.US,
+                                                            "%.1f / %.1f MB",
+                                                            uploadedMb,
+                                                            totalMb
+                                                        )
+                                                    } else {
+                                                        "Preparing..."
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        color = QuickiesChromeMuted,
+                                                        fontWeight = FontWeight.Medium
+                                                    )
+                                                )
+                                                Text(
+                                                    text = "$progressPercent%",
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        color = QuickiesChromeOnPrimary,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            if (isUploadingApk && apkTotalBytes <= 0L) {
+                                                LinearProgressIndicator(
+                                                    color = MapleCrimson,
+                                                    trackColor = QuickiesChromeBorder,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(6.dp)
+                                                        .clip(RoundedCornerShape(4.dp))
+                                                )
+                                            } else {
+                                                LinearProgressIndicator(
+                                                    progress = { progressFraction },
+                                                    color = if (isSuccess) StatusLiveGreen else MapleCrimson,
+                                                    trackColor = QuickiesChromeBorder,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(6.dp)
+                                                        .clip(RoundedCornerShape(4.dp))
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                        }
+
+                                        Text(
+                                            text = apkStatusText,
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                color = statusColor,
+                                                fontWeight = if (isSuccess || isError) FontWeight.SemiBold else FontWeight.Normal
+                                            ),
+                                            modifier = Modifier.testTag("apk_upload_status_text")
+                                        )
+
+                                        Spacer(modifier = Modifier.height(6.dp))
+
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
+                                            horizontalArrangement = Arrangement.End
                                         ) {
-                                            Text(
-                                                text = if (apkTotalBytes > 0L) {
-                                                    String.format(
-                                                        Locale.US,
-                                                        "%.1f / %.1f MB",
-                                                        uploadedMb,
-                                                        totalMb
-                                                    )
-                                                } else {
-                                                    "Preparing..."
-                                                },
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    color = QuickiesChromeMuted,
-                                                    fontWeight = FontWeight.Medium
-                                                )
-                                            )
-                                            Text(
-                                                text = "$progressPercent%",
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    color = QuickiesChromeOnPrimary,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        if (isUploadingApk && apkTotalBytes <= 0L) {
-                                            LinearProgressIndicator(
-                                                color = MapleCrimson,
-                                                trackColor = QuickiesChromeBorder,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(6.dp)
-                                                    .clip(RoundedCornerShape(4.dp))
-                                            )
-                                        } else {
-                                            LinearProgressIndicator(
-                                                progress = { progressFraction },
-                                                color = if (isSuccess) StatusLiveGreen else MapleCrimson,
-                                                trackColor = QuickiesChromeBorder,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(6.dp)
-                                                    .clip(RoundedCornerShape(4.dp))
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                    }
-
-                                    Text(
-                                        text = apkStatusText,
-                                        style = MaterialTheme.typography.bodySmall.copy(
-                                            color = statusColor,
-                                            fontWeight = if (isSuccess || isError) FontWeight.SemiBold else FontWeight.Normal
-                                        ),
-                                        modifier = Modifier.testTag("apk_upload_status_text")
-                                    )
-
-                                    Spacer(modifier = Modifier.height(6.dp))
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.End
-                                    ) {
-                                        TextButton(
-                                            onClick = {
-                                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                val payload = buildString {
-                                                    if (apkTotalBytes > 0L) {
-                                                        append(
-                                                            String.format(
-                                                                Locale.US,
-                                                                "Progress: %d%% (%.1f / %.1f MB)\n",
-                                                                progressPercent,
-                                                                uploadedMb,
-                                                                totalMb
+                                            TextButton(
+                                                onClick = {
+                                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                    val payload = buildString {
+                                                        if (apkTotalBytes > 0L) {
+                                                            append(
+                                                                String.format(
+                                                                    Locale.US,
+                                                                    "Progress: %d%% (%.1f / %.1f MB)\n",
+                                                                    progressPercent,
+                                                                    uploadedMb,
+                                                                    totalMb
+                                                                )
                                                             )
-                                                        )
+                                                        }
+                                                        append(apkStatusText)
                                                     }
-                                                    append(apkStatusText)
-                                                }
-                                                clipboard.setPrimaryClip(
-                                                    ClipData.newPlainText("Quickies APK Upload Status", payload)
+                                                    clipboard.setPrimaryClip(
+                                                        ClipData.newPlainText("Quickies APK Upload Status", payload)
+                                                    )
+                                                    apkStatusCopied = true
+                                                },
+                                                modifier = Modifier.testTag("copy_apk_status_button")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.ContentCopy,
+                                                    contentDescription = "Copy status",
+                                                    tint = QuickiesChromeOnPrimary,
+                                                    modifier = Modifier.size(16.dp)
                                                 )
-                                                apkStatusCopied = true
-                                            },
-                                            modifier = Modifier.testTag("copy_apk_status_button")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.ContentCopy,
-                                                contentDescription = "Copy status",
-                                                tint = QuickiesChromeOnPrimary,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                text = if (apkStatusCopied) "Copied" else "Copy Status",
-                                                style = MaterialTheme.typography.labelMedium.copy(
-                                                    color = QuickiesChromeOnPrimary,
-                                                    fontWeight = FontWeight.SemiBold
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = if (apkStatusCopied) "Copied" else "Copy Status",
+                                                    style = MaterialTheme.typography.labelMedium.copy(
+                                                        color = QuickiesChromeOnPrimary,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
                                                 )
-                                            )
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable {
-                            if (!apkPushUnlocked) {
-                                versionTapCount += 1
-                                if (versionTapCount >= 5) {
-                                    apkPushUnlocked = true
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                if (!apkPushUnlocked) {
+                                    versionTapCount += 1
+                                    if (versionTapCount >= 5) {
+                                        apkPushUnlocked = true
+                                    }
                                 }
                             }
-                        }
-                        .testTag("app_version_footer")
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Quickies v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            color = QuickiesChromeMuted
+                            .testTag("app_version_footer")
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Quickies v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = QuickiesChromeMuted
+                            )
                         )
-                    )
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ProfileEntry(
+    title: String,
+    icon: ImageVector,
+    subtitle: String? = null,
+    modifier: Modifier = Modifier,
+    radius: Int = 14,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 54.dp).clip(RoundedCornerShape(radius.dp))
+            .background(QuickiesChromeSurface).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = QuickiesChromeOnPrimary)
+        Column(Modifier.weight(1f)) {
+            Text(title, color = QuickiesChromeOnPrimary, style = MaterialTheme.typography.titleSmall)
+            subtitle?.let { Text(it, color = QuickiesChromeMuted, style = MaterialTheme.typography.bodySmall) }
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = QuickiesChromeMuted)
     }
 }

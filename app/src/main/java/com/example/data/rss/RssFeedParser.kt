@@ -98,20 +98,7 @@ class RssFeedParser(
         return trimmed
     }
 
-    fun sanitizePlainText(raw: String?): String {
-        if (raw.isNullOrBlank()) return ""
-        val withoutScripts = raw
-            .replace(Regex("(?is)<script.*?>.*?</script>"), " ")
-            .replace(Regex("(?is)<style.*?>.*?</style>"), " ")
-        val decoded = HtmlCompat.fromHtml(withoutScripts, HtmlCompat.FROM_HTML_MODE_LEGACY).toString()
-        return decoded
-            .replace('\uFFFC', ' ')
-            .replace('\u200B', ' ')
-            .replace("\uFEFF", "")
-            .replace('\u00A0', ' ')
-            .replace(Regex("\\s+"), " ")
-            .trim()
-    }
+    fun sanitizePlainText(raw: String?): String = cleanArticleText(raw)
 
     fun normalizeCanonicalUrl(rawUrl: String): String = canonicalArticleUrl(rawUrl)
 
@@ -120,7 +107,7 @@ class RssFeedParser(
     internal fun parseXml(xml: String): RssFetchResult {
         val parser = Xml.newPullParser().apply {
             setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-            setInput(StringReader(xml))
+            setInput(StringReader(escapeUnknownXmlEntities(xml)))
         }
 
         var feedTitle: String? = null
@@ -317,6 +304,35 @@ class RssFeedParser(
         val fallbackNow = System.currentTimeMillis()
         return isoFormatter.format(Date(fallbackNow)) to fallbackNow
     }
+}
+
+private val articleMarkup = Regex("""(?is)</?(?:p|br|div|span|a|img|em|strong|i|b|ul|ol|li|h[1-6]|blockquote|script|style|figure|figcaption|section|article)(?=[\s/>])[^>]*>""")
+private val articleScripts = Regex("""(?is)<(script|style)\b[^>]*>.*?</\1\s*>""")
+private val articleEntity = Regex("""&(?:#[0-9]{1,8}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,30});""")
+private val articleWhitespace = Regex("""[\s\p{Zs}]+""")
+
+private val rssEntityOrLiteral = Regex("""<!\[CDATA\[.*?]]>|<!--.*?-->|&([A-Za-z][A-Za-z0-9]{1,30});""", RegexOption.DOT_MATCHES_ALL)
+private val xmlEntities = setOf("amp", "lt", "gt", "apos", "quot")
+
+private fun escapeUnknownXmlEntities(xml: String): String = rssEntityOrLiteral.replace(xml) { match ->
+    val entity = match.groups[1]?.value
+    if (entity == null || entity in xmlEntities) match.value else "&amp;$entity;"
+}
+
+internal fun cleanArticleText(raw: String?): String {
+    if (raw.isNullOrBlank()) return ""
+    var text: String = raw
+    repeat(2) {
+        text = if (articleMarkup.containsMatchIn(text)) {
+            HtmlCompat.fromHtml(text.replace(articleScripts, " "), HtmlCompat.FROM_HTML_MODE_LEGACY).toString()
+        } else {
+            articleEntity.replace(text) { match ->
+                if (match.value == "&apos;") "'" else HtmlCompat.fromHtml(match.value, HtmlCompat.FROM_HTML_MODE_LEGACY).toString()
+            }
+        }
+    }
+    return text.replace('\uFFFC', ' ').replace("\u200B", "").replace("\uFEFF", "")
+        .replace(articleWhitespace, " ").trim()
 }
 
 fun validPhotoUrl(rawUrl: String?): String? {

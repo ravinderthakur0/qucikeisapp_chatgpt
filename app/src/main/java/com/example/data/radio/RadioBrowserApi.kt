@@ -1,119 +1,95 @@
 package com.example.data.radio
 
-import android.net.Uri
 import com.example.model.RadioStation
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONArray
+import java.io.IOException
 import java.util.Locale
-import java.util.concurrent.TimeUnit
 
-class RadioBrowserApi(
-    private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .build()
-) {
-    private val mirrors = listOf(
-        "https://de1.api.radio-browser.info",
-        "https://nl1.api.radio-browser.info",
-        "https://at1.api.radio-browser.info"
-    )
+class RadioBrowserApi {
+    private val mirrors = listOf("de1", "nl1", "at1")
 
-    suspend fun searchStations(
-        query: String,
-        worldwide: Boolean,
-        limit: Int = 50
-    ): List<RadioStation> = withContext(Dispatchers.IO) {
+    internal suspend fun searchStations(query: String, category: RadioCategory): List<RadioStation> = supervisorScope {
+        val fields = radioSearchFields(query, category)
+        val responses = fields.map { field ->
+            async { withTimeoutOrNull(14_000) { radioResult { searchMirrors(field) } } }
+        }.awaitAll()
+        if (responses.all { it == null }) throw IOException("Radio Browser is unavailable")
+        responses.filterNotNull().flatten().distinctBy { it.stationUuid }
+    }
+
+    private suspend fun searchMirrors(filters: Map<String, String>): List<RadioStation> {
         var lastError: Exception? = null
-        val trimmedQuery = query.trim()
-
-        for (base in mirrors) {
+        for (mirror in mirrors) {
             try {
-                val uriBuilder = Uri.parse("$base/json/stations/search").buildUpon()
-                    .appendQueryParameter("hidebroken", "true")
-                    .appendQueryParameter("order", "votes")
-                    .appendQueryParameter("reverse", "true")
-                    .appendQueryParameter("is_https", "true")
-                    .appendQueryParameter("limit", limit.toString())
-
-                if (!worldwide) {
-                    uriBuilder.appendQueryParameter("countrycode", "CA")
-                }
-                if (trimmedQuery.isNotBlank()) {
-                    uriBuilder.appendQueryParameter("name", trimmedQuery)
-                }
-
-                val request = Request.Builder()
-                    .url(uriBuilder.build().toString())
-                    .header("User-Agent", "QuickiesNewsAndroid/1.0")
-                    .build()
-
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        throw IllegalStateException("Radio directory HTTP ${response.code}")
-                    }
-                    val body = response.body?.string().orEmpty()
-                    val parsed = parseStations(body)
-                    if (parsed.isNotEmpty() || trimmedQuery.isNotBlank()) {
-                        return@withContext parsed
-                    }
-                }
-            } catch (e: Exception) {
-                lastError = e
+                val url = "https://$mirror.api.radio-browser.info/json/stations/search".toHttpUrl().newBuilder()
+                    .addQueryParameter("hidebroken", "true")
+                    .addQueryParameter("order", "votes")
+                    .addQueryParameter("reverse", "true")
+                    .addQueryParameter("limit", "60")
+                filters.forEach { (field, value) -> url.addQueryParameter(field, value) }
+                return parseStations(readRadioDocument(url.build().toString(), 768_000))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                lastError = failure
             }
         }
-        throw lastError ?: IllegalStateException("Unable to reach Radio Browser directory.")
+        throw IOException("Radio Browser is unavailable", lastError)
     }
 
     private fun parseStations(jsonText: String): List<RadioStation> {
         val array = JSONArray(jsonText)
-        val result = mutableListOf<RadioStation>()
-        val seenUrls = mutableSetOf<String>()
-
-        for (i in 0 until array.length()) {
-            val obj = array.optJSONObject(i) ?: continue
-            val uuid = obj.optString("stationuuid").trim()
-                .replace(Regex("[^a-zA-Z0-9_\\-]"), "")
-            val name = obj.optString("name").trim()
-            val streamUrl = obj.optString("url_resolved").ifBlank { obj.optString("url") }.trim()
-            val codec = obj.optString("codec").trim().uppercase(Locale.ROOT)
-            val bitrate = obj.optInt("bitrate", 0)
-            val country = obj.optString("country").trim().ifBlank { "Canada" }
-            val state = obj.optString("state").trim()
-            val tags = obj.optString("tags").trim()
-            val favicon = obj.optString("favicon").trim()
-
-            // Prefer secure HTTPS MP3/AAC/OGG/HLS streams compatible with Android MediaPlayer
-            val supportedCodec = codec.isBlank() ||
-                codec.contains("MP3") ||
-                codec.contains("AAC") ||
-                codec.contains("OGG") ||
-                codec.contains("HLS")
-
-            if (uuid.isNotBlank() &&
-                name.isNotBlank() &&
-                streamUrl.startsWith("https://") &&
-                supportedCodec &&
-                seenUrls.add(streamUrl)
-            ) {
-                result.add(
-                    RadioStation(
-                        stationUuid = uuid.take(120),
-                        name = name.take(145),
-                        streamUrl = streamUrl.take(990),
-                        country = country.take(95),
-                        state = state.take(95),
-                        tags = tags.take(240),
-                        favicon = favicon.take(990),
-                        codec = codec.ifBlank { "MP3" }.take(35),
-                        bitrate = bitrate.coerceIn(0, 2000)
-                    )
-                )
+        return buildList {
+            for (index in 0 until array.length()) {
+                val station = array.optJSONObject(index) ?: continue
+                val id = station.optString("stationuuid")
+                val name = station.optString("name").trim()
+                val url = validRadioUrl(station.optString("url_resolved")) ?: validRadioUrl(station.optString("url"))
+                val codec = station.optString("codec").uppercase(Locale.ROOT)
+                if (id.isBlank() || name.isBlank() || url == null ||
+                    !supportedRadioCodec(codec, station.optInt("hls") == 1)) continue
+                add(RadioStation(
+                    stationUuid = id.take(120), name = name.take(145), streamUrl = url,
+                    country = station.optString("country").take(95),
+                    state = station.optString("state").take(95), tags = station.optString("tags").take(240),
+                    favicon = validRadioUrl(station.optString("favicon")).orEmpty(),
+                    codec = codec, bitrate = station.optInt("bitrate").coerceIn(0, 2000),
+                    language = station.optString("language").take(120), reliability = 1
+                ))
             }
         }
-        return result
+    }
+}
+
+internal fun radioSearchFields(query: String, category: RadioCategory): List<Map<String, String>> {
+    val term = query.trim()
+    if (term.isBlank()) return listOf(when (category) {
+        RadioCategory.NEWS, RadioCategory.MUSIC, RadioCategory.TALK ->
+            mapOf("tag" to category.title.lowercase(Locale.ROOT))
+        RadioCategory.LANGUAGES, RadioCategory.COUNTRIES, RadioCategory.POPULAR -> emptyMap()
+    })
+    val simple = radioSearchKey(term)
+    val directoryTerm = term.lowercase(Locale.ROOT)
+    val names = when (simple) {
+        "redfm" -> listOf("RED FM", "REDFM")
+        else -> listOf(term)
+    }
+    val country = radioCountryCode(term)?.let { mapOf("countrycode" to it) } ?: mapOf("country" to term)
+    return when (category) {
+        RadioCategory.LANGUAGES -> listOf(mapOf("language" to directoryTerm), mapOf("tag" to directoryTerm))
+        RadioCategory.COUNTRIES -> listOf(country, mapOf("state" to term), mapOf("name" to term))
+        else -> buildList {
+            names.forEach { add(mapOf("name" to it)) }
+            add(mapOf("language" to directoryTerm))
+            add(country)
+            add(mapOf("state" to term))
+            add(mapOf("tag" to directoryTerm))
+        }
     }
 }

@@ -435,6 +435,7 @@ fun NewsFeedScreen(
                                     }
                                     StoryReadingCard(
                                         cluster = cluster,
+                                        animateAi = visible && !horizontalPagerState.isScrollInProgress,
                                         darkCard = darkCardTheme,
                                         isSaved = isSaved,
                                         aiState = if (lead.id == aiArticleId) aiState else AiExplainState.Idle,

@@ -102,7 +102,6 @@ fun QuickiesAppShell(
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
     val darkCardTheme by viewModel.darkCardTheme.collectAsStateWithLifecycle()
     val clustersByCategoryState by viewModel.clustersByCategoryState.collectAsStateWithLifecycle()
-    val isRefreshingFeed by viewModel.isRefreshingFeed.collectAsStateWithLifecycle()
     val offlineBanner by viewModel.offlineBanner.collectAsStateWithLifecycle()
     val savedArticles by viewModel.savedArticles.collectAsStateWithLifecycle()
     val favoriteStationsCloud by viewModel.favoriteStations.collectAsStateWithLifecycle()
@@ -116,7 +115,13 @@ fun QuickiesAppShell(
     }
     val adConsent by rememberAdConsent(appConfig.adsEnabled)
     val radioDirectory by viewModel.radioDirectory.collectAsStateWithLifecycle()
+    val manualStations by viewModel.manualStations.collectAsStateWithLifecycle()
+    val manualRadioFavorites by viewModel.manualRadioFavorites.collectAsStateWithLifecycle()
+    val recentStations by viewModel.recentStations.collectAsStateWithLifecycle()
     val playbackState by RadioPlaybackController.state.collectAsStateWithLifecycle()
+    LaunchedEffect(playbackState.activeStation?.stationUuid, playbackState.playing) {
+        if (playbackState.playing) playbackState.activeStation?.let(viewModel::rememberRadioPlayback)
+    }
     val detailCluster by viewModel.detailCluster.collectAsStateWithLifecycle()
     val detailInitialTab by viewModel.detailInitialTab.collectAsStateWithLifecycle()
     val archiveFilter by viewModel.archiveFilter.collectAsStateWithLifecycle()
@@ -125,6 +130,9 @@ fun QuickiesAppShell(
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.refreshWhileForeground() }
     }
     val customPrompt by viewModel.customAiPrompt.collectAsStateWithLifecycle()
+    val aiUsage by viewModel.confirmedAiAnalyses.collectAsStateWithLifecycle()
+    val preferredCategories by viewModel.preferredCategories.collectAsStateWithLifecycle()
+    val personalizationEnabled by viewModel.personalizationEnabled.collectAsStateWithLifecycle()
     val aiArticleId by viewModel.aiArticleId.collectAsStateWithLifecycle()
     val reactions by viewModel.reactions.collectAsStateWithLifecycle()
     val hidden by viewModel.hiddenArticles.collectAsStateWithLifecycle()
@@ -197,15 +205,9 @@ fun QuickiesAppShell(
     val savedArticleIds = remember(savedArticles) {
         savedArticles.flatMap { listOf(it.articleId, it.originalUrl) }.toSet()
     }
-    val mergedFavoriteStations = remember(favoriteStationsCloud, favoriteStationsLocal) {
-        if (favoriteStationsCloud.isNotEmpty()) {
-            favoriteStationsCloud.map { it.toRadioStation() }
-        } else {
-            favoriteStationsLocal
-        }
-    }
-    val favoriteStationIds = remember(mergedFavoriteStations) {
-        mergedFavoriteStations.map { it.stationUuid }.toSet()
+    val mergedFavoriteStations = remember(favoriteStationsCloud, favoriteStationsLocal, manualStations, manualRadioFavorites) {
+        (manualStations.filter { it.stationUuid in manualRadioFavorites } +
+            favoriteStationsCloud.map { it.toRadioStation() } + favoriteStationsLocal).distinctBy { it.stationUuid }
     }
 
     Scaffold(
@@ -251,17 +253,21 @@ fun QuickiesAppShell(
         ) {
             when (selectedTab) {
                 BottomTab.RADIO -> {
+                    LaunchedEffect(Unit) { viewModel.openRadioDirectory() }
                     RadioScreen(
                         directoryState = radioDirectory,
                         playbackState = playbackState,
                         favoriteStations = mergedFavoriteStations,
-                        favoriteIds = favoriteStationIds,
+                        recentStations = recentStations,
+                        manualStations = manualStations,
                         onQueryChange = { viewModel.updateRadioQuery(it) },
-                        onSelectWorldwide = { viewModel.toggleRadioWorldwide(it) },
+                        onSelectCategory = viewModel::selectRadioCategory,
                         onSelectFavoritesOnly = { viewModel.toggleRadioFavoritesFilter(it) },
                         onRetryDirectory = { viewModel.reloadRadioStations() },
                         onPlayStation = { startStationWithNotificationCheck(it) },
-                        onToggleFavorite = { viewModel.toggleFavoriteStation(it) },
+                        onToggleFavorite = viewModel::toggleFavoriteStation,
+                        onSaveStation = viewModel::saveManualStation,
+                        onDeleteStation = viewModel::deleteManualStation,
                         onDismissPlaybackError = { RadioPlaybackController.clearError() }
                     )
                 }
@@ -296,20 +302,18 @@ fun QuickiesAppShell(
                         isAuthenticated = viewModel.isAuthenticated,
                         isAdmin = isAdmin,
                         darkCardTheme = darkCardTheme,
-                        isRefreshingFeed = isRefreshingFeed,
                         savedArticles = savedArticles,
-                        radioFavorites = mergedFavoriteStations,
-                        onOpenRadioFavorites = {
-                            viewModel.toggleRadioFavoritesFilter(true)
-                            viewModel.selectTab(BottomTab.RADIO)
-                        },
                         customPrompt = customPrompt,
+                        confirmedAiAnalyses = aiUsage,
+                        onRefreshAiUsage = viewModel::refreshAiUsage,
+                        preferredCategories = preferredCategories,
+                        personalizationEnabled = personalizationEnabled,
+                        onSetPersonalization = viewModel::setPersonalizationEnabled,
                         onSavePrompt = viewModel::saveCustomAiPrompt,
                         onClearCache = { viewModel.clearReadingCache(); context.imageLoader.diskCache?.clear(); context.imageLoader.memoryCache?.clear() },
                         onResetPersonalization = viewModel::resetPersonalization,
-                        onFavoriteCategory = viewModel::favorCategory,
+                        onToggleCategory = viewModel::togglePreferredCategory,
                         onToggleCardTheme = { viewModel.toggleCardTheme() },
-                        onRefreshFeed = { viewModel.refreshPublicLiveRss(userTriggered = true) },
                         onSignIn = onRequestSignIn,
                         onSignOut = onSignOut,
                         onOpenAdmin = { viewModel.openAdminConsole() },

@@ -6,6 +6,10 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.ai.GeminiQuickiesAiService
 import com.example.data.ai.NewsAiProvider
 import com.example.data.radio.RadioBrowserApi
+import com.example.data.radio.RadioCategory
+import com.example.data.radio.WorldwideRadioDirectory
+import com.example.data.radio.isManualRadioStation
+import com.example.data.radio.validRadioUrl
 import com.example.data.repository.QuickiesRepository
 import com.example.data.repository.RankingWeights
 import com.example.data.rss.RssCategorizer
@@ -51,7 +55,7 @@ private const val TAG = "QuickiesViewModel"
 
 data class RadioDirectoryState(
     val query: String = "",
-    val worldwide: Boolean = false,
+    val category: RadioCategory = RadioCategory.POPULAR,
     val favoritesOnly: Boolean = false,
     val loading: Boolean = false,
     val stations: List<RadioStation> = emptyList(),
@@ -67,7 +71,7 @@ data class ArchiveSearchFilter(
 class QuickiesViewModel(
     private val repository: QuickiesRepository,
     val isAuthenticated: Boolean = true,
-    private val radioApi: RadioBrowserApi = RadioBrowserApi(),
+    radioApi: RadioBrowserApi = RadioBrowserApi(),
     private val aiService: NewsAiProvider = GeminiQuickiesAiService()
 ) : ViewModel() {
 
@@ -87,13 +91,28 @@ class QuickiesViewModel(
         if (signal == "hide") _hiddenArticles.value = repository.reader.hidden()
     }
 
-    fun favorCategory(category: String) {
-        repository.reader.record(Article(id = "favorite_$category", category = category), "favorite")
-        showMessage("$category added to your interests")
+    private val _preferredCategories = MutableStateFlow(repository.reader.preferredCategories())
+    val preferredCategories = _preferredCategories.asStateFlow()
+    private val _personalizationEnabled = MutableStateFlow(repository.reader.personalizationEnabled())
+    val personalizationEnabled = _personalizationEnabled.asStateFlow()
+
+    fun togglePreferredCategory(category: String) {
+        val selected = _preferredCategories.value
+        val updated = if (category in selected) selected - category else selected + category
+        repository.reader.setPreferredCategories(updated)
+        _preferredCategories.value = updated
+        rankingRevision.value += 1
+    }
+
+    fun setPersonalizationEnabled(enabled: Boolean) {
+        repository.reader.setPersonalizationEnabled(enabled)
+        _personalizationEnabled.value = enabled
+        rankingRevision.value += 1
     }
 
     fun resetPersonalization() {
         repository.reader.clearPersonalization()
+        _preferredCategories.value = emptySet()
         _hiddenArticles.value = emptySet()
         rankingRevision.value += 1
         showMessage("Personalization reset")
@@ -305,7 +324,14 @@ class QuickiesViewModel(
     )
 
     // --- RADIO STATE ---
-    private val _radioDirectory = MutableStateFlow(RadioDirectoryState(loading = true))
+    private val worldwideRadio = WorldwideRadioDirectory(radioApi)
+    private val _radioDirectory = MutableStateFlow(RadioDirectoryState())
+    private val _manualStations = MutableStateFlow(repository.localRadio.stations())
+    val manualStations = _manualStations.asStateFlow()
+    private val _manualRadioFavorites = MutableStateFlow(repository.localRadio.favorites())
+    val manualRadioFavorites = _manualRadioFavorites.asStateFlow()
+    private val _recentStations = MutableStateFlow(repository.localRadio.recent())
+    val recentStations = _recentStations.asStateFlow()
     val radioDirectory: StateFlow<RadioDirectoryState> = _radioDirectory.asStateFlow()
     private var radioSearchJob: Job? = null
 
@@ -325,6 +351,13 @@ class QuickiesViewModel(
     val aiArticleId = _aiArticleId.asStateFlow()
     private val _customAiPrompt = MutableStateFlow(repository.customAiPrompt())
     val customAiPrompt = _customAiPrompt.asStateFlow()
+    private val _confirmedAiAnalyses = MutableStateFlow(repository.confirmedAiAnalysesToday())
+    val confirmedAiAnalyses = _confirmedAiAnalyses.asStateFlow()
+
+    fun refreshAiUsage() {
+        _confirmedAiAnalyses.value = repository.confirmedAiAnalysesToday()
+    }
+
     private var aiJob: Job? = null
     private var pendingAiKey: String? = null
 
@@ -371,7 +404,6 @@ class QuickiesViewModel(
         }
         viewModelScope.launch { _appConfig.value = repository.refreshEditorial() }
         refreshPublicLiveRss(userTriggered = false)
-        loadRadioStations(query = "", worldwide = false)
     }
 
     fun refreshPublicLiveRss(userTriggered: Boolean = true) {
@@ -514,54 +546,79 @@ class QuickiesViewModel(
 
     // --- RADIO DIRECTORY & FAVORITES ---
 
-    fun updateRadioQuery(query: String) {
-        _radioDirectory.value = _radioDirectory.value.copy(query = query)
-        loadRadioStations(query = query, worldwide = _radioDirectory.value.worldwide)
+    fun openRadioDirectory() {
+        if (radioSearchJob == null) loadRadioStations()
     }
 
-    fun toggleRadioWorldwide(worldwide: Boolean) {
-        _radioDirectory.value = _radioDirectory.value.copy(worldwide = worldwide, favoritesOnly = false)
-        loadRadioStations(query = _radioDirectory.value.query, worldwide = worldwide)
+    fun updateRadioQuery(query: String) {
+        _radioDirectory.value = _radioDirectory.value.copy(query = query.take(100))
+        if (!_radioDirectory.value.favoritesOnly) loadRadioStations(debounce = true)
+    }
+
+    fun selectRadioCategory(category: RadioCategory, query: String = "") {
+        _radioDirectory.value = _radioDirectory.value.copy(category = category, query = query, favoritesOnly = false)
+        loadRadioStations()
     }
 
     fun toggleRadioFavoritesFilter(favoritesOnly: Boolean) {
         _radioDirectory.value = _radioDirectory.value.copy(favoritesOnly = favoritesOnly)
+        if (favoritesOnly) radioSearchJob?.cancel() else loadRadioStations()
     }
 
-    fun reloadRadioStations() {
-        val state = _radioDirectory.value
-        loadRadioStations(state.query, state.worldwide)
-    }
+    fun reloadRadioStations() = loadRadioStations(refresh = true)
 
-    private fun loadRadioStations(query: String, worldwide: Boolean) {
+    private fun loadRadioStations(debounce: Boolean = false, refresh: Boolean = false) {
         radioSearchJob?.cancel()
+        val request = _radioDirectory.value
+        _radioDirectory.value = request.copy(loading = true, stations = emptyList(), error = null)
         radioSearchJob = viewModelScope.launch {
-            _radioDirectory.value = _radioDirectory.value.copy(loading = true, error = null)
-            try {
-                val stations = radioApi.searchStations(query = query, worldwide = worldwide)
-                _radioDirectory.value = _radioDirectory.value.copy(
-                    loading = false,
-                    stations = stations,
-                    error = null
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Radio directory fetch failed", e)
-                _radioDirectory.value = _radioDirectory.value.copy(
-                    loading = false,
-                    error = "Could not load live stations right now. Check your connection and retry."
-                )
+            if (debounce) delay(325)
+            var available = false
+            worldwideRadio.search(request.query.trim(), request.category, refresh).collect { update ->
+                available = update.anySourceAvailable
+                _radioDirectory.value = _radioDirectory.value.copy(stations = update.stations)
             }
+            _radioDirectory.value = _radioDirectory.value.copy(loading = false,
+                error = if (available) null else "Live directories are unavailable. You can retry or play a saved station.")
         }
+    }
+
+    fun saveManualStation(id: String?, name: String, url: String, language: String, country: String): Boolean {
+        val safeUrl = validRadioUrl(url) ?: return false
+        if (name.isBlank()) return false
+        val station = RadioStation(id ?: "manual_${java.util.UUID.randomUUID()}", name.trim().take(145),
+            safeUrl, country.trim().take(95), language = language.trim().take(120))
+        return runCatching {
+            repository.localRadio.save(station)
+            _manualStations.value = repository.localRadio.stations()
+            _recentStations.value = repository.localRadio.recent()
+            true
+        }.getOrElse {
+            showMessage(it.message ?: "Could not save the station")
+            false
+        }
+    }
+
+    fun deleteManualStation(station: RadioStation) {
+        repository.localRadio.delete(station.stationUuid)
+        _manualStations.value = repository.localRadio.stations()
+        _manualRadioFavorites.value = repository.localRadio.favorites()
+        _recentStations.value = repository.localRadio.recent()
+    }
+
+    fun rememberRadioPlayback(station: RadioStation) {
+        repository.localRadio.recordPlayback(station)
+        _recentStations.value = repository.localRadio.recent()
     }
 
     fun toggleFavoriteStation(station: RadioStation) {
-        val favIds = if (isAuthenticated && favoriteStations.value.isNotEmpty()) {
-            favoriteStations.value.map { it.stationUuid }.toSet()
-        } else {
-            localFavoriteStations.value.map { it.stationUuid }.toSet()
+        if (station.isManualRadioStation()) {
+            repository.localRadio.toggleFavorite(station.stationUuid)
+            _manualRadioFavorites.value = repository.localRadio.favorites()
+            return
         }
+        val favIds = (favoriteStations.value.map { it.stationUuid } +
+            localFavoriteStations.value.map { it.stationUuid }).toSet()
         val isFav = station.stationUuid in favIds
         viewModelScope.launch {
             val result = repository.toggleFavoriteStation(station, isFav)
@@ -657,6 +714,7 @@ class QuickiesViewModel(
                 aiService.streamStoryExplanation(article, custom).collect { partial ->
                     response = partial.text
                     searchEntry = partial.searchEntry
+                    if (partial.newServerAnalysis) _confirmedAiAnalyses.value = repository.recordConfirmedAiAnalysis()
                     _aiState.value = AiExplainState.Streaming(partial.text)
                 }
                 if (response.isBlank()) {

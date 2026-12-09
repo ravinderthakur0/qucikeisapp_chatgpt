@@ -3,6 +3,7 @@ package com.example.data.repository
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.room.withTransaction
+import com.example.data.rss.stableArticleId
 import com.example.data.rss.PublicRssSource
 import com.example.data.rss.articleIdentity
 import com.example.data.rss.validPhotoUrl
@@ -33,6 +34,7 @@ import com.example.model.publicEditorial
 import com.example.model.readPublicEditorial
 import com.example.model.defaultBackendAi
 import com.example.model.sanitizeRssSource
+import com.example.data.radio.LocalRadioStations
 import com.example.model.Article
 import com.example.model.FavoriteStation
 import com.example.model.QuickiesConstants
@@ -90,6 +92,8 @@ class QuickiesRepository(
     internal val reader: ReaderPreferences = synchronized(readingStores) {
         readingStores.getOrPut(preferences) { ReaderPreferences(preferences) }
     }
+
+    internal val localRadio = LocalRadioStations(preferences)
 
     fun cachedEditorial(): AppConfig {
         val data = runCatching { JSONObject(preferences?.getString("public_editorial", "{}").orEmpty()) }.getOrElse { JSONObject() }
@@ -185,6 +189,21 @@ class QuickiesRepository(
     }
 
     fun analysisReaderScope(): String = auth?.currentUser?.takeUnless { it.isAnonymous }?.uid ?: "local_guest"
+
+    fun confirmedAiAnalysesToday(now: Long = System.currentTimeMillis()): Int {
+        val day = now / 86_400_000L
+        val scope = stableArticleId(analysisReaderScope())
+        return preferences?.getString("confirmed_ai_usage_$scope", null)
+            ?.takeIf { it.substringBefore(':') == day.toString() }
+            ?.substringAfter(':')?.toIntOrNull() ?: 0
+    }
+
+    fun recordConfirmedAiAnalysis(now: Long = System.currentTimeMillis()): Int {
+        val count = confirmedAiAnalysesToday(now) + 1
+        val scope = stableArticleId(analysisReaderScope())
+        preferences?.edit()?.putString("confirmed_ai_usage_$scope", "${now / 86_400_000L}:$count")?.apply()
+        return count
+    }
 
     fun cachedAnalysis(key: String): String? = preferences?.getString("analysis_$key", null)
 
@@ -558,7 +577,7 @@ class QuickiesRepository(
 
     suspend fun toggleFavoriteStation(station: RadioStation, currentlyFavorite: Boolean): Result<Boolean> {
         val safeId = station.stationUuid.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(120)
-        val uid = auth?.currentUser?.uid
+        val uid = auth?.currentUser?.takeUnless { it.isAnonymous }?.uid
 
         // Guest Mode: save station favorites locally in Room without hitting Firestore
         if (uid.isNullOrBlank()) {

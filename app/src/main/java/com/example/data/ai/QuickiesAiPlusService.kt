@@ -17,7 +17,11 @@ import java.util.concurrent.TimeUnit
 
 enum class AiBillingMode { FREE_BETA, COINS }
 
-data class AnalysisChunk(val text: String, val searchEntry: String? = null)
+data class AnalysisChunk(
+    val text: String,
+    val searchEntry: String? = null,
+    val newServerAnalysis: Boolean = false
+)
 
 interface NewsAiProvider {
     fun streamStoryExplanation(article: Article, customPrompt: String): Flow<AnalysisChunk>
@@ -36,7 +40,10 @@ class GeminiQuickiesAiService : NewsAiProvider {
                     else -> null
                 } as? Map<*, *>
                 val text = payload?.get("text") as? String
-                if (!text.isNullOrBlank()) emit(AnalysisChunk(text, (payload["searchEntry"] as? String)?.take(32_000)))
+                if (!text.isNullOrBlank()) emit(AnalysisChunk(
+                    text, (payload["searchEntry"] as? String)?.take(32_000),
+                    newServerAnalysis = event is StreamResponse.Result && payload["cached"] == false
+                ))
             }
     }
 

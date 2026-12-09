@@ -83,9 +83,21 @@ internal class ReaderPreferences(private val prefs: SharedPreferences?) {
         }
     }
 
+    fun preferredCategories(): Set<String> = prefs?.getStringSet("preferred_categories", emptySet()).orEmpty().toSet()
+
+    fun setPreferredCategories(categories: Set<String>) {
+        prefs?.edit()?.putStringSet("preferred_categories", categories.toSet())?.apply()
+    }
+
+    fun personalizationEnabled(): Boolean = prefs?.getBoolean("personalization_enabled", true) ?: true
+
+    fun setPersonalizationEnabled(enabled: Boolean) {
+        prefs?.edit()?.putBoolean("personalization_enabled", enabled)?.apply()
+    }
+
     @Synchronized
     fun clearPersonalization() {
-        prefs?.edit()?.remove("reader_interests")?.remove("reading_history")?.apply()
+        prefs?.edit()?.remove("reader_interests")?.remove("reading_history")?.remove("preferred_categories")?.apply()
     }
 
     @Synchronized
@@ -111,11 +123,16 @@ internal class ReaderPreferences(private val prefs: SharedPreferences?) {
     fun rank(stories: List<StoryCluster>, weights: RankingWeights): List<StoryCluster> {
         val now = System.currentTimeMillis()
         val interests = json("reader_interests")
+        val preferred = preferredCategories()
         val history = json("reading_history")
+        if (!personalizationEnabled()) return stories.filterNot { it.leadArticle.id in hidden() }
+            .sortedByDescending { it.leadArticle.publishedAtMs }
         val popularity = json("popularity")
         fun categoryScore(cluster: StoryCluster): Double {
-            val entry = interests.optJSONObject(cluster.leadArticle.category) ?: return 0.0
-            return Interest(entry.optDouble("score"), entry.optLong("at")).decayed(now)
+            val category = cluster.leadArticle.category
+            val entry = interests.optJSONObject(category)
+            val learned = entry?.let { Interest(it.optDouble("score"), it.optLong("at")).decayed(now) } ?: 0.0
+            return learned + if (category in preferred) 24.0 else 0.0
         }
         val available = stories.filterNot { history.optJSONObject(it.leadArticle.id)?.has("hide") == true }
         val ranked = available.sortedByDescending { cluster ->

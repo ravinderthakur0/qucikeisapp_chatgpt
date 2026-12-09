@@ -20,8 +20,20 @@ import com.example.MainActivity
 import com.example.R
 import com.example.model.RadioStation
 
+import com.example.data.radio.isManualRadioStation
+import com.example.data.radio.resolveRadioStream
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+
 class RadioPlaybackService : Service() {
 
+    private val playbackScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var streamJob: Job? = null
     private var mediaPlayer: MediaPlayer? = null
     private var currentStation: RadioStation? = null
     private var audioManager: AudioManager? = null
@@ -68,19 +80,16 @@ class RadioPlaybackService : Service() {
                         codec = codec,
                         bitrate = bitrate
                     )
-                    startStream(station)
+                    val selected = RadioPlaybackController.state.value.activeStation
+                    startStream(selected?.takeIf { it.stationUuid == uuid && it.streamUrl == url } ?: station)
                 }
             }
             ACTION_TOGGLE -> {
-                val player = mediaPlayer
-                if (player != null) {
-                    if (player.isPlaying) {
-                        pausePlayback()
-                    } else {
-                        resumePlayback()
-                    }
-                } else {
-                    currentStation?.let { startStream(it) }
+                val playback = RadioPlaybackController.state.value
+                when {
+                    playback.playing || playback.buffering -> pausePlayback()
+                    mediaPlayer != null -> resumePlayback()
+                    else -> currentStation?.let { startStream(it) }
                 }
             }
             ACTION_STOP -> {
@@ -91,6 +100,7 @@ class RadioPlaybackService : Service() {
     }
 
     private fun startStream(station: RadioStation) {
+        streamJob?.cancel()
         currentStation = station
         releasePlayer()
         startForegroundSafe(buildNotification(station.name, isPlaying = false, buffering = true))
@@ -110,69 +120,78 @@ class RadioPlaybackService : Service() {
             return
         }
 
-        try {
-            val player = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .build()
-                )
-                setDataSource(station.streamUrl)
-                setOnPreparedListener { mp ->
-                    mp.start()
-                    RadioPlaybackController.updateState {
-                        it.copy(
-                            activeStation = station,
-                            playing = true,
-                            buffering = false,
-                            errorMessage = null
-                        )
-                    }
-                    updateNotification(station.name, isPlaying = true, buffering = false)
-                }
-                setOnErrorListener { _, what, extra ->
-                    Log.w(TAG, "Radio stream error what=$what extra=$extra for ${station.name}")
-                    RadioPlaybackController.updateState {
-                        it.copy(
-                            activeStation = station,
-                            playing = false,
-                            buffering = false,
-                            errorMessage = "This live radio stream is currently unavailable. Try another station."
-                        )
-                    }
-                    updateNotification(station.name, isPlaying = false, buffering = false)
-                    true
-                }
-                setOnInfoListener { _, what, _ ->
-                    when (what) {
-                        MediaPlayer.MEDIA_INFO_BUFFERING_START -> {
-                            RadioPlaybackController.updateState { it.copy(buffering = true) }
-                        }
-                        MediaPlayer.MEDIA_INFO_BUFFERING_END -> {
-                            RadioPlaybackController.updateState { it.copy(buffering = false) }
-                        }
-                    }
-                    false
-                }
-                prepareAsync()
+        streamJob = playbackScope.launch {
+            try {
+                val url = resolveRadioStream(station.streamUrl, inspect = station.isManualRadioStation())
+                prepareStream(station, url)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                handleUnavailableStream(station, failure)
             }
-            mediaPlayer = player
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to initialize stream for ${station.name}", e)
-            RadioPlaybackController.updateState {
-                it.copy(
-                    activeStation = station,
-                    playing = false,
-                    buffering = false,
-                    errorMessage = "Could not connect to ${station.name}. Stream may be offline."
-                )
-            }
-            updateNotification(station.name, isPlaying = false, buffering = false)
         }
     }
 
+    private fun prepareStream(station: RadioStation, url: String) {
+        val player = MediaPlayer()
+        mediaPlayer = player
+        try {
+            player.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .build()
+            )
+            player.setDataSource(url)
+            player.setOnPreparedListener { prepared ->
+                if (prepared === mediaPlayer) {
+                    try {
+                        prepared.start()
+                        RadioPlaybackController.updateState {
+                            it.copy(activeStation = station, playing = true, buffering = false, errorMessage = null)
+                        }
+                        updateNotification(station.name, isPlaying = true, buffering = false)
+                    } catch (failure: Exception) {
+                        handleUnavailableStream(station, failure)
+                    }
+                }
+            }
+            player.setOnErrorListener { failed, what, extra ->
+                if (failed === mediaPlayer) handleUnavailableStream(station, java.io.IOException("MediaPlayer $what/$extra"))
+                true
+            }
+            player.setOnInfoListener { reporting, what, _ ->
+                if (reporting === mediaPlayer) {
+                    when (what) {
+                        MediaPlayer.MEDIA_INFO_BUFFERING_START -> RadioPlaybackController.updateState { it.copy(buffering = true) }
+                        MediaPlayer.MEDIA_INFO_BUFFERING_END -> RadioPlaybackController.updateState { it.copy(buffering = false) }
+                    }
+                }
+                false
+            }
+            player.prepareAsync()
+        } catch (failure: Exception) {
+            handleUnavailableStream(station, failure)
+        }
+    }
+
+    private fun handleUnavailableStream(station: RadioStation, failure: Exception) {
+        releasePlayer()
+        abandonAudioFocus()
+        Log.w(TAG, "Failed to initialize stream for ${station.name}", failure)
+        RadioPlaybackController.updateState {
+            it.copy(activeStation = station, playing = false, buffering = false,
+                errorMessage = "Could not connect to ${station.name}. Stream may be offline.")
+        }
+        updateNotification(station.name, isPlaying = false, buffering = false)
+    }
+
     private fun pausePlayback() {
+        val playback = RadioPlaybackController.state.value
+        if (playback.buffering && !playback.playing) {
+            streamJob?.cancel()
+            releasePlayer()
+        }
         try {
             if (mediaPlayer?.isPlaying == true) {
                 mediaPlayer?.pause()
@@ -195,6 +214,7 @@ class RadioPlaybackService : Service() {
     }
 
     private fun stopAndShutdown() {
+        streamJob?.cancel()
         releasePlayer()
         abandonAudioFocus()
         currentStation = null
@@ -209,11 +229,9 @@ class RadioPlaybackService : Service() {
     }
 
     private fun releasePlayer() {
-        try {
-            mediaPlayer?.reset()
-            mediaPlayer?.release()
-        } catch (_: Exception) {}
+        val player = mediaPlayer
         mediaPlayer = null
+        runCatching { player?.release() }
     }
 
     private fun requestAudioFocus(): Boolean {
@@ -325,6 +343,7 @@ class RadioPlaybackService : Service() {
     }
 
     override fun onDestroy() {
+        playbackScope.cancel()
         releasePlayer()
         abandonAudioFocus()
         super.onDestroy()

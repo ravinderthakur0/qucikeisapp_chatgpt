@@ -196,7 +196,10 @@ data class RadioStation(
     val tags: String = "",
     val favicon: String = "",
     val codec: String = "",
-    val bitrate: Int = 0
+    val bitrate: Int = 0,
+    val language: String = "",
+    val reliability: Int = 0,
+    val sourceWebsite: String = ""
 )
 
 fun SavedArticle.toArticle(): Article = Article(
