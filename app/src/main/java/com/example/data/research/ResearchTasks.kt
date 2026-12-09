@@ -61,7 +61,7 @@ internal class ResearchTasks private constructor(context: Context) {
 
     fun defaultModel(): DownloadableModel? {
         val selected = researchModels.firstOrNull { it.id == store.selectedModel && files.downloaded(it) }
-        return selected?.takeIf(files::available) ?: if (store.automaticModel) {
+        return selected?.takeIf(files::available) ?: if (store.selectedModel == null) {
             researchModels.filter(files::downloaded).firstOrNull(files::available)
         } else null
     }

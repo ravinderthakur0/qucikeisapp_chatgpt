@@ -52,6 +52,11 @@ internal class WorldwideRadioDirectory(private val radioBrowser: RadioBrowserApi
     private val xiphLock = Mutex()
     private var xiphSnapshot: DirectorySnapshot? = null
 
+    suspend fun more(query: String, category: RadioCategory, filters: RadioFilters, page: Int): List<RadioStation>? =
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            radioResult { radioBrowser.searchStations(query, category, filters, offset = page * 60) }
+        }
+
     fun search(query: String, category: RadioCategory, filters: RadioFilters, refresh: Boolean = false): Flow<RadioSearchUpdate> = flow {
         val key = Triple(query.lowercase(Locale.ROOT), category, filters)
         val now = System.currentTimeMillis()
@@ -94,9 +99,9 @@ internal class WorldwideRadioDirectory(private val radioBrowser: RadioBrowserApi
             }
             emit(3 to stations)
         }
-        val official = paradisePlaylists.filter { eligible(it) && matchesRadio(it, query, category) }
+        val official = (paradisePlaylists + redFmStations).filter { eligible(it) && matchesRadio(it, query, category) }
         val results = mutableMapOf(0 to previous?.stations, 2 to official, 3 to previousOnline?.stations)
-        fun mergedResults() = mergeRadioStations(query, results.values.filterNotNull().flatten().filter(::eligible)).take(180)
+        fun mergedResults() = mergeRadioStations(query, results.values.filterNotNull().flatten().filter(::eligible))
         if (official.isNotEmpty() || previous != null || previousOnline != null) emit(RadioSearchUpdate(
             mergedResults(),
             previous != null || previousOnline != null
@@ -147,6 +152,17 @@ private suspend fun searchOnlineRadios(query: String, countryCode: String?): Lis
 }
 
 // Radio Paradise publishes these playlists for third-party players. Playback resolves their audio URLs.
+private val redFmStations = listOf(
+    RadioStation("official_redfm_calgary", "RED FM 106.7 · Calgary (CKYR-FM)",
+        "https://ice10.securenetsystems.net/CKYR", "Canada", state = "Alberta",
+        tags = "news,talk,music,South Asian", language = "Punjabi,Hindi",
+        sourceWebsite = "https://redfm.ca/en-ca/calgary"),
+    RadioStation("official_redfm_toronto", "RED FM 88.9 · Toronto (CIRV-FM)",
+        "https://ice9.securenetsystems.net/CIRVFM", "Canada", state = "Ontario",
+        tags = "news,talk,music,South Asian", language = "Punjabi,Hindi",
+        sourceWebsite = "https://redfm.ca/en-ca/toronto")
+)
+
 private val paradisePlaylists = listOf(
     Triple("aac-128", "Main Mix", "Music,Eclectic"),
     Triple("rock-128", "Rock Mix", "Music,Rock"),

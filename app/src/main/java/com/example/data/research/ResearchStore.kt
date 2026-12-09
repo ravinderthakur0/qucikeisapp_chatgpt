@@ -39,7 +39,7 @@ internal class ResearchStore(context: Context) {
         geography = prefs.getString("geography", "Automatic").orEmpty(),
         sourceLanguage = prefs.getString("source_language", "Automatic").orEmpty(),
         outputLanguage = prefs.getString("output_language", "Automatic").orEmpty(),
-        batterySaver = prefs.getBoolean("battery_saver", false), offline = prefs.getBoolean("offline", false)
+        batterySaver = false, offline = false
     )
 
     fun saveSettings(value: ResearchSettings) {
@@ -76,12 +76,22 @@ internal class ResearchStore(context: Context) {
         get() = prefs.getString("model", null)
         set(value) { prefs.edit().putString("model", value).apply() }
 
-    var automaticModel: Boolean
-        get() = prefs.getBoolean("auto_model", true)
-        set(value) { prefs.edit().putBoolean("auto_model", value).apply() }
+    var askEveryTime: Boolean
+        get() = prefs.getBoolean("ask_each_research", false)
+        set(value) { prefs.edit().putBoolean("ask_each_research", value).apply() }
+
+    fun benchmark(id: String): ResearchBenchmark? = runCatching {
+        val values = prefs.getString("benchmark_v2_$id", null)?.split('|') ?: return null
+        ResearchBenchmark(values[0].toDouble(), values[1].toDouble(), values[2].toDouble(), values[3].toInt())
+    }.getOrNull()
+
+    fun saveBenchmark(id: String, result: ResearchBenchmark) {
+        prefs.edit().putString("benchmark_v2_$id",
+            "${result.tokensPerSecond}|${result.firstTokenSeconds}|${result.totalSeconds}|${result.factsMatched}").apply()
+    }
 
     var wifiOnly: Boolean
-        get() = prefs.getBoolean("wifi_only", true)
+        get() = prefs.getBoolean("wifi_only", false)
         set(value) { prefs.edit().putBoolean("wifi_only", value).apply() }
 
     @Synchronized

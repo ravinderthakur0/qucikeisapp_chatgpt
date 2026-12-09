@@ -217,10 +217,16 @@ internal class ResearchInference(private val context: Context, private val store
         val start = SystemClock.elapsedRealtime()
         return run(model, benchmark = true) { engine ->
             engine.createConversation(ConversationConfig(maxOutputToken = 72)).use { session ->
-                session.sendMessageAsync("Summarize these facts in one sentence: Halifax opened a new library on May 3. It has 80 seats and closes at 7 p.m.").collect {}
+                val answer = StringBuilder()
+                session.sendMessageAsync("Halifax opened a new library on May 3. It has 80 seats. In one sentence, say where and when the library opened and how many seats it has.").collect { answer.append(it.toString()) }
+                val facts = listOf(
+                    Regex("\\bHalifax\\b", RegexOption.IGNORE_CASE),
+                    Regex("\\b(?:May\\s+(?:0?3(?:rd)?|third)|(?:0?3(?:rd)?|third)\\s+(?:of\\s+)?May)\\b", RegexOption.IGNORE_CASE),
+                    Regex("\\b(?:80|eighty)\\s+seats\\b", RegexOption.IGNORE_CASE)
+                ).count { it.containsMatchIn(answer) }
                 val metrics = session.getBenchmarkInfo()
                 ResearchBenchmark(metrics.lastDecodeTokensPerSecond, metrics.timeToFirstTokenInSecond,
-                    (SystemClock.elapsedRealtime() - start) / 1000.0)
+                    (SystemClock.elapsedRealtime() - start) / 1000.0, facts)
             }
         }
     }
@@ -252,4 +258,4 @@ internal class ResearchInference(private val context: Context, private val store
     }
 }
 
-internal data class ResearchBenchmark(val tokensPerSecond: Double, val firstTokenSeconds: Double, val totalSeconds: Double)
+internal data class ResearchBenchmark(val tokensPerSecond: Double, val firstTokenSeconds: Double, val totalSeconds: Double, val factsMatched: Int)

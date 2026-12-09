@@ -10,6 +10,7 @@ import com.example.data.radio.RadioCategory
 import com.example.data.radio.RadioFilters
 import com.example.data.radio.WorldwideRadioDirectory
 import com.example.data.radio.isManualRadioStation
+import com.example.data.radio.matches
 import com.example.data.radio.validRadioUrl
 import com.example.data.repository.QuickiesRepository
 import com.example.data.repository.RankingWeights
@@ -62,7 +63,10 @@ data class RadioDirectoryState(
     val favoritesQuery: String = "",
     val loading: Boolean = false,
     val stations: List<RadioStation> = emptyList(),
-    val error: String? = null
+    val error: String? = null,
+    val loadingMore: Boolean = false,
+    val nextPage: Int? = null,
+    val pagingError: Boolean = false
 )
 
 data class ArchiveSearchFilter(
@@ -580,8 +584,10 @@ class QuickiesViewModel(
         }
     }
 
-    fun selectRadioCategory(category: RadioCategory, query: String = "") {
-        _radioDirectory.value = _radioDirectory.value.copy(category = category, query = query, favoritesOnly = false)
+    fun selectRadioCategory(category: RadioCategory) {
+        val current = _radioDirectory.value
+        if (current.category == category && !current.favoritesOnly) return
+        _radioDirectory.value = current.copy(category = category, favoritesOnly = false)
         loadRadioStations()
     }
 
@@ -600,10 +606,30 @@ class QuickiesViewModel(
 
     fun reloadRadioStations() = loadRadioStations(refresh = true)
 
+    fun loadMoreRadioStations() {
+        val request = _radioDirectory.value
+        val page = request.nextPage ?: return
+        if (request.loading || request.loadingMore || request.favoritesOnly) return
+        _radioDirectory.value = request.copy(loadingMore = true, pagingError = false)
+        radioSearchJob = viewModelScope.launch {
+            val received = worldwideRadio.more(request.query.trim(), request.category, request.filters, page)
+            val existing = request.stations.map { it.streamUrl }.toHashSet()
+            val existingIds = request.stations.map { it.stationUuid }.toHashSet()
+            val extra = received.orEmpty().filter {
+                request.filters.matches(it) && com.example.data.radio.matchesRadio(it, "", request.category) &&
+                    it.streamUrl !in existing && it.stationUuid !in existingIds && existing.add(it.streamUrl) && existingIds.add(it.stationUuid)
+            }
+            val nextPage = if (received == null) page else (page + 1).takeIf { extra.isNotEmpty() }
+            _radioDirectory.value = _radioDirectory.value.copy(
+                stations = request.stations + extra, loadingMore = false, nextPage = nextPage, pagingError = received == null
+            )
+        }
+    }
+
     private fun loadRadioStations(debounce: Boolean = false, refresh: Boolean = false) {
         radioSearchJob?.cancel()
         val request = _radioDirectory.value
-        _radioDirectory.value = request.copy(loading = true, stations = emptyList(), error = null)
+        _radioDirectory.value = request.copy(loading = true, stations = emptyList(), error = null, loadingMore = false, nextPage = null, pagingError = false)
         radioSearchJob = viewModelScope.launch {
             if (debounce) delay(325)
             var available = false
@@ -611,7 +637,7 @@ class QuickiesViewModel(
                 available = update.anySourceAvailable
                 _radioDirectory.value = _radioDirectory.value.copy(stations = update.stations)
             }
-            _radioDirectory.value = _radioDirectory.value.copy(loading = false,
+            _radioDirectory.value = _radioDirectory.value.copy(loading = false, nextPage = 1.takeIf { available && _radioDirectory.value.stations.isNotEmpty() },
                 error = if (available) null else "Live directories are unavailable. You can retry or play a saved station.")
         }
     }
