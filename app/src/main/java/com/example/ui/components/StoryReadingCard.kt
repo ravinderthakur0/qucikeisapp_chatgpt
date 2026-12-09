@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -89,7 +92,8 @@ fun StoryReadingCard(
             val heroHeight = maxHeight * if (analysis) .23f else .41f
             Column(Modifier.fillMaxSize()) {
                 StoryHeroWithSeamNotches(article, Modifier.fillMaxWidth().height(heroHeight), onOpenDetails,
-                    onOpenAllSources.takeIf { cluster.totalSources > 1 }, onNotInterested)
+                    onOpenAllSources.takeIf { cluster.totalSources > 1 }, onNotInterested,
+                    palette.surface, palette.headline, isSaved, onToggleSave, { onShare(); shareArticle(context, article) })
                 val scroll = rememberScrollState()
                 val analysisScroll = rememberScrollState()
                 val activeScroll = if (analysis) analysisScroll else scroll
@@ -113,8 +117,8 @@ fun StoryReadingCard(
                     .verticalScroll(activeScroll).padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!analysis) {
-                        Text(article.headline, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        if (article.summary.isNotBlank()) Text(article.summary, color = palette.body, style = MaterialTheme.typography.bodyLarge)
+                        Text(article.headline.replace('\uFFFC', ' '), style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.SansSerif, fontSize = 22.sp, lineHeight = 27.sp), fontWeight = FontWeight.SemiBold)
+                        if (article.summary.isNotBlank()) Text(article.summary.replace('\uFFFC', ' '), color = palette.body, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp, fontFamily = FontFamily.SansSerif))
                     } else {
                         Text("Quickies Intelligence", color = QuickiesIntelligenceAccent, style = MaterialTheme.typography.titleLarge)
                         when (aiState) {
@@ -138,20 +142,23 @@ fun StoryReadingCard(
                 )
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    FooterAction(Icons.AutoMirrored.Outlined.OpenInNew, "Read Original", MapleCrimson) {
+                    TextButton(onClick = {
                         onReadOriginal()
                         openExternalUrl(context, article.originalUrl)
+                    }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                        Text("Read original", color = MapleCrimson, fontSize = 12.sp)
+                        Spacer(Modifier.width(3.dp))
+                        Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(14.dp), tint = MapleCrimson)
                     }
-                    FooterAction(if (reaction == 1) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
-                        "Like", if (reaction == 1) MapleCrimson else palette.headline) { onReaction(if (reaction == 1) 0 else 1) }
-                    FooterAction(if (reaction == -1) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
-                        "Dislike", if (reaction == -1) MapleCrimson else palette.headline) { onReaction(if (reaction == -1) 0 else -1) }
-                    FooterAction(if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                        if (isSaved) "Remove bookmark" else "Bookmark", if (isSaved) MapleCrimson else palette.headline, onToggleSave)
-                    FooterAction(Icons.Outlined.Share, "Share", palette.headline) {
-                        onShare()
-                        shareArticle(context, article)
+                    Row(Modifier.border(1.dp, palette.divider, RoundedCornerShape(24.dp)),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        FooterAction(if (reaction == 1) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
+                            "Like", if (reaction == 1) MapleCrimson else palette.meta) { onReaction(if (reaction == 1) 0 else 1) }
+                        Box(Modifier.height(20.dp).width(1.dp).background(palette.divider))
+                        FooterAction(if (reaction == -1) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
+                            "Dislike", if (reaction == -1) MapleCrimson else palette.meta) { onReaction(if (reaction == -1) 0 else -1) }
                     }
+                    Spacer(Modifier.width(4.dp))
                     if (enabledProviders.isNotEmpty()) Box {
                         IconButton(
                             onClick = { providers = !providers },
@@ -189,30 +196,46 @@ private fun StoryHeroWithSeamNotches(
     modifier: Modifier,
     onOpenMore: () -> Unit,
     onOpenSources: (() -> Unit)?,
-    onNotInterested: (() -> Unit)?
+    onNotInterested: (() -> Unit)?,
+    surface: Color,
+    foreground: Color,
+    isSaved: Boolean,
+    onToggleSave: () -> Unit,
+    onShare: () -> Unit
 ) {
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
-    Box(modifier.clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))) {
+    Box(modifier) {
         AsyncImage(
             model = remember(article.imageUrl, context) { storyPhotoRequest(context, article.imageUrl, 0) },
             contentDescription = "Article photograph",
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().padding(bottom = 20.dp).clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
         )
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(60.dp)
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .78f)))))
-        Text(article.publisher, color = Color.White, fontWeight = FontWeight.Bold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.BottomStart).padding(12.dp))
+        Surface(color = surface, shape = RoundedCornerShape(20.dp), shadowElevation = 3.dp,
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 112.dp)) {
+            Text(article.publisher, color = foreground, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp))
+        }
+        Surface(color = surface, shape = RoundedCornerShape(24.dp), shadowElevation = 3.dp,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FooterAction(if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                    if (isSaved) "Remove bookmark" else "Bookmark", if (isSaved) MapleCrimson else foreground, onToggleSave)
+                FooterAction(Icons.Outlined.Share, "Share", foreground, onShare)
+            }
+        }
         Box(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
-            IconButton(onClick = { menu = true }, modifier = Modifier.background(Color.Black.copy(alpha = .55f), RoundedCornerShape(24.dp))) {
-                Icon(Icons.Filled.MoreHoriz, "Story menu", tint = Color.White)
+            IconButton(onClick = { menu = true }, modifier = Modifier.size(48.dp)) {
+                Box(Modifier.size(30.dp).background(Color.Black.copy(alpha = .45f), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.MoreHoriz, "Story menu", tint = Color.White, modifier = Modifier.size(20.dp))
+                }
             }
             DropdownMenu(menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("Story details") }, onClick = { menu = false; onOpenMore() })
                 onOpenSources?.let {
-                    DropdownMenuItem(text = { Text("Other publishers") }, onClick = { menu = false; it() })
+                    DropdownMenuItem(text = { Text("Related stories") }, onClick = { menu = false; it() })
                 }
                 onNotInterested?.let {
                     DropdownMenuItem(text = { Text("Not interested") }, onClick = { menu = false; it() })
