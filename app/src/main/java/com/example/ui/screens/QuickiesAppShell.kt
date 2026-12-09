@@ -227,7 +227,7 @@ fun QuickiesAppShell(
     }
 
     if (researchOpen) {
-        ResearchWorkspace(researchArticle, viewModel.allSearchableArchive, appConfig.externalAiProviders) {
+        ResearchWorkspace(researchArticle, viewModel.allSearchableArchive, appConfig.externalAiProviders, customPrompt) {
             researchOpen = false
             researchArticle = null
         }

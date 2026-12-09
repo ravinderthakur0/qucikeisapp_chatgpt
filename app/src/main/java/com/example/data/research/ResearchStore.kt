@@ -23,7 +23,8 @@ internal val samplePrompts = listOf(
 internal data class ResearchTurn(val question: String, val answer: String)
 internal data class ResearchRecord(
     val id: String, val topic: String, val articleId: String, val modelId: String, val prompt: String,
-    val date: Long, val evidence: ResearchEvidence, val report: String, val settings: String = "", val turns: List<ResearchTurn> = emptyList()
+    val date: Long, val evidence: ResearchEvidence, val report: String, val settings: String = "",
+    val usedSources: Set<Int> = emptySet(), val turns: List<ResearchTurn> = emptyList()
 )
 
 internal class ResearchStore(context: Context) {
@@ -45,6 +46,16 @@ internal class ResearchStore(context: Context) {
             .putInt("seconds", value.seconds).putString("length", value.length).putString("geography", value.geography)
             .putString("source_language", value.sourceLanguage).putString("output_language", value.outputLanguage)
             .putBoolean("battery_saver", value.batterySaver).putBoolean("offline", value.offline).apply()
+    }
+
+    fun importLegacyPrompt(instructions: String) {
+        if (!prefs.getBoolean("imported_legacy_prompt", false)) {
+            if (instructions.isNotBlank() && !prefs.contains("prompt_text_2")) {
+                savePrompt(2, ResearchPrompt("My existing instructions", instructions))
+                defaultPrompt = 2
+            }
+            prefs.edit().putBoolean("imported_legacy_prompt", true).apply()
+        }
     }
 
     fun prompts(): List<ResearchPrompt> = samplePrompts.mapIndexed { index, default ->
@@ -115,11 +126,13 @@ private fun ResearchRecord.json() = JSONObject().put("id", id).put("topic", topi
     .put("model", modelId).put("prompt", prompt).put("date", date).put("report", report).put("settings", settings)
     .put("sources", JSONArray(evidence.sources.map { it.json() })).put("discovered", evidence.discovered)
     .put("retrieved", evidence.retrieved).put("unavailable", evidence.unavailable).put("elapsed", evidence.elapsedMs)
+    .put("used_sources", JSONArray(usedSources.toList()))
     .put("turns", JSONArray(turns.map { JSONObject().put("question", it.question).put("answer", it.answer) }))
 
 private fun JSONObject.record() = ResearchRecord(
     getString("id"), getString("topic"), optString("article"), getString("model"), getString("prompt"), getLong("date"),
     ResearchEvidence(getJSONArray("sources").objects().mapNotNull { it.source() }, getInt("discovered"), getInt("retrieved"),
         getInt("unavailable"), getLong("elapsed")), getString("report"), optString("settings"),
+    optJSONArray("used_sources")?.let { ids -> (0 until ids.length()).map(ids::optInt).toSet() }.orEmpty(),
     optJSONArray("turns")?.objects().orEmpty().map { ResearchTurn(it.getString("question"), it.getString("answer")) }
 )

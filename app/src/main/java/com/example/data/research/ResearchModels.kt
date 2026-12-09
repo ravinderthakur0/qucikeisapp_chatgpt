@@ -155,16 +155,18 @@ internal class ResearchInference(private val context: Context, private val store
         withContext(Dispatchers.IO) {
             check(store.available(model)) { "Pause other apps or let the device cool before starting research." }
             val file = checkNotNull(store.file(model)) { "Download a model before running research." }
-            val threads = if (saver) 2 else Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+            val threads = if (saver || context.getSystemService(PowerManager::class.java).isPowerSaveMode) 2 else Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
             val previousBenchmark = ExperimentalFlags.enableBenchmark
             ExperimentalFlags.enableBenchmark = benchmark
             try {
-            Engine(EngineConfig(modelPath = file.path, backend = Backend.CPU(numOfThreads = threads), maxNumTokens = if (saver) 1024 else 1280,
-                cacheDir = context.cacheDir.path)).use { engine ->
-                engine.initialize()
-                block(engine)
+                Engine(EngineConfig(modelPath = file.path, backend = Backend.CPU(numOfThreads = threads), maxNumTokens = if (saver) 1024 else 1280,
+                    cacheDir = context.cacheDir.path)).use { engine ->
+                    engine.initialize()
+                    block(engine)
+                }
+            } finally {
+                ExperimentalFlags.enableBenchmark = previousBenchmark
             }
-            } finally { ExperimentalFlags.enableBenchmark = previousBenchmark }
         }
     }
 
@@ -182,6 +184,8 @@ internal class ResearchInference(private val context: Context, private val store
 
     suspend fun generate(engine: Engine, instructions: String, prompt: String, maxTokens: Int, onText: (String) -> Unit = {}): String {
         val text = StringBuilder()
+        val power = context.getSystemService(PowerManager::class.java)
+        var nextCheck = 0L
         engine.createConversation(ConversationConfig(
             systemInstruction = Contents.of(instructions),
             samplerConfig = SamplerConfig(topK = 16, topP = .85, temperature = .2),
@@ -189,6 +193,14 @@ internal class ResearchInference(private val context: Context, private val store
         )).use { session ->
             session.sendMessageAsync(prompt).collect { message ->
                 coroutineContext.ensureActive()
+                val now = SystemClock.elapsedRealtime()
+                if (Build.VERSION.SDK_INT >= 29 && now >= nextCheck) {
+                    nextCheck = now + 1_000
+                    if (power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE) {
+                        session.cancelProcess()
+                        error("The device is too warm. Try again once it has cooled.")
+                    }
+                }
                 text.append(message.toString())
                 onText(text.toString())
             }

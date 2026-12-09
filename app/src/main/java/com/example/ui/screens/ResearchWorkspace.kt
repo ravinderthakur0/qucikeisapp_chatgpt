@@ -28,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,6 +50,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.research.DownloadableModel
+import com.example.data.research.ExternalResearchApi
+import com.example.data.research.ExternalResearchConfig
+import com.example.data.research.ExternalResearchSettings
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.example.data.research.ResearchAnalysis
 import com.example.data.research.ResearchBenchmark
 import com.example.data.research.ResearchDiscovery
@@ -85,13 +90,15 @@ internal fun ResearchWorkspace(
     seed: Article?,
     archiveState: StateFlow<List<Article>>,
     externalProviders: List<String>,
+    legacyPrompt: String,
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
     val archive by archiveState.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
-    val local = remember(context) { ResearchStore(context.applicationContext) }
+    val local = remember(context) { ResearchStore(context.applicationContext).apply { importLegacyPrompt(legacyPrompt) } }
+    val externalSettings = remember(context) { ExternalResearchSettings(context.applicationContext) }
     val files = remember(context) { ResearchModelStore(context.applicationContext) }
     val inference = remember(context) { ResearchInference(context.applicationContext, files) }
     val analysis = remember(context) { ResearchAnalysis(ResearchDiscovery(context.applicationContext), inference) }
@@ -108,6 +115,11 @@ internal fun ResearchWorkspace(
     var advanced by rememberSaveable { mutableStateOf(false) }
     var skipIntro by rememberSaveable { mutableStateOf(false) }
     var external by rememberSaveable { mutableStateOf(false) }
+    var confirmExternal by remember { mutableStateOf(false) }
+    var externalEnabled by remember { mutableStateOf(externalSettings.configured()) }
+    var endpoint by rememberSaveable { mutableStateOf(externalSettings.metadata().first) }
+    var externalModel by rememberSaveable { mutableStateOf(externalSettings.metadata().second) }
+    var externalKey by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var stream by remember { mutableStateOf("") }
@@ -167,21 +179,24 @@ internal fun ResearchWorkspace(
         }
     }
 
-    fun research(update: Boolean = false) {
-        val model = active ?: run { page = ResearchPage.MODELS; error = "A compatible downloaded model is required."; return }
+    fun research(update: Boolean = false, useExternal: Boolean = false) {
+        val model = if (useExternal) null else active ?: run {
+            page = ResearchPage.MODELS; error = "A compatible downloaded model is required."; return
+        }
         val old = current.takeIf { update }
         val subject = old?.topic ?: topic.trim()
         if (subject.length < 3) return
         val effectivePrompt = prompts[promptIndex].takeIf { it.instructions.isNotBlank() } ?: samplePrompts[0]
         start("Finding evidence…") {
             val selectedSettings = settings
-            val cached = if (update) null else records.firstOrNull {
-                it.topic.equals(subject, true) && it.articleId == seed?.id.orEmpty() && it.modelId == model.id &&
+            val externalApi = if (useExternal) ExternalResearchApi(withContext(Dispatchers.IO) { externalSettings.read() }) else null
+            val cached = if (update || useExternal) null else records.firstOrNull {
+                it.topic.equals(subject, true) && it.articleId == seed?.id.orEmpty() && it.modelId == model?.id &&
                     it.prompt == effectivePrompt.instructions && it.settings == selectedSettings.toString() &&
                     System.currentTimeMillis() - it.date in 0..900_000
             }
             val record = cached ?: analysis.research(model, subject, seed?.takeIf { old == null || old.articleId == it.id },
-                archive, selectedSettings, effectivePrompt, old, { status = it }, { stream = it })
+                archive, selectedSettings, effectivePrompt, old, { status = it }, { stream = it }, externalApi)
             current = record
             withContext(Dispatchers.IO) { local.save(record) }
             records = withContext(Dispatchers.IO) { local.records() }
@@ -197,6 +212,13 @@ internal fun ResearchWorkspace(
         onDispose { lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(local) { records = withContext(Dispatchers.IO) { local.records() } }
+
+    if (confirmExternal) AlertDialog(
+        onDismissRequest = { confirmExternal = false }, title = { Text("Send evidence to external AI?") },
+        text = { Text("Your topic, prompt and selected evidence will be sent to ${externalSettings.metadata().first}. The provider may charge for this request.") },
+        confirmButton = { TextButton({ confirmExternal = false; research(useExternal = true) }) { Text("Send and research") } },
+        dismissButton = { TextButton({ confirmExternal = false }) { Text("Cancel") } }
+    )
 
     if (deleteHistory) AlertDialog(
         onDismissRequest = { deleteHistory = false }, title = { Text("Delete research history?") },
@@ -286,6 +308,28 @@ internal fun ResearchWorkspace(
                     }
                     if (stream.isNotBlank()) Text(stream)
                     TextButton({ external = !external }, enabled = !busy) { Text("Optional external AI") }
+                    if (external) {
+                        Text("Optional OpenAI-compatible API", style = MaterialTheme.typography.titleMedium)
+                        OutlinedTextField(endpoint, { endpoint = it.take(400) }, label = { Text("HTTPS chat completions endpoint") },
+                            modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true)
+                        OutlinedTextField(externalModel, { externalModel = it.take(120) }, label = { Text("Model identifier") },
+                            modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true)
+                        OutlinedTextField(externalKey, { externalKey = it.take(600) }, label = { Text("API key") },
+                            modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                        Row {
+                            TextButton({ start("Saving API settings…") {
+                                withContext(Dispatchers.IO) { externalSettings.save(ExternalResearchConfig(endpoint, externalModel, externalKey)) }
+                                externalKey = ""; externalEnabled = true
+                            } }, enabled = !busy && endpoint.isNotBlank() && externalModel.isNotBlank()) { Text("Save API") }
+                            if (externalEnabled) TextButton({ start("Removing API settings…") {
+                                withContext(Dispatchers.IO) { externalSettings.clear() }
+                                endpoint = ""; externalModel = ""; externalKey = ""; externalEnabled = false
+                            } }, enabled = !busy) { Text("Remove API") }
+                        }
+                        if (externalEnabled) TextButton({ confirmExternal = true }, enabled = !busy && topic.trim().length >= 3) {
+                            Text("Research using external API")
+                        }
+                    }
                     if (external && seed != null) ExternalAiProviders(seed, prompts[promptIndex].instructions, "", externalProviders) { external = false }
                     if (external && seed == null) listOf("ChatGPT" to "https://chatgpt.com", "Perplexity" to "https://www.perplexity.ai",
                         "Grok" to "https://grok.com").filter { it.first in externalProviders }.forEach { (name, url) ->
@@ -324,8 +368,11 @@ internal fun ResearchWorkspace(
                                         TextButton({ start("Deleting model…") { files.delete(model); modelsRevision += 1 } },
                                             enabled = !busy) { Text("Delete") }
                                     }
-                                    else -> TextButton({ download(model) }, enabled = !busy) {
-                                        Text(if (files.partialBytes(model) > 0) "Resume" else "Download")
+                                    else -> {
+                                        val partial = files.partialBytes(model) > 0
+                                        TextButton({ download(model) }, enabled = !busy) { Text(if (partial) "Resume" else "Download") }
+                                        if (partial) TextButton({ start("Deleting download…") { files.delete(model); modelsRevision += 1 } },
+                                            enabled = !busy) { Text("Delete") }
                                     }
                                 }
                                 TextButton({ openExternalUrl(context, model.url.substringBefore("/resolve/")) }) { Text("Model information") }
@@ -383,8 +430,9 @@ internal fun ResearchWorkspace(
 @Composable
 private fun ResearchSettingsControls(settings: ResearchSettings, enabled: Boolean, change: (ResearchSettings) -> Unit) {
     if (settings.mode == ResearchMode.CUSTOM) {
-        OutlinedTextField(settings.count.toString(), { value -> value.toIntOrNull()?.let { change(settings.copy(count = it.coerceIn(0, 50))) } },
-            enabled = enabled, label = { Text("Maximum sources (3–50)") }, singleLine = true)
+        Text("Maximum sources · ${settings.count.coerceIn(3, 50)}")
+        Slider(value = settings.count.coerceIn(3, 50).toFloat(), onValueChange = { change(settings.copy(count = it.toInt())) },
+            enabled = enabled, valueRange = 3f..50f, steps = 46)
         val days = mapOf(-1 to "Automatic", 1 to "Last 24 hours", 3 to "Last 3 days", 7 to "Last 7 days",
             30 to "Last 30 days", 90 to "Last 90 days", 365 to "Last year", 0 to "All available")
         ResearchChoice("Search history", settings.historyDays, days.keys.toList(), { days.getValue(it) }, enabled) {
@@ -440,7 +488,7 @@ private fun SourceDetails(record: ResearchRecord) {
     val context = LocalContext.current
     val evidence = record.evidence
     var expanded by rememberSaveable(record.id) { mutableStateOf(false) }
-    Text("${evidence.discovered} discovered · ${evidence.retrieved} retrieved · ${evidence.independent} publishers · ${evidence.unavailable} unavailable",
+    Text("${evidence.discovered} discovered · ${evidence.retrieved} retrieved · ${evidence.independent(record.usedSources)} publishers used · ${evidence.unavailable} unavailable",
         color = QuickiesChromeMuted)
     Text("${researchModels.firstOrNull { it.id == record.modelId }?.name ?: record.modelId} · " +
         "${evidence.elapsedMs / 1000}s · ${DateFormat.getDateTimeInstance().format(Date(record.date))}", color = QuickiesChromeMuted)
@@ -451,6 +499,11 @@ private fun SourceDetails(record: ResearchRecord) {
             val date = if (source.publication > 0L) DateFormat.getDateInstance().format(Date(source.publication)) else "Publication date unavailable"
             Text("${source.publisher} · $date · ${source.status.label}", color = QuickiesChromeMuted)
             if (source.official) Text("Official statement", color = QuickiesChromeMuted)
+        }
+        if (evidence.sources.any { it.discoveredBy == "Statistics Canada Atom" }) {
+            TextButton({ openExternalUrl(context, "https://www.statcan.gc.ca/en/terms-conditions/open-licence") }) {
+                Text("Source: Statistics Canada · Open Licence")
+            }
         }
         if (evidence.sources.any { it.discoveredBy == "GDELT" }) {
             TextButton({ openExternalUrl(context, "https://www.gdeltproject.org/") }) { Text("Discovery data from the GDELT Project") }
