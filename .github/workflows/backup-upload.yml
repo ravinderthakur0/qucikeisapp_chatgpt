@@ -1,0 +1,30 @@
+name: Copy verified APK to December 9 restore point
+on:
+  push:
+    branches: [quickies-backup-upload]
+    paths: [.github/workflows/backup-upload.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  copy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Verify and copy the signed APK
+        shell: bash
+        run: |
+          tag=dec-9-morning-good-backup
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha')"
+          test "$sha" = 87e2c270ce559081bad73511858b40f3b101b410
+          scratch="$(mktemp -d)"
+          gh run download 48304898738 --repo "$GITHUB_REPOSITORY" --name Quickies-signed-APK --dir "$scratch"
+          cd "$scratch"
+          sha256sum -c Quickies.apk.sha256
+          expected="sha256:$(cut -d ' ' -f 1 Quickies.apk.sha256)"
+          existing="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.name == "Quickies.apk") | .digest')"
+          if [[ "$existing" != "$expected" ]]; then
+            gh release upload "$tag" Quickies.apk --repo "$GITHUB_REPOSITORY"
+          fi
