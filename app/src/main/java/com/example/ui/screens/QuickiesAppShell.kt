@@ -75,6 +75,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import coil.imageLoader
 import com.example.ui.components.rememberAdConsent
 import com.example.model.BottomTab
+import com.example.model.Article
 import com.example.model.RadioStation
 import com.example.model.toRadioStation
 import com.example.radio.RadioPlaybackController
@@ -97,6 +98,12 @@ fun QuickiesAppShell(
     val context = LocalContext.current
     val tabState = rememberSaveableStateHolder()
     val snackbarHostState = remember { SnackbarHostState() }
+    var researchOpen by remember { mutableStateOf(false) }
+    var researchArticle by remember { mutableStateOf<Article?>(null) }
+    fun openResearch(article: Article?) {
+        researchArticle = article
+        researchOpen = true
+    }
 
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
@@ -134,7 +141,6 @@ fun QuickiesAppShell(
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.refreshWhileForeground() }
     }
     val customPrompt by viewModel.customAiPrompt.collectAsStateWithLifecycle()
-    val aiUsage by viewModel.confirmedAiAnalyses.collectAsStateWithLifecycle()
     val personalizationEnabled by viewModel.personalizationEnabled.collectAsStateWithLifecycle()
     val aiArticleId by viewModel.aiArticleId.collectAsStateWithLifecycle()
     val hidden by viewModel.hiddenArticles.collectAsStateWithLifecycle()
@@ -220,6 +226,14 @@ fun QuickiesAppShell(
             favoriteStationsCloud.map { it.toRadioStation() } + favoriteStationsLocal).distinctBy { it.stationUuid }
     }
 
+    if (researchOpen) {
+        ResearchWorkspace(researchArticle, viewModel.allSearchableArchive, appConfig.externalAiProviders) {
+            researchOpen = false
+            researchArticle = null
+        }
+        return
+    }
+
     Scaffold(
         containerColor = QuickiesChromeBlack,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -290,15 +304,13 @@ fun QuickiesAppShell(
                         offlineMode = offlineBanner,
                         adEnabled = appConfig.adsEnabled && adConsent,
                         adFrequency = appConfig.adFrequency.toInt(),
-                        aiState = aiState,
-                        aiArticleId = aiArticleId,
                         customPrompt = customPrompt,
                         providers = appConfig.externalAiProviders,
                         masterPrompt = appConfig.masterPrompt,
-                        intelligenceEnabled = appConfig.aiPlusEnabled,
+                        intelligenceEnabled = true,
                         hiddenArticles = hidden,
                         onSignal = viewModel::recordReadingSignal,
-                        onAi = viewModel::runQuickiesAiPlus,
+                        onAi = { openResearch(it) },
                         onSelectCategory = { viewModel.selectCategory(it) },
                         onRefreshFeed = { viewModel.refreshPublicLiveRss(userTriggered = true) },
                         onToggleSave = { viewModel.toggleSave(it) },
@@ -311,14 +323,11 @@ fun QuickiesAppShell(
                         isAdmin = isAdmin,
                         darkCardTheme = darkCardTheme,
                         savedArticles = savedArticles,
-                        customPrompt = customPrompt,
-                        confirmedAiAnalyses = aiUsage,
-                        onRefreshAiUsage = viewModel::refreshAiUsage,
+                        onOpenResearch = { openResearch(null) },
                         categoryOrder = categoryOrder,
                         hiddenCategories = hiddenCategories,
                         personalizationEnabled = personalizationEnabled,
                         onSetPersonalization = viewModel::setPersonalizationEnabled,
-                        onSavePrompt = viewModel::saveCustomAiPrompt,
                         onClearCache = { viewModel.clearReadingCache(); context.imageLoader.diskCache?.clear(); context.imageLoader.memoryCache?.clear() },
                         onResetPersonalization = viewModel::resetPersonalization,
                         onToggleCategoryVisibility = viewModel::toggleFeedCategoryVisibility,
@@ -354,7 +363,7 @@ fun QuickiesAppShell(
             aiState = if (aiArticleId == activeCluster.leadArticle.id) aiState else com.example.model.AiExplainState.Idle,
             onDismiss = { viewModel.closeStoryDetails() },
             onUpdateArchiveFilter = { viewModel.updateArchiveFilter(it) },
-            onRunAiPlus = { viewModel.runQuickiesAiPlus(activeCluster.leadArticle) }
+            onRunAiPlus = { viewModel.closeStoryDetails(); openResearch(activeCluster.leadArticle) }
         )
     }
 }

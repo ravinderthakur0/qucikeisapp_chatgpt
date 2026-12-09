@@ -183,7 +183,7 @@ private fun FeedCategoryEditor(
 }
 
 private enum class ProfilePage(val title: String) {
-    HOME("Profile"), INTELLIGENCE("Quickies Intelligence"), SAVED("Saved Articles"),
+    HOME("Profile"), SAVED("Saved Articles"),
     PREFERENCES("Preferences"), ABOUT("About Quickies")
 }
 
@@ -194,14 +194,11 @@ internal fun ProfileScreen(
     isAdmin: Boolean,
     darkCardTheme: Boolean,
     savedArticles: List<SavedArticle>,
-    customPrompt: String,
-    confirmedAiAnalyses: Int,
-    onRefreshAiUsage: () -> Unit,
+    onOpenResearch: () -> Unit,
     categoryOrder: List<String>,
     hiddenCategories: Set<String>,
     personalizationEnabled: Boolean,
     onSetPersonalization: (Boolean) -> Unit,
-    onSavePrompt: (String) -> Unit,
     onClearCache: () -> Unit,
     onResetPersonalization: () -> Unit,
     onToggleCategoryVisibility: (String) -> Unit,
@@ -229,7 +226,7 @@ internal fun ProfileScreen(
     var apkStatusText by remember { mutableStateOf("") }
     var apkStatusCopied by remember { mutableStateOf(false) }
 
-    var page by rememberSaveable(key = "profile_page_v2") { mutableStateOf(ProfilePage.HOME) }
+    var page by rememberSaveable(key = "profile_page_v3") { mutableStateOf(ProfilePage.HOME) }
     val listState = key(page) { rememberLazyListState() }
     var clearCacheConfirmation by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val back = { page = ProfilePage.HOME }
@@ -343,8 +340,8 @@ internal fun ProfileScreen(
                 }
                 item {
                     AnimatedAiBorder(Modifier.fillMaxWidth().height(80.dp), radius = 18.dp) {
-                        ProfileEntry("Quickies Intelligence", Icons.Outlined.AutoAwesome, "Free during beta",
-                            Modifier.fillMaxSize(), 18) { page = ProfilePage.INTELLIGENCE }
+                        ProfileEntry("Quickies Intelligence", Icons.Outlined.AutoAwesome, "Research on this device",
+                            Modifier.fillMaxSize(), 18) { onOpenResearch() }
                     }
                 }
                 item { ProfileEntry("Saved Articles", Icons.Outlined.Bookmarks, "${savedArticles.size} saved") { page = ProfilePage.SAVED } }
@@ -371,23 +368,6 @@ internal fun ProfileScreen(
                 if (isAuthenticated && isAdmin) item {
                     ProfileEntry("Admin", Icons.Outlined.AdminPanelSettings,
                         modifier = Modifier.testTag("open_admin_button"), onClick = onOpenAdmin)
-                }
-            }
-            ProfilePage.INTELLIGENCE -> item {
-                LaunchedEffect(Unit) { onRefreshAiUsage() }
-                var draft by rememberSaveable(customPrompt) { mutableStateOf(customPrompt) }
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Free during beta", color = QuickiesChromeOnPrimary)
-                    Text("$confirmedAiAnalyses new analyses confirmed on this device today (UTC)",
-                        color = QuickiesChromeOnPrimary)
-                    Text("Account-wide remaining quota is unavailable on this screen. The server enforces beta limits.",
-                        color = QuickiesChromeMuted, style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(draft, { draft = it.take(1500) }, label = { Text("Custom AI instructions") },
-                        modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 8, supportingText = { Text("${draft.length}/1500") })
-                    Row {
-                        Button({ onSavePrompt(draft) }, enabled = draft.trim() != customPrompt) { Text("Save") }
-                        TextButton({ draft = ""; onSavePrompt("") }) { Text("Reset to Default") }
-                    }
                 }
             }
             ProfilePage.PREFERENCES -> {

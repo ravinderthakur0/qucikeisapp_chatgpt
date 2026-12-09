@@ -79,7 +79,7 @@ jobs:
     needs: build
     if: >-
       github.ref == 'refs/heads/main' ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/quickies-ui-polish')
+      (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/quickies-ui-polish' || github.ref == 'refs/heads/quickies-local-intelligence'))
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:

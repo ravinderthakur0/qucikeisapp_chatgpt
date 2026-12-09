@@ -3,7 +3,6 @@ package com.example.ui.components
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
@@ -52,7 +51,6 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.ai.buildStoryPrompt
 import com.example.data.rss.StoryCluster
-import com.example.model.AiExplainState
 import com.example.model.Article
 import com.example.ui.theme.DarkReadingCardPalette
 import com.example.ui.theme.LightReadingCardPalette
@@ -69,7 +67,6 @@ fun StoryReadingCard(
     onOpenDetails: () -> Unit,
     onOpenAllSources: () -> Unit = onOpenDetails,
     modifier: Modifier = Modifier,
-    aiState: AiExplainState = AiExplainState.Idle,
     customPrompt: String = "",
     masterPrompt: String = "",
     enabledProviders: List<String> = listOf("ChatGPT", "Perplexity", "Grok"),
@@ -83,25 +80,21 @@ fun StoryReadingCard(
     val palette = if (darkCard) DarkReadingCardPalette else LightReadingCardPalette
     val publisherColor = if (darkCard) palette.headline else palette.accent
     val context = LocalContext.current
-    var analysis by rememberSaveable(article.id) { mutableStateOf(false) }
     var showProviders by remember(article.id) { mutableStateOf(false) }
     var reporting by rememberSaveable(article.id) { mutableStateOf(false) }
-    BackHandler(enabled = analysis && animateAi) { analysis = false }
     if (reporting) ReportArticleDialog(article) { reporting = false }
     Surface(
         modifier.fillMaxSize(), shape = RoundedCornerShape(18.dp),
         color = palette.surface, contentColor = palette.headline
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val heroHeight = maxHeight * if (analysis) .23f else .41f
+            val heroHeight = maxHeight * .41f
             Column(Modifier.fillMaxSize()) {
                 StoryHeroWithSeamNotches(article, Modifier.fillMaxWidth().height(heroHeight), onOpenDetails,
                     onOpenAllSources.takeIf { cluster.totalSources > 1 }, onNotInterested, { reporting = true },
                     palette.surface, palette.body, isSaved, onToggleSave, { onShare(); shareArticle(context, article) })
                 val scroll = rememberScrollState()
-                val analysisScroll = rememberScrollState()
-                val activeScroll = if (analysis) analysisScroll else scroll
-                val scrollBoundary = remember(article.id, analysis) {
+                val scrollBoundary = remember(article.id) {
                     object : NestedScrollConnection {
                         private var movedInside = false
 
@@ -118,23 +111,10 @@ fun StoryReadingCard(
                     }
                 }
                 Column(Modifier.weight(1f).fillMaxWidth().nestedScroll(scrollBoundary)
-                    .verticalScroll(activeScroll).padding(horizontal = 16.dp, vertical = 10.dp),
+                    .verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!analysis) {
                         Text(article.headline, style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.SansSerif, fontSize = 22.sp, lineHeight = 27.sp), fontWeight = FontWeight.SemiBold)
                         if (article.summary.isNotBlank()) Text(article.summary, color = palette.body, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp, fontFamily = FontFamily.SansSerif))
-                    } else {
-                        Text("Quickies Intelligence", color = QuickiesIntelligenceAccent, style = MaterialTheme.typography.titleLarge)
-                        when (aiState) {
-                            AiExplainState.Idle, AiExplainState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth(), color = QuickiesIntelligenceAccent)
-                            is AiExplainState.Error -> {
-                                Text(aiState.message)
-                                TextButton(onClick = { onRunAnalysis?.invoke() }) { Text("Retry analysis") }
-                            }
-                            is AiExplainState.Streaming -> AnalysisText(aiState.text)
-                            is AiExplainState.Success -> AnalysisText(aiState.text, aiState.searchEntry)
-                        }
-                    }
                 }
                 HorizontalDivider(color = palette.divider)
                 Row(
@@ -172,12 +152,9 @@ fun StoryReadingCard(
                     }
                     if (onRunAnalysis != null) {
                         AnimatedAiBorder(Modifier.size(48.dp), visible = animateAi) {
-                            IconButton(onClick = {
-                                analysis = !analysis
-                                if (analysis) onRunAnalysis()
-                            }) {
+                            IconButton(onClick = onRunAnalysis) {
                                 Icon(Icons.Outlined.AutoAwesome,
-                                    if (analysis) "Return to original news" else "Quickies Intelligence",
+                                    "Quickies Intelligence",
                                     tint = QuickiesIntelligenceAccent)
                             }
                         }

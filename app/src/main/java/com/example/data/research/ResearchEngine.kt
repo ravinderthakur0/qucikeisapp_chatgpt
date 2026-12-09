@@ -1,0 +1,311 @@
+package com.example.data.research
+
+import android.app.ActivityManager
+import android.content.Context
+import android.os.PowerManager
+import android.os.SystemClock
+import com.example.model.Article
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import org.jsoup.Jsoup
+import org.jsoup.parser.Parser
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+internal enum class ResearchMode(val label: String) {
+    AUTOMATIC("Automatic"), QUICK("Quick"), BALANCED("Balanced"), DEEP("Deep"), CUSTOM("Custom")
+}
+
+internal data class ResearchSettings(
+    val mode: ResearchMode = ResearchMode.AUTOMATIC,
+    val count: Int = 10,
+    val historyDays: Int = -1,
+    val seconds: Int = -1,
+    val length: String = "Follow prompt",
+    val geography: String = "Automatic",
+    val sourceLanguage: String = "Automatic",
+    val outputLanguage: String = "Automatic",
+    val batterySaver: Boolean = false,
+    val offline: Boolean = false
+)
+
+internal data class ResearchBudget(val count: Int, val days: Int, val seconds: Int, val concurrency: Int)
+
+internal fun ResearchSettings.budget(topic: String, lowPower: Boolean, conflicting: Boolean = false): ResearchBudget {
+    val efficient = batterySaver || lowPower
+    val effective = if (mode != ResearchMode.AUTOMATIC) mode else when {
+        efficient -> ResearchMode.QUICK
+        conflicting || terms(topic).size >= 5 -> ResearchMode.BALANCED
+        else -> ResearchMode.QUICK
+    }
+    val normal = when (effective) {
+        ResearchMode.QUICK -> ResearchBudget(5, 1, 30, 3)
+        ResearchMode.BALANCED -> ResearchBudget(10, 7, 60, 4)
+        ResearchMode.DEEP -> ResearchBudget(20, 30, 180, 5)
+        else -> ResearchBudget(count.coerceIn(3, 50), historyDays.takeUnless { it == -1 } ?: 7,
+            when (seconds) { -1 -> 60; 0 -> 240; else -> seconds.coerceIn(15, 180) }, 4)
+    }
+    return if (efficient) normal.copy(count = normal.count.coerceAtMost(5), concurrency = 1) else normal
+}
+
+internal enum class Retrieval(val label: String) {
+    FULL("Full article"), PARTIAL("Partial article"), RSS("RSS description only"), UNAVAILABLE("Full text unavailable · headline only")
+}
+
+internal data class ResearchSource(
+    val url: String, val title: String, val publisher: String, val publication: Long = 0,
+    val text: String = "", val status: Retrieval = Retrieval.UNAVAILABLE, val country: String = "",
+    val language: String = "", val official: Boolean = false, val discoveredBy: String = ""
+)
+
+internal data class ResearchEvidence(
+    val sources: List<ResearchSource>, val discovered: Int, val retrieved: Int,
+    val unavailable: Int, val elapsedMs: Long
+) {
+    val independent get() = sources.map { publisherIdentity(it) }.distinct().size
+}
+
+private val stopWords = setOf("the", "was", "were", "with", "from", "what", "about", "after", "latest",
+    "into", "will", "which", "that", "have", "this", "there", "news", "today", "pour", "dans", "avec")
+
+internal fun terms(text: String): Set<String> =
+    Regex("[\\p{L}\\p{N}]+").findAll(text.lowercase(Locale.ROOT))
+        .map { it.value }.filter { (it.length >= 3 || it.any(Char::isDigit)) && it !in stopWords }
+        .take(60).toSet()
+
+internal fun canonicalEvidenceUrl(value: String): String? {
+    val url = value.trim().toHttpUrlOrNull() ?: return null
+    if (!url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() || url.port != 443 ||
+        !url.host.contains('.') || url.host.endsWith(".local") || url.host.all { it.isDigit() || it == '.' }) return null
+    return url.newBuilder().fragment(null).apply {
+        url.queryParameterNames.filter { it.startsWith("utm_", true) || it in setOf("fbclid", "gclid") }
+            .forEach { removeAllQueryParameters(it) }
+    }.build().toString()
+}
+
+private fun publisherIdentity(source: ResearchSource) = source.publisher.lowercase(Locale.ROOT)
+    .replace(Regex("[^\\p{L}\\p{N}]"), "").ifBlank { source.url.toHttpUrl().host.removePrefix("www.") }
+
+private fun Article.researchSource(): ResearchSource? = canonicalEvidenceUrl(originalUrl)?.let { url ->
+    ResearchSource(url, headline, publisher, publishedAtMs.coerceAtLeast(0), summary.take(1800),
+        if (summary.isBlank()) Retrieval.UNAVAILABLE else Retrieval.RSS)
+}
+
+internal fun stripUnsupportedCitations(text: String, count: Int): String = text
+    .replace(Regex("(?i)\\b(?:https?://|www\\.)[^\\s<>]+"), "")
+    .replace(Regex("\\[S(\\d+)]", RegexOption.IGNORE_CASE)) { match ->
+        match.groupValues[1].toIntOrNull()?.takeIf { it in 1..count }?.let { "[S$it]" }.orEmpty()
+    }
+
+internal class ResearchDiscovery(private val context: Context) {
+    private val client = OkHttpClient.Builder()
+        .followRedirects(false).followSslRedirects(false)
+        .callTimeout(8, TimeUnit.SECONDS).connectTimeout(5, TimeUnit.SECONDS).build()
+    private val nasaLock = Mutex()
+    private val gdeltLock = Mutex()
+    private var lastGdelt = 0L
+    private var nasaFeed: Pair<Long, List<ResearchSource>>? = null
+    private val extracted = object : android.util.LruCache<String, Pair<Long, ResearchSource>>(60) {}
+
+    private val lowPower get() = context.getSystemService(PowerManager::class.java).isPowerSaveMode
+    private val lowMemory get() = ActivityManager.MemoryInfo()
+        .also(context.getSystemService(ActivityManager::class.java)::getMemoryInfo).lowMemory
+
+    fun budget(settings: ResearchSettings, topic: String, conflicting: Boolean = false): ResearchBudget =
+        settings.budget(topic, lowPower || lowMemory, conflicting)
+
+    suspend fun collect(
+        topic: String, seed: Article?, archive: List<Article>, settings: ResearchSettings,
+        previous: List<ResearchSource> = emptyList(), since: Long = 0
+    ): ResearchEvidence = coroutineScope {
+        val start = SystemClock.elapsedRealtime()
+        var limits = budget(settings, topic)
+        val keywords = terms(topic)
+        val seedSource = seed?.researchSource()
+        val nasa = async { if (settings.offline || settings.geography == "Canada") emptyList() else sourceAttempt { nasaFeed() } }
+        val web = async { if (settings.offline) emptyList() else sourceAttempt { gdelt(topic, settings, limits.days, since) } }
+        val discovered = (listOfNotNull(seedSource) + previous + archive.mapNotNull { it.researchSource() } + nasa.await() + web.await())
+            .filter { it.title.isNotBlank() }
+            .distinctBy { it.url }
+            .filter { source ->
+                if (source.url == seedSource?.url || source in previous) return@filter true
+                val publishedInRange = source.publication == 0L || limits.days == 0 ||
+                    source.publication >= System.currentTimeMillis() - limits.days * 86_400_000L
+                val languageMatches = settings.sourceLanguage == "Automatic" || source.language.equals(settings.sourceLanguage, true)
+                val countryMatches = settings.geography in setOf("Automatic", "Worldwide") || source.country.equals(settings.geography, true)
+                val relevant = terms(source.title + " " + source.text).any { it in keywords }
+                publishedInRange && languageMatches && countryMatches && relevant
+            }
+        val sorted = discovered.sortedWith(compareByDescending<ResearchSource> {
+            val matches = terms(it.title).count { term -> term in keywords }
+            (if (it.url == seedSource?.url) 99 else 0) + matches * 4 +
+                (if (it.text.isNotBlank()) 3 else 0) + (if (it.official) 2 else 0) +
+                (if (since > 0 && it !in previous) 4 else 0)
+        }.thenByDescending { it.publication })
+        if (settings.mode == ResearchMode.AUTOMATIC && sorted.take(5).any { "dispute" in terms(it.title) || "denies" in terms(it.title) })
+            limits = budget(settings, topic, conflicting = true)
+        val candidates = mutableListOf<ResearchSource>()
+        val publishers = mutableSetOf<String>()
+        for (source in sorted) {
+            if (publishers.add(publisherIdentity(source)) && !candidates.any { duplicate(it, source) }) candidates.add(source)
+            if (candidates.size >= limits.count) break
+        }
+        if (candidates.size < limits.count) {
+            for (source in sorted) {
+                if (candidates.none { duplicate(it, source) }) candidates.add(source)
+                if (candidates.size >= limits.count) break
+            }
+        }
+        val concurrency = Semaphore(limits.concurrency)
+        val sources = candidates.map { candidate ->
+            async {
+                concurrency.withPermit {
+                    if (settings.offline || !candidate.official || candidate.status == Retrieval.FULL) candidate
+                    else sourceAttempt { listOf(retrieveNasa(candidate)) }.firstOrNull() ?: candidate
+                }
+            }
+        }.awaitAll()
+        ResearchEvidence(sources, discovered.size,
+            sources.count { it.status == Retrieval.FULL || it.status == Retrieval.PARTIAL },
+            sources.count { it.status == Retrieval.UNAVAILABLE }, SystemClock.elapsedRealtime() - start)
+    }
+
+    private fun duplicate(first: ResearchSource, second: ResearchSource): Boolean {
+        if (first.url == second.url) return true
+        val a = terms(first.title)
+        val b = terms(second.title)
+        if (a.isNotEmpty() && a == b) return true
+        if (a.size >= 5 && b.size >= 5 && (a intersect b).size.toDouble() / (a union b).size >= .8) return true
+        val bodyA = terms(first.text)
+        val bodyB = terms(second.text)
+        return bodyA.size >= 12 && bodyB.size >= 12 &&
+            (bodyA intersect bodyB).size.toDouble() / (bodyA union bodyB).size >= .83
+    }
+
+    private suspend fun gdelt(topic: String, settings: ResearchSettings, days: Int, since: Long): List<ResearchSource> {
+        val query = terms(topic).take(7).joinToString(" ")
+        if (query.isBlank()) return emptyList()
+        val language = mapOf("English" to "english", "French" to "french", "Hindi" to "hindi", "Punjabi" to "punjabi",
+            "Spanish" to "spanish", "Arabic" to "arabic", "Chinese" to "chinese", "Russian" to "russian")[settings.sourceLanguage]
+        val country = mapOf("Canada" to "CA", "United States" to "US", "United Kingdom" to "UK",
+            "India" to "IN", "France" to "FR")[settings.geography]
+        val queryWithFilters = listOfNotNull(query, language?.let { "sourcelang:$it" }, country?.let { "sourcecountry:$it" }).joinToString(" ")
+        val window = if (since > 0) ((System.currentTimeMillis() - since) / 86_400_000L + 1).toInt() else days
+        val url = "https://api.gdeltproject.org/api/v2/doc/doc".toHttpUrl().newBuilder()
+            .addQueryParameter("query", queryWithFilters)
+            .addQueryParameter("mode", "artlist").addQueryParameter("format", "json")
+            .addQueryParameter("maxrecords", "75").addQueryParameter("sort", "HybridRel")
+            .addQueryParameter("timespan", "${if (window <= 0) 90 else window.coerceIn(1, 90)}d").build()
+        val result = gdeltLock.withLock {
+            val now = SystemClock.elapsedRealtime()
+            if (lastGdelt != 0L && now - lastGdelt < 6_000L) return emptyList()
+            lastGdelt = now
+            read(url.toString(), 400_000)
+        } ?: return emptyList()
+        val articles = JSONObject(result.body).optJSONArray("articles") ?: return emptyList()
+        return buildList {
+            for (index in 0 until articles.length()) {
+                val item = articles.optJSONObject(index) ?: continue
+                val link = canonicalEvidenceUrl(item.optString("url")) ?: continue
+                add(ResearchSource(link, item.optString("title").take(250), item.optString("domain").take(120),
+                    country = item.optString("sourcecountry"), language = item.optString("language"), discoveredBy = "GDELT"))
+            }
+        }
+    }
+
+    private suspend fun nasaFeed(): List<ResearchSource> = nasaLock.withLock {
+        val now = SystemClock.elapsedRealtime()
+        nasaFeed?.takeIf { now - it.first < 1_800_000 }?.let { return@withLock it.second }
+        val xml = read("https://www.nasa.gov/news-release/feed/", 500_000)?.body ?: return@withLock emptyList()
+        val format = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss Z", Locale.US)
+        val entries = Jsoup.parse(xml, "", Parser.xmlParser()).select("item").mapNotNull { item ->
+            val link = canonicalEvidenceUrl(item.selectFirst("link")?.text().orEmpty()) ?: return@mapNotNull null
+            val title = item.selectFirst("title")?.text().orEmpty().take(250)
+            val summary = Jsoup.parse(item.selectFirst("description")?.text().orEmpty()).text().take(1_800)
+            val time = runCatching { format.parse(item.selectFirst("pubDate")?.text().orEmpty())?.time }.getOrNull() ?: 0L
+            ResearchSource(link, title, "NASA", time, summary,
+                if (summary.isBlank()) Retrieval.UNAVAILABLE else Retrieval.RSS, "United States", "English", true, "NASA RSS")
+        }
+        entries.also { nasaFeed = now to it }
+    }
+
+    private suspend fun retrieveNasa(source: ResearchSource): ResearchSource {
+        val url = source.url.toHttpUrl()
+        if (url.host != "www.nasa.gov" || !url.encodedPath.startsWith("/news-release/")) return source
+        val now = SystemClock.elapsedRealtime()
+        extracted.get(source.url)?.takeIf { now - it.first < 3_600_000 }?.let { return it.second }
+        val robots = read("https://www.nasa.gov/robots.txt", 80_000) ?: return source
+        if (!permitsResearchFetch(robots.body, url.encodedPath)) return source
+        val page = read(source.url, 1_000_000) ?: return source
+        val document = Jsoup.parse(page.body)
+        if (document.select("[itemprop=isAccessibleForFree][content=false], .paywall, .captcha").isNotEmpty()) return source
+        val article = document.selectFirst("article") ?: document.selectFirst("main") ?: return source
+        article.select("nav, footer, aside, script, style, form, .advertisement, .related-posts, figcaption").remove()
+        val paragraphs = article.select("p").map { it.text() }.filter { it.length >= 40 }
+        val body = paragraphs.joinToString("\n")
+        if (body.length < 240) return source
+        val cap = 7_000
+        return source.copy(text = body.take(cap), status = if (body.length > cap || page.truncated) Retrieval.PARTIAL else Retrieval.FULL)
+            .also { extracted.put(source.url, now to it) }
+    }
+
+    private data class Document(val body: String, val truncated: Boolean)
+    private suspend fun read(url: String, cap: Int): Document? = withContext(Dispatchers.IO) {
+        client.newCall(Request.Builder().url(url).header("User-Agent", "QuickiesResearch/1.0").build()).useWhileActive { call ->
+            call.execute().use { response ->
+                if (!response.isSuccessful) return@useWhileActive null
+                val body = response.body ?: return@useWhileActive null
+                val data = body.source().also { it.request(cap + 1L) }.buffer.clone().readByteArray(minOf(body.source().buffer.size, cap + 1L))
+                Document(data.copyOf(minOf(data.size, cap)).toString(Charsets.UTF_8), data.size > cap)
+            }
+        }
+    }
+
+    private suspend fun sourceAttempt(block: suspend () -> List<ResearchSource>): List<ResearchSource> =
+        try { block() } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { emptyList() }
+}
+
+internal fun permitsResearchFetch(robots: String, path: String): Boolean {
+    val groups = mutableListOf<Pair<List<String>, List<Pair<Boolean, String>>>>()
+    var agents = mutableListOf<String>()
+    var rules = mutableListOf<Pair<Boolean, String>>()
+    robots.lineSequence().forEach { line ->
+        val name = line.substringBefore('#').substringBefore(':').trim().lowercase(Locale.ROOT)
+        val value = line.substringBefore('#').substringAfter(':', "").trim()
+        when (name) {
+            "user-agent" -> {
+                if (rules.isNotEmpty()) {
+                    groups.add(agents to rules)
+                    agents = mutableListOf()
+                    rules = mutableListOf()
+                }
+                agents.add(value.lowercase(Locale.ROOT))
+            }
+            "allow", "disallow" -> if (agents.isNotEmpty() && value.isNotBlank()) rules.add((name == "allow") to value)
+        }
+    }
+    groups.add(agents to rules)
+    val direct = groups.filter { (names, _) -> "quickiesresearch" in names }
+    val applicable = direct.ifEmpty { groups.filter { (names, _) -> "*" in names } }
+    val matches = applicable.flatMap { it.second }.filter { (_, rule) ->
+        val exactEnd = rule.endsWith('$')
+        val prefix = rule.removeSuffix("$").split('*').joinToString(".*", transform = Regex::escape)
+        Regex("^" + prefix + if (exactEnd) "$" else "").containsMatchIn(path)
+    }
+    val longest = matches.maxOfOrNull { it.second.length } ?: return true
+    return matches.any { it.first && it.second.length == longest }
+}

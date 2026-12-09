@@ -54,7 +54,6 @@ import coil.imageLoader
 import coil.request.SuccessResult
 import coil.request.ErrorResult
 import com.example.ui.components.storyPhotoRequest
-import com.example.model.AiExplainState
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,8 +85,6 @@ fun NewsFeedScreen(
     offlineMode: Boolean,
     adEnabled: Boolean,
     adFrequency: Int,
-    aiState: AiExplainState,
-    aiArticleId: String?,
     customPrompt: String,
     masterPrompt: String,
     providers: List<String>,
@@ -421,7 +418,6 @@ fun NewsFeedScreen(
                                         animateAi = visible && !horizontalPagerState.isScrollInProgress,
                                         darkCard = darkCardTheme,
                                         isSaved = isSaved,
-                                        aiState = if (lead.id == aiArticleId) aiState else AiExplainState.Idle,
                                         customPrompt = customPrompt,
                                         masterPrompt = masterPrompt,
                                         enabledProviders = providers,

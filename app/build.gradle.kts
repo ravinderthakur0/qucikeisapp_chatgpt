@@ -154,6 +154,8 @@ dependencies {
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
+  implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
+  implementation("org.jsoup:jsoup:1.24.1")
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
