@@ -20,9 +20,12 @@ jobs:
       - name: Install Android tools and test system image
         run: |
           bash scripts/setup-android.sh
-          sdkmanager 'platform-tools' 'emulator' 'system-images;android-34;google_apis;x86_64'
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/.local/share/quickies-android-sdk}}"
+          printf "ANDROID_HOME=%s\n" "$sdk" >> "$GITHUB_ENV"
+          printf "%s\n" "$sdk/platform-tools" >> "$GITHUB_PATH"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" 'platform-tools' 'emulator' 'system-images;android-34;google_apis;x86_64'
           sudo chmod a+rw /dev/kvm
-          printf 'no\n' | avdmanager create avd -n quickies-test -k 'system-images;android-34;google_apis;x86_64' --force
+          printf 'no\n' | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd -n quickies-test -k 'system-images;android-34;google_apis;x86_64' --force
       - name: Start emulator and run the real model
         run: |
           "$ANDROID_HOME/emulator/emulator" -avd quickies-test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
