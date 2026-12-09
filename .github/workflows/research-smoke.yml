@@ -1,0 +1,42 @@
+name: Android local research smoke test
+on:
+  push:
+    branches: [quickies-intelligence-smoke]
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Install Android tools and test system image
+        run: |
+          bash scripts/setup-android.sh
+          sdkmanager 'platform-tools' 'emulator' 'system-images;android-34;google_apis;x86_64'
+          sudo chmod a+rw /dev/kvm
+          printf 'no\n' | avdmanager create avd -n quickies-test -k 'system-images;android-34;google_apis;x86_64' --force
+      - name: Start emulator and run the real model
+        run: |
+          "$ANDROID_HOME/emulator/emulator" -avd quickies-test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
+          timeout 180 adb wait-for-device
+          timeout 180 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          ./gradlew --no-daemon --console=plain :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.example.ResearchRuntimeTest
+      - name: Retain verification
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: research-runtime-verification
+          path: |
+            emulator.log
+            app/build/outputs/androidTest-results/
+          if-no-files-found: ignore

@@ -59,7 +59,7 @@ internal class ResearchModelStore(private val context: Context) {
     fun compatible(model: DownloadableModel): Boolean {
         val activity = context.getSystemService(ActivityManager::class.java)
         val memory = ActivityManager.MemoryInfo().also(activity::getMemoryInfo)
-        return Build.VERSION.SDK_INT >= 26 && Process.is64Bit() && "arm64-v8a" in Build.SUPPORTED_ABIS &&
+        return Build.VERSION.SDK_INT >= 26 && Process.is64Bit() && Build.SUPPORTED_ABIS.any { it in setOf("arm64-v8a", "x86_64") } &&
             memory.totalMem >= model.minimumFreeRam + 800_000_000L
     }
 
