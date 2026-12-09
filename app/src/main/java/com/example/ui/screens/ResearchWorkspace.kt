@@ -15,6 +15,13 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.key
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -50,6 +57,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.research.DownloadableModel
+import com.example.data.research.ModelDownloadError
 import com.example.data.research.ExternalResearchApi
 import com.example.data.research.ExternalResearchConfig
 import com.example.data.research.ExternalResearchSettings
@@ -70,7 +78,7 @@ import com.example.model.Article
 import com.example.ui.components.ExternalAiProviders
 import com.example.ui.components.openExternalUrl
 import com.example.ui.theme.QuickiesChromeBlack
-import com.example.ui.theme.QuickiesChromeMuted
+import com.example.ui.theme.MonochromeContent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -91,8 +99,9 @@ internal fun ResearchWorkspace(
     archiveState: StateFlow<List<Article>>,
     externalProviders: List<String>,
     legacyPrompt: String,
+    dark: Boolean,
     onClose: () -> Unit
-) {
+) = MonochromeContent(dark, Modifier.fillMaxSize().background(QuickiesChromeBlack).statusBarsPadding().navigationBarsPadding()) {
     val context = LocalContext.current
     val archive by archiveState.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -124,13 +133,17 @@ internal fun ResearchWorkspace(
     var error by remember { mutableStateOf("") }
     var stream by remember { mutableStateOf("") }
     var progress by remember { mutableStateOf<Long?>(null) }
+    var transferring by remember { mutableStateOf<DownloadableModel?>(null) }
+    var transferStage by remember { mutableStateOf("Downloading") }
+    var failureDetails by remember { mutableStateOf("") }
+    var showErrorReport by remember { mutableStateOf(false) }
     var operation by remember { mutableStateOf<Job?>(null) }
     var deleteHistory by remember { mutableStateOf(false) }
     var question by rememberSaveable { mutableStateOf("") }
     var modelsRevision by remember { mutableStateOf(0) }
     var sort by rememberSaveable { mutableStateOf("Speed") }
     var metrics by remember { mutableStateOf<ResearchBenchmark?>(null) }
-    val recommended = researchModels.filter(files::compatible).minByOrNull { it.minimumFreeRam }
+    val recommended = researchModels.firstOrNull(files::compatible)
     val installed = remember(modelsRevision) { researchModels.filter(files::downloaded) }
     val active = if (automatic) installed.sortedBy { it.minimumFreeRam }.firstOrNull(files::available)
         else installed.firstOrNull { it.id == activeModelId && files.available(it) }
@@ -140,12 +153,16 @@ internal fun ResearchWorkspace(
         if (operation != null) return
         status = label
         error = ""
+        failureDetails = ""
         stream = ""
         scope.launch(start = CoroutineStart.LAZY) {
             try {
                 action()
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (failure: ModelDownloadError) {
+                error = failure.message.orEmpty()
+                failureDetails = "${failure.code} · ${transferring?.name.orEmpty()}\n${failure.diagnostic}"
             } catch (failure: Exception) {
                 error = failure.message?.take(250) ?: "The request could not be completed."
             } catch (_: LinkageError) {
@@ -153,6 +170,8 @@ internal fun ResearchWorkspace(
             } finally {
                 status = ""
                 progress = null
+                if (transferring != null) modelsRevision += 1
+                transferring = null
                 stream = ""
                 operation = null
             }
@@ -170,9 +189,13 @@ internal fun ResearchWorkspace(
             val network = context.getSystemService(ConnectivityManager::class.java)
             fun wifiConnected() = network.getNetworkCapabilities(network.activeNetwork)
                 ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-            check(!wifiOnly || wifiConnected()) { "Connect to Wi-Fi or turn off Wi-Fi-only downloads." }
-            files.download(model, canContinue = { !wifiOnly || wifiConnected() }) { progress = it }
-            modelsRevision += 1
+            transferring = model
+            progress = files.partialBytes(model)
+            transferStage = "Downloading"
+            check(!wifiOnly || wifiConnected()) {
+                throw ModelDownloadError("MODEL-WIFI", "Connect to Wi-Fi or turn off Wi-Fi-only downloads.", "Wi-Fi-only setting is enabled.")
+            }
+            files.download(model, canContinue = { !wifiOnly || wifiConnected() }, onStage = { transferStage = it }) { progress = it }
             local.selectedModel = model.id
             activeModelId = model.id
             skipIntro = true
@@ -229,18 +252,41 @@ internal fun ResearchWorkspace(
         dismissButton = { TextButton({ deleteHistory = false }) { Text("Cancel") } }
     )
 
-    Column(Modifier.fillMaxSize().background(QuickiesChromeBlack).statusBarsPadding().navigationBarsPadding()) {
+    if (showErrorReport) AlertDialog(
+        onDismissRequest = { showErrorReport = false }, title = { Text("Download error report") },
+        text = { Text("$error\n\n$failureDetails") },
+        confirmButton = { TextButton({
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Quickies download error", "$error\n$failureDetails"))
+            showErrorReport = false
+        }) { Text("Copy report") } },
+        dismissButton = { TextButton({ showErrorReport = false }) { Text("Close") } }
+    )
+    val pageScroll = key(page) { rememberScrollState() }
+    Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = ::closeOrBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Text(page.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-            if (busy) TextButton({ operation?.cancel() }) { Text("Cancel") }
+            if (busy) TextButton({ operation?.cancel() }) { Text(if (transferring != null) "Pause" else "Cancel") }
         }
         if (busy) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-            Text(progress?.let { "$status ${it / 1_000_000} MB" } ?: status, Modifier.padding(12.dp))
+            val download = transferring
+            if (download == null) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text(status, Modifier.padding(12.dp))
+            } else {
+                val fraction = ((progress ?: 0L).toDouble() / download.bytes).toFloat().coerceIn(0f, 1f)
+                LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                Text("$transferStage · ${(fraction * 100).toInt()}% · ${(progress ?: 0L) / 1_000_000} of ${download.sizeLabel}",
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            }
         }
-        if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp))
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+        if (error.isNotBlank()) Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text(error)
+                if (failureDetails.isNotBlank()) TextButton({ showErrorReport = true }) { Text("Error report") }
+            }
+        }
+        Column(Modifier.weight(1f).verticalScroll(pageScroll).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (page) {
                 ResearchPage.RESEARCH -> {
@@ -250,14 +296,24 @@ internal fun ResearchWorkspace(
                         TextButton({ page = ResearchPage.HISTORY }, enabled = !busy) { Text("History") }
                     }
                     if (installed.isEmpty() && !skipIntro) {
-                        Text("Free local AI", style = MaterialTheme.typography.titleLarge)
-                        Text("Download a model once. Research and conversations stay on this device. Live discovery uses the internet.")
-                        recommended?.let {
-                            Button({ download(it) }, enabled = !busy) { Text("Download ${it.name} · ${it.sizeLabel}") }
+                        Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("Research on your device", style = MaterialTheme.typography.titleMedium)
+                                Text("Download a free model to get started.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                recommended?.let {
+                                    val hasPartial = files.partialBytes(it) > 0
+                                    Button({ download(it) }, enabled = !busy) {
+                                        Text(if (hasPartial) "Resume ${it.name}" else "Download ${it.name} · ${it.sizeLabel}")
+                                    }
+                                }
+                                if (recommended == null) Text("The listed models require a compatible device.")
+                                Row {
+                                    TextButton({ page = ResearchPage.MODELS }, enabled = !busy) { Text("Browse models") }
+                                    TextButton({ skipIntro = true }, enabled = !busy) { Text("Skip") }
+                                }
+                            }
                         }
-                        if (recommended == null) Text("This device does not support the available local model.")
-                        TextButton({ page = ResearchPage.MODELS }, enabled = !busy) { Text("Choose another model") }
-                        TextButton({ skipIntro = true }, enabled = !busy) { Text("Skip") }
                     }
                     OutlinedTextField(topic, { topic = it.take(350) }, label = { Text("Research topic") },
                         modifier = Modifier.fillMaxWidth(), enabled = !busy, maxLines = 3)
@@ -276,7 +332,7 @@ internal fun ResearchWorkspace(
                     current?.let { record ->
                         HorizontalDivider()
                         Text(record.topic, style = MaterialTheme.typography.titleLarge)
-                        Text("AI-generated research. Check the evidence for important decisions.", color = QuickiesChromeMuted)
+                        Text("AI-generated research. Check the evidence for important decisions.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(record.report)
                         SourceDetails(record)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -339,43 +395,62 @@ internal fun ResearchWorkspace(
                 ResearchPage.MODELS -> {
                     ResearchToggle("Choose model automatically", automatic, !busy) { automatic = it; local.automaticModel = it }
                     ResearchToggle("Wi-Fi-only downloads", wifiOnly, !busy) { wifiOnly = it; local.wifiOnly = it }
-                    ResearchChoice("Sort", sort, listOf("Speed", "Accuracy", "Size"), { it }, !busy) { sort = it }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Speed", "Size", "Capability").forEach { option ->
+                            FilterChip(selected = sort == option, onClick = { sort = option }, label = { Text(option) }, enabled = !busy)
+                        }
+                    }
+                    Text("Speed and capability are estimates until measured on this device.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     metrics?.let { measured ->
                         Text(String.format(java.util.Locale.getDefault(), "Measured: %.1f tokens/s · %.1fs to first token · %.1fs total",
                             measured.tokensPerSecond, measured.firstTokenSeconds, measured.totalSeconds))
                     }
                     val sorted = when (sort) {
                         "Size" -> researchModels.sortedBy { it.bytes }
-                        "Accuracy" -> researchModels.reversed()
-                        else -> researchModels
+                        "Capability" -> researchModels.sortedByDescending { it.parametersMillions }
+                        else -> researchModels.sortedWith(compareBy({ it.parametersMillions }, { it.bytes }))
                     }
-                    sorted.groupBy { it.section }.forEach { (section, entries) ->
-                        var expanded by rememberSaveable(section) { mutableStateOf(true) }
-                        TextButton({ expanded = !expanded }) { Text(section) }
-                        if (expanded) entries.forEach { model ->
-                            Text(model.name, style = MaterialTheme.typography.titleMedium)
-                            Text("${model.developer} · ${model.parameters} · ${model.quantization} · ${model.sizeLabel}")
-                            Text("Estimated free RAM: ${model.minimumFreeRam / 100_000_000 / 10f} GB · ${model.languages}")
-                            Text(model.detail, color = QuickiesChromeMuted)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                when {
-                                    !files.compatible(model) -> Text("Incompatible")
-                                    model in installed -> {
-                                        TextButton({ local.selectedModel = model.id; activeModelId = model.id },
-                                            enabled = !busy && active?.id != model.id) { Text(if (active?.id == model.id) "Active" else "Use") }
-                                        TextButton({ start("Benchmarking on this device…") { metrics = inference.benchmark(model) } },
-                                            enabled = !busy) { Text("Benchmark") }
-                                        TextButton({ start("Deleting model…") { files.delete(model); modelsRevision += 1 } },
-                                            enabled = !busy) { Text("Delete") }
+                    sorted.forEach { model ->
+                        key(model.id) {
+                            val number = researchModels.indexOf(model) + 1
+                            val partial = files.partialBytes(model)
+                            val compatibility = files.compatible(model)
+                            val installedHere = model in installed
+                            val activeHere = active?.id == model.id
+                            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                    Text("$number. ${model.name}", style = MaterialTheme.typography.titleMedium)
+                                    Text("${model.sizeLabel} · ${model.quantization} · ${model.developer}",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("${model.parameters} · ${model.languages} · est. ${model.minimumFreeRam / 100_000_000 / 10f} GB RAM",
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (!compatibility) Text("Requires more memory or a supported 64-bit device.", style = MaterialTheme.typography.bodySmall)
+                                    if (!installedHere && partial > 0 && transferring?.id != model.id) {
+                                        val fraction = (partial.toDouble() / model.bytes).toFloat().coerceIn(0f, 1f)
+                                        Text("Paused · ${(fraction * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
+                                        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
                                     }
-                                    else -> {
-                                        val partial = files.partialBytes(model) > 0
-                                        TextButton({ download(model) }, enabled = !busy) { Text(if (partial) "Resume" else "Download") }
-                                        if (partial) TextButton({ start("Deleting download…") { files.delete(model); modelsRevision += 1 } },
-                                            enabled = !busy) { Text("Delete") }
+                                    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                                        if (installedHere) {
+                                            TextButton({
+                                                automatic = false; local.automaticModel = false
+                                                local.selectedModel = model.id; activeModelId = model.id
+                                            }, enabled = !busy && !activeHere && compatibility) { Text(if (activeHere) "Active" else "Use") }
+                                            TextButton({ start("Benchmarking ${model.name}…") { metrics = inference.benchmark(model) } },
+                                                enabled = !busy && compatibility) { Text("Benchmark") }
+                                        } else {
+                                            TextButton({ download(model) }, enabled = !busy && compatibility) {
+                                                Text(if (partial > 0) "Resume" else "Download")
+                                            }
+                                        }
+                                        if (installedHere || partial > 0)
+                                            TextButton({ start("Deleting…") { files.delete(model); modelsRevision += 1 } },
+                                                enabled = !busy) { Text("Delete") }
+                                        TextButton({ openExternalUrl(context, model.url.substringBefore("/resolve/")) }) { Text("Details") }
                                     }
                                 }
-                                TextButton({ openExternalUrl(context, model.url.substringBefore("/resolve/")) }) { Text("Model information") }
                             }
                         }
                     }
@@ -489,16 +564,16 @@ private fun SourceDetails(record: ResearchRecord) {
     val evidence = record.evidence
     var expanded by rememberSaveable(record.id) { mutableStateOf(false) }
     Text("${evidence.discovered} discovered · ${evidence.retrieved} retrieved · ${evidence.independent(record.usedSources)} publishers used · ${evidence.unavailable} unavailable",
-        color = QuickiesChromeMuted)
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
     Text("${researchModels.firstOrNull { it.id == record.modelId }?.name ?: record.modelId} · " +
-        "${evidence.elapsedMs / 1000}s · ${DateFormat.getDateTimeInstance().format(Date(record.date))}", color = QuickiesChromeMuted)
+        "${evidence.elapsedMs / 1000}s · ${DateFormat.getDateTimeInstance().format(Date(record.date))}", color = MaterialTheme.colorScheme.onSurfaceVariant)
     TextButton({ expanded = !expanded }) { Text(if (expanded) "Hide sources" else "Sources (${evidence.sources.size})") }
     if (expanded) {
         evidence.sources.forEachIndexed { index, source ->
             TextButton({ openExternalUrl(context, source.url) }) { Text("[S${index + 1}] ${source.title}") }
             val date = if (source.publication > 0L) DateFormat.getDateInstance().format(Date(source.publication)) else "Publication date unavailable"
-            Text("${source.publisher} · $date · ${source.status.label}", color = QuickiesChromeMuted)
-            if (source.official) Text("Official statement", color = QuickiesChromeMuted)
+            Text("${source.publisher} · $date · ${source.status.label}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (source.official) Text("Official statement", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (evidence.sources.any { it.discoveredBy == "Statistics Canada Atom" }) {
             TextButton({ openExternalUrl(context, "https://www.statcan.gc.ca/en/terms-conditions/open-licence") }) {

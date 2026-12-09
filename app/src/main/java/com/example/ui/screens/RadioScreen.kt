@@ -14,13 +14,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Pause
@@ -52,7 +52,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -70,24 +69,31 @@ import com.example.model.RadioStation
 import com.example.radio.RadioPlaybackState
 import com.example.ui.components.openExternalUrl
 import com.example.ui.theme.MapleCrimson
-import com.example.ui.theme.QuickiesChromeBorder
-import com.example.ui.theme.QuickiesChromeMuted
+import com.example.ui.theme.MonochromeContent
+import com.example.ui.theme.QuickiesChromeBlack
 import com.example.ui.theme.QuickiesChromeOnPrimary
 import com.example.ui.viewmodel.RadioDirectoryState
 
-private val languages = listOf(
-    "English", "French", "Spanish", "Chinese (Mandarin)", "Punjabi", "Arabic", "Filipino / Tagalog", "Cantonese",
-    "Hindi", "Russian", "Bengali", "Portuguese", "Urdu", "Indonesian", "Japanese", "Tamil", "Amharic", "German"
+private val languages = linkedMapOf(
+    "Canada’s official languages" to listOf("English", "French"),
+    "South Asia" to listOf("Punjabi", "Hindi", "Bengali", "Urdu", "Tamil"),
+    "East and Southeast Asia" to listOf("Chinese (Mandarin)", "Cantonese", "Filipino / Tagalog", "Indonesian", "Japanese"),
+    "Europe and the Americas" to listOf("Spanish", "Portuguese", "Russian", "German"),
+    "Africa and the Middle East" to listOf("Arabic", "Amharic")
 )
-// Canada first, followed by the ten largest countries in the UN's 2026 population projection and other presets.
-private val countries = listOf(
-    "Canada", "India", "China", "United States", "Indonesia", "Pakistan", "Nigeria", "Brazil",
-    "Bangladesh", "Russia", "Ethiopia", "Philippines", "Mexico", "Japan", "United Kingdom", "France", "Germany", "Australia"
+private val countries = linkedMapOf(
+    "North America" to listOf("Canada", "United States", "Mexico"),
+    "Asia" to listOf("India", "China", "Indonesia", "Pakistan", "Bangladesh", "Philippines", "Japan"),
+    "Europe" to listOf("Russia", "United Kingdom", "France", "Germany"),
+    "Africa" to listOf("Nigeria", "Ethiopia"),
+    "South America" to listOf("Brazil"),
+    "Oceania" to listOf("Australia")
 )
 
 @Composable
 internal fun RadioScreen(
     directoryState: RadioDirectoryState,
+    dark: Boolean,
     playbackState: RadioPlaybackState,
     favoriteStations: List<RadioStation>,
     recentStations: List<RadioStation>,
@@ -102,7 +108,7 @@ internal fun RadioScreen(
     onSaveStation: (String?, String, String, String, String) -> Boolean,
     onDeleteStation: (RadioStation) -> Unit,
     onDismissPlaybackError: () -> Unit
-) {
+) = MonochromeContent(dark, Modifier.fillMaxSize()) {
     var editorId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
     val manualById = remember(manualStations) { manualStations.associateBy { it.stationUuid } }
@@ -138,16 +144,11 @@ internal fun RadioScreen(
             (if (query.isBlank()) category.title else "Search results") to directoryState.stations)
     }
 
-    Column(Modifier.fillMaxSize().background(Color.Black)) {
+    Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(start = if (favoritesOnly) 4.dp else 16.dp, end = 4.dp),
+            Modifier.fillMaxWidth().background(QuickiesChromeBlack).padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (favoritesOnly) {
-                IconButton(onClick = backToDirectory) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to radio directory", tint = QuickiesChromeOnPrimary)
-                }
-            }
             Text("Live Radio", Modifier.weight(1f), color = QuickiesChromeOnPrimary, style = MaterialTheme.typography.headlineSmall)
             IconButton({ editorId = "" }) { Icon(Icons.Outlined.Add, "Add station", tint = QuickiesChromeOnPrimary) }
         }
@@ -169,14 +170,14 @@ internal fun RadioScreen(
                     Icon(
                         if (favoritesOnly) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                         "Favourites",
-                        tint = if (favoritesOnly) MapleCrimson else QuickiesChromeOnPrimary,
+                        tint = if (favoritesOnly) MapleCrimson else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(18.dp)
                     )
                 }
             )
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(end = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                RadioCategory.entries.forEach { option ->
+                RadioCategory.entries.filter { it in setOf(RadioCategory.POPULAR, RadioCategory.NEWS, RadioCategory.MUSIC, RadioCategory.TALK) }.forEach { option ->
                     FilterChip(!favoritesOnly && category == option, { onSelectCategory(option, "") }, { Text(option.title) })
                 }
             }
@@ -209,7 +210,7 @@ internal fun RadioScreen(
                 if (distinct.isNotEmpty()) {
                     item(key = "section_$title") {
                         Text(title, Modifier.padding(top = 10.dp, bottom = 4.dp),
-                            style = MaterialTheme.typography.titleSmall, color = QuickiesChromeMuted)
+                            style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     items(distinct, key = { it.stationUuid }) { station ->
                         val favorite = favoriteStations.firstOrNull { it.stationUuid == station.stationUuid || it.streamUrl == station.streamUrl }
@@ -221,20 +222,22 @@ internal fun RadioScreen(
                 }
             }
             if (!favoritesOnly && directoryState.error != null) item {
-                Text(directoryState.error, color = QuickiesChromeMuted, style = MaterialTheme.typography.bodySmall)
+                Text(directoryState.error, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 TextButton(onRetryDirectory) { Text("Retry directories") }
             }
             if (seenIds.isEmpty() && (favoritesOnly || !directoryState.loading) && (favoritesOnly || directoryState.error == null)) item {
                 Text(if (favoritesOnly && query.isBlank()) "No favourite stations yet." else "No stations match your search.",
-                    Modifier.padding(vertical = 14.dp), color = QuickiesChromeMuted)
+                    Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
 }
 
 @Composable
-private fun RadioFilterMenu(label: String, selected: String?, options: List<String>, onChange: (String?) -> Unit) {
+private fun RadioFilterMenu(label: String, selected: String?, options: Map<String, List<String>>, onChange: (String?) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
+    var group by remember { mutableStateOf<String?>(null) }
+    fun close() { expanded = false; group = null }
     Box {
         FilterChip(
             selected = selected != null,
@@ -242,10 +245,21 @@ private fun RadioFilterMenu(label: String, selected: String?, options: List<Stri
             label = { Text(selected ?: label) },
             trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null, modifier = Modifier.size(18.dp)) }
         )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(text = { Text("Any ${label.lowercase()}") }, onClick = { expanded = false; onChange(null) })
-            options.forEach { option ->
-                DropdownMenuItem(text = { Text(option) }, onClick = { expanded = false; onChange(option) })
+        DropdownMenu(
+            expanded = expanded, onDismissRequest = ::close,
+            modifier = Modifier.heightIn(max = 304.dp).widthIn(min = 196.dp)
+        ) {
+            val current = group
+            if (current == null) {
+                DropdownMenuItem(text = { Text("Any ${label.lowercase()}") }, onClick = { close(); onChange(null) })
+                options.keys.forEach { name ->
+                    DropdownMenuItem(text = { Text(name) }, onClick = { group = name })
+                }
+            } else {
+                DropdownMenuItem(text = { Text("‹  All groups") }, onClick = { group = null })
+                options[current].orEmpty().forEach { option ->
+                    DropdownMenuItem(text = { Text(option) }, onClick = { close(); onChange(option) })
+                }
             }
         }
     }
@@ -265,20 +279,20 @@ private fun CompactStationRow(
             if (selected && playback.buffering) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             else Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                 if (playing) "Pause ${station.name}" else "Play ${station.name}",
-                tint = if (playing) MapleCrimson else QuickiesChromeOnPrimary)
+                tint = if (playing) MapleCrimson else MaterialTheme.colorScheme.onSurface)
         }
         Column(Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = "Play or pause", onClick = onPlay).padding(vertical = 6.dp)) {
-            Text(station.name, color = QuickiesChromeOnPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(station.name, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.titleSmall)
             val details = listOf(station.state, station.country, station.language,
                 station.tags.split(',').firstOrNull().orEmpty()).filter(String::isNotBlank).distinct()
-            if (details.isNotEmpty()) Text(details.joinToString(" · "), color = QuickiesChromeMuted,
+            if (details.isNotEmpty()) Text(details.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
         }
         IconButton(onFavorite) {
             Icon(if (favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                 if (favorite) "Remove ${station.name} from favourites" else "Add ${station.name} to favourites",
-                tint = if (favorite) MapleCrimson else QuickiesChromeMuted)
+                tint = if (favorite) MapleCrimson else MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (station.isManualRadioStation() || station.sourceWebsite.isNotBlank()) {
             androidx.compose.foundation.layout.Box {
@@ -298,7 +312,7 @@ private fun CompactStationRow(
             }
         }
     }
-    HorizontalDivider(color = QuickiesChromeBorder)
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable

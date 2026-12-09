@@ -227,7 +227,7 @@ fun QuickiesAppShell(
     }
 
     if (researchOpen) {
-        ResearchWorkspace(researchArticle, viewModel.allSearchableArchive, appConfig.externalAiProviders, customPrompt) {
+        ResearchWorkspace(researchArticle, viewModel.allSearchableArchive, appConfig.externalAiProviders, customPrompt, darkCardTheme) {
             researchOpen = false
             researchArticle = null
         }
@@ -278,6 +278,7 @@ fun QuickiesAppShell(
                     LaunchedEffect(Unit) { viewModel.openRadioDirectory() }
                     RadioScreen(
                         directoryState = radioDirectory,
+                        dark = darkCardTheme,
                         playbackState = playbackState,
                         favoriteStations = mergedFavoriteStations,
                         recentStations = recentStations,

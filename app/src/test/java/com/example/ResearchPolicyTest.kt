@@ -4,6 +4,8 @@ import com.example.data.research.ResearchMode
 import com.example.data.research.ResearchSettings
 import com.example.data.research.budget
 import com.example.data.research.canonicalEvidenceUrl
+import com.example.data.research.modelRangeMatches
+import com.example.data.research.researchModels
 import com.example.data.research.permitsResearchFetch
 import com.example.data.research.stripUnsupportedCitations
 import org.junit.Assert.assertEquals
@@ -13,6 +15,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ResearchPolicyTest {
+    @Test
+    fun downloadOnlyAppendsTheExactRequestedRange() {
+        assertTrue(modelRangeMatches("bytes 1024-2047/5000", 1024, 2047, 5000))
+        assertFalse(modelRangeMatches("bytes 0-1023/5000", 1024, 2047, 5000))
+        assertFalse(modelRangeMatches("bytes 1024-2047/8000", 1024, 2047, 5000))
+        assertFalse(modelRangeMatches(null, 1024, 2047, 5000))
+        assertEquals(20, researchModels.map { it.id }.distinct().size)
+        assertTrue(researchModels.all { it.bytes > 0 && it.sha256.matches(Regex("[0-9a-f]{64}")) })
+    }
+
     @Test
     fun evidenceLinksAndCitationsAreBounded() {
         assertEquals("https://example.org/news?id=12", canonicalEvidenceUrl("https://example.org/news?utm_source=test&id=12#intro"))

@@ -77,6 +77,7 @@ import com.example.model.Article
 import com.example.model.QuickiesConstants
 import com.example.model.RssFeed
 import com.example.ui.components.StoryReadingCard
+import com.example.data.research.researchModels
 import com.example.ui.theme.MapleCrimson
 import com.example.ui.theme.QuickiesChromeBlack
 import com.example.ui.theme.QuickiesChromeBorder
@@ -778,6 +779,14 @@ private fun AdminSettingsSection(
             Text("Add Canadian source")
         }
         Text("Quickies Intelligence", style = MaterialTheme.typography.titleLarge, color = QuickiesChromeOnPrimary)
+        var showCatalogue by remember { mutableStateOf(false) }
+        TextButton({ showCatalogue = !showCatalogue }) { Text("Local model catalogue (${researchModels.size})") }
+        if (showCatalogue) researchModels.forEachIndexed { index, model ->
+            Column {
+                Text("${index + 1}. ${model.name}", color = QuickiesChromeOnPrimary)
+                Text("${model.developer} · ${model.sizeLabel} · ${model.quantization} · ${model.license}", color = QuickiesChromeMuted)
+            }
+        }
         ai.entries.forEach { (key, value) ->
             key(key) {
                 if (key == "billingMode") {

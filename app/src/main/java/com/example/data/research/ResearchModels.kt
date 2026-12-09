@@ -15,6 +15,7 @@ import com.google.ai.edge.litertlm.ExperimentalApi
 import com.google.ai.edge.litertlm.ExperimentalFlags
 import com.google.ai.edge.litertlm.SamplerConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
@@ -22,8 +23,11 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
@@ -31,22 +35,20 @@ import kotlin.coroutines.coroutineContext
 internal data class DownloadableModel(
     val id: String, val name: String, val developer: String, val parameters: String,
     val quantization: String, val bytes: Long, val minimumFreeRam: Long, val languages: String,
-    val section: String, val detail: String, val url: String, val sha256: String
+    val license: String, val parametersMillions: Int, val url: String, val sha256: String
 ) {
     val sizeLabel get() = "${bytes / 1_000_000} MB"
 }
 
-internal val researchModels = listOf(
-    DownloadableModel(
-        "qwen3-06b", "Qwen3 0.6B", "Qwen", "600M", "INT4", 347251840, 1_500_000_000L,
-        "English, Chinese; multilingual output varies", "Fastest", "Lower memory · speed and accuracy estimates",
-        "https://huggingface.co/litert-community/Qwen3-0.6B-int4/resolve/01d8620f3233a158edc2aa2c84f5d5e3fa0c02c0/qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm",
-        "2df6821ec12702dafd33915e7a1adc7c4b053f3672fd9555dfaf3a114c4139"
-    )
-)
+
+internal class ModelDownloadError(val code: String, message: String, val diagnostic: String) : IllegalStateException(message)
+
+internal fun modelRangeMatches(header: String?, start: Long, end: Long, size: Long): Boolean =
+    header?.trim()?.equals("bytes $start-$end/$size", ignoreCase = true) == true
 
 internal class ResearchModelStore(private val context: Context) {
-    private val client = OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+    private val client = OkHttpClient.Builder().protocols(listOf(Protocol.HTTP_1_1))
+        .followSslRedirects(false).connectTimeout(12, TimeUnit.SECONDS).readTimeout(35, TimeUnit.SECONDS).build()
     private val directory = File(context.noBackupFilesDir, "research-models").apply { mkdirs() }
     private val access = Mutex()
     private fun ready(model: DownloadableModel) = File(directory, "${model.id}.litertlm")
@@ -70,43 +72,81 @@ internal class ResearchModelStore(private val context: Context) {
             (Build.VERSION.SDK_INT < 29 || power.currentThermalStatus < PowerManager.THERMAL_STATUS_SEVERE)
     }
 
-    suspend fun download(model: DownloadableModel, canContinue: () -> Boolean, progress: (Long) -> Unit) = access.withLock {
+    private fun partial(model: DownloadableModel) = File(directory, "${model.id}.partial-v2")
+
+    suspend fun download(
+        model: DownloadableModel, canContinue: () -> Boolean,
+        onStage: (String) -> Unit = {}, progress: (Long) -> Unit
+    ) = access.withLock {
         withContext(Dispatchers.IO) {
             check(compatible(model)) { "This device does not meet the model requirements." }
             if (downloaded(model)) return@withContext
-            val partial = File(directory, "${model.id}.partial")
+            val partial = partial(model)
+            File(directory, "${model.id}.partial").delete()
             if (partial.length() > model.bytes) partial.delete()
-            val offset = partial.length()
-            check(directory.usableSpace > (model.bytes - offset) + 32_000_000L) { "Free up storage before downloading." }
-            if (offset < model.bytes) {
-                val request = Request.Builder().url(model.url).apply {
-                    if (offset > 0) header("Range", "bytes=$offset-")
-                }.build()
-                client.newCall(request).useWhileActive { call ->
-                    call.execute().use { response ->
-                        check(response.isSuccessful) { "Model download failed. Try again later." }
-                        val resume = response.code == 206
-                        check(!resume || response.header("Content-Range").orEmpty().startsWith("bytes $offset-")) {
-                            "The download server returned an invalid byte range."
-                        }
-                        var received = if (resume) offset else 0L
-                        partial.outputStreamOrAppend(resume).use { output ->
-                            val input = checkNotNull(response.body).byteStream()
-                            val buffer = ByteArray(64 * 1024)
-                            while (true) {
-                                coroutineContext.ensureActive()
-                                check(canContinue()) { "The connection changed. Resume the download on Wi-Fi." }
-                                val count = input.read(buffer)
-                                if (count < 0) break
-                                received += count
-                                check(received <= model.bytes) { "Unexpected model size." }
-                                output.write(buffer, 0, count)
-                                progress(received)
+            check(directory.usableSpace > model.bytes - partial.length() + 32_000_000L) {
+                "Free up storage before downloading."
+            }
+            var failures = 0
+            progress(partial.length())
+            while (partial.length() < model.bytes) {
+                coroutineContext.ensureActive()
+                check(canContinue()) { "Wi-Fi disconnected. Resume when Wi-Fi is available." }
+                val offset = partial.length()
+                val end = minOf(model.bytes - 1, offset + 16 * 1024 * 1024 - 1)
+                val url = model.url.toHttpUrl().newBuilder().setQueryParameter("download", "true").build()
+                val request = Request.Builder().url(url).header("Range", "bytes=$offset-$end")
+                    .header("Accept-Encoding", "identity").build()
+                try {
+                    onStage("Downloading")
+                    client.newCall(request).useWhileActive { call ->
+                        call.execute().use { response ->
+                            if (response.code in listOf(408, 429) || response.code >= 500)
+                                throw IOException("HTTP ${response.code}")
+                            if (response.code != 206 || !modelRangeMatches(response.header("Content-Range"), offset, end, model.bytes)) {
+                                throw ModelDownloadError("MODEL-RANGE",
+                                    "The download server sent an unexpected file segment. Resume to try again.",
+                                    "HTTP ${response.code}; expected bytes $offset–$end of ${model.bytes}")
                             }
+                            val body = checkNotNull(response.body)
+                            val expected = end - offset + 1
+                            if (body.contentLength() >= 0 && body.contentLength() != expected) {
+                                throw ModelDownloadError("MODEL-LENGTH", "The server sent an unexpected segment size.", "Expected $expected bytes")
+                            }
+                            var remaining = expected
+                            var nextUpdate = 0L
+                            partial.outputStreamOrAppend(offset > 0).use { output ->
+                                val input = body.byteStream()
+                                val buffer = ByteArray(64 * 1024)
+                                while (remaining > 0) {
+                                    coroutineContext.ensureActive()
+                                    val now = SystemClock.elapsedRealtime()
+                                    if (now >= nextUpdate) check(canContinue()) { "Wi-Fi disconnected. Resume when Wi-Fi is available." }
+                                    val count = input.read(buffer, 0, minOf(remaining, buffer.size.toLong()).toInt())
+                                    if (count < 0) throw IOException("File segment ended early")
+                                    output.write(buffer, 0, count)
+                                    remaining -= count
+                                    if (now >= nextUpdate) {
+                                        progress(end + 1 - remaining)
+                                        nextUpdate = now + 150
+                                    }
+                                }
+                            }
+                            progress(end + 1)
                         }
                     }
+                    failures = 0
+                } catch (failure: IOException) {
+                    coroutineContext.ensureActive()
+                    failures += 1
+                    if (failures >= 4) throw ModelDownloadError("MODEL-NETWORK",
+                        "The connection was interrupted. Your progress is saved. Tap Resume to continue.",
+                        failure.message.orEmpty().substringBefore("https://").take(120))
+                    onStage("Reconnecting")
+                    delay(1_000L shl (failures - 1))
                 }
             }
+            onStage("Verifying")
             check(partial.length() == model.bytes) { "Download interrupted. Tap Resume to continue." }
             val digest = MessageDigest.getInstance("SHA-256")
             partial.inputStream().use { input ->
@@ -118,20 +158,23 @@ internal class ResearchModelStore(private val context: Context) {
                     digest.update(buffer, 0, count)
                 }
             }
-            if (digest.digest().joinToString("") { "%02x".format(it) } != model.sha256) {
+            val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            if (actual != model.sha256) {
                 partial.delete()
-                error("The model did not pass its integrity check. Download it again.")
+                throw ModelDownloadError("MODEL-CHECKSUM", "The downloaded file failed verification. Start a fresh download.",
+                    "Expected ${model.sha256}; received $actual")
             }
             check(partial.renameTo(ready(model))) { "Could not finalize the model download." }
             receipt(model).writeText(model.sha256)
         }
     }
 
-    fun partialBytes(model: DownloadableModel) = File(directory, "${model.id}.partial").length()
+    fun partialBytes(model: DownloadableModel) = partial(model).length()
     suspend fun delete(model: DownloadableModel) = access.withLock {
         withContext(Dispatchers.IO) {
             receipt(model).delete()
             ready(model).delete()
+            partial(model).delete()
             File(directory, "${model.id}.partial").delete()
         }
     }
@@ -149,7 +192,7 @@ internal suspend fun <T> Call.useWhileActive(block: suspend (Call) -> T): T {
 
 @OptIn(ExperimentalApi::class)
 internal class ResearchInference(private val context: Context, private val store: ResearchModelStore) {
-    private val lock = Mutex()
+    private companion object { val lock = Mutex() }
 
     suspend fun <T> run(model: DownloadableModel, saver: Boolean = false, benchmark: Boolean = false, block: suspend (Engine) -> T): T = lock.withLock {
         withContext(Dispatchers.IO) {
