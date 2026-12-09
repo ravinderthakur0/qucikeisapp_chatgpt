@@ -105,6 +105,9 @@ class RssFeedParser(
             .replace(Regex("(?is)<style.*?>.*?</style>"), " ")
         val decoded = HtmlCompat.fromHtml(withoutScripts, HtmlCompat.FROM_HTML_MODE_LEGACY).toString()
         return decoded
+            .replace('\uFFFC', ' ')
+            .replace('\u200B', ' ')
+            .replace("\uFEFF", "")
             .replace('\u00A0', ' ')
             .replace(Regex("\\s+"), " ")
             .trim()
