@@ -506,8 +506,6 @@ class QuickiesViewModel(
             val result = repository.toggleSaveArticle(article)
             result.onSuccess { nowSaved ->
                 if (nowSaved) recordReadingSignal(article, "bookmark")
-                val suffix = " on this device"
-                showMessage(if (nowSaved) "Saved to your reading list$suffix" else "Removed from Saved")
             }.onFailure { err ->
                 showMessage(err.localizedMessage ?: "Could not update saved story")
             }
@@ -567,9 +565,7 @@ class QuickiesViewModel(
         val isFav = station.stationUuid in favIds
         viewModelScope.launch {
             val result = repository.toggleFavoriteStation(station, isFav)
-            result.onSuccess { nowFav ->
-                showMessage(if (nowFav) "Added ${station.name} to favorites" else "Removed from favorites")
-            }.onFailure { err ->
+            result.onFailure { err ->
                 showMessage(err.localizedMessage ?: "Could not update favorite station")
             }
         }
