@@ -17,6 +17,10 @@ if [[ ! -x "$manager" ]]; then
 fi
 
 "$manager" --sdk_root="$sdk" --licenses < <(yes) >/dev/null
+if [[ "${1:-}" == signing ]]; then
+  "$manager" --sdk_root="$sdk" 'build-tools;36.0.0'
+  exit 0
+fi
 "$manager" --sdk_root="$sdk" 'platforms;android-36.1' 'build-tools;36.0.0'
 if [[ ! -e "$root/local.properties" ]]; then
   printf 'sdk.dir=%s\n' "$sdk" > "$root/local.properties"
