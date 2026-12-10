@@ -50,11 +50,12 @@ internal class ResearchTasks private constructor(context: Context) {
     val revision = mutableRevision.asStateFlow()
     private var operation: Job? = null
     private var answering = false
-    private val mutableSetup = MutableStateFlow<ResearchRequest?>(null)
+    private val mutableSetup = MutableStateFlow(store.pending())
+    private var currentTransfers = emptyList<WorkInfo>()
     val setup = mutableSetup.asStateFlow()
 
     init {
-        scope.launch { downloads.work.collect { completeSetup(it) } }
+        scope.launch { downloads.work.collect { currentTransfers = it; completeSetup(it) } }
     }
 
     fun chooseModel(strength: ResearchStrength): DownloadableModel? {
@@ -72,6 +73,7 @@ internal class ResearchTasks private constructor(context: Context) {
         if (files.readyForInference(request.model)) {
             start(request)
         } else {
+            store.savePending(request)
             mutableSetup.value = request
             Diagnostics.ai("ResearchTasks.prepare", "model=${request.model.id} strength=${request.strength.name}")
             downloads.enqueue(request.model, !files.downloaded(request.model))
@@ -80,16 +82,22 @@ internal class ResearchTasks private constructor(context: Context) {
 
     private fun completeSetup(work: List<WorkInfo>) {
         val request = mutableSetup.value ?: return
-        val transfer = work.forModel(request.model) ?: return
-        if (transfer.state == WorkInfo.State.SUCCEEDED && operation == null && !answering && files.readyForInference(request.model)) {
-            mutableSetup.value = null
+        val transfer = work.forModel(request.model)
+        if ((transfer == null || transfer.state == WorkInfo.State.SUCCEEDED) &&
+            operation == null && !answering && files.readyForInference(request.model)) {
+            clearSetup()
             start(request)
         }
     }
 
+    private fun clearSetup() {
+        store.savePending(null)
+        mutableSetup.value = null
+    }
+
     fun cancelSetup(request: ResearchRequest) {
         if (mutableSetup.value !== request) return
-        mutableSetup.value = null
+        clearSetup()
         scope.launch { downloads.cancel(request.model, files) }
     }
 
@@ -104,6 +112,7 @@ internal class ResearchTasks private constructor(context: Context) {
             }
         } finally {
             answering = false
+            completeSetup(currentTransfers)
         }
     }
 
@@ -149,6 +158,7 @@ internal class ResearchTasks private constructor(context: Context) {
                     operation = null
                     mutableRunning.value = null
                     invalidateHistory()
+                    completeSetup(currentTransfers)
                 }
             }
         }
@@ -159,7 +169,7 @@ internal class ResearchTasks private constructor(context: Context) {
 
     fun replace(request: ResearchRequest) {
         val previous = operation
-        mutableSetup.value = null
+        clearSetup()
         previous?.cancel()
         scope.launch {
             previous?.join()

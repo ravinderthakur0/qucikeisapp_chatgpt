@@ -43,6 +43,8 @@ internal object Diagnostics {
     private lateinit var app: Context
     private val preferences get() = app.getSharedPreferences("developer_diagnostics", Context.MODE_PRIVATE)
     private val secret = Regex("(?i)(bearer\\s+|(?:api[_ -]?key|password|authorization|cookie|access[_ -]?token|refresh[_ -]?token|token|secret)\\s*[:=]\\s*)[^\\s,;]+|\\b(?:sk-[A-Za-z0-9_-]{8,}|AIza[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{8,}|eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+)")
+    private val quotedSecrets = Regex("""(?i)["'](?:api[_ -]?key|password|authorization|cookie|access[_ -]?token|refresh[_ -]?token|token|secret)["']\s*:\s*["']([^"'\r\n]*)["']""")
+    private val privateKeys = Regex("""-----BEGIN [^-]*PRIVATE KEY-----.*?(?:-----END [^-]*PRIVATE KEY-----|$)""", RegexOption.DOT_MATCHES_ALL)
     private val urls = Regex("https?://[^\\s<>\"]+", RegexOption.IGNORE_CASE)
 
     fun initialize(context: Context) {
@@ -54,8 +56,8 @@ internal object Diagnostics {
     fun setRecording(channel: DiagnosticChannel, value: Boolean) = preferences.edit().putBoolean("record_${channel.name}", value).apply()
     fun detailed() = enabled && ::app.isInitialized && preferences.getBoolean("detailed_ai", false)
     fun setDetailed(value: Boolean) = preferences.edit().putBoolean("detailed_ai", value).apply()
-    fun limitMiB() = preferences.getInt("limit_mib", 1)
-    fun setLimitMiB(value: Int) = preferences.edit().putInt("limit_mib", value.coerceIn(1, 4)).apply()
+    fun limitKiB() = preferences.getInt("limit_kib", 256).coerceIn(128, 384)
+    fun setLimitKiB(value: Int) = preferences.edit().putInt("limit_kib", value.coerceIn(128, 384)).apply()
 
     fun url(value: String): String = runCatching {
         val parsed = Uri.parse(value)
@@ -66,7 +68,7 @@ internal object Diagnostics {
         timeZone = TimeZone.getTimeZone("UTC")
     }.format(Date(time))
 
-    private fun redact(value: String) = secret.replace(urls.replace(value) { url(it.value) }, "[redacted]")
+    private fun redact(value: String) = secret.replace(quotedSecrets.replace(privateKeys.replace(urls.replace(value) { url(it.value) }, "[redacted]"), "[redacted]"), "[redacted]")
         .replace('\r', ' ').replace("\n", "\\n").take(12_000)
 
     fun ai(component: String, event: String, id: String = "-", error: Throwable? = null) =
@@ -102,7 +104,7 @@ internal object Diagnostics {
 
     private fun append(channel: DiagnosticChannel, line: String) {
         val current = file(channel, 0)
-        if (current.length() + line.length > limitMiB() * 1024L * 1024L / 2L) {
+        if (current.length() + line.toByteArray().size > limitKiB() * 1024L / 2L) {
             val previous = file(channel, 1)
             previous.delete()
             if (current.exists() && !current.renameTo(previous)) return

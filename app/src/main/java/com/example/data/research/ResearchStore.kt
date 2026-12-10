@@ -72,6 +72,32 @@ internal class ResearchStore(context: Context) {
         get() = prefs.getInt("default_prompt", 0).coerceIn(samplePrompts.indices)
         set(value) { prefs.edit().putInt("default_prompt", value).apply() }
 
+    fun savePending(request: ResearchRequest?) {
+        val article = request?.article
+        val editor = prefs.edit()
+        if (request == null || article == null) editor.remove("pending_card_research")
+        else editor.putString("pending_card_research", JSONObject()
+            .put("article", article.id).put("headline", article.headline).put("summary", article.summary)
+            .put("url", article.originalUrl).put("publisher", article.publisher).put("author", article.author)
+            .put("category", article.category).put("publishedAtMs", article.publishedAtMs)
+            .put("publishedAtIso", article.publishedAtIso).put("model", request.model.id)
+            .put("strength", request.strength.name).put("cap", request.settings.articleCap)
+            .put("promptName", request.prompt.name).put("prompt", request.prompt.instructions).toString())
+        editor.apply()
+    }
+
+    fun pending(): ResearchRequest? = runCatching {
+        val item = JSONObject(prefs.getString("pending_card_research", null) ?: return null)
+        val model = researchModels.firstOrNull { it.id == item.getString("model") } ?: return null
+        val strength = ResearchStrength.valueOf(item.getString("strength"))
+        val article = com.example.model.Article(id = item.getString("article"), headline = item.getString("headline"),
+            summary = item.optString("summary"), originalUrl = item.optString("url"), publisher = item.optString("publisher"),
+            author = item.optString("author").takeIf(String::isNotBlank), category = item.optString("category"),
+            publishedAtMs = item.optLong("publishedAtMs"), publishedAtIso = item.optString("publishedAtIso"))
+        ResearchRequest(article.headline, article, emptyList(), model, strength.settings(model, item.optInt("cap", 40)),
+            ResearchPrompt(item.optString("promptName"), item.getString("prompt")), strength = strength)
+    }.getOrNull()
+
     var strength: ResearchStrength
         get() = runCatching { ResearchStrength.valueOf(prefs.getString("research_strength", "HIGH").orEmpty()) }
             .getOrDefault(ResearchStrength.HIGH)

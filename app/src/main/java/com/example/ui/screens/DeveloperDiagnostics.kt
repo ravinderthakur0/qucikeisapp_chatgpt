@@ -56,7 +56,7 @@ internal fun DeveloperDiagnostics() {
     var target by rememberSaveable { mutableStateOf<DiagnosticChannel?>(null) }
     var message by remember { mutableStateOf("") }
     var revision by remember { mutableStateOf(0) }
-    var limit by remember { mutableStateOf(Diagnostics.limitMiB()) }
+    var limit by remember { mutableStateOf(Diagnostics.limitKiB()) }
     val paused = remember { mutableStateMapOf<DiagnosticChannel, Boolean>() }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) scope.launch {
@@ -78,8 +78,8 @@ internal fun DeveloperDiagnostics() {
                 Text("Include full AI prompts, evidence and outputs", Modifier.weight(1f), color = QuickiesChromeOnPrimary)
                 Switch(detailed, { detailed = it; Diagnostics.setDetailed(it) })
             }
-            TextButton({ limit = if (limit == 4) 1 else limit * 2; Diagnostics.setLimitMiB(limit) }) {
-                Text("Retained per log · $limit MiB", color = QuickiesChromeMuted)
+            TextButton({ limit = if (limit == 384) 128 else limit + 128; Diagnostics.setLimitKiB(limit) }) {
+                Text("Retained per log · $limit KiB", color = QuickiesChromeMuted)
             }
             for (channel in DiagnosticChannel.entries) {
                 val isPaused = paused[channel] ?: !Diagnostics.recording(channel)
@@ -108,9 +108,10 @@ internal fun DeveloperDiagnostics() {
                 FlowRow {
                     TextButton({
                         scope.launch {
-                            context.getSystemService(ClipboardManager::class.java)
-                                .setPrimaryClip(ClipData.newPlainText(channel.title, Diagnostics.export(channel)))
-                            message = "Copied retained log."
+                            val log = Diagnostics.export(channel)
+                            message = if (runCatching {
+                                context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(channel.title, log))
+                            }.isSuccess) "Copied retained log." else "Clipboard unavailable. Save as TXT."
                         }
                     }) { Text("Copy all", color = QuickiesChromeOnPrimary) }
                     TextButton({ target = channel; save.launch("quickies-${channel.name.lowercase()}.txt") }) {
