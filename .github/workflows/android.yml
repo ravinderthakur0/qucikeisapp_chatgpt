@@ -125,7 +125,8 @@ jobs:
           name: android-build
           path: release-input
       - name: Verify the APK was built from this commit
-        run: grep -Fx "Commit: $GITHUB_SHA" release-input/verification/build.txt
+        run: |
+          grep -Fx "Commit: $GITHUB_SHA" release-input/verification/build.txt
       - name: Install signing tools
         run: bash scripts/setup-android.sh signing
       - name: Sign APK and verify certificate
