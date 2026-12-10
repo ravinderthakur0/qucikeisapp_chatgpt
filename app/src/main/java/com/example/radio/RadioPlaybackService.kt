@@ -9,6 +9,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import com.example.diagnostics.Diagnostics
+import com.example.diagnostics.DiagnosticChannel
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
@@ -29,6 +36,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 class RadioPlaybackService : Service() {
 
@@ -38,8 +46,23 @@ class RadioPlaybackService : Service() {
     private var currentStation: RadioStation? = null
     private var audioManager: AudioManager? = null
     private var focusRequest: AudioFocusRequest? = null
+    private var playId = "-"
+    private var connectStarted = 0L
+    private var bufferStarted = 0L
+    private var radioSample: Job? = null
+    private val audioDevices = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(devices: Array<out AudioDeviceInfo>) =
+            radioLog("onAudioDevicesAdded", "types=${devices.map { it.type }}")
+        override fun onAudioDevicesRemoved(devices: Array<out AudioDeviceInfo>) =
+            radioLog("onAudioDevicesRemoved", "types=${devices.map { it.type }}")
+    }
+
+    private fun radioLog(method: String, message: String, error: Throwable? = null, snapshot: Boolean = false) {
+        Diagnostics.event(DiagnosticChannel.RADIO, "RadioPlaybackService.$method", message, playId, error, snapshot)
+    }
 
     private val focusChangeListener = AudioManager.OnAudioFocusChangeListener { change ->
+        radioLog("audioFocus", "change=$change")
         when (change) {
             AudioManager.AUDIOFOCUS_LOSS,
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
@@ -58,9 +81,11 @@ class RadioPlaybackService : Service() {
         super.onCreate()
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         createNotificationChannel()
+        if (Diagnostics.enabled) audioManager?.registerAudioDeviceCallback(audioDevices, Handler(Looper.getMainLooper()))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        radioLog("onStartCommand", "action=${intent?.action.orEmpty()} startId=$startId")
         when (intent?.action) {
             ACTION_PLAY -> {
                 val uuid = intent.getStringExtra(EXTRA_UUID).orEmpty()
@@ -102,6 +127,9 @@ class RadioPlaybackService : Service() {
     private fun startStream(station: RadioStation) {
         streamJob?.cancel()
         currentStation = station
+        playId = Diagnostics.id()
+        connectStarted = SystemClock.elapsedRealtime()
+        radioLog("startStream", "station=${station.stationUuid} name=${station.name} stream=${Diagnostics.url(station.streamUrl)} codec=${station.codec} bitrate=${station.bitrate}", snapshot = true)
         releasePlayer()
         startForegroundSafe(buildNotification(station.name, isPlaying = false, buffering = true))
         RadioPlaybackController.updateState {
@@ -114,6 +142,7 @@ class RadioPlaybackService : Service() {
         }
 
         if (!requestAudioFocus()) {
+            radioLog("startStream", "focus denied")
             RadioPlaybackController.updateState {
                 it.copy(playing = false, buffering = false, errorMessage = "Unable to obtain audio focus.")
             }
@@ -122,7 +151,7 @@ class RadioPlaybackService : Service() {
 
         streamJob = playbackScope.launch {
             try {
-                val url = resolveRadioStream(station.streamUrl, inspect = station.isManualRadioStation())
+                val url = resolveRadioStream(station.streamUrl, inspect = station.isManualRadioStation(), operationId = playId)
                 prepareStream(station, url)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -142,11 +171,14 @@ class RadioPlaybackService : Service() {
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .build()
             )
+            radioLog("prepareStream", "preparing origin=${Diagnostics.url(url)}")
             player.setDataSource(url)
             player.setOnPreparedListener { prepared ->
                 if (prepared === mediaPlayer) {
                     try {
                         prepared.start()
+                        radioLog("onPrepared", "playing connectMs=${SystemClock.elapsedRealtime() - connectStarted}", snapshot = true)
+                        samplePlayback(prepared)
                         RadioPlaybackController.updateState {
                             it.copy(activeStation = station, playing = true, buffering = false, errorMessage = null)
                         }
@@ -156,6 +188,7 @@ class RadioPlaybackService : Service() {
                     }
                 }
             }
+            player.setOnCompletionListener { ended -> if (ended === mediaPlayer) radioLog("onCompletion", "stream ended") }
             player.setOnErrorListener { failed, what, extra ->
                 if (failed === mediaPlayer) handleUnavailableStream(station, java.io.IOException("MediaPlayer $what/$extra"))
                 true
@@ -163,8 +196,17 @@ class RadioPlaybackService : Service() {
             player.setOnInfoListener { reporting, what, _ ->
                 if (reporting === mediaPlayer) {
                     when (what) {
-                        MediaPlayer.MEDIA_INFO_BUFFERING_START -> RadioPlaybackController.updateState { it.copy(buffering = true) }
-                        MediaPlayer.MEDIA_INFO_BUFFERING_END -> RadioPlaybackController.updateState { it.copy(buffering = false) }
+                        MediaPlayer.MEDIA_INFO_BUFFERING_START -> {
+                            bufferStarted = SystemClock.elapsedRealtime()
+                            radioLog("onBufferingStart", "buffering")
+                            RadioPlaybackController.updateState { it.copy(buffering = true) }
+                        }
+                        MediaPlayer.MEDIA_INFO_BUFFERING_END -> {
+                            radioLog("onBufferingEnd", "durationMs=${if (bufferStarted > 0) SystemClock.elapsedRealtime() - bufferStarted else "unavailable"}")
+                            bufferStarted = 0
+                            RadioPlaybackController.updateState { it.copy(buffering = false) }
+                        }
+                        else -> radioLog("onInfo", "code=$what")
                     }
                 }
                 false
@@ -175,7 +217,22 @@ class RadioPlaybackService : Service() {
         }
     }
 
+    private fun samplePlayback(player: MediaPlayer) {
+        radioSample?.cancel()
+        if (!Diagnostics.enabled) return
+        radioSample = playbackScope.launch {
+            while (player === mediaPlayer) {
+                delay(30_000)
+                if (player === mediaPlayer && runCatching { player.isPlaying }.getOrDefault(false)) {
+                    val route = if (Build.VERSION.SDK_INT >= 28) player.routedDevice?.type else null
+                    radioLog("samplePlayback", "route=${route ?: "unavailable"} volume=${audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC)}", snapshot = true)
+                }
+            }
+        }
+    }
+
     private fun handleUnavailableStream(station: RadioStation, failure: Exception) {
+        radioLog("handleUnavailableStream", "station=${station.stationUuid} durationMs=${SystemClock.elapsedRealtime() - connectStarted} reason=${failure.message}", failure, true)
         releasePlayer()
         abandonAudioFocus()
         Log.w(TAG, "Failed to initialize stream for ${station.name}", failure)
@@ -187,6 +244,7 @@ class RadioPlaybackService : Service() {
     }
 
     private fun pausePlayback() {
+        radioLog("pausePlayback", "pause")
         val playback = RadioPlaybackController.state.value
         if (playback.buffering && !playback.playing) {
             streamJob?.cancel()
@@ -202,6 +260,7 @@ class RadioPlaybackService : Service() {
     }
 
     private fun resumePlayback() {
+        radioLog("resumePlayback", "resume")
         val station = currentStation ?: return
         if (!requestAudioFocus()) return
         try {
@@ -214,6 +273,7 @@ class RadioPlaybackService : Service() {
     }
 
     private fun stopAndShutdown() {
+        radioLog("stopAndShutdown", "stop")
         streamJob?.cancel()
         releasePlayer()
         abandonAudioFocus()
@@ -229,7 +289,9 @@ class RadioPlaybackService : Service() {
     }
 
     private fun releasePlayer() {
+        radioSample?.cancel()
         val player = mediaPlayer
+        if (player != null) radioLog("releasePlayer", "released media resources")
         mediaPlayer = null
         runCatching { player?.release() }
     }
@@ -343,6 +405,8 @@ class RadioPlaybackService : Service() {
     }
 
     override fun onDestroy() {
+        if (Diagnostics.enabled) audioManager?.unregisterAudioDeviceCallback(audioDevices)
+        radioLog("onDestroy", "service destroyed")
         playbackScope.cancel()
         releasePlayer()
         abandonAudioFocus()

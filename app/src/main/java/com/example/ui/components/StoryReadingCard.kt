@@ -7,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,6 +60,7 @@ import com.example.ui.theme.MapleCrimson
 import com.example.ui.theme.QuickiesIntelligenceAccent
 import com.example.util.RelativeTimeFormatter
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun StoryReadingCard(
     cluster: StoryCluster,
@@ -161,10 +164,12 @@ fun StoryReadingCard(
                     }
                     if (onRunAnalysis != null) {
                         AnimatedAiBorder(Modifier.size(48.dp), visible = animateAi) {
-                            IconButton(onClick = { if (research != null) research.open() else onRunAnalysis() }) {
-                                Icon(Icons.Outlined.AutoAwesome,
-                                    "Quickies Intelligence",
-                                    tint = QuickiesIntelligenceAccent)
+                            Box(Modifier.size(48.dp).combinedClickable(
+                                role = Role.Button, onClickLabel = "Research article",
+                                onLongClickLabel = "Choose AI strength", onLongClick = research?.selectStrength,
+                                onClick = { if (research != null) research.open() else onRunAnalysis() }
+                            ).semantics { contentDescription = "Quickies Intelligence" }, contentAlignment = Alignment.Center) {
+                                Icon(Icons.Outlined.AutoAwesome, null, tint = QuickiesIntelligenceAccent)
                             }
                         }
                     }

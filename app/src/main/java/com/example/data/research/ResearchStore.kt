@@ -72,6 +72,11 @@ internal class ResearchStore(context: Context) {
         get() = prefs.getInt("default_prompt", 0).coerceIn(samplePrompts.indices)
         set(value) { prefs.edit().putInt("default_prompt", value).apply() }
 
+    var strength: ResearchStrength
+        get() = runCatching { ResearchStrength.valueOf(prefs.getString("research_strength", "HIGH").orEmpty()) }
+            .getOrDefault(ResearchStrength.HIGH)
+        set(value) { prefs.edit().putString("research_strength", value.name).apply() }
+
     var selectedModel: String?
         get() = prefs.getString("model", null)
         set(value) { prefs.edit().putString("model", value).apply() }

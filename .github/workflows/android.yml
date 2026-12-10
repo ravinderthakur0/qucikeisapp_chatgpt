@@ -41,6 +41,7 @@ jobs:
         env:
           JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2
           QUICKIES_VERSION_CODE: ${{ github.run_number }}
+          QUICKIES_DEVELOPER_DIAGNOSTICS: ${{ github.ref == 'refs/heads/quickies-intelligence-diagnostics' }}
         run: ./gradlew --no-daemon --console=plain :app:assembleRelease :app:testDebugUnitTest
       - name: Verify backend policy and Firestore rules
         run: |
@@ -81,7 +82,7 @@ jobs:
     needs: build
     if: >-
       github.ref == 'refs/heads/main' ||
-      (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/quickies-rollback-build' || github.ref == 'refs/heads/quickies-local-intelligence'))
+      (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/quickies-intelligence-diagnostics' || github.ref == 'refs/heads/quickies-rollback-build' || github.ref == 'refs/heads/quickies-local-intelligence'))
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:

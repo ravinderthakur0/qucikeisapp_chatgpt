@@ -14,6 +14,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import androidx.work.WorkInfo
+import com.example.diagnostics.Diagnostics
+import kotlin.math.abs
 
 internal data class ResearchRequest(
     val topic: String,
@@ -22,7 +25,8 @@ internal data class ResearchRequest(
     val model: DownloadableModel,
     val settings: ResearchSettings,
     val prompt: ResearchPrompt,
-    val previous: ResearchRecord? = null
+    val previous: ResearchRecord? = null,
+    val strength: ResearchStrength = ResearchStrength.HIGH
 )
 
 internal data class RunningResearch(
@@ -36,6 +40,7 @@ internal data class RunningResearch(
 internal class ResearchTasks private constructor(context: Context) {
     val store = ResearchStore(context)
     val files = ResearchModelStore(context)
+    val downloads = ModelDownloads(context)
     val inference = ResearchInference(context, files)
     private val analysis = ResearchAnalysis(ResearchDiscovery(context), inference)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -45,6 +50,49 @@ internal class ResearchTasks private constructor(context: Context) {
     val revision = mutableRevision.asStateFlow()
     private var operation: Job? = null
     private var answering = false
+    private val mutableSetup = MutableStateFlow<ResearchRequest?>(null)
+    val setup = mutableSetup.asStateFlow()
+
+    init {
+        scope.launch { downloads.work.collect { completeSetup(it) } }
+    }
+
+    fun chooseModel(strength: ResearchStrength): DownloadableModel? {
+        val compatible = researchModels.filter(files::compatible)
+        val available = compatible.filter(files::available)
+        fun closest(models: List<DownloadableModel>) =
+            models.minByOrNull { abs(it.parametersMillions - strength.targetParameters) }
+        return closest(available.filter(files::readyForInference))
+            ?: closest(available.filter(files::downloaded))
+            ?: compatible.firstOrNull { it.id == "qwen3-06b" }
+            ?: closest(compatible)
+    }
+
+    fun prepare(request: ResearchRequest) {
+        if (files.readyForInference(request.model)) {
+            start(request)
+        } else {
+            mutableSetup.value = request
+            Diagnostics.ai("ResearchTasks.prepare", "model=${request.model.id} strength=${request.strength.name}")
+            downloads.enqueue(request.model, !files.downloaded(request.model))
+        }
+    }
+
+    private fun completeSetup(work: List<WorkInfo>) {
+        val request = mutableSetup.value ?: return
+        val transfer = work.forModel(request.model) ?: return
+        if (transfer.state == WorkInfo.State.SUCCEEDED && operation == null && !answering && files.readyForInference(request.model)) {
+            mutableSetup.value = null
+            start(request)
+        }
+    }
+
+    fun cancelSetup(request: ResearchRequest) {
+        if (mutableSetup.value !== request) return
+        mutableSetup.value = null
+        scope.launch { downloads.cancel(request.model, files) }
+    }
+
 
     suspend fun followUp(record: ResearchRecord, model: DownloadableModel, question: String, onText: (String) -> Unit = {}): ResearchRecord {
         check(operation == null && !answering) { "Wait for the current research to finish." }
@@ -59,17 +107,16 @@ internal class ResearchTasks private constructor(context: Context) {
         }
     }
 
-    fun defaultModel(): DownloadableModel? {
-        val selected = researchModels.firstOrNull { it.id == store.selectedModel && files.downloaded(it) }
-        return selected?.takeIf(files::available) ?: if (store.automaticModel) {
-            researchModels.filter(files::downloaded).firstOrNull(files::available)
-        } else null
-    }
+    fun defaultModel(): DownloadableModel? = researchModels.firstOrNull {
+        it.id == store.selectedModel && files.readyForInference(it) && files.available(it)
+    } ?: researchModels.firstOrNull { files.readyForInference(it) && files.available(it) }
 
     fun start(request: ResearchRequest) {
         if (operation != null || answering) return
         val task = RunningResearch(UUID.randomUUID().toString(), request)
         mutableRunning.value = task
+        Diagnostics.ai("ResearchTasks.start", "articleId=${request.article?.id} publisher=${request.article?.publisher} strength=${request.strength.name} model=${request.model.id}", task.id)
+        Diagnostics.detail("ResearchTasks.article", task.id) { "title=${request.topic} prompt=${request.prompt.instructions}" }
         operation = scope.launch(start = CoroutineStart.LAZY) {
             val progressDate = System.currentTimeMillis()
             var entry = ResearchRecord(task.id, request.topic, request.article?.id.orEmpty(),
@@ -80,11 +127,12 @@ internal class ResearchTasks private constructor(context: Context) {
                 val result = analysis.research(request.model, request.topic, request.article, request.archive,
                     request.settings, request.prompt, request.previous, {}, {},
                     onStage = { stage -> mutableRunning.value = mutableRunning.value?.copy(progress = stage) },
-                    shorten = { mutableRunning.value?.shortened == true })
+                    shorten = { mutableRunning.value?.shortened == true }, operationId = task.id)
                 entry = result.copy(id = task.id, status = "Completed")
             } catch (_: CancellationException) {
                 entry = entry.copy(status = "Stopped")
             } catch (error: Exception) {
+                Diagnostics.ai("ResearchTasks.start", "research failed reason=${error.message}", task.id, error)
                 entry = entry.copy(status = "Failed", report = error.message?.take(220) ?: "Research could not finish.")
             } catch (_: LinkageError) {
                 entry = entry.copy(status = "Failed", report = "The local AI runtime is unavailable on this device.")
@@ -97,6 +145,7 @@ internal class ResearchTasks private constructor(context: Context) {
                 } catch (_: java.io.IOException) {
                     // The interrupted entry remains recoverable if the final write fails.
                 } finally {
+                    Diagnostics.ai("ResearchTasks.finish", "status=${entry.status} durationMs=${entry.evidence.elapsedMs}", task.id)
                     operation = null
                     mutableRunning.value = null
                     invalidateHistory()
@@ -110,10 +159,11 @@ internal class ResearchTasks private constructor(context: Context) {
 
     fun replace(request: ResearchRequest) {
         val previous = operation
+        mutableSetup.value = null
         previous?.cancel()
         scope.launch {
             previous?.join()
-            start(request)
+            prepare(request)
         }
     }
 

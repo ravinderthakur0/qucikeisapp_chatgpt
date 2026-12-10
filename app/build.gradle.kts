@@ -21,6 +21,10 @@ android {
   defaultConfig {
     buildConfigField("String", "TELEGRAM_BOT_TOKEN", "\"\"")
     buildConfigField("String", "TELEGRAM_CHAT_ID", "\"\"")
+    val diagnostics = providers.environmentVariable("QUICKIES_DEVELOPER_DIAGNOSTICS").orNull == "true"
+    val gitCommit = providers.environmentVariable("GITHUB_SHA").orNull?.takeIf { it.matches(Regex("[0-9a-f]{40}")) } ?: "local"
+    buildConfigField("boolean", "DEVELOPER_DIAGNOSTICS", diagnostics.toString())
+    buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
     applicationId = "com.aistudio.quickiesnews.krxvpz"
     minSdk = 24
     targetSdk = 36

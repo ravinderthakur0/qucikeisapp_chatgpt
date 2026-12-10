@@ -1,5 +1,6 @@
 package com.example.data.research
 
+// Model numbers follow this append-only order. Keep existing positions when adding models.
 // File sizes, revisions and SHA-256 values come from the publishers’ Hugging Face LFS metadata.
 internal val researchModels = listOf(
     DownloadableModel(

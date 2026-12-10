@@ -320,9 +320,14 @@ class QuickiesRepository(
         cacheDao.getCachedArticlesOnce().map { it.toArticle() }
 
     suspend fun fetchLivePublicRssAndCache(force: Boolean = true): List<Article> = refreshMutex.withLock {
+        val op = com.example.diagnostics.Diagnostics.id()
+        val start = android.os.SystemClock.elapsedRealtime()
+        fun log(message: String) = com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.APP, "QuickiesRepository.fetchLivePublicRssAndCache", message, op)
+        log("start force=$force")
         val now = System.currentTimeMillis()
         val config = cachedEditorial()
         if (!force && now - (preferences?.getLong("rss_refresh", 0L) ?: 0L) < config.activeRefreshMinutes * 60_000L) {
+            log("cache hit")
             return@withLock getCachedArticlesOnce()
         }
         val sources = publicRssSources(now)
@@ -335,20 +340,22 @@ class QuickiesRepository(
             },
             storeResponse = { source, result, articles ->
                 if (!result.unchanged && articles.isNotEmpty()) {
+                    val before = android.os.SystemClock.elapsedRealtime()
                     cacheDao.upsertCachedArticles(articles.map { it.toCachedEntity() })
+                    log("database upsert source=${source.id} rows=${articles.size} durationMs=${android.os.SystemClock.elapsedRealtime() - before}")
                     val key = sourceKey(source)
                     preferences?.edit()?.putString("${key}_etag", result.etag)
                         ?.putString("${key}_modified", result.lastModified)?.apply()
                 }
             }
         )
-        if (!succeeded) return@withLock emptyList()
+        if (!succeeded) { log("no sources succeeded"); return@withLock emptyList() }
         localDb.withTransaction {
             cacheDao.expireArticles(articleRetentionCutoff(now, config.retentionHours))
             cacheDao.trimArticles(config.articleLimit.toInt())
         }
         preferences?.edit()?.putLong("rss_refresh", now)?.apply()
-        getCachedArticlesOnce()
+        getCachedArticlesOnce().also { log("complete cached=${it.size} retentionHours=${config.retentionHours} durationMs=${android.os.SystemClock.elapsedRealtime() - start}") }
     }
 
     fun sourcePriorities(): Map<String, Int> {

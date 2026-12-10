@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.PowerManager
 import android.os.SystemClock
+import com.example.diagnostics.Diagnostics
 import com.example.model.Article
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -147,7 +148,7 @@ internal class ResearchDiscovery(private val context: Context) {
     suspend fun collect(
         topic: String, seed: Article?, archive: List<Article>, settings: ResearchSettings,
         previous: List<ResearchSource> = emptyList(), since: Long = 0,
-        onStage: (ResearchProgress) -> Unit = {}, shorten: () -> Boolean = { false }
+        onStage: (ResearchProgress) -> Unit = {}, shorten: () -> Boolean = { false }, operationId: String = "-"
     ): ResearchEvidence = coroutineScope {
         val start = SystemClock.elapsedRealtime()
         var limits = budget(settings, topic)
@@ -157,6 +158,8 @@ internal class ResearchDiscovery(private val context: Context) {
         val contextWords = terms(seed?.summary.orEmpty().take(650))
         val keywords = headlineWords + contextWords
         val query = (headlineWords.take(4) + contextWords.filterNot { it in headlineWords }.take(2)).joinToString(" ")
+        Diagnostics.ai("ResearchDiscovery.collect", "windowDays=${limits.days} count=${limits.count} queryTerms=${terms(query).size}", operationId)
+        Diagnostics.detail("ResearchDiscovery.query", operationId) { query }
         val seedSource = seed?.researchSource()?.let { source ->
             source.copy(official = source.url.toHttpUrl().host in setOf("www.nasa.gov", "www150.statcan.gc.ca"))
         }
@@ -202,6 +205,8 @@ internal class ResearchDiscovery(private val context: Context) {
         val shortlist = sorted.take(150)
         shortlist.forEach { source -> if (unique.none { duplicate(it, source) }) unique += source }
         val duplicates = discoveredCandidates.size - discoveredCandidates.distinctBy { it.url }.size + shortlist.size - unique.size
+        Diagnostics.ai("ResearchDiscovery.rank", "found=${discoveredCandidates.size} shortlisted=${shortlist.size} relevant=${unique.size} duplicates=$duplicates", operationId)
+        Diagnostics.detail("ResearchDiscovery.sources", operationId) { unique.joinToString { "${it.title} via ${Diagnostics.url(it.url)} status=${it.status}" } }
         val diverse = unique.distinctBy(::publisherIdentity)
         val candidates = (diverse + unique.filterNot { it in diverse }).take(if (shorten()) minOf(5, limits.count) else limits.count)
         val progress = ResearchProgress("Retrieving sources", discoveredCandidates.size, duplicates, unique.size)
@@ -215,7 +220,7 @@ internal class ResearchDiscovery(private val context: Context) {
                     async {
                         concurrency.withPermit {
                             if (!shorten()) {
-                                sourceAttempt { listOf(retrieveOfficial(candidate)) }.firstOrNull()?.let { retrievedByUrl[candidate.url] = it }
+                                sourceAttempt { listOf(retrieveOfficial(candidate, operationId)) }.firstOrNull()?.let { retrievedByUrl[candidate.url] = it }
                             }
                         }
                     }
@@ -307,7 +312,8 @@ internal class ResearchDiscovery(private val context: Context) {
         }.also { statisticsFeed = now to it }
     }
 
-    private suspend fun retrieveOfficial(source: ResearchSource): ResearchSource {
+    private suspend fun retrieveOfficial(source: ResearchSource, operationId: String): ResearchSource {
+        Diagnostics.ai("ResearchDiscovery.retrieveOfficial", "url=${Diagnostics.url(source.url)} provider=${source.discoveredBy}", operationId)
         val url = source.url.toHttpUrl()
         val permittedPath = when (url.host) {
             "www.nasa.gov" -> "/news-release/"
@@ -326,6 +332,7 @@ internal class ResearchDiscovery(private val context: Context) {
         article.select("nav, footer, aside, script, style, form, .advertisement, .related-posts, figcaption").remove()
         val paragraphs = article.select("p").map { it.text() }.filter { it.length >= 40 }
         val body = paragraphs.joinToString("\n")
+        Diagnostics.ai("ResearchDiscovery.retrieveOfficial", "url=${Diagnostics.url(source.url)} extractedChars=${body.length} truncated=${page.truncated}", operationId)
         if (body.length < 240) return source
         val cap = 7_000
         val publishedMeta = document.selectFirst("meta[name=dcterms.issued], meta[property=article:published_time]")?.attr("content").orEmpty()

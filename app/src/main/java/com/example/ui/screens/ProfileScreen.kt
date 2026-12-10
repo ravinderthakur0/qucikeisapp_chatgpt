@@ -371,6 +371,7 @@ internal fun ProfileScreen(
                 }
             }
             ProfilePage.PREFERENCES -> {
+                item { DeveloperDiagnostics() }
                 item {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Personalize My Feed", Modifier.weight(1f), color = QuickiesChromeOnPrimary)

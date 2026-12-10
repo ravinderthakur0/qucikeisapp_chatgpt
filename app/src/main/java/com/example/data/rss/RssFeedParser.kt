@@ -55,7 +55,8 @@ class RssFeedParser(
         .followRedirects(true)
         .build()
 ) {
-    suspend fun fetchAndParse(feedUrl: String, etag: String? = null, lastModified: String? = null): RssFetchResult = withContext(Dispatchers.IO) {
+    suspend fun fetchAndParse(feedUrl: String, etag: String? = null, lastModified: String? = null, operationId: String = "-"): RssFetchResult = withContext(Dispatchers.IO) {
+        val started = android.os.SystemClock.elapsedRealtime()
         val validatedUrl = validateSafeHttpUrl(feedUrl)
         val request = Request.Builder()
             .url(validatedUrl)
@@ -68,6 +69,8 @@ class RssFeedParser(
             .build()
 
         client.newCall(request).execute().use { response ->
+            com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.APP, "RssFeedParser.fetchAndParse",
+                "origin=${com.example.diagnostics.Diagnostics.url(feedUrl)} status=${response.code} headersMs=${android.os.SystemClock.elapsedRealtime() - started} validators=${etag != null || lastModified != null}", operationId)
             if (response.code == 304) return@withContext RssFetchResult(null, emptyList(), unchanged = true)
             if (!response.isSuccessful) {
                 throw IllegalStateException("Feed returned HTTP ${response.code}")
@@ -79,7 +82,10 @@ class RssFeedParser(
             if (xmlBody.isBlank()) {
                 throw IllegalStateException("Feed returned an empty response body.")
             }
-            parseXml(xmlBody).copy(etag = response.header("ETag"), lastModified = response.header("Last-Modified"))
+            val result = parseXml(xmlBody).copy(etag = response.header("ETag"), lastModified = response.header("Last-Modified"))
+            com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.APP, "RssFeedParser.parseXml",
+                "responseChars=${xmlBody.length} accepted=${result.items.size} durationMs=${android.os.SystemClock.elapsedRealtime() - started}", operationId)
+            result
         }
     }
 

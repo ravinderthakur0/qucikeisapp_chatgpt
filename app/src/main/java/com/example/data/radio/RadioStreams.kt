@@ -95,7 +95,7 @@ private fun playlistPath(url: String): Boolean {
     return path.endsWith(".pls", true) || path.endsWith(".m3u", true) || path.endsWith(".m3u8", true)
 }
 
-internal suspend fun resolveRadioStream(url: String, inspect: Boolean = false): String {
+internal suspend fun resolveRadioStream(url: String, inspect: Boolean = false, operationId: String = "-"): String {
     require(validRadioUrl(url) != null)
     var stream = url
     repeat(3) {
@@ -103,6 +103,8 @@ internal suspend fun resolveRadioStream(url: String, inspect: Boolean = false): 
         val address = stream
         val resolved = fetchRadio(address) { response ->
             val contentType = response.header("Content-Type").orEmpty().substringBefore(';').lowercase()
+            com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.RADIO, "RadioStreams.resolve",
+                "status=${response.code} type=$contentType origin=${com.example.diagnostics.Diagnostics.url(response.request.url.toString())}", operationId)
             val responseUrl = response.request.url.toString()
             if (playlistPath(responseUrl) || "mpegurl" in contentType || "scpls" in contentType) {
                 if (contentType.startsWith("audio/") && "mpegurl" !in contentType && "scpls" !in contentType) responseUrl

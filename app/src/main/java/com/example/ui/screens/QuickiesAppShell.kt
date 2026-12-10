@@ -99,12 +99,8 @@ fun QuickiesAppShell(
     val tabState = rememberSaveableStateHolder()
     val snackbarHostState = remember { SnackbarHostState() }
     var researchOpen by remember { mutableStateOf(false) }
-    var researchArticle by remember { mutableStateOf<Article?>(null) }
     var showExit by remember { mutableStateOf(false) }
-    fun openResearch(article: Article?) {
-        researchArticle = article
-        researchOpen = true
-    }
+    fun openResearch() { researchOpen = true }
 
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
@@ -243,9 +239,8 @@ fun QuickiesAppShell(
     }
 
     if (researchOpen) {
-        ResearchWorkspace(researchArticle, viewModel.allSearchableArchive, appConfig.externalAiProviders, customPrompt, darkCardTheme, appConfig.researchMaxArticles.toInt()) {
+        ResearchWorkspace(darkCardTheme, customPrompt) {
             researchOpen = false
-            researchArticle = null
         }
         return
     }
@@ -328,7 +323,7 @@ fun QuickiesAppShell(
                         intelligenceEnabled = true,
                         hiddenArticles = hidden,
                         onSignal = viewModel::recordReadingSignal,
-                        onAi = { openResearch(it) },
+                        onAi = { openResearch() },
                         researchArchive = researchArchive,
                         researchMaxArticles = appConfig.researchMaxArticles.toInt(),
                         onSelectCategory = { viewModel.selectCategory(it) },
@@ -343,7 +338,7 @@ fun QuickiesAppShell(
                         isAdmin = isAdmin,
                         darkCardTheme = darkCardTheme,
                         savedArticles = savedArticles,
-                        onOpenResearch = { openResearch(null) },
+                        onOpenResearch = ::openResearch,
                         categoryOrder = categoryOrder,
                         hiddenCategories = hiddenCategories,
                         personalizationEnabled = personalizationEnabled,
@@ -383,7 +378,7 @@ fun QuickiesAppShell(
             aiState = if (aiArticleId == activeCluster.leadArticle.id) aiState else com.example.model.AiExplainState.Idle,
             onDismiss = { viewModel.closeStoryDetails() },
             onUpdateArchiveFilter = { viewModel.updateArchiveFilter(it) },
-            onRunAiPlus = { viewModel.closeStoryDetails(); openResearch(activeCluster.leadArticle) }
+            onRunAiPlus = { viewModel.closeStoryDetails(); openResearch() }
         )
     }
 }

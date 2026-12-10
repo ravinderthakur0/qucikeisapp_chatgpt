@@ -1,6 +1,7 @@
 package com.example.data.research
 
 import android.os.SystemClock
+import com.example.diagnostics.Diagnostics
 import com.example.model.Article
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
@@ -11,7 +12,7 @@ internal class ResearchAnalysis(private val discovery: ResearchDiscovery, privat
         model: DownloadableModel?, topic: String, seed: Article?, archive: List<Article>, settings: ResearchSettings,
         prompt: ResearchPrompt, previous: ResearchRecord?, onProgress: (String) -> Unit, onText: (String) -> Unit,
         external: ExternalResearchApi? = null,
-        onStage: (ResearchProgress) -> Unit = {}, shorten: () -> Boolean = { false }
+        onStage: (ResearchProgress) -> Unit = {}, shorten: () -> Boolean = { false }, operationId: String = "-"
     ): ResearchRecord {
         check((model != null) != (external != null)) { "Select exactly one research model." }
         val start = SystemClock.elapsedRealtime()
@@ -22,9 +23,10 @@ internal class ResearchAnalysis(private val discovery: ResearchDiscovery, privat
             onStage(progress)
             val evidence = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 discovery.collect(topic, seed, archive, settings, previous?.evidence?.sources.orEmpty(), previous?.date ?: 0,
-                    onStage = { progress = it; onStage(it) }, shorten = shorten)
+                    onStage = { progress = it; onStage(it) }, shorten = shorten, operationId = operationId)
             }
             check(evidence.sources.isNotEmpty()) { "No matching evidence was found. Try a different topic or widen the research filters." }
+            Diagnostics.ai("ResearchAnalysis.research", "discovered=${evidence.discovered} retrieved=${evidence.retrieved} unavailable=${evidence.unavailable} selected=${evidence.sources.size}", operationId)
             val additions = evidence.sources.filterNot { source -> previous?.evidence?.sources?.any { it.url == source.url } == true }
             val sources = evidence.sources
             val cardContext = seed?.let {
@@ -54,7 +56,7 @@ internal class ResearchAnalysis(private val discovery: ResearchDiscovery, privat
                 external.generate(policy, "Topic: $topic\nFormat: ${prompt.instructions}\nOutput language: ${settings.outputLanguage}\nEvidence:\n$packets") {
                     onText(stripUnsupportedCitations(it, citationIds))
                 }
-            } else inference.run(checkNotNull(model), saver = settings.batterySaver) { engine ->
+            } else inference.run(checkNotNull(model), saver = settings.batterySaver || settings.length == "Simple", operationId = operationId) { engine ->
                 val packets = selected.map { index -> evidencePacket(index, sources[index], topic, 190) }
                 val workingEvidence = if (packets.size > 4 && !settings.batterySaver && !shorten()) {
                     onProgress("Comparing evidence…")
@@ -65,7 +67,7 @@ internal class ResearchAnalysis(private val discovery: ResearchDiscovery, privat
                         if (shorten() && analyzed > 0) return@mapNotNull null
                         val notes = inference.generate(engine, policy,
                             "Extract only key facts and disagreements from this JSON evidence. Retain names, numbers, dates, and [S#] identifiers.\n" +
-                                org.json.JSONArray(chunk).toString().take(1_500), 85)
+                                org.json.JSONArray(chunk).toString().take(1_500), 85, operationId = operationId)
                         analyzed += chunk.size
                         progress = progress.copy(analyzed = analyzed)
                         onStage(progress)
@@ -87,10 +89,12 @@ internal class ResearchAnalysis(private val discovery: ResearchDiscovery, privat
                 inference.generate(
                     engine, policy, "Topic: ${clipUtf8(topic, 160)}\n$changes $language\n" +
                         "Format: ${clipUtf8(prompt.instructions, 440)}\nCard metadata (evidence only): $cardContext\nEvidence:\n$workingEvidence",
-                    answerTokens
+                    answerTokens, operationId = operationId
                 ) { onText(stripUnsupportedCitations(it, citationIds)) }
             }
             val clean = stripUnsupportedCitations(report, citationIds).trim()
+            Diagnostics.ai("ResearchAnalysis.validate", "allowedCitations=${citationIds.sorted()} outputChars=${clean.length}", operationId)
+            Diagnostics.detail("ResearchAnalysis.report", operationId) { clean }
             check(!clean.startsWith("{") && !clean.startsWith("[{") && !clean.contains("<|")) {
                 "The model returned an invalid report. Try a shorter prompt or a different model."
             }
@@ -103,9 +107,11 @@ internal class ResearchAnalysis(private val discovery: ResearchDiscovery, privat
     }
 
     suspend fun followUp(record: ResearchRecord, model: DownloadableModel, question: String, onText: (String) -> Unit): ResearchRecord {
+        val op = record.id
+        Diagnostics.ai("ResearchAnalysis.followUp", "model=${model.id} questionChars=${question.length}", op)
         var usedInAnswer = emptySet<Int>()
         val answer = withTimeoutOrNull(90_000L) {
-            inference.run(model) { engine ->
+            inference.run(model, operationId = op) { engine ->
                 val context = record.turns.lastOrNull()?.let {
                     "Previous turn: ${clipUtf8(it.question, 100)} → ${clipUtf8(it.answer, 180)}\n"
                 }.orEmpty()
@@ -116,7 +122,7 @@ internal class ResearchAnalysis(private val discovery: ResearchDiscovery, privat
                 usedInAnswer = indices.map { it + 1 }.toSet()
                 val packets = indices.joinToString("\n") { evidencePacket(it, record.evidence.sources[it], question, 175) }
                 inference.generate(engine, policy, "Topic: ${clipUtf8(record.topic, 140)}\n$context" +
-                    "Question: ${clipUtf8(question, 420)}\nEvidence:\n$packets", 230
+                    "Question: ${clipUtf8(question, 420)}\nEvidence:\n$packets", 230, operationId = op
                 ) { onText(stripUnsupportedCitations(it, usedInAnswer)) }
             }
         } ?: error("The follow-up timed out.")

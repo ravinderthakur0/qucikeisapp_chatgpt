@@ -426,6 +426,7 @@ class QuickiesViewModel(
     }
 
     fun refreshPublicLiveRss(userTriggered: Boolean = true) {
+        com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.APP, "QuickiesViewModel.refreshPublicLiveRss", "userTriggered=$userTriggered")
         publicRssJob?.cancel()
         publicRssJob = viewModelScope.launch {
             _publicRssLoading.value = true
@@ -504,6 +505,7 @@ class QuickiesViewModel(
     }
 
     fun selectTab(tab: BottomTab) {
+        com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.APP, "QuickiesViewModel.selectTab", "requested=${tab.name}")
         _selectedTab.value = tab
     }
 
@@ -603,6 +605,9 @@ class QuickiesViewModel(
     private fun loadRadioStations(debounce: Boolean = false, refresh: Boolean = false) {
         radioSearchJob?.cancel()
         val request = _radioDirectory.value
+        val op = com.example.diagnostics.Diagnostics.id()
+        val began = android.os.SystemClock.elapsedRealtime()
+        com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.RADIO, "QuickiesViewModel.loadRadioStations", "start queryChars=${request.query.length} category=${request.category.name} refresh=$refresh", op)
         _radioDirectory.value = request.copy(loading = true, stations = emptyList(), error = null)
         radioSearchJob = viewModelScope.launch {
             if (debounce) delay(325)
@@ -611,6 +616,7 @@ class QuickiesViewModel(
                 available = update.anySourceAvailable
                 _radioDirectory.value = _radioDirectory.value.copy(stations = update.stations)
             }
+            com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.RADIO, "QuickiesViewModel.loadRadioStations", "available=$available stations=${_radioDirectory.value.stations.size} durationMs=${android.os.SystemClock.elapsedRealtime() - began}", op)
             _radioDirectory.value = _radioDirectory.value.copy(loading = false,
                 error = if (available) null else "Live directories are unavailable. You can retry or play a saved station.")
         }
@@ -623,6 +629,7 @@ class QuickiesViewModel(
             safeUrl, country.trim().take(95), language = language.trim().take(120))
         return runCatching {
             repository.localRadio.save(station)
+            com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.RADIO, "QuickiesViewModel.saveManualStation", "saved id=${station.stationUuid} origin=${com.example.diagnostics.Diagnostics.url(station.streamUrl)}")
             _manualStations.value = repository.localRadio.stations()
             _recentStations.value = repository.localRadio.recent()
             true
@@ -645,6 +652,7 @@ class QuickiesViewModel(
     }
 
     fun toggleFavoriteStation(station: RadioStation) {
+        com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.RADIO, "QuickiesViewModel.toggleFavoriteStation", "station=${station.stationUuid} name=${station.name}")
         if (station.isManualRadioStation()) {
             repository.localRadio.toggleFavorite(station.stationUuid)
             _manualRadioFavorites.value = repository.localRadio.favorites()

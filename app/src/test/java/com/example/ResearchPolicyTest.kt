@@ -2,6 +2,7 @@ package com.example
 
 import com.example.data.research.ResearchMode
 import com.example.data.research.ResearchSettings
+import com.example.data.research.ResearchStrength
 import com.example.data.research.budget
 import com.example.data.research.canonicalEvidenceUrl
 import com.example.data.research.modelRangeMatches
@@ -39,6 +40,15 @@ class ResearchPolicyTest {
         assertFalse(permitsResearchFetch(robots, "/hidden/private"))
         assertTrue(permitsResearchFetch(robots, "/hidden/public"))
         assertFalse(permitsResearchFetch(robots, "/hidden/public/more"))
+    }
+
+    @Test
+    fun fiveStrengthsRespectModelAndEditorialLimits() {
+        val compact = researchModels.first()
+        assertEquals(listOf("Instant", "Medium", "High", "Pro", "Ultra"), ResearchStrength.entries.map { it.title })
+        val counts = ResearchStrength.entries.map { it.settings(compact, 9).budget("local news", false).count }
+        assertEquals(listOf(5, 8, 9, 9, 9), counts)
+        assertEquals(12, ResearchStrength.ULTRA.settings(compact, 50).budget("local news", false).count)
     }
 
     @Test

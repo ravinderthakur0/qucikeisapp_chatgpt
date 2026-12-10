@@ -75,10 +75,14 @@ class PublicRssFeedService(
         val permits = Semaphore(4)
         sources.filter { it.enabled }.sortedByDescending { it.priority }.take(32).map { source ->
             async {
+                val op = com.example.diagnostics.Diagnostics.id()
+                val start = android.os.SystemClock.elapsedRealtime()
+                com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.APP, "PublicRssFeedService.fetch",
+                    "fetch source=${source.id} origin=${com.example.diagnostics.Diagnostics.url(source.url)}", op)
                 try {
                     permits.withPermit {
                         val (etag, modified) = validators(source)
-                        val result = parser.fetchAndParse(source.url, etag, modified)
+                        val result = parser.fetchAndParse(source.url, etag, modified, op)
                         val articles = result.items.take(150).map { item ->
                             val autoCategory = RssCategorizer.classify(
                             headline = item.headline,
@@ -107,11 +111,15 @@ class PublicRssFeedService(
                         )
                     }
                         storeResponse(source, result, articles)
+                        com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.APP, "PublicRssFeedService.storeResponse",
+                            "source=${source.id} unchanged=${result.unchanged} parsed=${result.items.size} queued=${articles.size} missingSummary=${articles.count { it.summary.isBlank() }} missingImage=${articles.count { it.imageUrl.isNullOrBlank() }} durationMs=${android.os.SystemClock.elapsedRealtime() - start}", op)
                         result.unchanged || articles.isNotEmpty()
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (_: Exception) {
+                } catch (failure: Exception) {
+                    com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.APP, "PublicRssFeedService.fetch",
+                        "failed source=${source.id} reason=${failure.message}", op, failure)
                     false
                 }
             }
