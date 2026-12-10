@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: 22c00d3fb8bd1abd70483895a76b9352e4a2c8e7
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
@@ -37,12 +37,38 @@ jobs:
             umask 077
             printf '%s' "$FIREBASE_ANDROID_CONFIG_B64" | base64 --decode > app/google-services.json
           fi
+      - name: Verify checkout matches this run
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Build APK and run Android tests
         env:
           JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2
           QUICKIES_VERSION_CODE: ${{ github.run_number }}
           QUICKIES_DEVELOPER_DIAGNOSTICS: ${{ github.ref == 'refs/heads/quickies-intelligence-diagnostics' }}
         run: ./gradlew --no-daemon --console=plain :app:assembleRelease :app:testDebugUnitTest
+      - name: Verify Intelligence features in diagnostic APK
+        if: github.ref == 'refs/heads/quickies-intelligence-diagnostics'
+        run: |
+          python3 - <<'PY'
+          import os
+          import zipfile
+
+          entries = (
+              "Lcom/example/ui/screens/ResearchWorkspaceKt;",
+              "Lcom/example/ui/screens/StrengthSelectorKt;",
+              "Lcom/example/ui/screens/DeveloperDiagnosticsKt;",
+              "Lcom/example/data/research/ModelDownloadWorker;",
+              "Choose AI strength", "Download all", "RSS & Application", "Radio & Audio",
+              os.environ["GITHUB_SHA"],
+          )
+          with zipfile.ZipFile("app/build/outputs/apk/release/app-release-unsigned.apk") as apk:
+              remaining = set(entries)
+              for name in apk.namelist():
+                  if name.startswith("classes") and name.endswith(".dex"):
+                      dex = apk.read(name)
+                      remaining = {entry for entry in remaining if entry.encode() + b"\0" not in dex}
+          if remaining:
+              raise SystemExit("Missing in packaged diagnostic APK: " + ", ".join(sorted(remaining)))
+          PY
       - name: Verify backend policy and Firestore rules
         run: |
           mkdir -p verification
@@ -88,7 +114,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: 22c00d3fb8bd1abd70483895a76b9352e4a2c8e7
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
@@ -98,6 +124,8 @@ jobs:
         with:
           name: android-build
           path: release-input
+      - name: Verify the APK was built from this commit
+        run: grep -Fx "Commit: $GITHUB_SHA" release-input/verification/build.txt
       - name: Install signing tools
         run: bash scripts/setup-android.sh signing
       - name: Sign APK and verify certificate
@@ -131,7 +159,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: 22c00d3fb8bd1abd70483895a76b9352e4a2c8e7
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
