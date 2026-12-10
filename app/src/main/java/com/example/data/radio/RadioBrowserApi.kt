@@ -14,16 +14,16 @@ import java.util.Locale
 class RadioBrowserApi {
     private val mirrors = listOf("de1", "nl1", "at1")
 
-    internal suspend fun searchStations(query: String, category: RadioCategory, filters: RadioFilters, offset: Int = 0): List<RadioStation> = supervisorScope {
+    internal suspend fun searchStations(query: String, category: RadioCategory, filters: RadioFilters): List<RadioStation> = supervisorScope {
         val fields = radioSearchFields(query, category, filters)
         val responses = fields.map { field ->
-            async { withTimeoutOrNull(14_000) { radioResult { searchMirrors(field, offset) } } }
+            async { withTimeoutOrNull(14_000) { radioResult { searchMirrors(field) } } }
         }.awaitAll()
         if (responses.all { it == null }) throw IOException("Radio Browser is unavailable")
         responses.filterNotNull().flatten().distinctBy { it.stationUuid }
     }
 
-    private suspend fun searchMirrors(filters: Map<String, String>, offset: Int): List<RadioStation> {
+    private suspend fun searchMirrors(filters: Map<String, String>): List<RadioStation> {
         var lastError: Exception? = null
         for (mirror in mirrors) {
             try {
@@ -32,7 +32,6 @@ class RadioBrowserApi {
                     .addQueryParameter("order", "votes")
                     .addQueryParameter("reverse", "true")
                     .addQueryParameter("limit", "60")
-                    .addQueryParameter("offset", offset.toString())
                 filters.forEach { (field, value) -> url.addQueryParameter(field, value) }
                 return parseStations(readRadioDocument(url.build().toString(), 768_000))
             } catch (cancelled: CancellationException) {

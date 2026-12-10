@@ -53,10 +53,6 @@ internal fun rememberCardResearch(article: Article, archive: List<Article>, admi
             visible = true
             return@launch
         }
-        if (tasks.store.askEveryTime) {
-            openWorkspace()
-            return@launch
-        }
         val model = tasks.defaultModel()
         if (model == null) {
             visible = true

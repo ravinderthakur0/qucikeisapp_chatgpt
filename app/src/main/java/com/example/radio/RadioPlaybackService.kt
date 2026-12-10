@@ -14,7 +14,6 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Build
 import android.os.IBinder
-import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.example.MainActivity
@@ -29,18 +28,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class RadioPlaybackService : Service() {
 
     private val playbackScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var streamJob: Job? = null
-    private var reconnectJob: Job? = null
-    private var stallJob: Job? = null
-    private var retries = 0
-    private var playingSince = 0L
-    private var playRequested = false
     private var mediaPlayer: MediaPlayer? = null
     private var currentStation: RadioStation? = null
     private var audioManager: AudioManager? = null
@@ -106,14 +99,8 @@ class RadioPlaybackService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun startStream(station: RadioStation, reconnecting: Boolean = false) {
-        if (!reconnecting) {
-            reconnectJob?.cancel()
-            retries = 0
-        }
+    private fun startStream(station: RadioStation) {
         streamJob?.cancel()
-        playRequested = true
-        playingSince = 0L
         currentStation = station
         releasePlayer()
         startForegroundSafe(buildNotification(station.name, isPlaying = false, buffering = true))
@@ -155,14 +142,11 @@ class RadioPlaybackService : Service() {
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .build()
             )
-            player.setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
             player.setDataSource(url)
             player.setOnPreparedListener { prepared ->
                 if (prepared === mediaPlayer) {
                     try {
-                        stallJob?.cancel()
                         prepared.start()
-                        playingSince = android.os.SystemClock.elapsedRealtime()
                         RadioPlaybackController.updateState {
                             it.copy(activeStation = station, playing = true, buffering = false, errorMessage = null)
                         }
@@ -172,61 +156,27 @@ class RadioPlaybackService : Service() {
                     }
                 }
             }
-            player.setOnCompletionListener { ended ->
-                if (ended === mediaPlayer) handleUnavailableStream(station, java.io.IOException("Live stream ended"))
-            }
             player.setOnErrorListener { failed, what, extra ->
                 if (failed === mediaPlayer) handleUnavailableStream(station, java.io.IOException("MediaPlayer $what/$extra"))
                 true
             }
             player.setOnInfoListener { reporting, what, _ ->
-                if (reporting === mediaPlayer && playRequested) {
+                if (reporting === mediaPlayer) {
                     when (what) {
-                        MediaPlayer.MEDIA_INFO_BUFFERING_START -> {
-                            RadioPlaybackController.updateState { it.copy(buffering = true) }
-                            watchStall(station, reporting)
-                        }
-                        MediaPlayer.MEDIA_INFO_BUFFERING_END -> {
-                            stallJob?.cancel()
-                            RadioPlaybackController.updateState { it.copy(buffering = false) }
-                        }
+                        MediaPlayer.MEDIA_INFO_BUFFERING_START -> RadioPlaybackController.updateState { it.copy(buffering = true) }
+                        MediaPlayer.MEDIA_INFO_BUFFERING_END -> RadioPlaybackController.updateState { it.copy(buffering = false) }
                     }
                 }
                 false
             }
             player.prepareAsync()
-            watchStall(station, player)
         } catch (failure: Exception) {
             handleUnavailableStream(station, failure)
         }
     }
 
-    private fun watchStall(station: RadioStation, player: MediaPlayer) {
-        stallJob?.cancel()
-        stallJob = playbackScope.launch {
-            delay(20_000)
-            if (player === mediaPlayer) handleUnavailableStream(station, java.io.IOException("Live stream timed out"))
-        }
-    }
-
     private fun handleUnavailableStream(station: RadioStation, failure: Exception) {
-        if (currentStation !== station || !playRequested) return
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (playingSince > 0L && now - playingSince >= 45_000L) retries = 0
-        playingSince = 0L
         releasePlayer()
-        if (retries < 3) {
-            val waitMs = 2_000L shl retries
-            retries++
-            RadioPlaybackController.updateState { it.copy(playing = false, buffering = true, errorMessage = null) }
-            updateNotification(station.name, isPlaying = false, buffering = true)
-            reconnectJob?.cancel()
-            reconnectJob = playbackScope.launch {
-                delay(waitMs)
-                if (currentStation === station) startStream(station, reconnecting = true)
-            }
-            return
-        }
         abandonAudioFocus()
         Log.w(TAG, "Failed to initialize stream for ${station.name}", failure)
         RadioPlaybackController.updateState {
@@ -237,9 +187,6 @@ class RadioPlaybackService : Service() {
     }
 
     private fun pausePlayback() {
-        playRequested = false
-        reconnectJob?.cancel()
-        stallJob?.cancel()
         val playback = RadioPlaybackController.state.value
         if (playback.buffering && !playback.playing) {
             streamJob?.cancel()
@@ -259,8 +206,6 @@ class RadioPlaybackService : Service() {
         if (!requestAudioFocus()) return
         try {
             mediaPlayer?.start()
-            playRequested = true
-            playingSince = android.os.SystemClock.elapsedRealtime()
             RadioPlaybackController.updateState { it.copy(playing = true, buffering = false, errorMessage = null) }
             updateNotification(station.name, isPlaying = true, buffering = false)
         } catch (_: Exception) {
@@ -269,8 +214,6 @@ class RadioPlaybackService : Service() {
     }
 
     private fun stopAndShutdown() {
-        playRequested = false
-        reconnectJob?.cancel()
         streamJob?.cancel()
         releasePlayer()
         abandonAudioFocus()
@@ -286,7 +229,6 @@ class RadioPlaybackService : Service() {
     }
 
     private fun releasePlayer() {
-        stallJob?.cancel()
         val player = mediaPlayer
         mediaPlayer = null
         runCatching { player?.release() }

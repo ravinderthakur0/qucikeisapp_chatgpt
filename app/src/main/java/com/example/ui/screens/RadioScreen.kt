@@ -99,11 +99,10 @@ internal fun RadioScreen(
     recentStations: List<RadioStation>,
     manualStations: List<RadioStation>,
     onQueryChange: (String) -> Unit,
-    onSelectCategory: (RadioCategory) -> Unit,
+    onSelectCategory: (RadioCategory, String) -> Unit,
     onSelectFavoritesOnly: (Boolean) -> Unit,
     onChangeFilters: (RadioFilters) -> Unit,
     onRetryDirectory: () -> Unit,
-    onLoadMore: () -> Unit,
     onPlayStation: (RadioStation) -> Unit,
     onToggleFavorite: (RadioStation) -> Unit,
     onSaveStation: (String?, String, String, String, String) -> Boolean,
@@ -136,7 +135,7 @@ internal fun RadioScreen(
     BackHandler(enabled = favoritesOnly, onBack = backToDirectory)
     val favoriteIds = remember(favoriteStations) { favoriteStations.map { it.stationUuid }.toSet() }
     val favoriteUrls = remember(favoriteStations) { favoriteStations.map { it.streamUrl }.toSet() }
-    val matchingManual = manualStations.filter { filters.matches(it) && matchesRadio(it, query, RadioCategory.POPULAR) && matchesRadio(it, "", category) }
+    val matchingManual = manualStations.filter { filters.matches(it) && matchesRadio(it, query, RadioCategory.POPULAR) }
     val recent = if (category == RadioCategory.POPULAR && query.isBlank()) recentStations.filter(filters::matches) else emptyList()
     val groups = if (favoritesOnly) {
         listOf("Favourites" to favoriteStations.filter { matchesRadio(it, query, RadioCategory.POPULAR) })
@@ -179,7 +178,7 @@ internal fun RadioScreen(
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(end = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 RadioCategory.entries.filter { it in setOf(RadioCategory.POPULAR, RadioCategory.NEWS, RadioCategory.MUSIC, RadioCategory.TALK) }.forEach { option ->
-                    FilterChip(!favoritesOnly && category == option, { onSelectCategory(option) }, { Text(option.title) })
+                    FilterChip(!favoritesOnly && category == option, { onSelectCategory(option, "") }, { Text(option.title) })
                 }
             }
         }
@@ -200,15 +199,11 @@ internal fun RadioScreen(
                 IconButton(onDismissPlaybackError) { Icon(Icons.Outlined.Close, "Dismiss playback error") }
             }
         }
-        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-        var shown by remember(query, category, filters, favoritesOnly) { mutableStateOf(30) }
-        LaunchedEffect(query, category, filters, favoritesOnly) { listState.scrollToItem(0) }
-        LazyColumn(state = listState, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
+        LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
             val seenIds = mutableSetOf<String>()
             val seenUrls = mutableSetOf<String>()
             groups.forEach { (title, stations) ->
-                val visibleStations = if (stations === directoryState.stations) stations.take(shown) else stations
-                val distinct = visibleStations.filter { station ->
+                val distinct = stations.filter { station ->
                     station.stationUuid !in seenIds && station.streamUrl !in seenUrls &&
                         seenIds.add(station.stationUuid) && seenUrls.add(station.streamUrl)
                 }
@@ -225,20 +220,6 @@ internal fun RadioScreen(
                             { editorId = station.stationUuid }, { deleteId = station.stationUuid })
                     }
                 }
-            }
-            if (!favoritesOnly && shown < directoryState.stations.size) item(key = "more_stations_$shown") {
-                val currentLimit = shown
-                LaunchedEffect(currentLimit) {
-                    kotlinx.coroutines.delay(150)
-                    if (shown == currentLimit) shown += 30
-                }
-            } else if (!favoritesOnly && directoryState.nextPage != null) item(key = "directory_page_${directoryState.nextPage}") {
-                LaunchedEffect(directoryState.nextPage) { if (!directoryState.pagingError) onLoadMore() }
-                if (directoryState.loadingMore) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
-                if (directoryState.pagingError) TextButton(onLoadMore) { Text("Retry loading more stations") }
-            } else if (seenIds.isNotEmpty() && (favoritesOnly || !directoryState.loading)) item(key = "station_list_end") {
-                Text("End of list", Modifier.padding(vertical = 14.dp), style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (!favoritesOnly && directoryState.error != null) item {
                 Text(directoryState.error, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
@@ -376,7 +357,7 @@ private fun ManualStationDialog(
                     singleLine = true, enabled = !checking)
                 if (checking) LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (verification == false) Text("Playback could not be verified. Check the stream address and try again.",
+                if (verification == false) Text("Playback could not be verified. You can still save and retry later.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
@@ -385,9 +366,13 @@ private fun ManualStationDialog(
                 val address = validRadioUrl(url)
                 when {
                     address == null -> error = "Enter a valid HTTPS URL without a username or password."
-                    else -> { error = null; verification = null; checkingUrl = address }
+                    verification == false -> {
+                        if (onSave(station?.stationUuid, name, address, language, country)) onDismiss()
+                        else error = "The station could not be saved."
+                    }
+                    else -> { error = null; checkingUrl = address }
                 }
-            }) { Text(if (verification == false) "Retry verification" else "Verify and save") }
+            }) { Text(if (verification == false) "Save anyway" else "Verify and save") }
         },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } }
     )

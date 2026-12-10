@@ -304,7 +304,6 @@ fun QuickiesAppShell(
                         onSelectFavoritesOnly = { viewModel.toggleRadioFavoritesFilter(it) },
                         onChangeFilters = viewModel::setRadioFilters,
                         onRetryDirectory = { viewModel.reloadRadioStations() },
-                        onLoadMore = viewModel::loadMoreRadioStations,
                         onPlayStation = { startStationWithNotificationCheck(it) },
                         onToggleFavorite = viewModel::toggleFavoriteStation,
                         onSaveStation = viewModel::saveManualStation,
