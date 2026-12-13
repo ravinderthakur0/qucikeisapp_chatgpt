@@ -29,13 +29,28 @@ jobs:
           cache: npm
       - name: Install Android SDK packages
         run: bash scripts/setup-android.sh
-      - name: Restore optional Firebase client configuration
+      - name: Restore Firebase Android client configuration
         env:
           FIREBASE_ANDROID_CONFIG_B64: ${{ secrets.FIREBASE_ANDROID_CONFIG_B64 }}
         run: |
-          if [[ -n "$FIREBASE_ANDROID_CONFIG_B64" ]]; then
+          if [[ -z "$FIREBASE_ANDROID_CONFIG_B64" ]]; then
+            case "$GITHUB_REF" in
+              refs/heads/main|refs/heads/quickies-production-upgrade)
+                echo "::error::The production build needs FIREBASE_ANDROID_CONFIG_B64"
+                exit 1
+                ;;
+            esac
+          else
             umask 077
             printf '%s' "$FIREBASE_ANDROID_CONFIG_B64" | base64 --decode > app/google-services.json
+            python3 - <<'PY'
+          import json
+          with open("app/google-services.json", encoding="utf-8") as config_file:
+              config = json.load(config_file)
+          assert config["project_info"]["project_id"] == "quickiesnewsapp"
+          assert any(client["client_info"]["android_client_info"]["package_name"] ==
+                     "com.aistudio.quickiesnews.krxvpz" for client in config["client"])
+          PY
           fi
       - name: Verify checkout matches this run
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
