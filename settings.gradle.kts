@@ -7,6 +7,13 @@ pluginManagement {
         includeGroupByRegex("androidx.*")
       }
     }
+    maven {
+      url = uri("https://maven-central.storage-download.googleapis.com/maven2")
+      content {
+        includeGroupByRegex("org\\.jetbrains\\.kotlin(\\..*)?")
+        includeGroup("com.google.devtools.ksp")
+      }
+    }
     mavenCentral()
     gradlePluginPortal()
   }
