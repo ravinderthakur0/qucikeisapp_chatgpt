@@ -56,7 +56,7 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Build APK and run Android tests
         env:
-          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
           QUICKIES_VERSION_CODE: ${{ github.run_number }}
           QUICKIES_DEVELOPER_DIAGNOSTICS: 'true'
         run: ./gradlew --no-daemon --console=plain :app:assembleRelease :app:testDebugUnitTest
