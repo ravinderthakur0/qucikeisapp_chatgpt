@@ -8,7 +8,7 @@ import {
   runTransaction, serverTimestamp, setDoc, updateDoc,
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import { categories, checkFeed, loadImage, publicHttps, regions, requiredText } from "./validation.mjs";
-import { loadWorkbookLibrary, makeFeedWorkbook, mergeWorkbookFeeds, parseFeedWorkbook } from "./feed-workbook.mjs";
+import { countryForRegion, feedAreas, feedCategories, feedRegions, loadWorkbookLibrary, makeFeedWorkbook, mergeWorkbookFeeds, parseFeedWorkbook } from "./feed-workbook.mjs";
 
 const project = "quickiesnewsapp";
 const database = "ai-studio-android-quickies-bfc94563-431e-4789-b1a4-e04417eac82a";
@@ -102,8 +102,8 @@ const dateString = (value) => value ? new Date(value - new Date(value).getTimezo
 async function loadPanel() {
   const ticket = ++view;
   const kind = contentKinds[panel];
-  const regionNeeded = Boolean(kind) || panel === "local";
-  const list = Boolean(kind) || ["feeds", "local", "radio"].includes(panel);
+  const regionNeeded = Boolean(kind);
+  const list = Boolean(kind) || ["feeds", "radio"].includes(panel);
   byId("panel-title").textContent = panels.find((button) => button.dataset.panel === panel).textContent;
   byId("region-label").hidden = !regionNeeded;
   byId("search-label").hidden = !list;
@@ -111,7 +111,7 @@ async function loadPanel() {
   results.replaceChildren();
   search.oninput = null;
   message("Loading…");
-  if (panel === "feeds" || panel === "local") await showFeeds(ticket, panel === "feeds" ? national : area.value);
+  if (panel === "feeds") await showFeeds(ticket);
   else if (kind) await showContent(ticket, area.value, kind);
   else if (panel === "radio") await showRadio(ticket);
   else if (panel === "analytics") {
@@ -152,12 +152,14 @@ function workbookControls(ticket) {
     if (!parsed) return;
     const entries = parsed;
     const result = await runTransaction(db, async transaction => {
-      const snapshots = await Promise.all(allAreas.map(([code]) => transaction.get(feedRef(code))));
-      const groups = new Map(allAreas.map(([code], index) =>
+      const requested = new Set(entries.map(row => row.region));
+      const areas = feedAreas.filter(([code]) => requested.has(code));
+      const snapshots = await Promise.all(areas.map(([code]) => transaction.get(feedRef(code))));
+      const groups = new Map(areas.map(([code], index) =>
         [code, snapshots[index].data()?.sources ?? sourceFallback(code)]));
       const merged = mergeWorkbookFeeds(groups, entries);
       for (const code of merged.affected) {
-        const index = allAreas.findIndex(([candidate]) => candidate === code);
+        const index = areas.findIndex(([candidate]) => candidate === code);
         const data = snapshots[index].data();
         transaction.set(feedRef(code), code === national
           ? { sources: merged.next.get(code) }
@@ -196,21 +198,20 @@ function workbookControls(ticket) {
   };
   controls.append(action("Download RSS Excel", async () => {
     const [xlsx, snapshots] = await Promise.all([
-      loadWorkbookLibrary(), Promise.all(allAreas.map(([code]) => getDoc(feedRef(code)))),
+      loadWorkbookLibrary(), Promise.all(feedAreas.map(([code]) => getDoc(feedRef(code)))),
     ]);
-    const groups = new Map(allAreas.map(([code], index) =>
+    const groups = new Map(feedAreas.map(([code], index) =>
       [code, snapshots[index].data()?.sources ?? sourceFallback(code)]));
     xlsx.writeFile(makeFeedWorkbook(xlsx, groups), "Quickies-RSS-Feeds.xlsx", { bookType: "xlsx", compression: true });
   }), label, apply, note);
   return controls;
 }
 
-async function showFeeds(ticket, region) {
-  const ref = feedRef(region);
-  const snapshot = await getDoc(ref);
+async function showFeeds(ticket) {
+  const snapshots = await Promise.all(feedAreas.map(([code]) => getDoc(feedRef(code))));
   if (ticket !== view) return;
-  const fallback = sourceFallback(region);
-  const entries = snapshot.data()?.sources ?? fallback;
+  const entries = feedAreas.flatMap(([code], index) =>
+    (snapshots[index].data()?.sources ?? sourceFallback(code)).map(feed => ({ ...feed, coverage: code })));
   function formFor(item = {}) {
     let checkedUrl = item.validation || item.enabled ? item.url : null;
     let validation = item.validation ?? "";
@@ -218,18 +219,23 @@ async function showFeeds(ticket, region) {
     const form = editForm([
       field("publisher", "Publisher", "text", { required: true, maxLength: 120, value: item.publisher ?? "" }),
       field("url", "Feed URL", "url", { required: true, maxLength: 1000, value: item.url ?? "" }),
-      ...(region === national ? [] : [field("city", "City subcategory (optional)", "text", { maxLength: 100, value: item.city ?? "" })]),
-      field("category", "News category", categoryChoices),
+      field("coverage", "Country or region", feedAreas),
+      field("city", "City subcategory (optional)", "text", { maxLength: 100, value: item.city ?? "" }),
+      field("category", "News category", feedCategories.map(category => [category, category])),
       field("enabled", "Enabled", "checkbox", { checked: item.enabled ?? false }),
       upload,
     ], item.id, async (values) => {
       const url = publicHttps(values.get("url"));
+      const region = values.get("coverage");
+      const ref = feedRef(region);
+      const fallback = sourceFallback(region);
       const enabled = values.has("enabled");
       if (enabled && checkedUrl !== url) throw new Error("Test this URL and confirm the publisher and coverage before enabling.");
       const id = item.id ?? crypto.randomUUID();
       const entry = { id, url, publisher: requiredText(values.get("publisher"), 120), category: values.get("category"),
-        enabled, priority: item.priority ?? 50, region: region === national ? "Canada" : regions[region],
-        city: region === national ? "" : String(values.get("city") ?? "").trim(),
+        enabled, priority: item.priority ?? 50, region: feedRegions[region] ?? countryForRegion(region),
+        country: countryForRegion(region),
+        city: feedRegions[region] ? String(values.get("city") ?? "").trim() : "",
         validation: checkedUrl === url ? validation : "" };
       if (entry.city.length > 100) throw new Error("Keep the city name to 100 characters.");
       await changeList(ref, "sources", (items) => {
@@ -252,25 +258,30 @@ async function showFeeds(ticket, region) {
       action("Clear form", () => formFor()),
     ]);
     form.elements.category.value = item.category ?? "Canada";
+    form.elements.coverage.value = item.coverage ?? national;
+    if (item.id) {
+      form.elements.coverage.disabled = true;
+      const coverage = el("input");
+      coverage.type = "hidden";
+      coverage.name = "coverage";
+      coverage.value = item.coverage;
+      form.append(coverage);
+    }
   }
   formFor();
-  const cityChoices = [...new Set(entries.map(entry => entry.city).filter(Boolean))].sort((a, b) => a.localeCompare(b, "en-CA"));
-  const cityFilter = field("city-filter", "City subcategory", [["", "All cities"], ...cityChoices.map(city => [city, city])]);
-  const selectedCity = cityFilter.querySelector("select");
-  const draw = () => listTable(entries.filter(item => !selectedCity.value || item.city === selectedCity.value).map((item) => ({
-    values: [item.publisher, item.url, ...(region === national ? [] : [item.city || "Province or territory wide"]), item.category, item.enabled ? "Enabled" : "Disabled", item.validation || "No recorded test"],
+  const draw = () => listTable(entries.map((item) => ({
+    values: [item.publisher, countryForRegion(item.coverage), feedRegions[item.coverage] ?? "Nationwide",
+      item.city ?? "", item.url, item.category, item.enabled ? "Enabled" : "Disabled", item.validation || "No recorded test"],
     buttons: () => [
       action("Edit", () => formFor(item)),
       action("Remove", async () => {
         if (!confirm("Remove this feed from the catalogue?")) return;
-        await changeList(ref, "sources", (items) => items.filter((entry) => entry.id !== item.id), fallback);
+        await changeList(feedRef(item.coverage), "sources", (items) => items.filter((entry) => entry.id !== item.id), sourceFallback(item.coverage));
         await loadPanel();
       }),
     ],
-  })), ["Publisher", "Feed URL", ...(region === national ? [] : ["City subcategory"]), "News category", "Status", "Validation", "Actions"]);
+  })), ["Publisher", "Country", "Region", "City", "Feed URL", "News category", "Status", "Validation", "Actions"]);
   editor.prepend(workbookControls(ticket), el("p", entries.length + " configured · " + entries.filter((entry) => entry.enabled).length + " enabled"));
-  if (region !== national && cityChoices.length) editor.append(cityFilter);
-  selectedCity.onchange = draw;
   search.oninput = draw;
   draw();
 }
@@ -359,10 +370,24 @@ async function showSettings(ticket, prompts) {
   const snapshot = await getDoc(ref);
   if (ticket !== view) return;
   const current = snapshot.data() ?? {};
-  if (prompts) editor.append(el("p", "This shared default applies to ChatGPT, Perplexity and Grok. Personal instructions are stored on the reader’s device."));
-  const fields = prompts ? [
-    field("masterPrompt", "Default research instructions", "textarea", { maxLength: 6000, value: current.masterPrompt ?? "" }),
-  ] : [
+  let promptFields = [];
+  const promptKeys = ["shared", "ChatGPT", "Perplexity", "Grok"];
+  if (prompts) {
+    const response = await fetch(new URL("./default-research.json", import.meta.url));
+    if (!response.ok) throw new Error("Could not load the shipped research prompts.");
+    const defaults = await response.json();
+    if (ticket !== view) return;
+    let saved;
+    try { saved = JSON.parse(current.masterPrompt ?? ""); } catch { saved = null; }
+    if (saved?.version !== 2) {
+      saved = current.masterPrompt ? { shared: defaults.shared + "\n\nEditorial formatting: " + current.masterPrompt } : {};
+    }
+    promptFields = promptKeys.map(key => field(key, key === "shared" ? "Shared research instructions" : key,
+      "textarea", { maxLength: key === "shared" ? 3500 : 650, value: saved[key] || defaults[key] }));
+    editor.append(el("p", defaults.evidence));
+  }
+  const fields = prompts ? promptFields : [
+    field("adsEnabled", "Enable AdMob native ads", "checkbox", { checked: current.adsEnabled ?? true }),
     field("sponsorshipsEnabled", "Enable sponsored cards", "checkbox", { checked: current.sponsorshipsEnabled ?? false }),
     field("adFrequency", "News cards between placements", "number", { required: true, min: 3, max: 30, value: current.adFrequency ?? 6 }),
     field("activeRefreshMinutes", "Foreground RSS refresh interval (minutes)", "number", { required: true, min: 5, max: 120, value: current.activeRefreshMinutes ?? 15 }),
@@ -370,7 +395,8 @@ async function showSettings(ticket, prompts) {
   editForm(fields, true, async (data) => {
     await runTransaction(db, async (transaction) => {
       const previous = (await transaction.get(ref)).data();
-      const changes = prompts ? { masterPrompt: data.get("masterPrompt").trim(), masterPromptVersion: Math.min(10000, (previous?.masterPromptVersion ?? 0) + 1) } : {
+      const changes = prompts ? { masterPrompt: JSON.stringify({ version: 2, ...Object.fromEntries(promptKeys.map(key => [key, data.get(key).trim()])) }), masterPromptVersion: Math.min(10000, (previous?.masterPromptVersion ?? 0) + 1) } : {
+        adsEnabled: data.has("adsEnabled"),
         sponsorshipsEnabled: data.has("sponsorshipsEnabled"),
         activeRefreshMinutes: Number(data.get("activeRefreshMinutes")), adFrequency: Number(data.get("adFrequency")),
       };
@@ -440,7 +466,7 @@ try {
     button.onclick = () => {
       panel = button.dataset.panel;
       panels.forEach((entry) => entry.setAttribute("aria-pressed", String(entry === button)));
-      options(area, panel === "local" ? Object.entries(regions) : allAreas);
+      options(area, allAreas);
       search.value = "";
       loadPanel().catch(report);
     };

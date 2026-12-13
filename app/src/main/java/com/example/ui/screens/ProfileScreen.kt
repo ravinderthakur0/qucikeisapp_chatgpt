@@ -199,6 +199,7 @@ internal fun ProfileScreen(
     onToggleCardTheme: () -> Unit,
     isRefreshingFeed: Boolean,
     onRefreshFeed: () -> Unit,
+    onChooseRegion: () -> Unit,
     onRemoveSaved: (Article) -> Unit,
     onOpenDetails: (Article) -> Unit,
     modifier: Modifier = Modifier
@@ -323,6 +324,7 @@ internal fun ProfileScreen(
                 item { ProfileEntry("Preferences", Icons.Outlined.Settings) { page = ProfilePage.PREFERENCES } }
             }
             ProfilePage.PREFERENCES -> {
+                item { TextButton(onClick = onChooseRegion) { Text("Change local news region", color = QuickiesChromeOnPrimary) } }
                 item {
                     TextButton(onClick = onRefreshFeed, enabled = !isRefreshingFeed,
                         modifier = Modifier.fillMaxWidth()) {

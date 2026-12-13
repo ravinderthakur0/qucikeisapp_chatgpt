@@ -41,8 +41,17 @@ service cloud.firestore {
         request.auth.token.email_verified == true && request.auth.token.firebase.sign_in_provider == "google.com";
     }
 
+    function isUsState(region) {
+      return region.matches('US-(AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)');
+    }
+
+    function isLocalRssConfig(id) {
+      return id.matches('local-(AB|BC|MB|NB|NL|NS|ON|PE|QC|SK|NT|NU|YT|US)') ||
+        (id.matches('local-US-[A-Z]{2}') && isUsState(id.split('local-')[1]));
+    }
+
     function isReaderRegion(region) {
-      return region in ["national", "AB", "BC", "MB", "NB", "NL", "NS", "ON", "PE", "QC", "SK", "NT", "NU", "YT"];
+      return region in ["national", "AB", "BC", "MB", "NB", "NL", "NS", "ON", "PE", "QC", "SK", "NT", "NU", "YT"] || isUsState(region);
     }
 
     function hasPublicHttps(url) {
@@ -256,9 +265,9 @@ service cloud.firestore {
     }
 
     match /public_config/{configId} {
-      allow get: if configId in ['editorial', 'rss', 'radio'] || configId.matches('local-(AB|BC|MB|NB|NL|NS|ON|PE|QC|SK|NT|NU|YT)');
+      allow get: if configId in ['editorial', 'rss', 'radio'] || isLocalRssConfig(configId);
       allow create, update: if isPortalAdmin() && (
-        (configId.matches('local-(AB|BC|MB|NB|NL|NS|ON|PE|QC|SK|NT|NU|YT)') &&
+        (isLocalRssConfig(configId) &&
           incoming().keys().hasOnly(['sources', 'revision']) && incoming().sources is list && incoming().sources.size() <= 32 &&
           incoming().revision is int && incoming().revision > 0) ||
         (configId == 'radio' && incoming().keys().hasOnly(['stations', 'revision']) && incoming().stations is list &&

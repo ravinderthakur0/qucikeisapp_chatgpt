@@ -179,6 +179,7 @@ object RssCategorizer {
 
     fun normalizeCategory(raw: String): String {
         val trimmed = raw.trim()
+        if (trimmed.equals("US", ignoreCase = true)) return "US"
         if (trimmed.equals("Business", ignoreCase = true)) return "Finance"
         return QuickiesConstants.ARTICLE_CATEGORIES.firstOrNull {
             it.equals(trimmed, ignoreCase = true)

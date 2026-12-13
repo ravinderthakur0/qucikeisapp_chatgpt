@@ -57,7 +57,7 @@ fun rememberAdConsent(enabled: Boolean): State<Boolean> {
     val activity = LocalContext.current as? Activity
     val allowed = remember(activity, enabled) { mutableStateOf(false) }
     LaunchedEffect(activity, enabled) {
-        if (activity == null || !enabled || !BuildConfig.DEBUG) return@LaunchedEffect
+        if (activity == null || !enabled) return@LaunchedEffect
         val info = UserMessagingPlatform.getConsentInformation(activity)
         info.requestConsentInfoUpdate(
             activity, ConsentRequestParameters.Builder().build(),
@@ -80,12 +80,10 @@ fun showAdPrivacyOptions(activity: Activity) {
     }
 }
 
-suspend fun loadTestNativeAd(context: Context): NativeAd? = suspendCancellableCoroutine { continuation ->
-    if (!BuildConfig.DEBUG) {
-        continuation.resume(null)
-        return@suspendCancellableCoroutine
-    }
-    AdLoader.Builder(context, "ca-app-pub-3940256099942544/2247696110")
+suspend fun loadNativeFeedAd(context: Context): NativeAd? = suspendCancellableCoroutine { continuation ->
+    val adUnit = if (BuildConfig.DEBUG) "ca-app-pub-3940256099942544/2247696110"
+        else "ca-app-pub-7539401624128726/4267008795"
+    AdLoader.Builder(context, adUnit)
         .forNativeAd { ad ->
             if (!continuation.isActive || ad.mediaContent == null || ad.mediaContent?.hasVideoContent() == true || ad.headline.isNullOrBlank()) {
                 ad.destroy()

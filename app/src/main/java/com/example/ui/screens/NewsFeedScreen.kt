@@ -39,7 +39,7 @@ import androidx.compose.runtime.LaunchedEffect
 import com.example.ui.components.NewsFeedItem
 import com.example.ui.components.NativeAdvertisementCard
 import com.example.ui.components.adInsertionAnchors
-import com.example.ui.components.loadTestNativeAd
+import com.example.ui.components.loadNativeFeedAd
 import com.google.android.gms.ads.nativead.NativeAd
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -171,7 +171,7 @@ fun NewsFeedScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = topic,
+                        text = if (topic == "Local") localRegionName ?: topic else topic,
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontSize = 14.5.sp,
                             color = lerp(Color(0xFF9EA6B2), Color(0xFFFF4D57), emphasis),
@@ -279,7 +279,6 @@ fun NewsFeedScreen(
 
 
                         Column(Modifier.fillMaxSize()) {
-                        if (topic == "Local") TextButton(onChooseRegion) { Text(localRegionName ?: "Choose province or territory") }
                         Box(Modifier.weight(1f)) {
                         if (clusters.isEmpty()) {
                             Column(
@@ -297,12 +296,12 @@ fun NewsFeedScreen(
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Text(
-                                    text = if (topic == "Local") "No local stories available" else "No stories in " + topic + " yet",
+                                    text = if (topic == "Local" && localRegionName == null) "Local news" else if (topic == "Local") "No local stories available" else "No stories in " + topic + " yet",
                                     style = MaterialTheme.typography.headlineSmall.copy(color = QuickiesChromeOnPrimary)
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = if (topic == "Local") "Choose a region to see available local stories." else "Swipe left or right for another topic, or refresh feeds.",
+                                    text = if (topic == "Local") if (localRegionName == null) "Find stories near you in Canada and the U.S." else "Check back for more stories from this region." else "Swipe left or right for another topic, or refresh feeds.",
                                     style = MaterialTheme.typography.bodyMedium.copy(color = QuickiesChromeMuted)
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
@@ -310,7 +309,9 @@ fun NewsFeedScreen(
                                     TextButton(onClick = { onSelectCategory("My Feed") }) {
                                         Text("Show My Feed", color = MapleCrimson)
                                     }
-                                    TextButton(onClick = onRefreshFeed) {
+                                    if (topic == "Local" && localRegionName == null) {
+                                        androidx.compose.material3.Button(onClick = onChooseRegion) { Text("Use my location") }
+                                    } else TextButton(onClick = onRefreshFeed) {
                                         Text("Refresh", color = QuickiesChromeOnPrimary)
                                     }
                                 }
@@ -341,7 +342,7 @@ fun NewsFeedScreen(
                             }
                             val storyIndex = clusters.indexOfFirst { it.clusterId == pageKey }
                             LaunchedEffect(storyIndex, clusters.size, topicPage == horizontalPagerState.settledPage) {
-                                if (topic != "Local" && topicPage == horizontalPagerState.settledPage &&
+                                if (topicPage == horizontalPagerState.settledPage &&
                                     storyIndex >= (clusters.size - 3).coerceAtLeast(0)) onNearEnd()
                             }
                             val anchorIndex = anchors.indexOfFirst { anchor ->
@@ -352,7 +353,7 @@ fun NewsFeedScreen(
                             }
                             LaunchedEffect(adEnabled, nearSlot, topicPage == horizontalPagerState.settledPage) {
                                 if (adEnabled && nearSlot != null && nearSlot !in sponsoredSlots && topicPage == horizontalPagerState.settledPage && attempted.add(nearSlot)) {
-                                    val ad = loadTestNativeAd(context)
+                                    val ad = loadNativeFeedAd(context)
                                     if (ad != null) {
                                         if (ads.size >= 2) {
                                             val oldest = ads.keys.minByOrNull { key -> clusters.indexOfFirst { it.clusterId == key } }
@@ -372,83 +373,85 @@ fun NewsFeedScreen(
                                 )
                             )
 
-                            VerticalPager(
-                                state = verticalPagerState,
-                                beyondViewportPageCount = 1,
-                                flingBehavior = snappyVerticalFling,
-                                key = { idx -> items[idx].key },
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .testTag("news_vertical_pager")
-                            ) { page ->
-                                val item = items.getOrNull(page) ?: return@VerticalPager
-                                if (item is NewsFeedItem.Advertisement) {
-                                    NativeAdvertisementCard(item.ad, darkCardTheme)
-                                    return@VerticalPager
-                                }
-                                if (item is NewsFeedItem.Sponsored) {
-                                    StoryReadingCard(StoryCluster(item.key, item.article), darkCardTheme, false,
-                                        onToggleSave = {}, onOpenDetails = {}, enabledProviders = emptyList(), sponsoredCard = true)
-                                    return@VerticalPager
-                                }
-                                val cluster = (item as NewsFeedItem.Editorial).story
-                                val lead = cluster.leadArticle
-                                val isSaved = lead.id in savedArticleIds || lead.originalUrl in savedArticleIds
-                                val image = lead.imageUrl
-                                LaunchedEffect(image) {
-                                    if (image != null && photos[image] == null) {
-                                        val first = context.imageLoader.execute(storyPhotoRequest(context, image, 0))
-                                        val loaded = if (first is ErrorResult) {
-                                            delay(250)
-                                            context.imageLoader.execute(storyPhotoRequest(context, image, 1))
-                                        } else first
-                                        val drawable = (loaded as? SuccessResult)?.drawable
-                                        photos[image] = drawable != null && drawable.intrinsicWidth >= 160 &&
-                                            drawable.intrinsicHeight >= 100
+                            FeedEdgeEffect(verticalPagerState, items.lastOrNull()?.key, onRefreshFeed) {
+                                VerticalPager(
+                                    state = verticalPagerState,
+                                    beyondViewportPageCount = 1,
+                                    flingBehavior = snappyVerticalFling,
+                                    key = { idx -> items[idx].key },
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .testTag("news_vertical_pager")
+                                ) { page ->
+                                    val item = items.getOrNull(page) ?: return@VerticalPager
+                                    if (item is NewsFeedItem.Advertisement) {
+                                        NativeAdvertisementCard(item.ad, darkCardTheme)
+                                        return@VerticalPager
                                     }
-                                }
-                                if (image != null && photos[image] == true) {
-                                    val signal by rememberUpdatedState(onSignal)
-                                    val visible = topicPage == horizontalPagerState.settledPage &&
-                                        page == verticalPagerState.settledPage && !verticalPagerState.isScrollInProgress
-                                    LaunchedEffect(lead.id, visible, lifecycle) {
-                                        if (!visible) return@LaunchedEffect
-                                        var started = 0L
-                                        var activeMs = 0L
-                                        try {
-                                            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                                                started = android.os.SystemClock.elapsedRealtime()
-                                                try {
-                                                    delay((10_000 - activeMs).coerceAtLeast(0))
-                                                    signal(lead, "view")
-                                                    delay((20_000 - activeMs - (android.os.SystemClock.elapsedRealtime() - started)).coerceAtLeast(0))
-                                                    signal(lead, "read20")
-                                                } finally {
-                                                    activeMs += android.os.SystemClock.elapsedRealtime() - started
-                                                }
-                                            }
-                                        } finally {
-                                            if (activeMs in 1..1_999) signal(lead, "skip")
+                                    if (item is NewsFeedItem.Sponsored) {
+                                        StoryReadingCard(StoryCluster(item.key, item.article), darkCardTheme, false,
+                                            onToggleSave = {}, onOpenDetails = {}, enabledProviders = emptyList(), sponsoredCard = true)
+                                        return@VerticalPager
+                                    }
+                                    val cluster = (item as NewsFeedItem.Editorial).story
+                                    val lead = cluster.leadArticle
+                                    val isSaved = lead.id in savedArticleIds || lead.originalUrl in savedArticleIds
+                                    val image = lead.imageUrl
+                                    LaunchedEffect(image) {
+                                        if (image != null && photos[image] == null) {
+                                            val first = context.imageLoader.execute(storyPhotoRequest(context, image, 0))
+                                            val loaded = if (first is ErrorResult) {
+                                                delay(250)
+                                                context.imageLoader.execute(storyPhotoRequest(context, image, 1))
+                                            } else first
+                                            val drawable = (loaded as? SuccessResult)?.drawable
+                                            photos[image] = drawable != null && drawable.intrinsicWidth >= 160 &&
+                                                drawable.intrinsicHeight >= 100
                                         }
                                     }
-                                    StoryReadingCard(
-                                        cluster = cluster,
-                                        animateAi = visible && !horizontalPagerState.isScrollInProgress,
-                                        darkCard = darkCardTheme,
-                                        isSaved = isSaved,
-                                        customPrompt = customPrompt,
-                                        masterPrompt = masterPrompt,
-                                        enabledProviders = providers,
-                                        onReadOriginal = { onSignal(lead, "original") },
-                                        onShare = { onSignal(lead, "share") },
-                                        onNotInterested = { onSignal(lead, "hide") },
-                                        onToggleSave = { onToggleSave(lead) },
-                                        onOpenDetails = { onOpenDetails(cluster, null) },
-                                        onOpenAllSources = { onOpenDetails(cluster, StoryDetailOption.ALL_SOURCES) }
-                                    )
-                                } else {
-                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        CircularProgressIndicator(color = MapleCrimson)
+                                    if (image != null && photos[image] == true) {
+                                        val signal by rememberUpdatedState(onSignal)
+                                        val visible = topicPage == horizontalPagerState.settledPage &&
+                                            page == verticalPagerState.settledPage && !verticalPagerState.isScrollInProgress
+                                        LaunchedEffect(lead.id, visible, lifecycle) {
+                                            if (!visible) return@LaunchedEffect
+                                            var started = 0L
+                                            var activeMs = 0L
+                                            try {
+                                                lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                                                    started = android.os.SystemClock.elapsedRealtime()
+                                                    try {
+                                                        delay((10_000 - activeMs).coerceAtLeast(0))
+                                                        signal(lead, "view")
+                                                        delay((20_000 - activeMs - (android.os.SystemClock.elapsedRealtime() - started)).coerceAtLeast(0))
+                                                        signal(lead, "read20")
+                                                    } finally {
+                                                        activeMs += android.os.SystemClock.elapsedRealtime() - started
+                                                    }
+                                                }
+                                            } finally {
+                                                if (activeMs in 1..1_999) signal(lead, "skip")
+                                            }
+                                        }
+                                        StoryReadingCard(
+                                            cluster = cluster,
+                                            animateAi = visible && !horizontalPagerState.isScrollInProgress,
+                                            darkCard = darkCardTheme,
+                                            isSaved = isSaved,
+                                            customPrompt = customPrompt,
+                                            masterPrompt = masterPrompt,
+                                            enabledProviders = providers,
+                                            onReadOriginal = { onSignal(lead, "original") },
+                                            onShare = { onSignal(lead, "share") },
+                                            onNotInterested = { onSignal(lead, "hide") },
+                                            onToggleSave = { onToggleSave(lead) },
+                                            onOpenDetails = { onOpenDetails(cluster, null) },
+                                            onOpenAllSources = { onOpenDetails(cluster, StoryDetailOption.ALL_SOURCES) }
+                                        )
+                                    } else {
+                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            CircularProgressIndicator(color = MapleCrimson)
+                                        }
                                     }
                                 }
                             }

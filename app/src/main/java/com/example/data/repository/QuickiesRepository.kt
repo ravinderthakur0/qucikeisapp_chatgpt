@@ -31,7 +31,7 @@ import com.example.model.AppConfig
 import com.example.model.publicEditorial
 import com.example.model.readPublicEditorial
 import com.example.data.radio.LocalRadioStations
-import com.example.model.CanadianRegion
+import com.example.model.NewsRegion
 import com.example.model.Article
 import com.example.model.FavoriteStation
 import com.example.model.QuickiesConstants
@@ -245,14 +245,14 @@ class QuickiesRepository(
         preferences?.edit()?.putStringSet("dismissed_announcements", recent)?.apply()
     }
 
-    fun selectedRegion(): CanadianRegion? = CanadianRegion.fromArea(preferences?.getString("local_region", null))
+    fun selectedRegion(): NewsRegion? = NewsRegion.fromSaved(preferences?.getString("local_region", null))
 
-    fun saveRegion(region: CanadianRegion) {
-        preferences?.edit()?.putString("local_region", region.name)?.apply()
+    fun saveRegion(region: NewsRegion) {
+        preferences?.edit()?.putString("local_region", region.key)?.apply()
     }
 
-    fun activeRssSourceIds(region: CanadianRegion?): Set<String> =
-        (cachedRssSources(null) + (region?.let(::cachedRssSources) ?: emptyList()))
+    fun activeRssSourceIds(region: NewsRegion?): Set<String> =
+        (cachedRssSources(null) + cachedRssSources(NewsRegion.US_NATIONAL) + (region?.let(::cachedRssSources) ?: emptyList()))
             .filter { it.enabled }.map { it.id }.toSet()
 
     fun observeCachedArticles(): Flow<List<Article>> =
@@ -261,18 +261,18 @@ class QuickiesRepository(
     suspend fun getCachedArticlesOnce(): List<Article> =
         cacheDao.getCachedArticlesOnce().map { it.toArticle() }
 
-    suspend fun fetchLivePublicRssAndCache(force: Boolean = true, region: CanadianRegion? = null): List<Article> = refreshMutex.withLock {
+    suspend fun fetchLivePublicRssAndCache(force: Boolean = true, region: NewsRegion? = null): List<Article> = refreshMutex.withLock {
         val op = com.example.diagnostics.Diagnostics.id()
         val start = android.os.SystemClock.elapsedRealtime()
         fun log(message: String) = com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.APP, "QuickiesRepository.fetchLivePublicRssAndCache", message, op)
         log("start force=$force")
         val now = System.currentTimeMillis()
         val config = cachedEditorial()
-        val refreshKey = if (region == null) "rss_refresh" else "rss_refresh_" + region.name
+        val refreshKey = if (region == null) "rss_refresh" else "rss_refresh_" + region.key
         val cached = getCachedArticlesOnce()
         val available = cached.any { if (region == null) it.feedId?.startsWith("local-") != true else it.feedId?.startsWith(region.feedPrefix) == true }
         val sourcesBefore = cachedRssSources(region)
-        val sources = publicRssSources(now, region = region)
+        val sources = publicRssSources(now, force = force, region = region)
         val changed = sources != sourcesBefore
         val age = now - (preferences?.getLong(refreshKey, 0L) ?: 0L)
         if (sources.none { it.enabled }) return@withLock cached
@@ -316,13 +316,13 @@ class QuickiesRepository(
         }.toMap()
     }
 
-    private fun sourceKey(region: CanadianRegion?) = if (region == null) "public_rss_sources" else "public_rss_sources_" + region.name
+    private fun sourceKey(region: NewsRegion?) = if (region == null) "public_rss_sources" else "public_rss_sources_" + region.key
 
-    private suspend fun publicRssSources(now: Long, force: Boolean = false, region: CanadianRegion? = null): List<PublicRssSource> {
+    private suspend fun publicRssSources(now: Long, force: Boolean = false, region: NewsRegion? = null): List<PublicRssSource> {
         val key = sourceKey(region)
         if (firestore != null && (force || now - (preferences?.getLong(key + "_checked", 0) ?: 0) >= 15 * 60_000L)) {
             try {
-                val id = if (region == null) "rss" else "local-" + region.name
+                val id = if (region == null) "rss" else "local-" + region.key
                 val snapshot = withTimeoutOrNull(2_500) { db.collection("public_config").document(id).get(Source.SERVER).await() }
                 if (snapshot != null) {
                     val sources = snapshot.get("sources") as? List<*>
@@ -338,7 +338,7 @@ class QuickiesRepository(
         return cachedRssSources(region)
     }
 
-    private fun cachedRssSources(region: CanadianRegion?): List<PublicRssSource> {
+    private fun cachedRssSources(region: NewsRegion?): List<PublicRssSource> {
         val cached = preferences?.getString(sourceKey(region), null)
         val items = cached?.let { runCatching { JSONArray(it) }.getOrNull() }
             ?: return if (region == null) publicRssService.defaultSources else emptyList()

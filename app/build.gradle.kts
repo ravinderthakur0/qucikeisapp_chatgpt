@@ -23,6 +23,7 @@ android {
     buildConfigField("boolean", "DEVELOPER_DIAGNOSTICS", diagnostics.toString())
     buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
     applicationId = "com.aistudio.quickiesnews.krxvpz"
+    manifestPlaceholders["adMobAppId"] = "ca-app-pub-7539401624128726~5849056926"
     minSdk = 24
     targetSdk = 36
     versionCode = ciBuildNumber?.let { Math.addExact(10_000, it) } ?: 3
@@ -59,6 +60,7 @@ android {
       if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      manifestPlaceholders["adMobAppId"] = "ca-app-pub-3940256099942544~3347511713"
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       if (rootProject.file("debug.keystore").isFile) {
@@ -83,7 +85,7 @@ android {
 }
 
 val prepareMasterPrompt by tasks.registering(Copy::class) {
-  from(rootProject.file("functions/master-prompt.txt"))
+  from(rootProject.file("functions/master-prompt.txt"), rootProject.file("admin-web/default-research.json"))
   into(layout.buildDirectory.dir("generated/quickiesPrompt"))
 }
 tasks.named("preBuild") { dependsOn(prepareMasterPrompt) }

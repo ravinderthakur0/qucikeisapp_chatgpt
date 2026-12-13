@@ -37,3 +37,12 @@ test("National city values and duplicate URLs are rejected", () => {
   const duplicates = makeFeedWorkbook(xlsx, new Map([["NS", [source, { ...source, id: "other" }]]]));
   assert.throws(() => parseFeedWorkbook(xlsx, workbookBytes(duplicates)), /Duplicate feed/);
 });
+
+test("A U.S. state and the U.S. national catalogue stay separate from Canada", () => {
+  const groups = new Map([["US-CA", [{ ...source, id: "sf-1", city: "San Francisco", category: "US" }]],
+    ["US", [{ ...source, id: "us-1", city: "", category: "US" }]], ["national", [{ ...source, id: "ca-1", city: "" }]]]);
+  const rows = parseFeedWorkbook(xlsx, workbookBytes(makeFeedWorkbook(xlsx, groups)));
+  assert.deepEqual(rows.map(row => [row.region, row.city, row.category]), [
+    ["US-CA", "San Francisco", "US"], ["US", "", "US"], ["national", "", "Canada"],
+  ]);
+});

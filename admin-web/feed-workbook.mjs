@@ -1,8 +1,17 @@
 import { categories, publicHttps, regions, requiredText } from "./validation.mjs";
 
-const headers = ["Feed ID", "Province or territory", "City", "Category", "Publisher", "RSS URL", "Enabled"];
+import { usRegions } from "./regions-us.mjs";
+
+export const feedCategories = [...categories, "US"];
+export const feedRegions = { ...regions, ...usRegions };
+export const feedAreas = [["national", "Canada · Nationwide"], ["US", "United States · Nationwide"],
+  ...Object.entries(regions), ...Object.entries(usRegions)];
+export const countryForRegion = region => region === "US" || region.startsWith("US-") ? "United States" : "Canada";
+const headers = ["Feed ID", "Country", "Province, territory or state", "City", "Category", "Publisher", "RSS URL", "Enabled"];
+const legacyHeaders = headers.filter(heading => heading !== "Country").map(heading =>
+  heading === "Province, territory or state" ? "Province or territory" : heading);
 const maximumFeeds = 32;
-const maximumRows = (Object.keys(regions).length + 1) * maximumFeeds;
+const maximumRows = feedAreas.length * maximumFeeds;
 let library;
 
 export function loadWorkbookLibrary() {
@@ -23,25 +32,31 @@ export function makeFeedWorkbook(xlsx, groups) {
   const rows = [headers];
   for (const [region, feeds] of groups) {
     for (const feed of feeds) {
-      rows.push([feed.id, regions[region] ?? "National", feed.city ?? "", feed.category, feed.publisher,
+      rows.push([feed.id, countryForRegion(region), feedRegions[region] ?? "", feed.city ?? "", feed.category, feed.publisher,
         feed.url, feed.enabled === false ? "No" : "Yes"]);
     }
   }
   const sheet = xlsx.utils.aoa_to_sheet(rows);
-  sheet["!cols"] = [36, 32, 26, 16, 32, 56, 12].map(wch => ({ wch }));
+  sheet["!cols"] = [36, 20, 32, 26, 16, 32, 56, 12].map(wch => ({ wch }));
   const workbook = xlsx.utils.book_new();
   xlsx.utils.book_append_sheet(workbook, sheet, "RSS Feeds");
   return workbook;
 }
 
-const regionNames = Object.entries(regions);
+const regionNames = Object.entries(feedRegions);
 const asText = value => String(value ?? "").trim();
 const normalized = value => asText(value).toLocaleLowerCase("en-CA");
 
-function regionCode(raw) {
+function regionCode(country, raw) {
+  const countryName = normalized(country);
+  const us = ["united states", "us", "usa", "u.s."].includes(countryName);
+  if (!us && !["canada", "ca"].includes(countryName)) return null;
   const value = normalized(raw);
-  if (value === "national" || value === "canada" || value === "ca") return "national";
-  return regionNames.find(([code, label]) => [normalized(code), normalized(label)].includes(value))?.[0];
+  if (["", "national", "nationwide"].includes(value)) return us ? "US" : "national";
+  return regionNames.find(([code, label]) => {
+    return code.startsWith("US-") === us &&
+      [normalized(code), normalized(code.replace(/^US-/, "")), normalized(label)].includes(value);
+  })?.[0];
 }
 
 function enabledValue(raw) {
@@ -68,30 +83,32 @@ export function parseFeedWorkbook(xlsx, bytes) {
   }
   const rows = xlsx.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: "" });
   const columns = rows.shift()?.map(normalized) ?? [];
-  if (headers.some(heading => !columns.includes(normalized(heading))) ||
-      headers.some(heading => columns.filter(column => column === normalized(heading)).length !== 1)) {
-    throw new Error("Use the seven column headers from the downloaded workbook.");
+  const legacy = !columns.includes(normalized("Country"));
+  const expected = legacy ? legacyHeaders : headers;
+  if (expected.some(heading => columns.filter(column => column === normalized(heading)).length !== 1)) {
+    throw new Error("Use the column headers from the downloaded workbook.");
   }
-  const indexes = headers.map(heading => columns.indexOf(normalized(heading)));
+  const indexes = expected.map(heading => columns.indexOf(normalized(heading)));
   const ids = new Set();
   const urls = new Set();
   const entries = [];
   for (const [index, row] of rows.entries()) {
     if (row.every(value => !asText(value))) continue;
     try {
-      const [idValue, areaValue, cityValue, categoryValue, publisherValue, urlValue, enabled] =
-        indexes.map(column => row[column]);
+      const values = indexes.map(column => row[column]);
+      if (legacy) values.splice(1, 0, "Canada");
+      const [idValue, countryValue, areaValue, cityValue, categoryValue, publisherValue, urlValue, enabled] = values;
       const id = asText(idValue);
-      const region = regionCode(areaValue);
+      const region = regionCode(countryValue, areaValue);
       const city = asText(cityValue);
-      const category = categories.find(candidate => normalized(candidate) === normalized(categoryValue));
+      const category = feedCategories.find(candidate => normalized(candidate) === normalized(categoryValue));
       if (id && !/^[a-zA-Z0-9_-]{1,80}$/.test(id)) throw new Error("Invalid feed ID.");
-      if (!region) throw new Error("Choose National or a Canadian province or territory.");
-      if (city.length > 100 || (region === "national" && city)) throw new Error("Cities are optional and apply only to provincial or territorial feeds.");
+      if (!region) throw new Error("Choose Canada or the United States and a region in that country.");
+      if (city.length > 100 || (!feedRegions[region] && city)) throw new Error("Cities are optional and apply only to province, territory or state feeds.");
       if (!category) throw new Error("Choose an existing news category.");
       const url = publicHttps(urlValue);
       const key = region + "\n" + url;
-      if (urls.has(key) || (id && ids.has(region + "\n" + id))) throw new Error("Duplicate feed in this province or territory.");
+      if (urls.has(key) || (id && ids.has(region + "\n" + id))) throw new Error("Duplicate feed in this coverage area.");
       urls.add(key);
       if (id) ids.add(region + "\n" + id);
       entries.push({ id: id || crypto.randomUUID(), region, city, category, publisher: requiredText(publisherValue, 120),
@@ -121,7 +138,8 @@ export function mergeWorkbookFeeds(groups, imported) {
     const feed = {
       id: existing?.id ?? row.id, publisher: row.publisher, category: row.category, city: row.city,
       url: row.url, enabled, priority: existing?.priority ?? 50,
-      region: row.region === "national" ? "Canada" : regions[row.region],
+      region: feedRegions[row.region] ?? countryForRegion(row.region),
+      country: countryForRegion(row.region),
       validation: sameSource ? existing.validation ?? "" : "",
     };
     const index = list.findIndex(entry => entry.id === feed.id);

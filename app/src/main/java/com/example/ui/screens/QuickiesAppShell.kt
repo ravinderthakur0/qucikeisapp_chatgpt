@@ -102,11 +102,16 @@ fun QuickiesAppShell(
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
     val categoryOrder by viewModel.feedCategoryOrder.collectAsStateWithLifecycle()
     val hiddenCategories by viewModel.hiddenFeedCategories.collectAsStateWithLifecycle()
-    val feedTopics = remember(categoryOrder, hiddenCategories) { listOf("My Feed", "Local") + categoryOrder.filterNot { it in hiddenCategories } }
+    val feedTopics = remember(categoryOrder, hiddenCategories) {
+        val categories = categoryOrder.filterNot { it in hiddenCategories }
+        val nationalIndex = categories.indexOf("Canada") + 1
+        listOf("My Feed", "Local") + categories.take(nationalIndex) + "US" + categories.drop(nationalIndex)
+    }
     val region by viewModel.localRegion.collectAsStateWithLifecycle()
     var pickingRegion by remember { mutableStateOf(false) }
-    LaunchedEffect(selectedCategory) { if (selectedCategory == "Local" && region == null) pickingRegion = true }
+    var detectImmediately by remember { mutableStateOf(false) }
     if (pickingRegion) LocalRegionPicker(
+        startWithLocation = detectImmediately,
         onSelect = { viewModel.chooseRegion(it); pickingRegion = false },
         onDismiss = { pickingRegion = false }
     )
@@ -282,8 +287,8 @@ fun QuickiesAppShell(
                         clustersByCategoryState = clustersByCategoryState,
                         topics = feedTopics,
                         selectedCategory = selectedCategory,
-                        localRegionName = region?.label,
-                        onChooseRegion = { pickingRegion = true },
+                        localRegionName = region?.tabLabel,
+                        onChooseRegion = { detectImmediately = true; pickingRegion = true },
                         darkCardTheme = darkCardTheme,
                         savedArticleIds = savedArticleIds,
                         offlineMode = offlineBanner,
@@ -319,6 +324,7 @@ fun QuickiesAppShell(
                         onToggleCardTheme = { viewModel.toggleCardTheme() },
                         isRefreshingFeed = refreshingFeed,
                         onRefreshFeed = { viewModel.refreshPublicLiveRss() },
+                        onChooseRegion = { detectImmediately = false; pickingRegion = true },
                         onRemoveSaved = { viewModel.toggleSave(it) },
                         onOpenDetails = { viewModel.openStoryDetailsForArticle(it) }
                     )

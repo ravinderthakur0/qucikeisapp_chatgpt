@@ -18,7 +18,7 @@ import com.example.data.rss.StoryCluster
 import com.example.data.rss.StoryClusterEngine
 import com.example.model.AppConfig
 import com.example.data.repository.ReaderContent
-import com.example.model.CanadianRegion
+import com.example.model.NewsRegion
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.retryWhen
@@ -162,7 +162,7 @@ class QuickiesViewModel(
     val localRegion = _localRegion.asStateFlow()
     private val activeRssSourceIds = MutableStateFlow(repository.activeRssSourceIds(_localRegion.value))
 
-    fun chooseRegion(region: CanadianRegion) {
+    fun chooseRegion(region: NewsRegion) {
         repository.saveRegion(region)
         _localRegion.value = region
         activeRssSourceIds.value = repository.activeRssSourceIds(region)
@@ -170,8 +170,20 @@ class QuickiesViewModel(
     }
 
     private var localRssJob: Job? = null
-    private fun refreshLocalRss(region: CanadianRegion) {
+    private var usRssJob: Job? = null
+
+    private fun refreshUs(force: Boolean = false) {
+        if (usRssJob?.isActive == true) return
+        usRssJob = viewModelScope.launch {
+            repository.fetchLivePublicRssAndCache(force, NewsRegion.US_NATIONAL)
+            activeRssSourceIds.value = repository.activeRssSourceIds(localRegion.value)
+        }
+    }
+    private var refreshingRegion: NewsRegion? = null
+    private fun refreshLocalRss(region: NewsRegion) {
+        if (refreshingRegion == region && localRssJob?.isActive == true) return
         localRssJob?.cancel()
+        refreshingRegion = region
         localRssJob = viewModelScope.launch {
             repository.fetchLivePublicRssAndCache(force = false, region = region)
             activeRssSourceIds.value = repository.activeRssSourceIds(_localRegion.value)
@@ -299,7 +311,11 @@ class QuickiesViewModel(
                             }
                         }
                     }
-                    UiState.Success(map + ("Local" to StoryClusterEngine.clusterArticles(local, config.detectDuplicates, config.clusterStories)))
+                    val us = rawState.data.filter { it.feedId?.startsWith(NewsRegion.US_NATIONAL.feedPrefix) == true }
+                    UiState.Success(map + mapOf(
+                        "Local" to StoryClusterEngine.clusterArticles(local, config.detectDuplicates, config.clusterStories),
+                        "US" to StoryClusterEngine.clusterArticles(us, config.detectDuplicates, config.clusterStories)
+                    ))
                 }
             }
         }
@@ -389,7 +405,14 @@ class QuickiesViewModel(
     }
 
     fun refreshPublicLiveRss(userTriggered: Boolean = true) {
-        if (userTriggered && selectedCategory.value == "Local") localRegion.value?.let(::refreshLocalRss)
+        if (selectedCategory.value == "US") {
+            refreshUs(userTriggered)
+            return
+        }
+        if (selectedCategory.value == "Local") {
+            localRegion.value?.let(::refreshLocalRss)
+            if (userTriggered) return
+        }
         com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.APP, "QuickiesViewModel.refreshPublicLiveRss", "userTriggered=$userTriggered")
         if (publicRssJob?.isActive == true) return
         publicRssJob = viewModelScope.launch {
@@ -428,7 +451,7 @@ class QuickiesViewModel(
         launch {
             localRegion.collectLatest { region ->
                 regionalContent.value = emptyList()
-                if (region != null) repository.observeReaderContent(region.name).retryWhen { _, _ -> delay(60_000); true }
+                if (region != null) repository.observeReaderContent(region.key).retryWhen { _, _ -> delay(60_000); true }
                     .collect { regionalContent.value = it }
             }
         }
@@ -452,6 +475,7 @@ class QuickiesViewModel(
         } finally {
             publicRssJob?.cancel()
             localRssJob?.cancel()
+            usRssJob?.cancel()
         }
     }
 
@@ -469,6 +493,7 @@ class QuickiesViewModel(
         if (_selectedCategory.value == category) return
         _selectedCategory.value = if (category in _hiddenFeedCategories.value) "My Feed" else category
         if (category == "Local") localRegion.value?.let(::refreshLocalRss)
+        if (category == "US") refreshUs()
     }
 
     fun toggleCardTheme() {

@@ -50,3 +50,11 @@ Both RSS screens can export all national and regional sources as one Excel workb
 Run the workbook tests with:
 
     node --test scripts/feed-workbook.test.mjs
+
+## Canada and U.S. RSS catalogue
+
+The RSS feeds tab and its Excel workbook now include both national catalogues and every Canadian province, Canadian territory, and U.S. state. Country and region are separate workbook columns. A blank region is nationwide. Canadian workbooks from earlier releases can still be imported.
+
+The app displays the saved regional name and emoji on the Local tab. Location uses Android's approximate permission. The manual fallback is available from Profile preferences.
+
+Production builds use the existing Quickies Google AdMob application and feed unit. Debug builds use Google test IDs. AdMob account approval and app-store review determine live serving. The portal sets the reading-card interval and can disable native placements.
