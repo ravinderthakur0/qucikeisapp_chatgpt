@@ -67,6 +67,7 @@ internal fun LocalRegionPicker(onSelect: (CanadianRegion) -> Unit, onDismiss: ()
         title = { Text("Local news region") },
         text = {
             Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                Text("Quickies saves only the selected region.")
                 TextButton(enabled = !busy, onClick = {
                     if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
                         detect()

@@ -289,9 +289,12 @@ class QuickiesRepository(
         firestore?.collection("public_config")?.document("radio")?.snapshots()
             ?.map { it.toRadioStations() } ?: flowOf(emptyList())
 
-    fun dismissedAnnouncement(): String? = preferences?.getString("dismissed_announcement", null)
+    fun dismissedAnnouncements(): Set<String> = preferences?.getStringSet("dismissed_announcements", emptySet()).orEmpty().toSet()
 
-    fun dismissAnnouncement(id: String) { preferences?.edit()?.putString("dismissed_announcement", id)?.apply() }
+    fun dismissAnnouncement(id: String) {
+        val recent = (listOf(id) + dismissedAnnouncements()).distinct().take(200).toSet()
+        preferences?.edit()?.putStringSet("dismissed_announcements", recent)?.apply()
+    }
 
     fun selectedRegion(): CanadianRegion? = CanadianRegion.fromArea(preferences?.getString("local_region", null))
 

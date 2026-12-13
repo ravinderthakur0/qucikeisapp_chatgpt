@@ -280,7 +280,6 @@ async function showSettings(ticket, prompts) {
   const fields = prompts ? [
     field("masterPrompt", "Default research instructions", "textarea", { maxLength: 6000, value: current.masterPrompt ?? "" }),
   ] : [
-    field("adsEnabled", "Enable existing AdMob placements", "checkbox", { checked: current.adsEnabled ?? true }),
     field("sponsorshipsEnabled", "Enable sponsored cards", "checkbox", { checked: current.sponsorshipsEnabled ?? false }),
     field("adFrequency", "News cards between placements", "number", { required: true, min: 3, max: 30, value: current.adFrequency ?? 6 }),
     field("activeRefreshMinutes", "Foreground RSS refresh interval (minutes)", "number", { required: true, min: 5, max: 120, value: current.activeRefreshMinutes ?? 15 }),
@@ -289,7 +288,7 @@ async function showSettings(ticket, prompts) {
     await runTransaction(db, async (transaction) => {
       const previous = (await transaction.get(ref)).data();
       const changes = prompts ? { masterPrompt: data.get("masterPrompt").trim(), masterPromptVersion: Math.min(10000, (previous?.masterPromptVersion ?? 0) + 1) } : {
-        adsEnabled: data.has("adsEnabled"), sponsorshipsEnabled: data.has("sponsorshipsEnabled"),
+        sponsorshipsEnabled: data.has("sponsorshipsEnabled"),
         activeRefreshMinutes: Number(data.get("activeRefreshMinutes")), adFrequency: Number(data.get("adFrequency")),
       };
       transaction.set(ref, { adsEnabled: true, engagementEnabled: false, externalAiProviders: ["ChatGPT", "Perplexity", "Grok"], ...previous, ...changes });

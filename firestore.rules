@@ -264,7 +264,7 @@ service cloud.firestore {
         (configId == 'radio' && incoming().keys().hasOnly(['stations', 'revision']) && incoming().stations is list &&
           incoming().stations.size() <= 32 && incoming().revision is int && incoming().revision > 0)
       );
-      allow create, update: if isAdmin() && (
+      allow create, update: if isPortalAdmin() && (
         (configId == 'rss' && incoming().keys().hasOnly(['sources']) &&
           incoming().sources is list && incoming().sources.size() <= 32) ||
         (configId == 'editorial' && incoming().keys().hasOnly([

@@ -160,11 +160,11 @@ class QuickiesViewModel(
     private val regionalContent = MutableStateFlow<List<ReaderContent>>(emptyList())
     private val contentTime = MutableStateFlow(System.currentTimeMillis())
     private val administratorStations = MutableStateFlow<List<RadioStation>>(emptyList())
-    private val dismissed = MutableStateFlow(repository.dismissedAnnouncement())
+    private val dismissed = MutableStateFlow(repository.dismissedAnnouncements())
 
     fun dismissAnnouncement(id: String) {
         repository.dismissAnnouncement(id)
-        dismissed.value = id
+        dismissed.value = repository.dismissedAnnouncements()
     }
 
     private val _localRegion = MutableStateFlow(repository.selectedRegion())
@@ -281,7 +281,7 @@ class QuickiesViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), emptyList())
 
     internal val announcement = combine(currentContent, dismissed) { items, hidden ->
-        items.filter { it.kind == "announcement" && it.id != hidden }.maxByOrNull { it.starts }
+        items.filter { it.kind == "announcement" && it.id !in hidden }.maxByOrNull { it.starts }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), null)
 
     val sponsoredCards = combine(livePublishedState, appConfig, currentContent) { state, config, content ->

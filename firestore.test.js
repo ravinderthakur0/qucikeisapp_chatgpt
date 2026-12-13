@@ -240,7 +240,7 @@ test("User profile, saved articles & favorite radio stations: strict per-user is
 });
 
 test("Beta rules expose bounded published queries and permitted public settings", async () => {
-  const admin = testEnv.authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true }).firestore();
+  const admin = testEnv.authenticatedContext("iKP09xv3v4Op3dKZc1Zmm5dRsS63", { email: "work.ravinderthakur@gmail.com", email_verified: true, firebase: { sign_in_provider: "google.com" } }).firestore();
   const guest = testEnv.unauthenticatedContext().firestore();
   const reader = testEnv.authenticatedContext(READER_UID).firestore();
   await assertSucceeds(admin.collection("public_config").doc("editorial").set({
