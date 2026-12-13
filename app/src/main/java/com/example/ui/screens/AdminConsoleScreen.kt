@@ -77,7 +77,6 @@ import com.example.model.Article
 import com.example.model.QuickiesConstants
 import com.example.model.RssFeed
 import com.example.ui.components.StoryReadingCard
-import com.example.data.research.researchModels
 import com.example.ui.theme.MapleCrimson
 import com.example.ui.theme.QuickiesChromeBlack
 import com.example.ui.theme.QuickiesChromeBorder
@@ -730,29 +729,22 @@ private fun AdminSettingsSection(
         return
     }
     val public = remember(settings) { androidx.compose.runtime.mutableStateMapOf<String, Any>().apply { putAll(publicEditorial(settings.editorial)) } }
-    val ai = remember(settings) { androidx.compose.runtime.mutableStateMapOf<String, Any>().apply { putAll(settings.ai) } }
     val sources = remember(settings) { androidx.compose.runtime.mutableStateListOf<PublicRssSource>().apply { addAll(settings.sources) } }
     val labels = mapOf(
         "adsEnabled" to "Native test advertisements", "adFrequency" to "News cards between ads",
         "engagementEnabled" to "Global engagement", "activeRefreshMinutes" to "Foreground refresh minutes",
-        "backgroundRefreshMinutes" to "Background refresh minutes", "articleLimit" to "Local article limit",
+        "articleLimit" to "Local article limit",
         "myFeedLimit" to "My Feed article limit", "retentionHours" to "Article retention hours",
         "imageCacheMb" to "Photograph cache MiB", "clusterStories" to "Cluster similar reports",
         "detectDuplicates" to "Detect duplicate headlines", "freshnessWeight" to "Freshness weight",
         "interestWeight" to "Interest weight", "importanceWeight" to "Importance weight",
         "unreadWeight" to "Unread weight", "discoveryWeight" to "Discovery weight",
-        "cloudBookmarksFuture" to "Future bookmark sync flag", "aiPlusEnabled" to "Show built-in AI",
-        "enabled" to "Enable backend AI", "billingMode" to "Billing mode", "grounding" to "Google Search grounding",
-        "primaryProvider" to "Primary provider", "primaryModel" to "Primary model", "fallbackProvider" to "Fallback provider",
-        "fallbackModel" to "Fallback model", "maxOutputTokens" to "Maximum output tokens", "timeoutMs" to "Timeout in milliseconds",
-        "retryLimit" to "Fallback retries", "dailyUserQuota" to "Daily requests per reader",
-        "globalDailySpendMicros" to "Daily budget in millionths of USD", "masterPromptVersion" to "Master prompt version",
         "masterPrompt" to "Master prompt override"
     )
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("News and advertisements", style = MaterialTheme.typography.titleLarge, color = QuickiesChromeOnPrimary)
-        public.entries.filter { it.key !in setOf("externalAiProviders", "masterPrompt", "masterPromptVersion") }.forEach { (key, value) ->
+        public.entries.filter { it.key !in setOf("externalAiProviders", "masterPrompt", "masterPromptVersion", "researchMaxArticles", "backgroundRefreshMinutes", "aiPlusEnabled") }.forEach { (key, value) ->
             key(key) { SettingEditor(labels[key] ?: key, value) { public[key] = it } }
         }
         listOf("ChatGPT", "Perplexity", "Grok").forEach { provider ->
@@ -762,6 +754,7 @@ private fun AdminSettingsSection(
             }
         }
 
+        SettingEditor("External AI default prompt", public["masterPrompt"].toString()) { public["masterPrompt"] = it }
         Text("Canadian RSS sources", style = MaterialTheme.typography.titleLarge, color = QuickiesChromeOnPrimary)
         sources.toList().forEachIndexed { index, source ->
             key(source.id) {
@@ -778,25 +771,9 @@ private fun AdminSettingsSection(
         TextButton({ sources.add(PublicRssSource(UUID.randomUUID().toString(), "", "", "Canada", "")) }, enabled = sources.size < 32) {
             Text("Add Canadian source")
         }
-        Text("Quickies Intelligence", style = MaterialTheme.typography.titleLarge, color = QuickiesChromeOnPrimary)
-        var showCatalogue by remember { mutableStateOf(false) }
-        TextButton({ showCatalogue = !showCatalogue }) { Text("Local model catalogue (${researchModels.size})") }
-        if (showCatalogue) researchModels.forEachIndexed { index, model ->
-            Column {
-                Text("${index + 1}. ${model.name}", color = QuickiesChromeOnPrimary)
-                Text("${model.developer} · ${model.sizeLabel} · ${model.quantization} · ${model.license}", color = QuickiesChromeMuted)
-            }
-        }
-        ai.entries.forEach { (key, value) ->
-            key(key) {
-                if (key == "billingMode") {
-                    SettingEditor("Free beta mode", value == "FREE_BETA") { ai[key] = if (it == true) "FREE_BETA" else "COINS" }
-                } else SettingEditor(labels[key] ?: key, value) { ai[key] = it }
-            }
-        }
         Button(
             enabled = !busy,
-            onClick = { onSaveSettings(BetaSettings(readPublicEditorial(public::get), sources.toList(), ai.toMap())) },
+            onClick = { onSaveSettings(BetaSettings(readPublicEditorial(public::get), sources.toList())) },
             modifier = Modifier.testTag("admin_save_settings_button")
         ) { Text("Save beta settings") }
     }

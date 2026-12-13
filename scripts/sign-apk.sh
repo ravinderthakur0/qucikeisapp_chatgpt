@@ -24,6 +24,9 @@ test -n "$actual" && test "$actual" = "$expected"
 "$sdk/build-tools/36.0.0/aapt2" dump badging release-output/Quickies.apk | sed -n '1p' > release-output/application.txt
 grep -q "name='com.aistudio.quickiesnews.krxvpz'" release-output/application.txt
 
+expected_build="$(( 10000 + GITHUB_RUN_NUMBER ))"
+grep -Fq "versionCode='$expected_build'" release-output/application.txt
+
 cp -R release-input/verification release-output/
 (
   cd release-output

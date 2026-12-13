@@ -95,7 +95,6 @@ import com.example.ui.theme.QuickiesChromeSurface
 import com.example.ui.theme.StatusError
 import com.example.ui.theme.StatusLiveGreen
 import androidx.compose.material3.OutlinedTextField
-import com.example.util.ApkPushHelper
 import com.example.util.RelativeTimeFormatter
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -115,7 +114,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import com.example.ui.components.AnimatedAiBorder
 
 @Composable
 private fun FeedCategoryEditor(
@@ -183,8 +181,7 @@ private fun FeedCategoryEditor(
 }
 
 private enum class ProfilePage(val title: String) {
-    HOME("Profile"), SAVED("Saved Articles"),
-    PREFERENCES("Preferences"), ABOUT("About Quickies")
+    HOME("Profile"), SAVED("Saved Articles"), PREFERENCES("Preferences")
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -194,7 +191,8 @@ internal fun ProfileScreen(
     isAdmin: Boolean,
     darkCardTheme: Boolean,
     savedArticles: List<SavedArticle>,
-    onOpenResearch: () -> Unit,
+    customPrompt: String,
+    onSavePrompt: (String) -> Unit,
     categoryOrder: List<String>,
     hiddenCategories: Set<String>,
     personalizationEnabled: Boolean,
@@ -214,17 +212,10 @@ internal fun ProfileScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    var promptDraft by rememberSaveable(customPrompt) { mutableStateOf(customPrompt) }
     val firebaseUser = remember(isAuthenticated) { if (isAuthenticated) runCatching { Firebase.auth.currentUser }.getOrNull() else null }
 
     var selectedArticle by remember { mutableStateOf<Article?>(null) }
-    var versionTapCount by rememberSaveable { mutableIntStateOf(0) }
-    var apkPushUnlocked by rememberSaveable { mutableStateOf(false) }
-    var isUploadingApk by remember { mutableStateOf(false) }
-    var apkUploadedBytes by remember { mutableLongStateOf(0L) }
-    var apkTotalBytes by remember { mutableLongStateOf(0L) }
-    var apkStatusText by remember { mutableStateOf("") }
-    var apkStatusCopied by remember { mutableStateOf(false) }
 
     var page by rememberSaveable(key = "profile_page_v3") { mutableStateOf(ProfilePage.HOME) }
     val listState = key(page) { rememberLazyListState() }
@@ -236,7 +227,7 @@ internal fun ProfileScreen(
         AlertDialog(
             onDismissRequest = { clearCacheConfirmation = null },
             title = { Text(if (clearing) "Clear reading cache?" else "Reset personalization?") },
-            text = { Text(if (clearing) "Downloaded feed articles, images and cached analysis will be cleared. Saved articles and settings are kept."
+            text = { Text(if (clearing) "Downloaded feed articles and images will be cleared. Saved articles and settings are kept."
                 else "Clear preferred categories and learned reading interests.") },
             confirmButton = {
                 TextButton({
@@ -338,12 +329,6 @@ internal fun ProfileScreen(
                         }
                     }
                 }
-                item {
-                    AnimatedAiBorder(Modifier.fillMaxWidth().height(80.dp), radius = 18.dp) {
-                        ProfileEntry("Quickies Intelligence", Icons.Outlined.AutoAwesome, "Research on this device",
-                            Modifier.fillMaxSize(), 18) { onOpenResearch() }
-                    }
-                }
                 item { ProfileEntry("Saved Articles", Icons.Outlined.Bookmarks, "${savedArticles.size} saved") { page = ProfilePage.SAVED } }
                 item {
                     Row(
@@ -356,6 +341,12 @@ internal fun ProfileScreen(
                     }
                 }
                 item { ProfileEntry("Preferences", Icons.Outlined.Settings) { page = ProfilePage.PREFERENCES } }
+                if (isAuthenticated && isAdmin) item {
+                    ProfileEntry("Admin", Icons.Outlined.AdminPanelSettings,
+                        modifier = Modifier.testTag("open_admin_button"), onClick = onOpenAdmin)
+                }
+            }
+            ProfilePage.PREFERENCES -> {
                 item {
                     TextButton(onClick = onRefreshFeed, enabled = !isRefreshingFeed,
                         modifier = Modifier.fillMaxWidth()) {
@@ -364,13 +355,26 @@ internal fun ProfileScreen(
                         Text(if (isRefreshingFeed) "Refreshing live feeds…" else "Refresh live feeds")
                     }
                 }
-                item { ProfileEntry("About Quickies", Icons.Outlined.Info) { page = ProfilePage.ABOUT } }
-                if (isAuthenticated && isAdmin) item {
-                    ProfileEntry("Admin", Icons.Outlined.AdminPanelSettings,
-                        modifier = Modifier.testTag("open_admin_button"), onClick = onOpenAdmin)
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("AI Research Prompts", color = QuickiesChromeOnPrimary, style = MaterialTheme.typography.titleMedium)
+                        OutlinedTextField(
+                            value = promptDraft,
+                            onValueChange = { promptDraft = it.take(1500) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Instructions for ChatGPT, Perplexity and Grok") },
+                            minLines = 3
+                        )
+                        TextButton({ onSavePrompt(promptDraft.trim()) }, enabled = promptDraft.trim() != customPrompt) {
+                            Text("Save prompt")
+                        }
+                    }
                 }
-            }
-            ProfilePage.PREFERENCES -> {
+                item {
+                    TextButton({ openExternalUrl(context, ONLINE_RADIOS_ATTRIBUTION_URL) }) {
+                        Text("Radio data by Online Radios", color = QuickiesChromeOnPrimary)
+                    }
+                }
                 item { DeveloperDiagnostics() }
                 item {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -385,7 +389,7 @@ internal fun ProfileScreen(
                 item { TextButton({ clearCacheConfirmation = false }) { Text("Reset personalization") } }
                 item {
                     val activity = context as? android.app.Activity
-                    if (activity != null && BuildConfig.DEBUG &&
+                    if (activity != null &&
                         com.google.android.ump.UserMessagingPlatform.getConsentInformation(activity).privacyOptionsRequirementStatus ==
                         com.google.android.ump.ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED) {
                         TextButton({ com.example.ui.components.showAdPrivacyOptions(activity) }) { Text("Advertising privacy choices") }
@@ -393,7 +397,6 @@ internal fun ProfileScreen(
                 }
             }
             ProfilePage.SAVED -> Unit
-            ProfilePage.ABOUT -> Unit
         }
         if (page == ProfilePage.SAVED) {
             if (savedArticles.isEmpty()) {
@@ -491,260 +494,6 @@ internal fun ProfileScreen(
 
         }
 
-        if (page == ProfilePage.ABOUT) {
-            item(key = "radio_attribution") {
-                TextButton({ openExternalUrl(context, ONLINE_RADIOS_ATTRIBUTION_URL) }) {
-                    Text("Radio data by Online Radios", color = QuickiesChromeOnPrimary)
-                }
-            }
-            // 4. App Version Footer + Hidden APK Push to Phone (revealed after 5 taps)
-            item(key = "version_footer") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp, bottom = 18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    AnimatedVisibility(visible = apkPushUnlocked) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 12.dp)
-                        ) {
-                            Button(
-                                onClick = {
-                                    if (!isUploadingApk) {
-                                        scope.launch {
-                                            isUploadingApk = true
-                                            apkUploadedBytes = 0L
-                                            apkTotalBytes = 0L
-                                            apkStatusCopied = false
-                                            apkStatusText = "Starting APK push..."
-                                            try {
-                                                ApkPushHelper.pushInstalledApkToTelegram(
-                                                    context = context,
-                                                    onProgress = { uploaded, total ->
-                                                        scope.launch {
-                                                            apkUploadedBytes = uploaded
-                                                            apkTotalBytes = total
-                                                        }
-                                                    },
-                                                    onStatus = { status ->
-                                                        apkStatusText = status
-                                                    }
-                                                )
-                                            } finally {
-                                                isUploadingApk = false
-                                            }
-                                        }
-                                    }
-                                },
-                                enabled = !isUploadingApk,
-                                colors = ButtonDefaults.buttonColors(containerColor = MapleCrimson),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .testTag("send_apk_button")
-                            ) {
-                                if (isUploadingApk) {
-                                    CircularProgressIndicator(
-                                        color = Color.White,
-                                        strokeWidth = 2.dp,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Uploading APK…", color = Color.White, fontWeight = FontWeight.Bold)
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Outlined.SendToMobile,
-                                        contentDescription = "Send APK to Phone",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Send APK to Phone", color = Color.White, fontWeight = FontWeight.Bold)
-                                }
-                            }
-
-                            if (isUploadingApk || apkStatusText.isNotBlank()) {
-                                val isSuccess = apkStatusText.startsWith("SUCCESS:", ignoreCase = true)
-                                val isError = apkStatusText.startsWith("ERROR:", ignoreCase = true)
-                                val progressFraction = if (apkTotalBytes > 0L) {
-                                    (apkUploadedBytes.toFloat() / apkTotalBytes.toFloat()).coerceIn(0f, 1f)
-                                } else {
-                                    0f
-                                }
-                                val progressPercent = (progressFraction * 100f).toInt()
-                                val uploadedMb = apkUploadedBytes / (1024.0 * 1024.0)
-                                val totalMb = apkTotalBytes / (1024.0 * 1024.0)
-                                val statusColor = when {
-                                    isSuccess -> StatusLiveGreen
-                                    isError -> StatusError
-                                    else -> QuickiesChromeOnPrimary
-                                }
-                                val borderColor = when {
-                                    isSuccess -> StatusLiveGreen.copy(alpha = 0.6f)
-                                    isError -> StatusError.copy(alpha = 0.6f)
-                                    else -> QuickiesChromeBorder
-                                }
-
-                                Spacer(modifier = Modifier.height(10.dp))
-
-                                Surface(
-                                    color = QuickiesChromeSurface,
-                                    shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(1.dp, borderColor),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("apk_upload_status_box")
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(12.dp)
-                                    ) {
-                                        if (isUploadingApk || apkTotalBytes > 0L) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = if (apkTotalBytes > 0L) {
-                                                        String.format(
-                                                            Locale.US,
-                                                            "%.1f / %.1f MB",
-                                                            uploadedMb,
-                                                            totalMb
-                                                        )
-                                                    } else {
-                                                        "Preparing..."
-                                                    },
-                                                    style = MaterialTheme.typography.labelSmall.copy(
-                                                        color = QuickiesChromeMuted,
-                                                        fontWeight = FontWeight.Medium
-                                                    )
-                                                )
-                                                Text(
-                                                    text = "$progressPercent%",
-                                                    style = MaterialTheme.typography.labelSmall.copy(
-                                                        color = QuickiesChromeOnPrimary,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.height(6.dp))
-                                            if (isUploadingApk && apkTotalBytes <= 0L) {
-                                                LinearProgressIndicator(
-                                                    color = MapleCrimson,
-                                                    trackColor = QuickiesChromeBorder,
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(6.dp)
-                                                        .clip(RoundedCornerShape(4.dp))
-                                                )
-                                            } else {
-                                                LinearProgressIndicator(
-                                                    progress = { progressFraction },
-                                                    color = if (isSuccess) StatusLiveGreen else MapleCrimson,
-                                                    trackColor = QuickiesChromeBorder,
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(6.dp)
-                                                        .clip(RoundedCornerShape(4.dp))
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.height(8.dp))
-                                        }
-
-                                        Text(
-                                            text = apkStatusText,
-                                            style = MaterialTheme.typography.bodySmall.copy(
-                                                color = statusColor,
-                                                fontWeight = if (isSuccess || isError) FontWeight.SemiBold else FontWeight.Normal
-                                            ),
-                                            modifier = Modifier.testTag("apk_upload_status_text")
-                                        )
-
-                                        Spacer(modifier = Modifier.height(6.dp))
-
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.End
-                                        ) {
-                                            TextButton(
-                                                onClick = {
-                                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                    val payload = buildString {
-                                                        if (apkTotalBytes > 0L) {
-                                                            append(
-                                                                String.format(
-                                                                    Locale.US,
-                                                                    "Progress: %d%% (%.1f / %.1f MB)\n",
-                                                                    progressPercent,
-                                                                    uploadedMb,
-                                                                    totalMb
-                                                                )
-                                                            )
-                                                        }
-                                                        append(apkStatusText)
-                                                    }
-                                                    clipboard.setPrimaryClip(
-                                                        ClipData.newPlainText("Quickies APK Upload Status", payload)
-                                                    )
-                                                    apkStatusCopied = true
-                                                },
-                                                modifier = Modifier.testTag("copy_apk_status_button")
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.ContentCopy,
-                                                    contentDescription = "Copy status",
-                                                    tint = QuickiesChromeOnPrimary,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    text = if (apkStatusCopied) "Copied" else "Copy Status",
-                                                    style = MaterialTheme.typography.labelMedium.copy(
-                                                        color = QuickiesChromeOnPrimary,
-                                                        fontWeight = FontWeight.SemiBold
-                                                    )
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable {
-                                if (!apkPushUnlocked) {
-                                    versionTapCount += 1
-                                    if (versionTapCount >= 5) {
-                                        apkPushUnlocked = true
-                                    }
-                                }
-                            }
-                            .testTag("app_version_footer")
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Quickies v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                color = QuickiesChromeMuted
-                            )
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 

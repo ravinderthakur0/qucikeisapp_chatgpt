@@ -1,20 +1,37 @@
-:root { color-scheme: light dark; font: 16px system-ui, sans-serif; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; background: Canvas; color: CanvasText; }
-header, main { max-width: 56rem; margin: auto; padding: 1rem; }
-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-h1 { font-size: 1.4rem; margin: 0; }
-h2 { font-size: 1.1rem; }
-button, input, select, textarea { font: inherit; }
-button { cursor: pointer; min-height: 2.75rem; padding: .4rem .7rem; border: 1px solid GrayText; border-radius: .55rem; }
-button[aria-pressed=true] { border-color: currentColor; font-weight: 650; }
-button:disabled { cursor: default; }
-nav { display: flex; flex-wrap: wrap; gap: .5rem; }
-form { display: grid; gap: .65rem; border: 1px solid GrayText; border-radius: .7rem; padding: .8rem; margin-bottom: 1rem; }
-label { display: grid; gap: .35rem; }
-label:has(input[type=checkbox]) { display: flex; align-items: center; }
-input:not([type=checkbox]), select, textarea { display: block; width: 100%; padding: .45rem; }
-.entry { border-block-start: 1px solid GrayText; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .8rem; padding: .65rem 0; }
-.entry strong, .entry small { display: block; overflow-wrap: anywhere; }
-.entry div { min-width: 0; }
+body { margin: 0; background: white; color: #111; font: 15px/1.45 system-ui, sans-serif; }
+header { display: flex; align-items: center; justify-content: space-between; padding: 14px 24px; border-bottom: 1px solid #ddd; }
+h1 { font-size: 20px; margin: 0; }
+h2 { margin: 0 0 16px; font-size: 21px; }
+.status { padding: 0 24px; margin: 8px 0; }
+.status:empty { display: none; }
+#login { padding: 32px 24px; }
+#workspace { display: grid; grid-template-columns: 190px minmax(0, 1fr); min-height: calc(100vh - 65px); }
+nav { display: flex; flex-direction: column; gap: 6px; padding: 16px 8px; border-right: 1px solid #ddd; }
+nav button { text-align: left; border-color: transparent; }
+nav button[aria-pressed="true"] { background: #eee; border-color: #ddd; font-weight: 600; }
+#working-area { padding: 22px 24px; }
+form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; margin: 16px 0 24px; }
+label { display: grid; gap: 4px; align-content: start; font-weight: 500; }
+textarea { resize: vertical; min-height: 80px; }
+input, select, textarea, button { border: 1px solid #aaa; background: white; color: #111; border-radius: 4px; padding: 8px; font: inherit; min-width: 0; }
+input[type="checkbox"] { justify-self: start; }
+button { cursor: pointer; }
+button:hover { background: #f3f3f3; }
+button:disabled { cursor: wait; opacity: .6; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid #111; outline-offset: 2px; }
+.actions, .full-width { grid-column: 1 / -1; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; }
+#results { overflow: auto; }
+table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+th, td { padding: 8px; text-align: left; border-bottom: 1px solid #ddd; }
+td { overflow-wrap: anywhere; }
+.preview { max-width: 550px; padding: 12px; border: 1px solid #ddd; }
+.preview img { width: min(100%, 440px); max-height: 240px; object-fit: contain; }
+@media (max-width: 650px) {
+  #workspace { grid-template-columns: 112px minmax(0, 1fr); }
+  nav { padding: 8px 4px; }
+  #working-area, header { padding: 10px; }
+  table { font-size: 13px; }
+}

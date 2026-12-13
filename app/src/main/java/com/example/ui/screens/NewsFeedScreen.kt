@@ -80,6 +80,8 @@ fun NewsFeedScreen(
     clustersByCategoryState: UiState<Map<String, List<StoryCluster>>>,
     topics: List<String>,
     selectedCategory: String,
+    localRegionName: String?,
+    onChooseRegion: () -> Unit,
     darkCardTheme: Boolean,
     savedArticleIds: Set<String>,
     offlineMode: Boolean,
@@ -89,14 +91,11 @@ fun NewsFeedScreen(
     customPrompt: String,
     masterPrompt: String,
     providers: List<String>,
-    intelligenceEnabled: Boolean,
     hiddenArticles: Set<String>,
     onSignal: (Article, String) -> Unit,
-    onAi: (Article) -> Unit,
-    researchArchive: List<Article> = emptyList(),
-    researchMaxArticles: Int = 40,
     onSelectCategory: (String) -> Unit,
     onRefreshFeed: () -> Unit,
+    onNearEnd: () -> Unit,
     onToggleSave: (Article) -> Unit,
     onOpenDetails: (StoryCluster, StoryDetailOption?) -> Unit,
     modifier: Modifier = Modifier
@@ -279,6 +278,9 @@ fun NewsFeedScreen(
                         }
 
 
+                        Column(Modifier.fillMaxSize()) {
+                        if (topic == "Local") TextButton(onChooseRegion) { Text(localRegionName ?: "Choose province or territory") }
+                        Box(Modifier.weight(1f)) {
                         if (clusters.isEmpty()) {
                             Column(
                                 modifier = Modifier
@@ -295,12 +297,12 @@ fun NewsFeedScreen(
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Text(
-                                    text = "No stories in $topic yet",
+                                    text = if (topic == "Local") "No local stories available" else "No stories in " + topic + " yet",
                                     style = MaterialTheme.typography.headlineSmall.copy(color = QuickiesChromeOnPrimary)
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Swipe left or right for another topic, or refresh feeds.",
+                                    text = if (topic == "Local") "Choose a region to see available local stories." else "Swipe left or right for another topic, or refresh feeds.",
                                     style = MaterialTheme.typography.bodyMedium.copy(color = QuickiesChromeMuted)
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
@@ -338,6 +340,10 @@ fun NewsFeedScreen(
                                 null -> ""
                             }
                             val storyIndex = clusters.indexOfFirst { it.clusterId == pageKey }
+                            LaunchedEffect(storyIndex, clusters.size, topicPage == horizontalPagerState.settledPage) {
+                                if (topic != "Local" && topicPage == horizontalPagerState.settledPage &&
+                                    storyIndex >= (clusters.size - 3).coerceAtLeast(0)) onNearEnd()
+                            }
                             val anchorIndex = anchors.indexOfFirst { anchor ->
                                 clusters.indexOfFirst { it.clusterId == anchor } >= (storyIndex - 1).coerceAtLeast(0)
                             }
@@ -436,10 +442,6 @@ fun NewsFeedScreen(
                                         onReadOriginal = { onSignal(lead, "original") },
                                         onShare = { onSignal(lead, "share") },
                                         onNotInterested = { onSignal(lead, "hide") },
-                                        onRunAnalysis = if (intelligenceEnabled) ({ onAi(lead) }) else null,
-                                        inlineResearch = intelligenceEnabled,
-                                        researchArchive = researchArchive,
-                                        researchMaxArticles = researchMaxArticles,
                                         onToggleSave = { onToggleSave(lead) },
                                         onOpenDetails = { onOpenDetails(cluster, null) },
                                         onOpenAllSources = { onOpenDetails(cluster, StoryDetailOption.ALL_SOURCES) }
@@ -450,6 +452,8 @@ fun NewsFeedScreen(
                                     }
                                 }
                             }
+                        }
+                        }
                         }
                     }
                 }

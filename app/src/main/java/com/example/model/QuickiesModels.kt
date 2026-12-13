@@ -44,7 +44,6 @@ enum class BottomTab {
 enum class StoryDetailOption {
     ALL_SOURCES,
     FREE_ARCHIVE,
-    AI_PLUS,
     CHATGPT
 }
 
@@ -52,14 +51,6 @@ sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
     data class Success<T>(val data: T) : UiState<T>
     data class Error(val message: String) : UiState<Nothing>
-}
-
-sealed interface AiExplainState {
-    data object Idle : AiExplainState
-    data object Loading : AiExplainState
-    data class Streaming(val text: String) : AiExplainState
-    data class Success(val text: String, val searchEntry: String? = null) : AiExplainState
-    data class Error(val message: String) : AiExplainState
 }
 
 @Keep

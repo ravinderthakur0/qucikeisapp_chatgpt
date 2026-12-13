@@ -35,8 +35,48 @@ service cloud.firestore {
              request.auth.token.email_verified == true;
     }
 
+    function isPortalAdmin() {
+      return isSignedIn() && request.auth.uid == "iKP09xv3v4Op3dKZc1Zmm5dRsS63" &&
+        request.auth.token.email == "work.ravinderthakur@gmail.com" &&
+        request.auth.token.email_verified == true && request.auth.token.firebase.sign_in_provider == "google.com";
+    }
+
+    function isReaderRegion(region) {
+      return region in ["national", "AB", "BC", "MB", "NB", "NL", "NS", "ON", "PE", "QC", "SK", "NT", "NU", "YT"];
+    }
+
+    function hasPublicHttps(url) {
+      return url is string && url.size() <= 1000 && url.matches("^https://[a-zA-Z0-9-]+([.][a-zA-Z0-9-]+)*[.][a-zA-Z]{2,63}([/?#][^\\s]*)?$");
+    }
+
+    function isValidReaderContent(data) {
+      let fields = ["kind", "headline", "summary", "publisher", "category", "originalUrl", "imageUrl",
+                    "status", "publishedAtMs", "expiresAtMs", "updatedAt"];
+      return data.keys().hasOnly(fields) && data.keys().hasAll(fields) &&
+        data.kind in ["article", "sponsor", "announcement"] && data.status in ["draft", "published"] &&
+        data.headline is string && data.headline.size() >= 1 && data.headline.size() <= 300 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 2500 &&
+        data.publisher is string && data.publisher.size() >= 1 && data.publisher.size() <= 120 &&
+        isValidCategory(data.category) && data.publishedAtMs is int && data.publishedAtMs > 0 &&
+        data.expiresAtMs is int && (data.expiresAtMs > data.publishedAtMs || (data.expiresAtMs == 0 && data.kind != "sponsor")) &&
+        data.updatedAt == request.time &&
+        (data.kind == "announcement" ? data.originalUrl == "" && data.imageUrl == "" :
+            hasPublicHttps(data.originalUrl) && hasPublicHttps(data.imageUrl));
+    }
+
+    match /admin_access/portal {
+      allow get: if isPortalAdmin();
+    }
+
+    match /reader_content/{region}/items/{id} {
+      allow get: if isReaderRegion(region) && (isPortalAdmin() || existing().status == "published");
+      allow list: if isReaderRegion(region) && (isPortalAdmin() || (request.query.limit <= 100 && existing().status == "published"));
+      allow create, update: if isReaderRegion(region) && isPortalAdmin() && isValidId(id) && isValidReaderContent(incoming());
+      allow delete: if isReaderRegion(region) && isPortalAdmin() && isValidId(id);
+    }
+
     function isAdmin() {
-      return isBootstrappedAdmin() ||
+      return isPortalAdmin() || isBootstrappedAdmin() ||
              (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
     }
 
@@ -154,7 +194,7 @@ service cloud.firestore {
     match /articles/{articleId} {
       // Readers can only read status == 'published'; admins can read all statuses
       allow get: if isValidId(articleId) && (existing().status == 'published' || isAdmin());
-      allow list: if isAdmin() || (request.query.limit <= 100 && existing().status == 'published');
+      allow list: if isAdmin() || ((isSignedIn() || request.query.limit <= 100) && existing().status == 'published');
 
       allow create: if isSignedIn() &&
                        isValidId(articleId) &&
@@ -216,7 +256,14 @@ service cloud.firestore {
     }
 
     match /public_config/{configId} {
-      allow get: if configId in ['editorial', 'rss'];
+      allow get: if configId in ['editorial', 'rss', 'radio'] || configId.matches('local-(AB|BC|MB|NB|NL|NS|ON|PE|QC|SK|NT|NU|YT)');
+      allow create, update: if isPortalAdmin() && (
+        (configId.matches('local-(AB|BC|MB|NB|NL|NS|ON|PE|QC|SK|NT|NU|YT)') &&
+          incoming().keys().hasOnly(['sources', 'revision']) && incoming().sources is list && incoming().sources.size() <= 32 &&
+          incoming().revision is int && incoming().revision > 0) ||
+        (configId == 'radio' && incoming().keys().hasOnly(['stations', 'revision']) && incoming().stations is list &&
+          incoming().stations.size() <= 32 && incoming().revision is int && incoming().revision > 0)
+      );
       allow create, update: if isAdmin() && (
         (configId == 'rss' && incoming().keys().hasOnly(['sources']) &&
           incoming().sources is list && incoming().sources.size() <= 32) ||
@@ -231,6 +278,7 @@ service cloud.firestore {
           incoming().externalAiProviders.hasOnly(['ChatGPT', 'Perplexity', 'Grok']) &&
           (!('sponsorshipsEnabled' in incoming()) || incoming().sponsorshipsEnabled is bool) &&
           isValidOptionalInt(incoming(), 'researchMaxArticles', 5, 50) &&
+          isValidOptionalInt(incoming(), 'activeRefreshMinutes', 5, 120) &&
           isValidOptionalInt(incoming(), 'adFrequency', 3, 30) &&
           isValidOptionalString(incoming(), 'masterPrompt', 6000) &&
           isValidOptionalInt(incoming(), 'masterPromptVersion', 1, 10000))

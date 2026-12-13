@@ -3,11 +3,11 @@ package com.example.ui.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.data.ai.GeminiQuickiesAiService
-import com.example.data.ai.NewsAiProvider
 import com.example.data.radio.RadioBrowserApi
 import com.example.data.radio.RadioCategory
 import com.example.data.radio.RadioFilters
+import com.example.data.radio.matches
+import com.example.data.radio.matchesRadio
 import com.example.data.radio.WorldwideRadioDirectory
 import com.example.data.radio.isManualRadioStation
 import com.example.data.radio.validRadioUrl
@@ -16,14 +16,17 @@ import com.example.data.repository.RankingWeights
 import com.example.data.rss.RssCategorizer
 import com.example.data.rss.StoryCluster
 import com.example.data.rss.StoryClusterEngine
-import com.example.model.AiExplainState
 import com.example.model.AppConfig
 import com.example.model.BetaSettings
+import com.example.data.repository.ReaderContent
+import com.example.model.CanadianRegion
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.retryWhen
 import com.example.model.Article
 import com.example.model.BottomTab
 import com.example.model.FavoriteStation
 import com.example.data.rss.validPhotoUrl
-import com.example.data.rss.stableArticleId
 import com.example.data.rss.articleIdentity
 import com.google.firebase.functions.FirebaseFunctionsException
 import kotlinx.coroutines.delay
@@ -75,7 +78,6 @@ class QuickiesViewModel(
     private val repository: QuickiesRepository,
     val isAuthenticated: Boolean = true,
     radioApi: RadioBrowserApi = RadioBrowserApi(),
-    private val aiService: NewsAiProvider = GeminiQuickiesAiService()
 ) : ViewModel() {
 
     private val rankingRevision = MutableStateFlow(0)
@@ -153,6 +155,37 @@ class QuickiesViewModel(
 
     private val _offlineBanner = MutableStateFlow(false)
     val offlineBanner: StateFlow<Boolean> = _offlineBanner.asStateFlow()
+
+    private val nationalContent = MutableStateFlow<List<ReaderContent>>(emptyList())
+    private val regionalContent = MutableStateFlow<List<ReaderContent>>(emptyList())
+    private val contentTime = MutableStateFlow(System.currentTimeMillis())
+    private val administratorStations = MutableStateFlow<List<RadioStation>>(emptyList())
+    private val dismissed = MutableStateFlow(repository.dismissedAnnouncement())
+
+    fun dismissAnnouncement(id: String) {
+        repository.dismissAnnouncement(id)
+        dismissed.value = id
+    }
+
+    private val _localRegion = MutableStateFlow(repository.selectedRegion())
+    val localRegion = _localRegion.asStateFlow()
+    private val activeRssSourceIds = MutableStateFlow(repository.activeRssSourceIds(_localRegion.value))
+
+    fun chooseRegion(region: CanadianRegion) {
+        repository.saveRegion(region)
+        _localRegion.value = region
+        activeRssSourceIds.value = repository.activeRssSourceIds(region)
+        refreshLocalRss(region)
+    }
+
+    private var localRssJob: Job? = null
+    private fun refreshLocalRss(region: CanadianRegion) {
+        localRssJob?.cancel()
+        localRssJob = viewModelScope.launch {
+            repository.fetchLivePublicRssAndCache(force = false, region = region)
+            activeRssSourceIds.value = repository.activeRssSourceIds(_localRegion.value)
+        }
+    }
 
     private val _publicRssArticles = MutableStateFlow<List<Article>>(emptyList())
     private val _publicRssLoading = MutableStateFlow(true)
@@ -243,22 +276,33 @@ class QuickiesViewModel(
             initialValue = emptyList()
         )
 
-    val sponsoredCards = combine(livePublishedState, appConfig) { state, config ->
-        if (!config.adsEnabled || !config.sponsorshipsEnabled) emptyList()
-        else (state as? UiState.Success)?.data.orEmpty().filter { it.sponsored }
+    private val currentContent = combine(nationalContent, regionalContent, localRegion, contentTime) { national, regional, region, now ->
+        (national + regional.filter { it.region == region?.name }).filter { it.active(now) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), emptyList())
+
+    internal val announcement = combine(currentContent, dismissed) { items, hidden ->
+        items.filter { it.kind == "announcement" && it.id != hidden }.maxByOrNull { it.starts }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), null)
+
+    val sponsoredCards = combine(livePublishedState, appConfig, currentContent) { state, config, content ->
+        if (!config.sponsorshipsEnabled) emptyList()
+        else ((state as? UiState.Success)?.data.orEmpty().filter { it.sponsored } +
+            content.filter { it.kind == "sponsor" }.map { it.article }).distinctBy { it.id }
             .sortedWith(compareByDescending<Article> { it.sponsorPriority }.thenByDescending { it.publishedAtMs })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val rawSourceArticles: StateFlow<UiState<List<Article>>> = combine(
         livePublishedState,
-        _publicRssArticles,
         _publicRssLoading,
         cachedArticles,
-        appConfig
-    ) { liveState, publicRss, rssLoading, cached, config ->
+        activeRssSourceIds,
+        currentContent
+    ) { liveState, rssLoading, cached, sourceIds, content ->
         val firestoreLive = (liveState as? UiState.Success)?.data.orEmpty()
-        val combinedRaw = (firestoreLive + cached)
-            .distinctBy { it.id }.filter { validPhotoUrl(it.imageUrl) != null && it.feedId?.startsWith("bbc_") != true }
+        val combinedRaw = (content.filter { it.kind == "article" }.map { item ->
+            if (item.region == "national") item.article else item.article.copy(feedId = "local-" + item.region + "-custom")
+        } + firestoreLive + cached.filter { it.feedId == null || it.feedId in sourceIds })
+            .distinctBy { it.id to it.feedId?.takeIf { feed -> feed.startsWith("local-") } }.filter { validPhotoUrl(it.imageUrl) != null && it.feedId?.startsWith("bbc_") != true }
         if (combinedRaw.isEmpty() && rssLoading) {
             UiState.Loading
         } else {
@@ -275,12 +319,14 @@ class QuickiesViewModel(
      * between categories instantaneously with zero recomputation lag.
      */
     val clustersByCategoryState: StateFlow<UiState<Map<String, List<StoryCluster>>>> =
-        combine(rawSourceArticles, appConfig, rankingRevision, hiddenFeedCategories) { rawState, config, _, hiddenCategories ->
+        combine(rawSourceArticles, appConfig, rankingRevision, hiddenFeedCategories, localRegion) { rawState, config, _, hiddenCategories, region ->
             when (rawState) {
                 is UiState.Loading -> UiState.Loading
                 is UiState.Error -> UiState.Error(rawState.message)
                 is UiState.Success -> {
-                    val allClustered = StoryClusterEngine.clusterArticles(rawState.data, config.detectDuplicates, config.clusterStories, repository.sourcePriorities())
+                    val national = rawState.data.filter { it.feedId?.startsWith("local-") != true }
+                    val local = region?.let { chosen -> rawState.data.filter { it.feedId?.startsWith(chosen.feedPrefix) == true } }.orEmpty()
+                    val allClustered = StoryClusterEngine.clusterArticles(national, config.detectDuplicates, config.clusterStories, repository.sourcePriorities())
                     val map = QuickiesConstants.TOPIC_FILTERS.associateWith { topic ->
                         if (topic == "My Feed" || topic == "All") {
                             if (topic == "My Feed") {
@@ -301,7 +347,7 @@ class QuickiesViewModel(
                             }
                         }
                     }
-                    UiState.Success(map)
+                    UiState.Success(map + ("Local" to StoryClusterEngine.clusterArticles(local, config.detectDuplicates, config.clusterStories)))
                 }
             }
         }
@@ -364,22 +410,8 @@ class QuickiesViewModel(
     private val _archiveFilter = MutableStateFlow(ArchiveSearchFilter())
     val archiveFilter: StateFlow<ArchiveSearchFilter> = _archiveFilter.asStateFlow()
 
-    private val _aiState = MutableStateFlow<AiExplainState>(AiExplainState.Idle)
-    val aiState: StateFlow<AiExplainState> = _aiState.asStateFlow()
-    private val _aiArticleId = MutableStateFlow<String?>(null)
-    val aiArticleId = _aiArticleId.asStateFlow()
     private val _customAiPrompt = MutableStateFlow(repository.customAiPrompt())
     val customAiPrompt = _customAiPrompt.asStateFlow()
-    private val _confirmedAiAnalyses = MutableStateFlow(repository.confirmedAiAnalysesToday())
-    val confirmedAiAnalyses = _confirmedAiAnalyses.asStateFlow()
-
-    fun refreshAiUsage() {
-        _confirmedAiAnalyses.value = repository.confirmedAiAnalysesToday()
-    }
-
-    private var aiJob: Job? = null
-    private var pendingAiKey: String? = null
-
     fun saveCustomAiPrompt(value: String) {
         repository.saveCustomAiPrompt(value)
         _customAiPrompt.value = repository.customAiPrompt()
@@ -421,31 +453,22 @@ class QuickiesViewModel(
                 }
             }
         }
-        viewModelScope.launch { _appConfig.value = repository.refreshEditorial() }
-        refreshPublicLiveRss(userTriggered = false)
+
     }
 
     fun refreshPublicLiveRss(userTriggered: Boolean = true) {
+        if (userTriggered && selectedCategory.value == "Local") localRegion.value?.let(::refreshLocalRss)
         com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.APP, "QuickiesViewModel.refreshPublicLiveRss", "userTriggered=$userTriggered")
-        publicRssJob?.cancel()
+        if (publicRssJob?.isActive == true) return
         publicRssJob = viewModelScope.launch {
             _publicRssLoading.value = true
             try {
                 val fresh = repository.fetchLivePublicRssAndCache(force = userTriggered)
+                activeRssSourceIds.value = repository.activeRssSourceIds(localRegion.value)
                 if (fresh.isNotEmpty()) {
                     _publicRssArticles.value = fresh
                     viewModelScope.launch { repository.refreshPopularity(fresh.map { it.id }) }
                     _offlineBanner.value = false
-                    if (userTriggered) {
-                        val clusters = StoryClusterEngine.clusterArticles(fresh)
-                        val groupedCount = fresh.size - clusters.size
-                        val msg = if (groupedCount > 0) {
-                            "Feed refreshed · ${clusters.size} stories ($groupedCount duplicate reports grouped)"
-                        } else {
-                            "Feed refreshed · ${clusters.size} live stories"
-                        }
-                        showMessage(msg)
-                    }
                 } else {
                     _offlineBanner.value = true
                     if (userTriggered) {
@@ -495,13 +518,41 @@ class QuickiesViewModel(
 
     // --- NAVIGATION & THEME ---
 
-    suspend fun refreshWhileForeground() {
-        while (true) {
-            delay(appConfig.value.activeRefreshMinutes * 60_000L)
-            _appConfig.value = repository.refreshEditorial()
-            refreshPublicLiveRss(userTriggered = false)
-            repository.flushEngagement()
+    suspend fun refreshWhileForeground(): Unit = coroutineScope {
+        launch { repository.observeReaderContent("national").retryWhen { _, _ -> delay(60_000); true }.collect { nationalContent.value = it } }
+        launch {
+            localRegion.collectLatest { region ->
+                regionalContent.value = emptyList()
+                if (region != null) repository.observeReaderContent(region.name).retryWhen { _, _ -> delay(60_000); true }
+                    .collect { regionalContent.value = it }
+            }
         }
+        launch {
+            repository.observeAdminRadio().retryWhen { _, _ -> delay(60_000); true }.collect { stations ->
+                if (administratorStations.value != stations) {
+                    administratorStations.value = stations
+                    if (selectedTab.value == BottomTab.RADIO) loadRadioStations()
+                }
+            }
+        }
+        launch { while (true) { contentTime.value = System.currentTimeMillis(); delay(15_000) } }
+        try {
+            while (true) {
+                refreshPublicLiveRss(userTriggered = false)
+                _appConfig.value = repository.refreshEditorial()
+                if (selectedCategory.value == "Local") localRegion.value?.let(::refreshLocalRss)
+                repository.flushEngagement()
+                delay(appConfig.value.activeRefreshMinutes * 60_000L)
+            }
+        } finally {
+            publicRssJob?.cancel()
+            localRssJob?.cancel()
+        }
+    }
+
+    fun networkAvailable() {
+        refreshPublicLiveRss(userTriggered = false)
+        if (selectedCategory.value == "Local") localRegion.value?.let(::refreshLocalRss)
     }
 
     fun selectTab(tab: BottomTab) {
@@ -510,7 +561,9 @@ class QuickiesViewModel(
     }
 
     fun selectCategory(category: String) {
+        if (_selectedCategory.value == category) return
         _selectedCategory.value = if (category in _hiddenFeedCategories.value) "My Feed" else category
+        if (category == "Local") localRegion.value?.let(::refreshLocalRss)
     }
 
     fun toggleCardTheme() {
@@ -611,10 +664,15 @@ class QuickiesViewModel(
         _radioDirectory.value = request.copy(loading = true, stations = emptyList(), error = null)
         radioSearchJob = viewModelScope.launch {
             if (debounce) delay(325)
-            var available = false
+            val query = request.query.trim()
+            val configured = administratorStations.value.filter { station ->
+                request.filters.matches(station) && matchesRadio(station, query, request.category)
+            }
+            _radioDirectory.value = _radioDirectory.value.copy(stations = configured)
+            var available = configured.isNotEmpty()
             worldwideRadio.search(request.query.trim(), request.category, request.filters, refresh).collect { update ->
-                available = update.anySourceAvailable
-                _radioDirectory.value = _radioDirectory.value.copy(stations = update.stations)
+                available = configured.isNotEmpty() || update.anySourceAvailable
+                _radioDirectory.value = _radioDirectory.value.copy(stations = (configured + update.stations).distinctBy { it.streamUrl })
             }
             com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.RADIO, "QuickiesViewModel.loadRadioStations", "available=$available stations=${_radioDirectory.value.stations.size} durationMs=${android.os.SystemClock.elapsedRealtime() - began}", op)
             _radioDirectory.value = _radioDirectory.value.copy(loading = false,
@@ -733,53 +791,6 @@ class QuickiesViewModel(
             catMatch && ageMatch && textMatch
         }
     }
-
-    fun runQuickiesAiPlus(article: Article) {
-        recordReadingSignal(article, "ai")
-        val id = articleIdentity(article.originalUrl, article.id)
-        val custom = _customAiPrompt.value
-        val key = stableArticleId("${repository.analysisReaderScope()}|${appConfig.value.masterPromptVersion}|$id|$custom")
-        if (pendingAiKey == key && aiJob?.isActive == true) return
-        aiJob?.cancel()
-        pendingAiKey = key
-        _aiArticleId.value = id
-        repository.cachedAnalysis(key)?.let {
-            _aiState.value = AiExplainState.Success(it, repository.cachedSearchEntry(key))
-            return
-        }
-        _aiState.value = AiExplainState.Loading
-        aiJob = viewModelScope.launch {
-            try {
-                var response = ""
-                var searchEntry: String? = null
-                aiService.streamStoryExplanation(article, custom).collect { partial ->
-                    response = partial.text
-                    searchEntry = partial.searchEntry
-                    if (partial.newServerAnalysis) _confirmedAiAnalyses.value = repository.recordConfirmedAiAnalysis()
-                    _aiState.value = AiExplainState.Streaming(partial.text)
-                }
-                if (response.isBlank()) {
-                    _aiState.value = AiExplainState.Error("Analysis is unavailable.")
-                } else {
-                    repository.cacheAnalysis(key, response, searchEntry)
-                    _aiState.value = AiExplainState.Success(response, searchEntry)
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: FirebaseFunctionsException) {
-                val message = when (failure.code) {
-                    FirebaseFunctionsException.Code.RESOURCE_EXHAUSTED -> "The beta AI limit has been reached. Try again later."
-                    FirebaseFunctionsException.Code.ALREADY_EXISTS -> "Analysis is already running. Try again shortly."
-                    else -> "Quickies Intelligence is temporarily unavailable."
-                }
-                _aiState.value = AiExplainState.Error(message)
-            } catch (_: Exception) {
-                _aiState.value = AiExplainState.Error("Quickies Intelligence is temporarily unavailable.")
-            }
-        }
-    }
-
-    // --- ADMIN ACTIONS ---
 
     fun addFeedAndOptionallyTest(
         name: String,

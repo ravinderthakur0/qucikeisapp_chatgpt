@@ -4,243 +4,384 @@ import {
   setPersistence, browserSessionPersistence,
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {
-  collection, doc, getDoc, getDocs, getFirestore, limit, query, serverTimestamp,
-  setDoc, updateDoc, where, writeBatch,
-} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore-lite.js";
+  collection, doc, deleteDoc, getDoc, getDocs, getFirestore, limit, query,
+  runTransaction, serverTimestamp, setDoc, updateDoc,
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import { categories, checkFeed, loadImage, publicHttps, regions, requiredText } from "./validation.mjs";
 
 const project = "quickiesnewsapp";
 const database = "ai-studio-android-quickies-bfc94563-431e-4789-b1a4-e04417eac82a";
-const categories = ["Canada", "Politics", "Finance", "Business", "Tech", "Climate", "Sports", "Culture", "World"];
 const byId = (id) => document.getElementById(id);
 const status = byId("status");
 const workspace = byId("workspace");
-const signIn = byId("sign-in");
-const signOutButton = byId("sign-out");
+const editor = byId("editor");
+const results = byId("results");
+const area = byId("region");
+const search = byId("search");
+const national = "national";
+const allAreas = [[national, "National"], ...Object.entries(regions)];
+const panels = [...document.querySelectorAll("[data-panel]")];
+const contentKinds = { articles: "article", sponsors: "sponsor", announcements: "announcement" };
+let view = 0;
+let panel = "feeds";
+let db;
+let auth;
 
-for (const select of document.querySelectorAll("[data-categories]")) {
-  for (const category of categories) select.add(new Option(category, category));
+function message(text) { status.textContent = text; }
+function report(error) {
+  message(error.code === "permission-denied" ? "Firestore denied access for this account." : error.message || "The request failed.");
 }
-
-try {
-  const response = await fetch("/__/firebase/init.json", { cache: "no-store" });
-  if (!response.ok) throw new Error("Firebase Hosting has no web client configuration.");
-  const config = await response.json();
-  if (config.projectId !== project || !config.appId?.startsWith("1:493413811669:web:")) {
-    throw new Error("Register the Quickies Admin web app in the verified Firebase project.");
-  }
-  const app = initializeApp(config);
-  const auth = getAuth(app);
-  const db = getFirestore(app, database);
-  await setPersistence(auth, browserSessionPersistence);
-  let activeUser = null;
-  let selected = "feeds";
-  const loaded = new Set();
-
-  function report(error) {
-    status.textContent = error.code === "permission-denied"
-      ? "Firestore denied access. Check administrator membership and the rules for this section."
-      : error.message || "The request failed.";
-  }
-
-  async function load(panel, user = activeUser) {
-    if (panel === "feeds") {
-      const snapshot = await getDocs(query(collection(db, "feeds"), limit(100)));
-      if (user !== activeUser) return;
-      renderList("feed-list", snapshot.docs, (item) => {
-        const data = item.data();
-        return [data.name, `${data.category} · ${data.enabled ? "Enabled" : "Disabled"}`,
-          data.enabled ? "Disable" : "Enable", async () => updateDoc(item.ref, { enabled: !data.enabled, updatedAt: serverTimestamp() })];
-      }, () => load(panel));
-    } else if (panel === "articles") {
-      const snapshot = await getDocs(query(collection(db, "articles"), where("status", "in", ["review", "published", "unpublished"]), limit(100)));
-      if (user !== activeUser) return;
-      renderList("article-list", snapshot.docs, (item) => {
-        const data = item.data();
-        const publish = data.status !== "published";
-        return [data.headline, `${data.publisher} · ${data.status}`, publish ? "Publish" : "Unpublish", async () => {
-          if (publish) validHttps(data.imageUrl);
-          if (!window.confirm(publish ? "Publish this article?" : "Unpublish this article?")) return;
-          await updateDoc(item.ref, { status: publish ? "published" : "unpublished", updatedAt: serverTimestamp() });
-        }];
-      }, () => load(panel));
-    } else {
-      const [editorial, rss] = await Promise.all([
-        getDoc(doc(db, "public_config", "editorial")), getDoc(doc(db, "public_config", "rss")),
-      ]);
-      if (user !== activeUser) return;
-      const values = editorial.data() || {};
-      const fields = byId("settings-form").elements;
-      fields.adsEnabled.checked = values.adsEnabled ?? true;
-      fields.sponsorshipsEnabled.checked = values.sponsorshipsEnabled ?? false;
-      fields.adFrequency.value = values.adFrequency ?? 6;
-      fields.researchMaxArticles.value = values.researchMaxArticles ?? 40;
-      fields.masterPrompt.value = values.masterPrompt ?? "";
-      byId("rss-form").elements.sources.value = JSON.stringify(rss.data()?.sources ?? [], null, 2);
-    }
-    if (user === activeUser) loaded.add(panel);
-  }
-
-  onAuthStateChanged(auth, async (user) => {
-    activeUser = user;
-    workspace.hidden = true;
-    signIn.hidden = user !== null;
-    signOutButton.hidden = user === null;
-    loaded.clear();
-    byId("feed-list").replaceChildren();
-    byId("article-list").replaceChildren();
-    document.querySelectorAll("form").forEach((form) => form.reset());
-    if (!user) {
-      status.textContent = "Sign in with an authorized Quickies administrator account.";
-      return;
-    }
-    status.textContent = "Verifying administrator access…";
-    try {
-      // The feed query itself is admin-only. Rules verify the account for every subsequent operation.
-      await load("feeds", user);
-      if (activeUser !== user) return;
-      selected = "feeds";
-      selectPanel(selected);
-      workspace.hidden = false;
-      status.textContent = "";
-    } catch (error) {
-      if (activeUser === user) report(error);
-    }
-  });
-
-  signIn.onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(report);
-  signOutButton.onclick = () => signOut(auth).catch(report);
-
-  function selectPanel(panel) {
-    for (const button of document.querySelectorAll("[data-panel]")) {
-      button.setAttribute("aria-pressed", String(button.dataset.panel === panel));
-      byId(button.dataset.panel).hidden = button.dataset.panel !== panel;
-    }
-  }
-
-  for (const button of document.querySelectorAll("[data-panel]")) {
-    button.onclick = async () => {
-      selected = button.dataset.panel;
-      selectPanel(selected);
-      if (!loaded.has(selected)) await load(selected).catch(report);
-    };
-  }
-
-  formAction("feed-form", async (data) => {
-    await setDoc(doc(collection(db, "feeds")), {
-      name: data.get("name").trim(), url: validHttps(data.get("url")), category: data.get("category"),
-      publishMode: data.get("publishMode"), enabled: true, showImages: true, importedCount: 0,
-      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
-    });
-    byId("feed-form").reset();
-    await load("feeds");
-  }, report);
-
-  formAction("article-form", async (data) => {
-    const originalUrl = validHttps(data.get("originalUrl"));
-    const imageUrl = validHttps(data.get("imageUrl"));
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(originalUrl));
-    const canonicalHash = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-    const id = `manual-${canonicalHash}`;
-    const target = doc(db, "articles", id);
-    if ((await getDoc(target)).exists()) throw new Error("This article is already in the queue.");
-    const publishedAtMs = Date.now();
-    await setDoc(target, {
-      originalUrl, imageUrl, canonicalHash, headline: data.get("headline").trim(), summary: data.get("summary").trim(),
-      publisher: data.get("publisher").trim(), category: data.get("category"), showImage: true,
-      sponsored: data.has("sponsored"), sponsorPriority: Number(data.get("sponsorPriority")),
-      status: "review", publishedAtMs, publishedAtIso: new Date(publishedAtMs).toISOString(),
-      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
-    });
-    byId("article-form").reset();
-    await load("articles");
-  }, report);
-
-  formAction("settings-form", async (data) => {
-    const target = doc(db, "public_config", "editorial");
-    const snapshot = await getDoc(target);
-    const batch = writeBatch(db);
-    const fields = {
-      adsEnabled: data.has("adsEnabled"), sponsorshipsEnabled: data.has("sponsorshipsEnabled"), adFrequency: Number(data.get("adFrequency")),
-      researchMaxArticles: Number(data.get("researchMaxArticles")), masterPrompt: data.get("masterPrompt").trim(),
-    };
-    if (snapshot.exists()) batch.update(target, fields);
-    else batch.set(target, { engagementEnabled: false, externalAiProviders: ["ChatGPT", "Perplexity", "Grok"], ...fields });
-    await batch.commit();
-  }, report);
-
-  formAction("rss-form", async (data) => {
-    const raw = JSON.parse(data.get("sources"));
-    if (!Array.isArray(raw) || raw.length > 32) throw new Error("Use an array of up to 32 RSS source objects.");
-    const sources = raw.map((item) => {
-      if (typeof item.id !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(item.id) ||
-          typeof item.publisher !== "string" || !item.publisher.trim() || !categories.includes(item.category)) {
-        throw new Error("Each RSS source needs an id, publisher and valid category.");
-      }
-      return {
-        id: item.id, publisher: item.publisher.trim().slice(0, 120), url: validHttps(item.url), category: item.category,
-        region: String(item.region || "").slice(0, 100), priority: Math.min(100, Math.max(0, Math.trunc(Number(item.priority) || 0))),
-        enabled: item.enabled !== false,
-      };
-    });
-    await setDoc(doc(db, "public_config", "rss"), { sources });
-  }, report);
-} catch (error) {
-  status.textContent = error.message;
+function el(tag, value) {
+  const element = document.createElement(tag);
+  if (value != null) element.textContent = value;
+  return element;
 }
-
-function validHttps(raw) {
-  const url = new URL(raw);
-  if (url.protocol !== "https:" || url.username || url.password || raw.length > 1000) {
-    throw new Error("Use a public HTTPS URL.");
-  }
-  url.hash = "";
-  return url.href;
+function options(select, entries) {
+  select.replaceChildren(...entries.map(([value, label]) => new Option(label, value)));
 }
-
-function formAction(id, action, report) {
-  const form = byId(id);
+function field(name, label, type = "text", attrs = {}) {
+  const control = el(Array.isArray(type) ? "select" : type === "textarea" ? "textarea" : "input");
+  if (Array.isArray(type)) options(control, type);
+  else if (type !== "textarea") control.type = type;
+  control.name = name;
+  Object.assign(control, attrs);
+  const wrapper = el("label", label);
+  wrapper.append(control);
+  return wrapper;
+}
+function action(label, invoke, type = "button") {
+  const control = el("button", label);
+  control.type = type;
+  if (invoke) control.onclick = async () => {
+    control.disabled = true;
+    try { await invoke(); } catch (error) { report(error); }
+    finally { control.disabled = false; }
+  };
+  return control;
+}
+function editForm(fields, active, save, buttons = []) {
+  const form = el("form");
+  form.append(...fields);
+  const actions = el("div");
+  actions.className = "actions";
+  actions.append(action(active ? "Save changes" : "Save", null, "submit"), ...buttons);
+  form.append(actions);
   form.onsubmit = async (event) => {
     event.preventDefault();
-    const button = event.submitter;
-    if (button.disabled) return;
-    button.disabled = true;
-    try {
-      await action(new FormData(form));
-      status.textContent = "Saved.";
-    } catch (error) {
-      report(error);
-    } finally {
-      button.disabled = false;
-    }
+    event.submitter.disabled = true;
+    try { await save(new FormData(form)); }
+    catch (error) { report(error); }
+    finally { event.submitter.disabled = false; }
   };
+  editor.replaceChildren(form);
+  return form;
+}
+function listTable(rows, headings) {
+  const matching = rows.filter(({ values }) => values.join(" ").toLowerCase().includes(search.value.trim().toLowerCase()));
+  if (!matching.length) { results.replaceChildren(el("p", "No matching entries.")); return; }
+  const table = el("table");
+  const header = table.createTHead().insertRow();
+  headings.forEach((label) => header.append(el("th", label)));
+  const body = table.createTBody();
+  for (const { values, buttons } of matching) {
+    const row = body.insertRow();
+    for (const value of values) row.insertCell().textContent = value ?? "";
+    row.insertCell().append(...buttons());
+    row.lastElementChild.className = "actions";
+  }
+  results.replaceChildren(table);
+}
+const configRef = (id) => doc(db, "public_config", id);
+const contentRef = (region) => collection(db, "reader_content", region, "items");
+const categoryChoices = categories.map((category) => [category, category]);
+const dateString = (value) => value ? new Date(value - new Date(value).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
+
+async function loadPanel() {
+  const ticket = ++view;
+  const kind = contentKinds[panel];
+  const regionNeeded = Boolean(kind) || panel === "local";
+  const list = Boolean(kind) || ["feeds", "local", "radio"].includes(panel);
+  byId("panel-title").textContent = panels.find((button) => button.dataset.panel === panel).textContent;
+  byId("region-label").hidden = !regionNeeded;
+  byId("search-label").hidden = !list;
+  editor.replaceChildren();
+  results.replaceChildren();
+  search.oninput = null;
+  message("Loading…");
+  if (panel === "feeds" || panel === "local") await showFeeds(ticket, panel === "feeds" ? national : area.value);
+  else if (kind) await showContent(ticket, area.value, kind);
+  else if (panel === "radio") await showRadio(ticket);
+  else if (panel === "analytics") {
+    editor.append(el("p", "Aggregate app usage is unavailable in this portal."));
+    const link = el("a", "Open Firebase Analytics");
+    link.href = "https://console.firebase.google.com/project/quickiesnewsapp/analytics";
+    editor.append(link);
+  } else await showSettings(ticket, panel === "prompts");
+  if (ticket === view) message("");
 }
 
-function renderList(id, documents, describe, refresh) {
-  const entries = documents.map((item) => {
-    const [name, subtitle, actionLabel, action] = describe(item);
-    const row = document.createElement("div");
-    row.className = "entry";
-    const text = document.createElement("div");
-    const title = document.createElement("strong");
-    const details = document.createElement("small");
-    const button = document.createElement("button");
-    title.textContent = name;
-    details.textContent = subtitle;
-    button.textContent = actionLabel;
-    button.onclick = async () => {
-      button.disabled = true;
-      try {
-        await action();
-        await refresh();
-      } catch (error) {
-        status.textContent = error.code === "permission-denied" ? "Firestore denied this change." : error.message;
-      } finally {
-        button.disabled = false;
-      }
-    };
-    text.append(title, details);
-    row.append(text, button);
-    return row;
+async function changeList(ref, property, operation, fallback = []) {
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(ref);
+    const data = snapshot.data();
+    const current = data?.[property] ?? fallback;
+    const updated = operation(current);
+    if (updated.length > 32) throw new Error("A list can contain up to 32 entries.");
+    const payload = ref.id === "rss" ? { [property]: updated } : { [property]: updated, revision: (data?.revision ?? 0) + 1 };
+    transaction.set(ref, payload);
   });
-  byId(id).replaceChildren(...(entries.length ? entries : [document.createTextNode("No entries.")]));
+}
+const upsert = (entry) => (items) => [...items.filter((item) => item.id !== entry.id), entry];
+
+async function showFeeds(ticket, region) {
+  const ref = configRef(region === national ? "rss" : "local-" + region);
+  const snapshot = await getDoc(ref);
+  if (ticket !== view) return;
+  const fallback = region === national ? builtInFeeds : [];
+  const entries = snapshot.data()?.sources ?? fallback;
+  function formFor(item = {}) {
+    let checkedUrl = item.validation ? item.url : null;
+    let validation = item.validation ?? "";
+    const upload = field("sample", "Downloaded RSS XML (optional)", "file", { accept: ".xml,.rss,.atom,application/xml,text/xml" });
+    const form = editForm([
+      field("publisher", "Publisher", "text", { required: true, maxLength: 120, value: item.publisher ?? "" }),
+      field("url", "Feed URL", "url", { required: true, maxLength: 1000, value: item.url ?? "" }),
+      field("category", "Category", categoryChoices),
+      field("enabled", "Enabled", "checkbox", { checked: item.enabled ?? false }),
+      upload,
+    ], item.id, async (values) => {
+      const url = publicHttps(values.get("url"));
+      const enabled = values.has("enabled");
+      if (enabled && checkedUrl !== url) throw new Error("Test this URL and confirm the publisher and coverage before enabling.");
+      const id = item.id ?? crypto.randomUUID();
+      const entry = { id, url, publisher: requiredText(values.get("publisher"), 120), category: values.get("category"),
+        enabled, priority: item.priority ?? 50, region: region === national ? "Canada" : regions[region],
+        validation: checkedUrl === url ? validation : "" };
+      await changeList(ref, "sources", upsert(entry), fallback);
+      await loadPanel();
+      message("Feed saved.");
+    }, [
+      action("Test RSS", async () => {
+        const data = new FormData(form);
+        const url = publicHttps(data.get("url"));
+        checkedUrl = null;
+        const result = await checkFeed(url, data.get("sample"));
+        if (!confirm(result + ". Confirm the publisher and geographic coverage match this section.")) return;
+        checkedUrl = url;
+        validation = result;
+        message(result);
+      }),
+      action("Clear form", () => formFor()),
+    ]);
+    form.elements.category.value = item.category ?? "Canada";
+  }
+  formFor();
+  const draw = () => listTable(entries.map((item) => ({
+    values: [item.publisher, item.url, item.category, item.enabled ? "Enabled" : "Disabled", item.validation || "No recorded test"],
+    buttons: () => [
+      action("Edit", () => formFor(item)),
+      action("Remove", async () => {
+        if (!confirm("Remove this feed from the catalogue?")) return;
+        await changeList(ref, "sources", (items) => items.filter((entry) => entry.id !== item.id), fallback);
+        await loadPanel();
+      }),
+    ],
+  })), ["Publisher", "Feed URL", "Category", "Status", "Validation", "Actions"]);
+  editor.prepend(el("p", entries.length + " configured · " + entries.filter((entry) => entry.enabled).length + " enabled"));
+  search.oninput = draw;
+  draw();
+}
+
+async function showContent(ticket, region, kind) {
+  const ref = contentRef(region);
+  const snapshot = await getDocs(query(ref, limit(100)));
+  if (ticket !== view) return;
+  const entries = snapshot.docs.filter((entry) => entry.data().kind === kind);
+  const announcement = kind === "announcement";
+  const sponsor = kind === "sponsor";
+  function formFor(item = {}, target) {
+    const fields = [
+      field("headline", "Headline", "text", { required: true, maxLength: 300, value: item.headline ?? "" }),
+      field("summary", "Description", "textarea", { required: true, maxLength: 2500, value: item.summary ?? "" }),
+      field("start", sponsor ? "Start date" : "Publication date", "datetime-local", { required: true, value: dateString(item.publishedAtMs ?? Date.now()) }),
+      field("end", "Expiration date", "datetime-local", { required: sponsor, value: dateString(item.expiresAtMs) }),
+    ];
+    if (!announcement) fields.push(
+      field("publisher", sponsor ? "Advertiser" : "Publisher", "text", { required: true, maxLength: 120, value: item.publisher ?? "" }),
+      field("originalUrl", sponsor ? "Destination URL" : "Original URL", "url", { required: true, maxLength: 1000, value: item.originalUrl ?? "" }),
+      field("imageUrl", "Image URL", "url", { required: true, maxLength: 1000, value: item.imageUrl ?? "" }),
+      field("category", "Category", categoryChoices),
+    );
+    function article(values) {
+      const publishedAtMs = Date.parse(values.get("start"));
+      const expiresAtMs = values.get("end") ? Date.parse(values.get("end")) : 0;
+      if (!Number.isFinite(publishedAtMs) || (expiresAtMs && expiresAtMs <= publishedAtMs)) throw new Error("Expiration must follow the start date.");
+      return { kind, headline: requiredText(values.get("headline"), 300), summary: requiredText(values.get("summary"), 2500),
+        publisher: announcement ? "Quickies" : requiredText(values.get("publisher"), 120),
+        originalUrl: announcement ? "" : publicHttps(values.get("originalUrl")),
+        imageUrl: announcement ? "" : publicHttps(values.get("imageUrl")), category: values.get("category") ?? "Canada",
+        publishedAtMs, expiresAtMs, updatedAt: serverTimestamp() };
+    }
+    async function save(values, state) {
+      const entry = article(values);
+      if (state === "published" && !announcement) await loadImage(entry.imageUrl);
+      if (state === "published" && !confirm("Publish this item to " + (regions[region] ?? "the national audience") + "?")) return;
+      await setDoc(target ?? doc(ref), { ...entry, status: state });
+      await loadPanel();
+      message(state === "published" ? "Published." : "Draft saved.");
+    }
+    const form = editForm(fields, Boolean(target), (data) => save(data, item.status === "published" ? "published" : "draft"), [
+      action("Preview", async () => {
+        if (!form.reportValidity()) return;
+        const draft = article(new FormData(form));
+        const preview = el("div");
+        preview.className = "preview";
+        if (sponsor) preview.append(el("strong", "Sponsored"));
+        preview.append(el("h3", draft.headline), el("p", draft.summary), el("p", draft.publisher));
+        if (!announcement) preview.prepend(await loadImage(draft.imageUrl));
+        editor.querySelector(".preview")?.remove();
+        editor.append(preview);
+      }),
+      action("Publish", async () => { if (form.reportValidity()) await save(new FormData(form), "published"); }),
+      action("Clear form", () => formFor()),
+    ]);
+    if (!announcement) form.elements.category.value = item.category ?? "Canada";
+  }
+  formFor();
+  if (announcement) editor.prepend(el("p", "Announcements appear inside Quickies. This page does not send push notifications."));
+  const draw = () => listTable(entries.map((entry) => {
+    const item = entry.data();
+    return {
+      values: [item.headline, item.publisher, item.status, new Date(item.publishedAtMs).toLocaleString()],
+      buttons: () => [
+        action("Edit", () => formFor(item, entry.ref)),
+        ...(item.status === "published" ? [action("Unpublish", async () => {
+          await updateDoc(entry.ref, { status: "draft", updatedAt: serverTimestamp() });
+          await loadPanel();
+        })] : []),
+        action("Remove", async () => {
+          if (!confirm("Permanently remove this item?")) return;
+          await deleteDoc(entry.ref);
+          await loadPanel();
+        }),
+      ],
+    };
+  }), ["Headline", "Publisher", "Status", "Publication date", "Actions"]);
+  search.oninput = draw;
+  draw();
+}
+
+async function showSettings(ticket, prompts) {
+  const ref = configRef("editorial");
+  const snapshot = await getDoc(ref);
+  if (ticket !== view) return;
+  const current = snapshot.data() ?? {};
+  if (prompts) editor.append(el("p", "This shared default applies to ChatGPT, Perplexity and Grok. Personal instructions are stored on the reader’s device."));
+  const fields = prompts ? [
+    field("masterPrompt", "Default research instructions", "textarea", { maxLength: 6000, value: current.masterPrompt ?? "" }),
+  ] : [
+    field("adsEnabled", "Enable existing AdMob placements", "checkbox", { checked: current.adsEnabled ?? true }),
+    field("sponsorshipsEnabled", "Enable sponsored cards", "checkbox", { checked: current.sponsorshipsEnabled ?? false }),
+    field("adFrequency", "News cards between placements", "number", { required: true, min: 3, max: 30, value: current.adFrequency ?? 6 }),
+    field("activeRefreshMinutes", "Foreground RSS refresh interval (minutes)", "number", { required: true, min: 5, max: 120, value: current.activeRefreshMinutes ?? 15 }),
+  ];
+  editForm(fields, true, async (data) => {
+    await runTransaction(db, async (transaction) => {
+      const previous = (await transaction.get(ref)).data();
+      const changes = prompts ? { masterPrompt: data.get("masterPrompt").trim(), masterPromptVersion: Math.min(10000, (previous?.masterPromptVersion ?? 0) + 1) } : {
+        adsEnabled: data.has("adsEnabled"), sponsorshipsEnabled: data.has("sponsorshipsEnabled"),
+        activeRefreshMinutes: Number(data.get("activeRefreshMinutes")), adFrequency: Number(data.get("adFrequency")),
+      };
+      transaction.set(ref, { adsEnabled: true, engagementEnabled: false, externalAiProviders: ["ChatGPT", "Perplexity", "Grok"], ...previous, ...changes });
+    });
+    message("Settings saved.");
+  });
+}
+
+async function showRadio(ticket) {
+  const ref = configRef("radio");
+  const entries = (await getDoc(ref)).data()?.stations ?? [];
+  if (ticket !== view) return;
+  function formFor(item = {}) {
+    editForm([
+      field("name", "Station name", "text", { required: true, maxLength: 150, value: item.name ?? "" }),
+      field("url", "Stream URL", "url", { required: true, maxLength: 1000, value: item.url ?? "" }),
+      field("country", "Country", "text", { maxLength: 100, value: item.country ?? "" }),
+      field("language", "Language", "text", { maxLength: 80, value: item.language ?? "" }),
+    ], item.id, async (data) => {
+      await changeList(ref, "stations", upsert({ id: item.id ?? crypto.randomUUID(), name: requiredText(data.get("name"), 150),
+        url: publicHttps(data.get("url")), country: data.get("country").trim(), language: data.get("language").trim() }));
+      await loadPanel();
+      message("Station saved.");
+    }, [action("Clear form", () => formFor())]);
+  }
+  formFor();
+  const draw = () => listTable(entries.map((item) => ({
+    values: [item.name, item.country, item.language, item.url],
+    buttons: () => [
+      action("Edit", () => formFor(item)),
+      action("Remove", async () => {
+        if (!confirm("Remove this administrator-provided station?")) return;
+        await changeList(ref, "stations", (items) => items.filter((entry) => entry.id !== item.id));
+        await loadPanel();
+      }),
+    ],
+  })), ["Station", "Country", "Language", "Stream", "Actions"]);
+  search.oninput = draw;
+  draw();
+}
+
+const builtInFeeds = [
+  ["cbc_canada", "CBC Canada", "https://www.cbc.ca/webfeed/rss/rss-canada", "Canada"],
+  ["cbc_politics", "CBC Politics", "https://www.cbc.ca/webfeed/rss/rss-politics", "Politics"],
+  ["cbc_business", "CBC Business", "https://www.cbc.ca/webfeed/rss/rss-business", "Finance"],
+  ["cbc_sports", "CBC Sports", "https://www.cbc.ca/webfeed/rss/rss-sports", "Sports"],
+  ["cbc_tech", "CBC Tech", "https://www.cbc.ca/webfeed/rss/rss-technology", "Tech"],
+  ["global_news", "Global News", "https://globalnews.ca/canada/feed/", "Canada"],
+].map(([id, publisher, url, category]) => ({ id, publisher, url, category, region: "Canada", priority: 50, enabled: true }));
+
+try {
+  const result = await fetch("/__/firebase/init.json", { cache: "no-store" });
+  if (!result.ok) throw new Error("Firebase Hosting has no web client configuration.");
+  const config = await result.json();
+  if (config.projectId !== project || !config.appId?.startsWith("1:493413811669:web:")) {
+    throw new Error("Firebase Hosting returned an unexpected Quickies client configuration.");
+  }
+  const app = initializeApp(config);
+  auth = getAuth(app);
+  db = getFirestore(app, database);
+  await setPersistence(auth, browserSessionPersistence);
+  byId("login").hidden = false;
+  byId("sign-in").onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(report);
+  byId("sign-out").onclick = () => signOut(auth).catch(report);
+  for (const button of panels) {
+    button.onclick = () => {
+      panel = button.dataset.panel;
+      panels.forEach((entry) => entry.setAttribute("aria-pressed", String(entry === button)));
+      options(area, panel === "local" ? Object.entries(regions) : allAreas);
+      search.value = "";
+      loadPanel().catch(report);
+    };
+  }
+  area.onchange = () => loadPanel().catch(report);
+  onAuthStateChanged(auth, async (user) => {
+    const ticket = ++view;
+    workspace.hidden = true;
+    byId("login").hidden = Boolean(user);
+    byId("sign-out").hidden = !user;
+    editor.replaceChildren();
+    results.replaceChildren();
+    if (!user) { message(""); return; }
+    message("Verifying administrator access…");
+    try {
+      await getDoc(doc(db, "admin_access", "portal"));
+      if (ticket !== view || auth.currentUser?.uid !== user.uid) return;
+      workspace.hidden = false;
+      panels[0].click();
+    } catch (error) {
+      if (ticket === view) report(error);
+    }
+  });
+} catch (error) {
+  report(error);
 }

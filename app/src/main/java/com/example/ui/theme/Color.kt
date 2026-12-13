@@ -34,5 +34,3 @@ val CardDarkDivider = Color(0xFF1C1C21)
 val StatusLiveGreen = Color(0xFF2EB872)
 val StatusAmber = Color(0xFFE5A93B)
 val StatusError = Color(0xFFE55353)
-
-val QuickiesIntelligenceAccent = Color(0xFF8055C7)

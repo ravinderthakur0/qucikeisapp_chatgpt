@@ -91,7 +91,7 @@ class PublicRssFeedService(
                             feedDefaultCategory = source.defaultCategory
                         )
                         Article(
-                            id = item.canonicalHash,
+                            id = if (source.id.startsWith("local-")) source.id + "-" + item.canonicalHash else item.canonicalHash,
                             headline = item.headline,
                             summary = item.summary,
                             category = autoCategory,

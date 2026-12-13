@@ -52,7 +52,6 @@ internal fun DeveloperDiagnostics() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var expanded by rememberSaveable { mutableStateOf(false) }
-    var detailed by rememberSaveable { mutableStateOf(Diagnostics.detailed()) }
     var target by rememberSaveable { mutableStateOf<DiagnosticChannel?>(null) }
     var message by remember { mutableStateOf("") }
     var revision by remember { mutableStateOf(0) }
@@ -74,10 +73,6 @@ internal fun DeveloperDiagnostics() {
             Text(if (expanded) "Developer Diagnostics ▴" else "Developer Diagnostics ▾", color = QuickiesChromeOnPrimary)
         }
         if (expanded) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Include full AI prompts, evidence and outputs", Modifier.weight(1f), color = QuickiesChromeOnPrimary)
-                Switch(detailed, { detailed = it; Diagnostics.setDetailed(it) })
-            }
             TextButton({ limit = if (limit == 384) 128 else limit + 128; Diagnostics.setLimitKiB(limit) }) {
                 Text("Retained per log · $limit KiB", color = QuickiesChromeMuted)
             }

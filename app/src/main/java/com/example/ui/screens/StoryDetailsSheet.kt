@@ -61,7 +61,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.rss.StoryCluster
-import com.example.model.AiExplainState
 import com.example.model.AppConfig
 import com.example.model.Article
 import com.example.model.QuickiesConstants
@@ -89,10 +88,8 @@ fun StoryDetailsSheet(
     providers: List<String>,
     archiveFilter: ArchiveSearchFilter,
     archiveMatches: List<Article>,
-    aiState: AiExplainState,
     onDismiss: () -> Unit,
-    onUpdateArchiveFilter: (ArchiveSearchFilter) -> Unit,
-    onRunAiPlus: () -> Unit
+    onUpdateArchiveFilter: (ArchiveSearchFilter) -> Unit
 ) {
     val article = cluster.leadArticle
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -126,7 +123,7 @@ fun StoryDetailsSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Option Switcher (All Sources | Archive | AI Plus | ChatGPT)
+            // Option Switcher (All Sources | Archive | ChatGPT)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -144,12 +141,6 @@ fun StoryDetailsSheet(
                     selected = selectedOption == StoryDetailOption.FREE_ARCHIVE,
                     onClick = { selectedOption = StoryDetailOption.FREE_ARCHIVE },
                     testTag = "details_tab_free"
-                )
-                DetailOptionPill(
-                    title = "Intelligence",
-                    selected = selectedOption == StoryDetailOption.AI_PLUS,
-                    onClick = { selectedOption = StoryDetailOption.AI_PLUS },
-                    testTag = "details_tab_ai_plus"
                 )
                 DetailOptionPill(
                     title = "External AI",
@@ -180,18 +171,6 @@ fun StoryDetailsSheet(
                             onFilterChange = onUpdateArchiveFilter,
                             onOpenLink = { url -> openExternalUrl(context, url) }
                         )
-                    }
-                    StoryDetailOption.AI_PLUS -> {
-                        when (aiState) {
-                            AiExplainState.Idle -> TextButton(onRunAiPlus) { Text("Analyze story · Free beta") }
-                            AiExplainState.Loading -> CircularProgressIndicator()
-                            is AiExplainState.Error -> {
-                                Text(aiState.message)
-                                TextButton(onRunAiPlus) { Text("Retry analysis") }
-                            }
-                            is AiExplainState.Streaming -> com.example.ui.components.AnalysisText(aiState.text)
-                            is AiExplainState.Success -> com.example.ui.components.AnalysisText(aiState.text, aiState.searchEntry)
-                        }
                     }
                     StoryDetailOption.CHATGPT -> com.example.ui.components.ExternalAiProviders(article, customPrompt, masterPrompt, providers, onDismiss)
                 }

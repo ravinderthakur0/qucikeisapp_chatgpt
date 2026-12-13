@@ -2,7 +2,7 @@ name: Build, test and release Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, quickies-production-upgrade]
   workflow_dispatch:
 
 permissions:
@@ -43,32 +43,26 @@ jobs:
         env:
           JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2
           QUICKIES_VERSION_CODE: ${{ github.run_number }}
-          QUICKIES_DEVELOPER_DIAGNOSTICS: ${{ github.ref == 'refs/heads/quickies-intelligence-diagnostics' }}
+          QUICKIES_DEVELOPER_DIAGNOSTICS: 'true'
         run: ./gradlew --no-daemon --console=plain :app:assembleRelease :app:testDebugUnitTest
-      - name: Verify Intelligence features in diagnostic APK
-        if: github.ref == 'refs/heads/quickies-intelligence-diagnostics'
+      - name: Verify packaged Android source and remove retired inference
         run: |
           python3 - <<'PY'
           import os
           import zipfile
-
-          entries = (
-              "Lcom/example/ui/screens/ResearchWorkspaceKt;",
-              "Lcom/example/ui/screens/StrengthSelectorKt;",
-              "Lcom/example/ui/screens/DeveloperDiagnosticsKt;",
-              "Lcom/example/data/research/ModelDownloadWorker;",
-              "Choose AI strength", "Download all", "RSS & Application", "Radio & Audio",
-              os.environ["GITHUB_SHA"],
-          )
-          with zipfile.ZipFile("app/build/outputs/apk/release/app-release-unsigned.apk") as apk:
-              remaining = set(entries)
-              for name in apk.namelist():
-                  if name.startswith("classes") and name.endswith(".dex"):
-                      dex = apk.read(name)
-                      remaining = {entry for entry in remaining if entry.encode() + b"\0" not in dex}
-          if remaining:
-              raise SystemExit("Missing in packaged diagnostic APK: " + ", ".join(sorted(remaining)))
+          apk = "app/build/outputs/apk/release/app-release-unsigned.apk"
+          with zipfile.ZipFile(apk) as archive:
+              entries = archive.namelist()
+              assert not any(name.endswith(".litertlm") or "litertlm" in name.lower() for name in entries)
+              dex = [archive.read(name) for name in entries if name.startswith("classes") and name.endswith(".dex")]
+              assert any(os.environ["GITHUB_SHA"].encode() + bytes([0]) in data for data in dex)
+              for forbidden in (b"Lcom/example/data/research/", b"ResearchWorkspaceKt;", b"GeminiQuickiesAiService;"):
+                  assert not any(forbidden in data for data in dex), forbidden
           PY
+      - name: Verify web admin syntax
+        run: |
+          node --check admin-web/portal.mjs
+          node --check admin-web/validation.mjs
       - name: Verify backend policy and Firestore rules
         run: |
           mkdir -p verification
@@ -107,7 +101,7 @@ jobs:
     name: Sign and verify APK
     needs: build
     if: >-
-      github.ref == 'refs/heads/main' ||
+      github.ref == 'refs/heads/main' || github.ref == 'refs/heads/quickies-production-upgrade' ||
       (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/quickies-intelligence-diagnostics' || github.ref == 'refs/heads/quickies-rollback-build' || github.ref == 'refs/heads/quickies-local-intelligence'))
     runs-on: ubuntu-24.04
     timeout-minutes: 12

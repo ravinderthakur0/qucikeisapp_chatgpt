@@ -98,15 +98,20 @@ fun QuickiesAppShell(
     val context = LocalContext.current
     val tabState = rememberSaveableStateHolder()
     val snackbarHostState = remember { SnackbarHostState() }
-    var researchOpen by remember { mutableStateOf(false) }
     var showExit by remember { mutableStateOf(false) }
-    fun openResearch() { researchOpen = true }
 
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
     val categoryOrder by viewModel.feedCategoryOrder.collectAsStateWithLifecycle()
     val hiddenCategories by viewModel.hiddenFeedCategories.collectAsStateWithLifecycle()
-    val feedTopics = remember(categoryOrder, hiddenCategories) { listOf("My Feed") + categoryOrder.filterNot { it in hiddenCategories } }
+    val feedTopics = remember(categoryOrder, hiddenCategories) { listOf("My Feed", "Local") + categoryOrder.filterNot { it in hiddenCategories } }
+    val region by viewModel.localRegion.collectAsStateWithLifecycle()
+    var pickingRegion by remember { mutableStateOf(false) }
+    LaunchedEffect(selectedCategory) { if (selectedCategory == "Local" && region == null) pickingRegion = true }
+    if (pickingRegion) LocalRegionPicker(
+        onSelect = { viewModel.chooseRegion(it); pickingRegion = false },
+        onDismiss = { pickingRegion = false }
+    )
     val refreshingFeed by viewModel.isRefreshingFeed.collectAsStateWithLifecycle()
     val darkCardTheme by viewModel.darkCardTheme.collectAsStateWithLifecycle()
     val clustersByCategoryState by viewModel.clustersByCategoryState.collectAsStateWithLifecycle()
@@ -116,12 +121,16 @@ fun QuickiesAppShell(
     val favoriteStationsLocal by viewModel.localFavoriteStations.collectAsStateWithLifecycle()
     val appConfig by viewModel.appConfig.collectAsStateWithLifecycle()
     val betaSettings by viewModel.betaSettings.collectAsStateWithLifecycle()
-    LaunchedEffect(appConfig.backgroundRefreshMinutes) {
-        context.getSharedPreferences("quickies_beta", android.content.Context.MODE_PRIVATE).edit()
-            .putLong("background_refresh_minutes", appConfig.backgroundRefreshMinutes).apply()
-        com.example.data.repository.NewsRefreshWorker.schedule(context, appConfig.backgroundRefreshMinutes)
-    }
     val adConsent by rememberAdConsent(appConfig.adsEnabled)
+    val announcement by viewModel.announcement.collectAsStateWithLifecycle()
+    announcement?.let { item ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { viewModel.dismissAnnouncement(item.id) },
+            title = { Text(item.article.headline) },
+            text = { Text(item.article.summary) },
+            confirmButton = { androidx.compose.material3.TextButton({ viewModel.dismissAnnouncement(item.id) }) { Text("Dismiss") } }
+        )
+    }
     val sponsoredCards by viewModel.sponsoredCards.collectAsStateWithLifecycle()
     val radioDirectory by viewModel.radioDirectory.collectAsStateWithLifecycle()
     val manualStations by viewModel.manualStations.collectAsStateWithLifecycle()
@@ -136,16 +145,23 @@ fun QuickiesAppShell(
     val archiveFilter by viewModel.archiveFilter.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(viewModel, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.refreshWhileForeground() }
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val connectivity = context.getSystemService(android.net.ConnectivityManager::class.java)
+            val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) viewModel.networkAvailable()
+                    }
+                }
+            }
+            val registered = runCatching { connectivity?.registerDefaultNetworkCallback(callback) != null }.getOrDefault(false)
+            try { viewModel.refreshWhileForeground() }
+            finally { if (registered) connectivity?.unregisterNetworkCallback(callback) }
+        }
     }
     val customPrompt by viewModel.customAiPrompt.collectAsStateWithLifecycle()
-    val researchArchive by viewModel.allSearchableArchive.collectAsStateWithLifecycle()
-    val researchTasks = remember(context) { com.example.data.research.ResearchTasks.get(context) }
-    LaunchedEffect(customPrompt) { researchTasks.store.importLegacyPrompt(customPrompt) }
     val personalizationEnabled by viewModel.personalizationEnabled.collectAsStateWithLifecycle()
-    val aiArticleId by viewModel.aiArticleId.collectAsStateWithLifecycle()
     val hidden by viewModel.hiddenArticles.collectAsStateWithLifecycle()
-    val aiState by viewModel.aiState.collectAsStateWithLifecycle()
     val isAdmin by viewModel.isAdmin.collectAsStateWithLifecycle()
     val showAdminConsole by viewModel.showAdminConsole.collectAsStateWithLifecycle()
     val adminFeeds by viewModel.adminFeeds.collectAsStateWithLifecycle()
@@ -238,13 +254,6 @@ fun QuickiesAppShell(
             favoriteStationsCloud.map { it.toRadioStation() } + favoriteStationsLocal).distinctBy { it.stationUuid }
     }
 
-    if (researchOpen) {
-        ResearchWorkspace(darkCardTheme, customPrompt) {
-            researchOpen = false
-        }
-        return
-    }
-
     Scaffold(
         containerColor = QuickiesChromeBlack,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -311,6 +320,8 @@ fun QuickiesAppShell(
                         clustersByCategoryState = clustersByCategoryState,
                         topics = feedTopics,
                         selectedCategory = selectedCategory,
+                        localRegionName = region?.label,
+                        onChooseRegion = { pickingRegion = true },
                         darkCardTheme = darkCardTheme,
                         savedArticleIds = savedArticleIds,
                         offlineMode = offlineBanner,
@@ -320,14 +331,11 @@ fun QuickiesAppShell(
                         customPrompt = customPrompt,
                         providers = appConfig.externalAiProviders,
                         masterPrompt = appConfig.masterPrompt,
-                        intelligenceEnabled = true,
                         hiddenArticles = hidden,
                         onSignal = viewModel::recordReadingSignal,
-                        onAi = { openResearch() },
-                        researchArchive = researchArchive,
-                        researchMaxArticles = appConfig.researchMaxArticles.toInt(),
                         onSelectCategory = { viewModel.selectCategory(it) },
                         onRefreshFeed = { viewModel.refreshPublicLiveRss(userTriggered = true) },
+                        onNearEnd = { viewModel.refreshPublicLiveRss(userTriggered = false) },
                         onToggleSave = { viewModel.toggleSave(it) },
                         onOpenDetails = { cluster, tab -> viewModel.openStoryDetails(cluster, tab) }
                     )
@@ -338,7 +346,8 @@ fun QuickiesAppShell(
                         isAdmin = isAdmin,
                         darkCardTheme = darkCardTheme,
                         savedArticles = savedArticles,
-                        onOpenResearch = ::openResearch,
+                        customPrompt = customPrompt,
+                        onSavePrompt = viewModel::saveCustomAiPrompt,
                         categoryOrder = categoryOrder,
                         hiddenCategories = hiddenCategories,
                         personalizationEnabled = personalizationEnabled,
@@ -361,7 +370,7 @@ fun QuickiesAppShell(
         }
     }
 
-    // Story Coverage & Details Bottom Sheet (All Sources | Free Archive | AI Plus | ChatGPT)
+    // Story Coverage & Details Bottom Sheet (All Sources | Free Archive | ChatGPT)
     val activeCluster = detailCluster
     if (activeCluster != null) {
         val archiveMatches = remember(activeCluster, archiveFilter, clustersByCategoryState) {
@@ -375,10 +384,8 @@ fun QuickiesAppShell(
             masterPrompt = appConfig.masterPrompt,
             archiveFilter = archiveFilter,
             archiveMatches = archiveMatches,
-            aiState = if (aiArticleId == activeCluster.leadArticle.id) aiState else com.example.model.AiExplainState.Idle,
             onDismiss = { viewModel.closeStoryDetails() },
-            onUpdateArchiveFilter = { viewModel.updateArchiveFilter(it) },
-            onRunAiPlus = { viewModel.closeStoryDetails(); openResearch() }
+            onUpdateArchiveFilter = { viewModel.updateArchiveFilter(it) }
         )
     }
 }

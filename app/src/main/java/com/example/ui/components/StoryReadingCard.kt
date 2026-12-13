@@ -57,7 +57,6 @@ import com.example.model.Article
 import com.example.ui.theme.DarkReadingCardPalette
 import com.example.ui.theme.LightReadingCardPalette
 import com.example.ui.theme.MapleCrimson
-import com.example.ui.theme.QuickiesIntelligenceAccent
 import com.example.util.RelativeTimeFormatter
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -76,18 +75,13 @@ fun StoryReadingCard(
     onReadOriginal: () -> Unit = {},
     onShare: () -> Unit = {},
     onNotInterested: (() -> Unit)? = null,
-    onRunAnalysis: (() -> Unit)? = null,
     animateAi: Boolean = true,
-    inlineResearch: Boolean = false,
-    researchArchive: List<Article> = emptyList(),
-    researchMaxArticles: Int = 40,
     sponsoredCard: Boolean = false
 ) {
     val article = cluster.leadArticle
     val palette = if (darkCard) DarkReadingCardPalette else LightReadingCardPalette
     val publisherColor = if (darkCard) palette.headline else palette.accent
     val context = LocalContext.current
-    val research = if (inlineResearch) com.example.ui.screens.rememberCardResearch(article, researchArchive, researchMaxArticles, onRunAnalysis ?: {}) else null
     var showProviders by remember(article.id) { mutableStateOf(false) }
     var reporting by rememberSaveable(article.id) { mutableStateOf(false) }
     if (reporting) ReportArticleDialog(article) { reporting = false }
@@ -121,12 +115,8 @@ fun StoryReadingCard(
                 Column(Modifier.weight(1f).fillMaxWidth().nestedScroll(scrollBoundary)
                     .verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (research?.visible == true) {
-                        com.example.ui.screens.CardResearchBody(research, darkCard)
-                    } else {
                         Text(article.headline, style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.SansSerif, fontSize = 22.sp, lineHeight = 27.sp), fontWeight = FontWeight.SemiBold)
                         if (article.summary.isNotBlank()) Text(article.summary, color = palette.body, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp, fontFamily = FontFamily.SansSerif))
-                    }
                 }
                 HorizontalDivider(color = palette.divider)
                 Row(
@@ -162,19 +152,8 @@ fun StoryReadingCard(
                             Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(14.dp), tint = publisherColor)
                         }
                     }
-                    if (onRunAnalysis != null) {
-                        AnimatedAiBorder(Modifier.size(48.dp), visible = animateAi) {
-                            Box(Modifier.size(48.dp).combinedClickable(
-                                role = Role.Button, onClickLabel = "Research article",
-                                onLongClickLabel = "Choose AI strength", onLongClick = research?.selectStrength,
-                                onClick = { if (research != null) research.open() else onRunAnalysis() }
-                            ).semantics { contentDescription = "Quickies Intelligence" }, contentAlignment = Alignment.Center) {
-                                Icon(Icons.Outlined.AutoAwesome, null, tint = QuickiesIntelligenceAccent)
-                            }
-                        }
-                    }
                     if (enabledProviders.isNotEmpty()) Box {
-                        AnimatedAiBorder(Modifier.size(48.dp), intelligence = false, visible = animateAi) {
+                        AnimatedAiBorder(Modifier.size(48.dp), visible = animateAi) {
                             IconButton(onClick = { showProviders = !showProviders }) {
                                 Icon(
                                     if (showProviders) Icons.Outlined.Close else Icons.Filled.Bolt,
@@ -298,84 +277,6 @@ fun ExternalAiProviders(article: Article, customPrompt: String, master: String, 
                 } else openExternalUrl(context, url + encoded)
             })
         }
-    }
-}
-
-@Composable
-fun AnalysisText(text: String, searchEntry: String? = null) {
-    val context = LocalContext.current
-    val linkPattern = remember { Regex("""\[([^]]+)]\((https?://[^\s)]+)\)|(https?://[^\s<>]+)""") }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (!searchEntry.isNullOrBlank()) SearchSuggestions(searchEntry)
-        text.lineSequence().map { it.trim() }.filter(String::isNotBlank).forEach { line ->
-            when {
-                line.startsWith("```") -> Unit
-                line.startsWith('#') -> Text(line.trimStart('#').trim(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                line.startsWith('|') -> {
-                    val parts = line.trim('|').split('|').map(String::trim)
-                    if (parts.any { part -> part.any(Char::isLetterOrDigit) }) {
-                        Row(Modifier.fillMaxWidth().background(QuickiesIntelligenceAccent.copy(alpha = .10f))) {
-                            parts.forEach { part ->
-                                Text(emphasis(part), Modifier.weight(1f).padding(6.dp), style = MaterialTheme.typography.bodyMedium)
-                            }
-                        }
-                    }
-                }
-                linkPattern.containsMatchIn(line) -> {
-                    val matches = linkPattern.findAll(line).toList()
-                    val remainder = linkPattern.replace(line, "").trim().trimStart('-', '*', '•').trim()
-                    if (remainder.isNotBlank()) Text(emphasis(remainder))
-                    matches.forEach { match ->
-                        val url = match.groupValues[2].ifBlank { match.groupValues[3].trimEnd('.', ',', ')') }
-                        val title = match.groupValues[1].ifBlank { Uri.parse(url).host ?: url }
-                        Text(title, Modifier.clickable { openExternalUrl(context, url) }.heightIn(min = 48.dp).padding(vertical = 12.dp),
-                            color = QuickiesIntelligenceAccent, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                else -> Text(emphasis(line.removePrefix("> ").let { if (it.startsWith("- ")) "• " + it.drop(2) else it }))
-            }
-        }
-    }
-}
-
-@Composable
-private fun SearchSuggestions(html: String) {
-    val context = LocalContext.current
-    androidx.compose.ui.viewinterop.AndroidView(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp, max = 110.dp),
-        factory = {
-            android.webkit.WebView(context).apply {
-                settings.javaScriptEnabled = false
-                settings.allowFileAccess = false
-                settings.allowContentAccess = false
-                settings.blockNetworkLoads = true
-                isVerticalScrollBarEnabled = false
-                webViewClient = object : android.webkit.WebViewClient() {
-                    override fun shouldOverrideUrlLoading(
-                        view: android.webkit.WebView,
-                        request: android.webkit.WebResourceRequest
-                    ): Boolean {
-                        val uri = request.url
-                        val host = uri.host.orEmpty()
-                        if (request.isForMainFrame && request.hasGesture() && uri.scheme == "https" &&
-                            (host == "google.com" || host.endsWith(".google.com"))) {
-                            openExternalUrl(context, uri.toString())
-                        }
-                        return true
-                    }
-                }
-                loadDataWithBaseURL("https://www.google.com", html, "text/html", "UTF-8", null)
-            }
-        },
-        onRelease = { it.destroy() },
-        update = {}
-    )
-}
-
-private fun emphasis(line: String) = buildAnnotatedString {
-    line.split("**").forEachIndexed { index, segment ->
-        if (index % 2 == 0) append(segment)
-        else withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(segment) }
     }
 }
 

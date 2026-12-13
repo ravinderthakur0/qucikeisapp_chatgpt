@@ -1,61 +1,7 @@
-
 package com.example.data.ai
 
 import android.content.Context
 import com.example.model.Article
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
-import com.google.firebase.functions.FirebaseFunctions
-import com.google.firebase.functions.StreamResponse
-import kotlinx.coroutines.reactive.asFlow
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.tasks.await
-import java.util.concurrent.TimeUnit
-
-enum class AiBillingMode { FREE_BETA, COINS }
-
-data class AnalysisChunk(
-    val text: String,
-    val searchEntry: String? = null,
-    val newServerAnalysis: Boolean = false
-)
-
-interface NewsAiProvider {
-    fun streamStoryExplanation(article: Article, customPrompt: String): Flow<AnalysisChunk>
-}
-
-class GeminiQuickiesAiService : NewsAiProvider {
-    override fun streamStoryExplanation(article: Article, customPrompt: String): Flow<AnalysisChunk> = flow {
-        ensureReaderIdentity()
-        val callable = FirebaseFunctions.getInstance()
-            .getHttpsCallable("explainStory").withTimeout(65, TimeUnit.SECONDS)
-        callable.stream(mapOf("article" to articlePromptFields(article), "customPrompt" to customPrompt.take(1_500)))
-            .asFlow().collect { event ->
-                val payload = when (event) {
-                    is StreamResponse.Message -> event.message.data
-                    is StreamResponse.Result -> event.result.data
-                    else -> null
-                } as? Map<*, *>
-                val text = payload?.get("text") as? String
-                if (!text.isNullOrBlank()) emit(AnalysisChunk(
-                    text, (payload["searchEntry"] as? String)?.take(32_000),
-                    newServerAnalysis = event is StreamResponse.Result && payload["cached"] == false
-                ))
-            }
-    }
-
-}
-
-private val guestSignIn = Mutex()
-
-internal suspend fun ensureReaderIdentity() = guestSignIn.withLock {
-    val auth = Firebase.auth
-    if (auth.currentUser == null) auth.signInAnonymously().await()
-    Unit
-}
 
 private fun articlePromptFields(article: Article) = mapOf(
     "HEADLINE" to article.headline.take(300),

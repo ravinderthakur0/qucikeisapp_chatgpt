@@ -35,14 +35,12 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.isActive
 
 // Native Compose interpretation of the moving border by bhaveshxrawat on Uiverse (MIT).
-private val intelligenceColors = listOf(Color(0xFF4E84FE), Color(0xFFA16DF4), Color(0xFFF975B9))
 private val externalColors = listOf(Color(0xFF7B1C29), Color(0xFFFF3E55), Color(0xFF7B1C29))
 
 @Composable
 internal fun AnimatedAiBorder(
     modifier: Modifier = Modifier,
     radius: Dp = 24.dp,
-    intelligence: Boolean = true,
     visible: Boolean = true,
     content: @Composable () -> Unit
 ) {
@@ -62,7 +60,7 @@ internal fun AnimatedAiBorder(
         resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, observer)
         onDispose { resolver.unregisterContentObserver(observer) }
     }
-    val colors = if (intelligence) intelligenceColors else externalColors
+    val colors = externalColors
 
     LaunchedEffect(visible, inWindow.value, lifecycle, scale.floatValue) {
         val motionScale = scale.floatValue

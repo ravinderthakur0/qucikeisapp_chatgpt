@@ -28,8 +28,15 @@ The [beta verification baseline](docs/verification/2.1-beta-local.txt) includes 
 
 ## Browser admin
 
-The static portal in `admin-web/` targets `admin.quickies.online`. Its Hosting-only configuration is `firebase.admin-hosting.json`. Use project `quickiesnewsapp` and its named Firestore database `ai-studio-android-quickies-bfc94563-431e-4789-b1a4-e04417eac82a`.
+The static [admin portal](admin-web/) targets [admin.quickies.online](https://admin.quickies.online). The [Firebase Hosting URL](https://quickiesnewsapp.web.app) is available for verification.
 
-Before a production launch, register a Web App under that project, connect the subdomain to its Firebase Hosting site, and authorize the subdomain in Firebase Authentication. Check the live rules separately. The rules in this checkout cover the new editorial fields, while the deployed rules checked on December 9 lacked the public configuration paths. Test Google sign-in, a non-admin account, the article workflow and the published configuration with the intended client before retiring the in-app console. Production Hosting and rules changes require owner approval.
+Android, the portal and the existing backend use project quickiesnewsapp and the named database ai-studio-android-quickies-bfc94563-431e-4789-b1a4-e04417eac82a. The portal requires the verified Google UID and email pinned in Firestore rules. Firebase Hosting supplies the web client configuration. Private credentials belong outside the repository and Hosting directory.
 
-The portal uses Firebase client configuration and Google session authentication. Firestore rules authorize each administrative operation. Keep service-account credentials and private data out of the Hosting directory.
+- National RSS uses public_config/rss. The Local catalogues use public_config/local-XX, where XX is the Canadian region code. An unconfigured region shows an empty state.
+- The portal stores audience-specific news, sponsorships and announcements in reader_content by region. Firestore only exposes published items to guests. Android checks the content dates and uses a persistent Firestore cache alongside its local RSS cache.
+- Public configuration controls ad spacing, foreground refresh and the shared external AI default. Personal prompt changes and the selected region are stored locally.
+- Administrator-provided stations supplement the existing radio directory. Announcements are in-app. The portal links to Firebase Analytics when aggregate reporting is available through the console.
+
+Test a publisher feed before enabling it. If browser access is blocked, validate a downloaded XML sample and confirm the source and geographic coverage. The Android parser also checks images before a story can appear.
+
+Rollback references are apk-13 (published APK) and recovery-quickies-build-10017 (verified source). Candidate branches retain their APKs in Actions. Only main publishes the latest release.

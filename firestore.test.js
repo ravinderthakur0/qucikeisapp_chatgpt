@@ -259,3 +259,45 @@ test("Beta rules expose bounded published queries and permitted public settings"
     await assertFails(reader.collection(path).doc("record").get());
   }
 });
+
+test("Portal: Google UID and verified email are all required; draft and config writes are protected", async () => {
+  const { FieldValue } = require("firebase/compat/app").default.firestore;
+  const uid = "iKP09xv3v4Op3dKZc1Zmm5dRsS63";
+  const email = "work.ravinderthakur@gmail.com";
+  const token = { email, email_verified: true, firebase: { sign_in_provider: "google.com" } };
+  const admin = testEnv.authenticatedContext(uid, token).firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
+  const denied = [
+    guest,
+    testEnv.authenticatedContext("different_uid", token).firestore(),
+    testEnv.authenticatedContext(uid, { ...token, email_verified: false }).firestore(),
+    testEnv.authenticatedContext(uid, { ...token, email: "other@example.com" }).firestore(),
+    testEnv.authenticatedContext(uid, { ...token, firebase: { sign_in_provider: "password" } }).firestore(),
+  ];
+  const ref = (client) => client.doc("reader_content/NS/items/test-item");
+  const local = (client) => client.doc("public_config/local-NS");
+  const access = (client) => client.doc("admin_access/portal");
+  const item = { kind: "article", headline: "Regional headline", summary: "Description", publisher: "Publisher",
+    category: "Canada", originalUrl: "https://example.com/news", imageUrl: "https://example.com/photo.jpg",
+    status: "draft", publishedAtMs: Date.now(), expiresAtMs: 0, updatedAt: FieldValue.serverTimestamp() };
+  await assertSucceeds(access(admin).get());
+  await assertSucceeds(ref(admin).set(item));
+  await assertSucceeds(local(admin).set({ sources: [], revision: 1 }));
+  await assertSucceeds(local(guest).get());
+  await assertFails(ref(guest).get());
+  await assertFails(guest.collection("reader_content/NS/items").limit(100).get());
+  for (const client of denied) {
+    await assertFails(access(client).get());
+    await assertFails(ref(client).set(item));
+    await assertFails(ref(client).delete());
+    await assertFails(local(client).set({ sources: [], revision: 2 }));
+  }
+  await assertFails(ref(admin).update({ originalUrl: "javascript:alert(1)", updatedAt: FieldValue.serverTimestamp() }));
+  await assertFails(ref(admin).update({ kind: "sponsor", updatedAt: FieldValue.serverTimestamp() }));
+  await assertSucceeds(ref(admin).update({ status: "published", updatedAt: FieldValue.serverTimestamp() }));
+  const published = await assertSucceeds(guest.collection("reader_content/NS/items").where("status", "==", "published").limit(100).get());
+  if (published.size !== 1) throw new Error("Published article missing from guest query");
+  await assertSucceeds(ref(admin).update({ status: "draft", updatedAt: FieldValue.serverTimestamp() }));
+  await assertFails(ref(guest).get());
+  await assertSucceeds(ref(admin).delete());
+});

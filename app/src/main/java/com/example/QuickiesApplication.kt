@@ -4,15 +4,37 @@ import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
-import com.example.data.repository.NewsRefreshWorker
 import android.content.Context
+import androidx.work.WorkManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import android.util.AtomicFile
 
 class QuickiesApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         com.example.diagnostics.AppDiagnostics.install(this)
-        NewsRefreshWorker.schedule(this, getSharedPreferences("quickies_beta", Context.MODE_PRIVATE)
-            .getLong("background_refresh_minutes", 60))
+        val work = WorkManager.getInstance(this)
+        work.cancelUniqueWork("quickies-news-refresh")
+        work.cancelAllWorkByTag("quickies-model-transfer")
+        CoroutineScope(Dispatchers.IO).launch { clearRetiredResearch() }
+    }
+
+    private fun clearRetiredResearch() {
+        noBackupFilesDir.resolve("research-models").deleteRecursively()
+        AtomicFile(noBackupFilesDir.resolve("local-research.json")).delete()
+        noBackupFilesDir.resolve("local-research.json.bak").delete()
+        deleteSharedPreferences("local_research_preferences")
+        deleteSharedPreferences("external_research_api")
+        val reader = getSharedPreferences("quickies_beta", Context.MODE_PRIVATE)
+        val obsolete = reader.all.keys.filter { it.startsWith("analysis_") || it.startsWith("confirmed_ai_usage_") }
+        if (obsolete.isNotEmpty()) reader.edit().apply { obsolete.forEach { remove(it) } }.apply()
+        val logs = noBackupFilesDir.resolve("developer-diagnostics")
+        logs.resolve("AI.0.txt").delete()
+        logs.resolve("AI.1.txt").delete()
+        getSharedPreferences("developer_diagnostics", Context.MODE_PRIVATE).edit()
+            .remove("record_AI").remove("detailed_ai").apply()
     }
 
     override fun onTrimMemory(level: Int) {

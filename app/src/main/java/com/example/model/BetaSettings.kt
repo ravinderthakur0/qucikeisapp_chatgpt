@@ -5,8 +5,7 @@ import com.example.data.rss.validPhotoUrl
 
 internal data class BetaSettings(
     val editorial: AppConfig,
-    val sources: List<PublicRssSource>,
-    val ai: Map<String, Any>
+    val sources: List<PublicRssSource>
 )
 
 internal fun publicEditorial(config: AppConfig): Map<String, Any> = mapOf(
@@ -48,14 +47,6 @@ internal fun readPublicEditorial(read: (String) -> Any?): AppConfig {
         masterPromptVersion = number("masterPromptVersion", 1, 1, 10_000)
     )
 }
-
-internal val defaultBackendAi: Map<String, Any> = linkedMapOf(
-    "enabled" to false, "billingMode" to "FREE_BETA", "grounding" to true, "primaryProvider" to "gemini",
-    "primaryModel" to "gemini-3.5-flash-lite", "fallbackProvider" to "gemini",
-    "fallbackModel" to "gemini-3.6-flash", "maxOutputTokens" to 2600L, "timeoutMs" to 18000L,
-    "retryLimit" to 1L, "dailyUserQuota" to 5L, "globalDailySpendMicros" to 0L, "masterPromptVersion" to 1L,
-    "masterPrompt" to ""
-)
 
 internal fun sanitizeRssSource(source: PublicRssSource): PublicRssSource? {
     val url = validPhotoUrl(source.url)?.takeIf { it.length <= 1000 } ?: return null

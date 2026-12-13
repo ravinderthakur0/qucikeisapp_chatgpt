@@ -32,9 +32,9 @@ import com.example.model.AppConfig
 import com.example.model.BetaSettings
 import com.example.model.publicEditorial
 import com.example.model.readPublicEditorial
-import com.example.model.defaultBackendAi
 import com.example.model.sanitizeRssSource
 import com.example.data.radio.LocalRadioStations
+import com.example.model.CanadianRegion
 import com.example.model.Article
 import com.example.model.FavoriteStation
 import com.example.model.QuickiesConstants
@@ -56,6 +56,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
@@ -105,7 +106,7 @@ class QuickiesRepository(
 
     suspend fun refreshEditorial(force: Boolean = false): AppConfig = configMutex.withLock {
         val now = System.currentTimeMillis()
-        if (!force && now - (preferences?.getLong("public_editorial_checked", 0L) ?: 0L) < 24 * 3_600_000L) {
+        if (!force && now - (preferences?.getLong("public_editorial_checked", 0L) ?: 0L) < 15 * 60_000L) {
             return@withLock cachedEditorial()
         }
         try {
@@ -124,9 +125,7 @@ class QuickiesRepository(
     }
 
     internal suspend fun loadBetaSettings(): BetaSettings {
-        val api = db.collection("backend_config").document("ai").get().await().data.orEmpty()
-        return BetaSettings(refreshEditorial(force = true), publicRssSources(System.currentTimeMillis(), force = true),
-            defaultBackendAi.mapValues { (key, default) -> api[key] ?: default })
+        return BetaSettings(refreshEditorial(force = true), publicRssSources(System.currentTimeMillis(), force = true))
     }
 
     internal suspend fun saveBetaSettings(settings: BetaSettings) {
@@ -136,17 +135,18 @@ class QuickiesRepository(
             mapOf("id" to it.id, "publisher" to it.publisher, "url" to it.url, "category" to it.defaultCategory,
                 "region" to it.region, "priority" to it.priority, "enabled" to it.enabled)
         }
-        val public = publicEditorial(settings.editorial.copy(
-            masterPrompt = (settings.ai["masterPrompt"] as? String).orEmpty().take(6_000),
-            masterPromptVersion = (settings.ai["masterPromptVersion"] as? Number)?.toLong() ?: 1
-        ))
+        val public = publicEditorial(settings.editorial)
         db.batch().apply {
             set(db.collection("public_config").document("editorial"), public)
             set(db.collection("public_config").document("rss"), mapOf("sources" to sources))
-            set(db.collection("backend_config").document("ai"), settings.ai.filterKeys(defaultBackendAi::containsKey))
         }.commit().await()
         preferences?.edit()?.putString("public_rss_sources", JSONArray(sources).toString())
             ?.putString("public_editorial", JSONObject(public).toString())?.remove("rss_refresh")?.apply()
+    }
+
+    private suspend fun ensureEngagementIdentity() {
+        val identity = checkNotNull(auth)
+        if (identity.currentUser == null) identity.signInAnonymously().await()
     }
 
     suspend fun flushEngagement() = engagementMutex.withLock {
@@ -154,7 +154,7 @@ class QuickiesRepository(
         val events = reader.pending()
         if (events.isEmpty()) return@withLock
         try {
-            com.example.data.ai.ensureReaderIdentity()
+            ensureEngagementIdentity()
             FirebaseFunctions.getInstance().getHttpsCallable("recordEngagement")
                 .call(mapOf("events" to events)).await()
             reader.acknowledge(events)
@@ -170,7 +170,7 @@ class QuickiesRepository(
         val now = System.currentTimeMillis()
         if (now - (preferences?.getLong("popularity_at", 0L) ?: 0L) < 6 * 3_600_000L) return
         try {
-            com.example.data.ai.ensureReaderIdentity()
+            ensureEngagementIdentity()
             val response = FirebaseFunctions.getInstance().getHttpsCallable("readPopularity")
                 .call(mapOf("ids" to ids.take(24))).await().data as? Map<*, *> ?: return
             reader.cachePopularity(response)
@@ -186,39 +186,6 @@ class QuickiesRepository(
 
     fun saveCustomAiPrompt(value: String) {
         preferences?.edit()?.putString("custom_ai_prompt", value.trim().take(1_500))?.apply()
-    }
-
-    fun analysisReaderScope(): String = auth?.currentUser?.takeUnless { it.isAnonymous }?.uid ?: "local_guest"
-
-    fun confirmedAiAnalysesToday(now: Long = System.currentTimeMillis()): Int {
-        val day = now / 86_400_000L
-        val scope = stableArticleId(analysisReaderScope())
-        return preferences?.getString("confirmed_ai_usage_$scope", null)
-            ?.takeIf { it.substringBefore(':') == day.toString() }
-            ?.substringAfter(':')?.toIntOrNull() ?: 0
-    }
-
-    fun recordConfirmedAiAnalysis(now: Long = System.currentTimeMillis()): Int {
-        val count = confirmedAiAnalysesToday(now) + 1
-        val scope = stableArticleId(analysisReaderScope())
-        preferences?.edit()?.putString("confirmed_ai_usage_$scope", "${now / 86_400_000L}:$count")?.apply()
-        return count
-    }
-
-    fun cachedAnalysis(key: String): String? = preferences?.getString("analysis_$key", null)
-
-    fun cachedSearchEntry(key: String): String? = preferences?.getString("analysis_search_$key", null)
-
-    fun cacheAnalysis(key: String, text: String, searchEntry: String?) {
-        val prefs = preferences ?: return
-        val previous = prefs.getString("analysis_recent", "").orEmpty().split(',').filter(String::isNotBlank)
-        val next = (listOf(key) + previous).distinct()
-        prefs.edit().apply {
-            next.drop(80).forEach { remove("analysis_$it"); remove("analysis_search_$it") }
-            putString("analysis_recent", next.take(80).joinToString(","))
-            putString("analysis_$key", text)
-            putString("analysis_search_$key", searchEntry)
-        }.apply()
     }
 
     suspend fun restoreLegacyDarkMode(): Boolean {
@@ -238,7 +205,7 @@ class QuickiesRepository(
     suspend fun clearReadingCache() {
         refreshMutex.withLock {
             cacheDao.clearCachedArticles()
-            val keys = preferences?.all?.keys.orEmpty().filter { it.startsWith("rss_validator_") || it.startsWith("analysis_") }
+            val keys = preferences?.all?.keys.orEmpty().filter { it.startsWith("rss_validator_") }
             preferences?.edit()?.apply {
                 keys.forEach { remove(it) }
                 remove("rss_refresh")
@@ -313,24 +280,54 @@ class QuickiesRepository(
         )
     }
 
+    internal fun observeReaderContent(region: String): Flow<List<ReaderContent>> =
+        firestore?.collection("reader_content")?.document(region)?.collection("items")
+            ?.whereEqualTo("status", "published")?.limit(100)?.snapshots()
+            ?.map { snapshot -> snapshot.documents.mapNotNull { it.toReaderContent(region) } } ?: flowOf(emptyList())
+
+    internal fun observeAdminRadio(): Flow<List<RadioStation>> =
+        firestore?.collection("public_config")?.document("radio")?.snapshots()
+            ?.map { it.toRadioStations() } ?: flowOf(emptyList())
+
+    fun dismissedAnnouncement(): String? = preferences?.getString("dismissed_announcement", null)
+
+    fun dismissAnnouncement(id: String) { preferences?.edit()?.putString("dismissed_announcement", id)?.apply() }
+
+    fun selectedRegion(): CanadianRegion? = CanadianRegion.fromArea(preferences?.getString("local_region", null))
+
+    fun saveRegion(region: CanadianRegion) {
+        preferences?.edit()?.putString("local_region", region.name)?.apply()
+    }
+
+    fun activeRssSourceIds(region: CanadianRegion?): Set<String> =
+        (cachedRssSources(null) + (region?.let(::cachedRssSources) ?: emptyList()))
+            .filter { it.enabled }.map { it.id }.toSet()
+
     fun observeCachedArticles(): Flow<List<Article>> =
         cacheDao.observeCachedArticles().map { list -> list.map { it.toArticle() } }
 
     suspend fun getCachedArticlesOnce(): List<Article> =
         cacheDao.getCachedArticlesOnce().map { it.toArticle() }
 
-    suspend fun fetchLivePublicRssAndCache(force: Boolean = true): List<Article> = refreshMutex.withLock {
+    suspend fun fetchLivePublicRssAndCache(force: Boolean = true, region: CanadianRegion? = null): List<Article> = refreshMutex.withLock {
         val op = com.example.diagnostics.Diagnostics.id()
         val start = android.os.SystemClock.elapsedRealtime()
         fun log(message: String) = com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.APP, "QuickiesRepository.fetchLivePublicRssAndCache", message, op)
         log("start force=$force")
         val now = System.currentTimeMillis()
         val config = cachedEditorial()
-        if (!force && now - (preferences?.getLong("rss_refresh", 0L) ?: 0L) < config.activeRefreshMinutes * 60_000L) {
+        val refreshKey = if (region == null) "rss_refresh" else "rss_refresh_" + region.name
+        val cached = getCachedArticlesOnce()
+        val available = cached.any { if (region == null) it.feedId?.startsWith("local-") != true else it.feedId?.startsWith(region.feedPrefix) == true }
+        val sourcesBefore = cachedRssSources(region)
+        val sources = publicRssSources(now, region = region)
+        val changed = sources != sourcesBefore
+        val age = now - (preferences?.getLong(refreshKey, 0L) ?: 0L)
+        if (sources.none { it.enabled }) return@withLock cached
+        if (!changed && age < 60_000 || !changed && !force && available && age < config.activeRefreshMinutes * 60_000L) {
             log("cache hit")
             return@withLock getCachedArticlesOnce()
         }
-        val sources = publicRssSources(now)
         val sourceKey = { source: PublicRssSource -> "rss_validator_${articleIdentity(source.url, source.id)}" }
         val succeeded = publicRssService.fetchLiveMultiSourceFeed(
             sources,
@@ -354,7 +351,7 @@ class QuickiesRepository(
             cacheDao.expireArticles(articleRetentionCutoff(now, config.retentionHours))
             cacheDao.trimArticles(config.articleLimit.toInt())
         }
-        preferences?.edit()?.putLong("rss_refresh", now)?.apply()
+        preferences?.edit()?.putLong(refreshKey, now)?.apply()
         getCachedArticlesOnce().also { log("complete cached=${it.size} retentionHours=${config.retentionHours} durationMs=${android.os.SystemClock.elapsedRealtime() - start}") }
     }
 
@@ -367,37 +364,44 @@ class QuickiesRepository(
         }.toMap()
     }
 
-    private suspend fun publicRssSources(now: Long, force: Boolean = false): List<PublicRssSource> {
-        val key = "public_rss_sources"
-        var cached = preferences?.getString(key, null)
-        if (force || now - (preferences?.getLong("${key}_checked", 0) ?: 0) >= 24 * 60 * 60_000L) {
+    private fun sourceKey(region: CanadianRegion?) = if (region == null) "public_rss_sources" else "public_rss_sources_" + region.name
+
+    private suspend fun publicRssSources(now: Long, force: Boolean = false, region: CanadianRegion? = null): List<PublicRssSource> {
+        val key = sourceKey(region)
+        if (firestore != null && (force || now - (preferences?.getLong(key + "_checked", 0) ?: 0) >= 15 * 60_000L)) {
             try {
-                val snapshot = withTimeoutOrNull(2_500) {
-                    db.collection("public_config").document("rss").get(Source.SERVER).await()
-                }
+                val id = if (region == null) "rss" else "local-" + region.name
+                val snapshot = withTimeoutOrNull(2_500) { db.collection("public_config").document(id).get(Source.SERVER).await() }
                 if (snapshot != null) {
                     val sources = snapshot.get("sources") as? List<*>
-                    cached = sources?.let { JSONArray(it).toString() }
-                    preferences?.edit()?.putString(key, cached)?.putLong("${key}_checked", now)?.apply()
+                    preferences?.edit()?.putString(key, sources?.let { JSONArray(it).toString() })
+                        ?.putLong(key + "_checked", now)?.apply()
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                // Keep the last approved list while offline.
+                // Keep the last approved catalogue while offline.
             }
         }
-        val items = cached?.let { runCatching { JSONArray(it) }.getOrNull() } ?: return publicRssService.defaultSources
+        return cachedRssSources(region)
+    }
+
+    private fun cachedRssSources(region: CanadianRegion?): List<PublicRssSource> {
+        val cached = preferences?.getString(sourceKey(region), null)
+        val items = cached?.let { runCatching { JSONArray(it) }.getOrNull() }
+            ?: return if (region == null) publicRssService.defaultSources else emptyList()
         return (0 until items.length().coerceAtMost(32)).mapNotNull { index ->
             val item = items.optJSONObject(index) ?: return@mapNotNull null
             val url = validPhotoUrl(item.optString("url")) ?: return@mapNotNull null
             val publisher = item.optString("publisher").trim().take(120).ifEmpty { return@mapNotNull null }
+            val id = item.optString("id").take(80).ifEmpty { articleIdentity(url, publisher) }
             PublicRssSource(
-                id = item.optString("id").take(80).ifEmpty { articleIdentity(url, publisher) },
+                id = (region?.feedPrefix ?: "") + id,
                 publisher = publisher,
                 url = url,
                 defaultCategory = RssCategorizer.normalizeCategory(item.optString("category")),
-                creditText = "Source: $publisher",
-                region = item.optString("region", "Canada").take(80),
+                creditText = "Source: " + publisher,
+                region = region?.label ?: item.optString("region", "Canada").take(80),
                 priority = item.optInt("priority", 50).coerceIn(0, 100),
                 enabled = item.optBoolean("enabled", true)
             )

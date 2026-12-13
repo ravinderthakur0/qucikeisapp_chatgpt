@@ -1,4 +1,3 @@
-import java.util.Properties
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 
 plugins {
@@ -19,9 +18,7 @@ android {
   val hasReleaseSigning = releaseStorePassword != null && releaseKeyPassword != null
 
   defaultConfig {
-    buildConfigField("String", "TELEGRAM_BOT_TOKEN", "\"\"")
-    buildConfigField("String", "TELEGRAM_CHAT_ID", "\"\"")
-    val diagnostics = providers.environmentVariable("QUICKIES_DEVELOPER_DIAGNOSTICS").orNull == "true"
+    val diagnostics = providers.environmentVariable("QUICKIES_DEVELOPER_DIAGNOSTICS").orNull != "false"
     val gitCommit = providers.environmentVariable("GITHUB_SHA").orNull?.takeIf { it.matches(Regex("[0-9a-f]{40}")) } ?: "local"
     buildConfigField("boolean", "DEVELOPER_DIAGNOSTICS", diagnostics.toString())
     buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
@@ -62,15 +59,6 @@ android {
       if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
     }
     debug {
-      val delivery = providers.gradleProperty("quickiesDeveloperApkDelivery").orNull == "true"
-      val developerSecrets = Properties().apply {
-        if (delivery) rootProject.file(".env").takeIf { it.isFile }?.reader()?.use { load(it) }
-      }
-      for (key in listOf("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID")) {
-        val value = developerSecrets.getProperty(key, "").trim().trim('"')
-        require(value.matches(Regex("[A-Za-z0-9_:\\-]*"))) { "Invalid developer APK delivery configuration" }
-        buildConfigField("String", key, "\"$value\"")
-      }
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       if (rootProject.file("debug.keystore").isFile) {
@@ -106,8 +94,6 @@ secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
-  ignoreList.add("TELEGRAM_BOT_TOKEN")
-  ignoreList.add("TELEGRAM_CHAT_ID")
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
@@ -139,11 +125,11 @@ dependencies {
   implementation(libs.androidx.room.runtime)
   implementation(libs.coil.compose)
   // implementation(libs.converter.moshi)
-  implementation(libs.firebase.functions)
   implementation(libs.androidx.work.runtime)
   implementation(libs.google.mobile.ads)
   implementation(libs.google.ump)
   implementation(libs.firebase.firestore)
+  implementation(libs.firebase.functions)
 
   // Firebase Auth and Google Sign-In via Credential Manager:
   implementation(libs.firebase.auth)
@@ -158,7 +144,6 @@ dependencies {
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
-  implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
   implementation("org.jsoup:jsoup:1.24.1")
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)

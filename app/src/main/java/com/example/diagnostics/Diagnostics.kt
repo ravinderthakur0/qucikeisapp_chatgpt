@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 internal enum class DiagnosticChannel(val title: String) {
-    AI("AI Intelligence"), APP("RSS & Application"), RADIO("Radio & Audio")
+    APP("RSS & Application"), RADIO("Radio & Audio")
 }
 
 internal object Diagnostics {
@@ -54,8 +54,6 @@ internal object Diagnostics {
     fun id() = "op-${ids.incrementAndGet()}"
     fun recording(channel: DiagnosticChannel) = enabled && ::app.isInitialized && preferences.getBoolean("record_${channel.name}", true)
     fun setRecording(channel: DiagnosticChannel, value: Boolean) = preferences.edit().putBoolean("record_${channel.name}", value).apply()
-    fun detailed() = enabled && ::app.isInitialized && preferences.getBoolean("detailed_ai", false)
-    fun setDetailed(value: Boolean) = preferences.edit().putBoolean("detailed_ai", value).apply()
     fun limitKiB() = preferences.getInt("limit_kib", 256).coerceIn(128, 384)
     fun setLimitKiB(value: Int) = preferences.edit().putInt("limit_kib", value.coerceIn(128, 384)).apply()
 
@@ -70,13 +68,6 @@ internal object Diagnostics {
 
     private fun redact(value: String) = secret.replace(quotedSecrets.replace(privateKeys.replace(urls.replace(value) { url(it.value) }, "[redacted]"), "[redacted]"), "[redacted]")
         .replace('\r', ' ').replace("\n", "\\n").take(12_000)
-
-    fun ai(component: String, event: String, id: String = "-", error: Throwable? = null) =
-        event(DiagnosticChannel.AI, component, event, id, error)
-
-    fun detail(component: String, id: String, payload: () -> String) {
-        if (detailed() && recording(DiagnosticChannel.AI)) ai(component, payload(), id)
-    }
 
     fun event(channel: DiagnosticChannel, component: String, message: String, id: String = "-", error: Throwable? = null, snapshot: Boolean = false) {
         if (!recording(channel)) return
