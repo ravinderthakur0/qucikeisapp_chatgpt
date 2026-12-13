@@ -16,7 +16,8 @@ data class PublicRssSource(
     val creditText: String,
     val region: String = "Canada",
     val priority: Int = 50,
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    val city: String? = null
 )
 
 class PublicRssFeedService(

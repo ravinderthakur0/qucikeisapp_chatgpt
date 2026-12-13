@@ -35,3 +35,6 @@ td { overflow-wrap: anywhere; }
   #working-area, header { padding: 10px; }
   table { font-size: 13px; }
 }
+
+.workbook-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin: 12px 0; }
+.workbook-controls p { flex-basis: 100%; margin: 0; }

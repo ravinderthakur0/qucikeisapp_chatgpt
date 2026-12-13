@@ -25,23 +25,18 @@ import com.example.data.local.toSavedArticle
 import com.example.data.rss.PublicRssFeedService
 import com.example.data.rss.RssCategorizer
 import com.example.data.rss.RssFeedParser
-import com.example.data.rss.RssFetchResult
 import com.example.firebase.OperationType
 import com.example.firebase.handleFirestoreError
 import com.example.model.AppConfig
-import com.example.model.BetaSettings
 import com.example.model.publicEditorial
 import com.example.model.readPublicEditorial
-import com.example.model.sanitizeRssSource
 import com.example.data.radio.LocalRadioStations
 import com.example.model.CanadianRegion
 import com.example.model.Article
 import com.example.model.FavoriteStation
 import com.example.model.QuickiesConstants
 import com.example.model.RadioStation
-import com.example.model.RssFeed
 import com.example.model.SavedArticle
-import com.example.model.UserProfile
 import com.example.util.RelativeTimeFormatter
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -59,13 +54,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
-
-data class FeedRefreshSummary(
-    val feedName: String,
-    val fetchedCount: Int,
-    val newlyImportedCount: Int,
-    val duplicateSkippedCount: Int
-)
 
 class QuickiesRepository(
     private val firestore: FirebaseFirestore?,
@@ -122,26 +110,6 @@ class QuickiesRepository(
         } catch (_: Exception) {
             cachedEditorial()
         }
-    }
-
-    internal suspend fun loadBetaSettings(): BetaSettings {
-        return BetaSettings(refreshEditorial(force = true), publicRssSources(System.currentTimeMillis(), force = true))
-    }
-
-    internal suspend fun saveBetaSettings(settings: BetaSettings) {
-        val safeSources = settings.sources.map { requireNotNull(sanitizeRssSource(it)) { "Enter a valid publisher and HTTP or HTTPS feed URL." } }
-        require(safeSources.size <= 32) { "A maximum of 32 RSS sources is supported." }
-        val sources = safeSources.map {
-            mapOf("id" to it.id, "publisher" to it.publisher, "url" to it.url, "category" to it.defaultCategory,
-                "region" to it.region, "priority" to it.priority, "enabled" to it.enabled)
-        }
-        val public = publicEditorial(settings.editorial)
-        db.batch().apply {
-            set(db.collection("public_config").document("editorial"), public)
-            set(db.collection("public_config").document("rss"), mapOf("sources" to sources))
-        }.commit().await()
-        preferences?.edit()?.putString("public_rss_sources", JSONArray(sources).toString())
-            ?.putString("public_editorial", JSONObject(public).toString())?.remove("rss_refresh")?.apply()
     }
 
     private suspend fun ensureEngagementIdentity() {
@@ -223,25 +191,6 @@ class QuickiesRepository(
             throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
         }
         return uid
-    }
-
-    suspend fun checkIsAdmin(): Boolean {
-        val user = auth?.currentUser ?: return false
-        if (user.email.equals(QuickiesConstants.BOOTSTRAPPED_ADMIN_EMAIL, ignoreCase = true) &&
-            user.isEmailVerified
-        ) {
-            return true
-        }
-        val path = "admins/${user.uid}"
-        return try {
-            val snap = db.collection("admins").document(user.uid).get().await()
-            snap.exists()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.GET, path)
-            false
-        }
     }
 
     // --- READER PUBLISHED FEED + ROOM OFFLINE CACHE ---
@@ -406,7 +355,8 @@ class QuickiesRepository(
                 creditText = "Source: " + publisher,
                 region = region?.label ?: item.optString("region", "Canada").take(80),
                 priority = item.optInt("priority", 50).coerceIn(0, 100),
-                enabled = item.optBoolean("enabled", true)
+                enabled = item.optBoolean("enabled", true),
+                city = item.optString("city").trim().take(100).ifBlank { null }
             )
         }
     }
@@ -415,84 +365,6 @@ class QuickiesRepository(
         cacheDao.observeSavedArticles().map { list -> list.map { it.toSavedArticle() } }
 
     // --- USER PROFILE ---
-
-    suspend fun ensureUserProfile(): Result<Unit> {
-        val uid = auth?.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
-        val path = "users/$uid"
-        return try {
-            val ref = db.collection("users").document(uid)
-            val snap = ref.get().await()
-            if (!snap.exists()) {
-                val payload = mapOf<String, Any?>(
-                    "userId" to uid,
-                    "displayName" to auth?.currentUser?.displayName?.take(100),
-                    "darkCardTheme" to false,
-                    "plusPlan" to "free",
-                    "dailyAiDate" to RelativeTimeFormatter.todayUtcDateString(),
-                    "dailyAiUsed" to 0L,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                ).filterValues { it != null }
-                ref.set(payload).await()
-            }
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
-            Result.failure(e)
-        }
-    }
-
-    fun observeUserProfile(): Flow<UserProfile> = flow {
-        val uid = requireUserId()
-        val path = "users/$uid"
-        emitAll(
-            db.collection("users").document(uid)
-                .snapshots()
-                .map { snap ->
-                    if (snap.exists()) {
-                        snap.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                            ?: UserProfile(userId = uid)
-                    } else {
-                        UserProfile(userId = uid)
-                    }
-                }
-                .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
-                    val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
-                        handleFirestoreError(exceptionToLog, OperationType.GET, path)
-                    }
-                    throw error
-                }
-        )
-    }
-
-    suspend fun setDarkCardTheme(dark: Boolean): Result<Unit> {
-        val uid = auth?.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
-        val path = "users/$uid"
-        return try {
-            ensureUserProfile()
-            db.collection("users").document(uid).update(
-                mapOf(
-                    "darkCardTheme" to dark,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
-    }
-
-    // --- SAVED ARTICLES (FIRESTORE + ROOM) ---
 
     suspend fun importLegacyBookmarks() {
         val uid = requireUserId()
@@ -672,257 +544,7 @@ class QuickiesRepository(
 
     // --- ADMIN OPERATIONS (RSS FEEDS, REVIEW QUEUE, PUBLISHING) ---
 
-    fun observeAdminFeeds(): Flow<List<RssFeed>> = flow {
-        val uid = requireUserId()
-        val path = "feeds"
-        emitAll(
-            db.collection(path)
-                .snapshots()
-                .map { snapshot ->
-                    snapshot.toObjects(
-                        RssFeed::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).sortedBy { it.name.lowercase() }
-                }
-                .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
-                    val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
-                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
-                    }
-                    throw error
-                }
-        )
-    }
 
-    fun observeAdminArticles(): Flow<List<Article>> = flow {
-        val uid = requireUserId()
-        val path = "articles"
-        emitAll(
-            db.collection(path)
-                .snapshots()
-                .map { snapshot ->
-                    snapshot.toObjects(
-                        Article::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).sortedByDescending { it.publishedAtMs }
-                }
-                .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
-                    val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
-                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
-                    }
-                    throw error
-                }
-        )
-    }
-
-    suspend fun testRssFeed(url: String): Result<RssFetchResult> {
-        return try {
-            val result = rssParser.fetchAndParse(url)
-            Result.success(result)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-    suspend fun addRssFeed(
-        name: String,
-        url: String,
-        category: String,
-        publishMode: String = "review",
-        enabled: Boolean = true,
-        showImages: Boolean = true,
-        creditText: String? = null
-    ): Result<String> {
-        val docId = "feed_${UUID.randomUUID().toString().replace("-", "").take(16)}"
-        val path = "feeds/$docId"
-        return try {
-            requireUserId()
-            val safeUrl = rssParser.validateSafeHttpUrl(url).take(1000)
-            val safeCat = if (category in QuickiesConstants.ARTICLE_CATEGORIES) category else "Canada"
-            val safeMode = if (publishMode in listOf("review", "auto")) publishMode else "review"
-            val payload = mapOf<String, Any?>(
-                "name" to name.trim().take(120).ifBlank { "Canadian RSS Feed" },
-                "url" to safeUrl,
-                "category" to safeCat,
-                "publishMode" to safeMode,
-                "enabled" to enabled,
-                "showImages" to showImages,
-                "creditText" to creditText?.trim()?.take(200)?.takeIf { it.isNotBlank() },
-                "importedCount" to 0L,
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            ).filterValues { it != null }
-            db.collection("feeds").document(docId).set(payload).await()
-            Result.success(docId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun updateRssFeed(
-        feedId: String,
-        name: String,
-        url: String,
-        category: String,
-        publishMode: String,
-        enabled: Boolean,
-        showImages: Boolean,
-        creditText: String?
-    ): Result<Unit> {
-        val path = "feeds/$feedId"
-        return try {
-            requireUserId()
-            val safeUrl = rssParser.validateSafeHttpUrl(url).take(1000)
-            val safeCat = if (category in QuickiesConstants.ARTICLE_CATEGORIES) category else "Canada"
-            val safeMode = if (publishMode in listOf("review", "auto")) publishMode else "review"
-            val payload = mapOf<String, Any?>(
-                "name" to name.trim().take(120).ifBlank { "RSS Feed" },
-                "url" to safeUrl,
-                "category" to safeCat,
-                "publishMode" to safeMode,
-                "enabled" to enabled,
-                "showImages" to showImages,
-                "creditText" to (creditText?.trim()?.take(200) ?: ""),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            db.collection("feeds").document(feedId).update(payload).await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun deleteRssFeed(feedId: String): Result<Unit> {
-        val path = "feeds/$feedId"
-        return try {
-            requireUserId()
-            db.collection("feeds").document(feedId).delete().await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, path)
-            Result.failure(e)
-        }
-    }
-
-    /**
-     * Fetches a live RSS feed, sanitizes HTML, deduplicates by canonicalHash, and imports new items
-     * into either "review" or "auto" ("published") status. A failed fetch NEVER deletes or hides
-     * previously imported articles.
-     */
-    suspend fun refreshRssFeed(feed: RssFeed): Result<FeedRefreshSummary> {
-        return try {
-            val response = rssParser.fetchAndParse(feed.url)
-            Result.success(FeedRefreshSummary(feed.name, response.items.size, 0, 0))
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            Result.failure(failure)
-        }
-    }
-
-    suspend fun updateArticleStatus(articleId: String, newStatus: String): Result<Unit> {
-        val path = "articles/$articleId"
-        return try {
-            requireUserId()
-            require(newStatus in listOf("review", "published", "unpublished")) { "Invalid status" }
-            db.collection("articles").document(articleId).update(
-                mapOf(
-                    "status" to newStatus,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun deleteArticle(articleId: String): Result<Unit> {
-        val path = "articles/$articleId"
-        return try {
-            requireUserId()
-            db.collection("articles").document(articleId).delete().await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, path)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun createManualArticle(
-        headline: String,
-        summary: String,
-        category: String,
-        publisher: String,
-        author: String?,
-        creditText: String?,
-        originalUrl: String,
-        imageUrl: String?,
-        showImage: Boolean,
-        publishImmediately: Boolean,
-        sponsored: Boolean
-    ): Result<Unit> {
-        val canonicalUrl = rssParser.normalizeCanonicalUrl(originalUrl)
-            .ifBlank { return Result.failure(IllegalArgumentException("Enter a valid original article URL.")) }
-        val photograph = validPhotoUrl(imageUrl)
-            ?: return Result.failure(IllegalArgumentException("A valid photograph URL is required."))
-        val hash = rssParser.computeCanonicalHash(canonicalUrl)
-        val path = "articles/$hash"
-        return try {
-            requireUserId()
-            val safeCat = if (category in QuickiesConstants.ARTICLE_CATEGORIES) category else "Canada"
-            val nowMs = System.currentTimeMillis()
-            val payload = mapOf<String, Any?>(
-                "headline" to rssParser.sanitizePlainText(headline).take(300).ifBlank { "Untitled Story" },
-                "summary" to rssParser.sanitizePlainText(summary).take(2500),
-                "category" to safeCat,
-                "publisher" to publisher.trim().take(120).ifBlank { "Quickies Editorial" },
-                "author" to author?.trim()?.take(120)?.takeIf { it.isNotBlank() },
-                "creditText" to creditText?.trim()?.take(200)?.takeIf { it.isNotBlank() },
-                "originalUrl" to canonicalUrl.take(1000),
-                "canonicalHash" to hash,
-                "imageUrl" to photograph,
-                "showImage" to true,
-                "status" to if (publishImmediately) "published" else "review",
-                "sponsored" to sponsored,
-                "publishedAtIso" to RelativeTimeFormatter.nowIsoUtc(),
-                "publishedAtMs" to nowMs,
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            ).filterValues { it != null }
-            db.collection("articles").document(hash).set(payload).await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
-            Result.failure(e)
-        }
-    }
 }
 
 internal fun articleRetentionCutoff(now: Long, hours: Long = 72): Long = now - hours * 3_600_000L

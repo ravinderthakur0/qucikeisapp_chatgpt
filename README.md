@@ -40,3 +40,13 @@ Android, the portal and the existing backend use project quickiesnewsapp and the
 Test a publisher feed before enabling it. If browser access is blocked, validate a downloaded XML sample and confirm the source and geographic coverage. The Android parser also checks images before a story can appear.
 
 Rollback references are apk-13 (published APK) and recovery-quickies-build-10017 (verified source). Candidate branches retain their APKs in Actions. Only main publishes the latest release.
+
+### RSS city categories and Excel
+
+Choose a province or territory in Local News, then enter an optional city subcategory and the news category for each feed. Android continues to show all eligible sources for the selected province or territory. The city field is available for future city filtering.
+
+Both RSS screens can export all national and regional sources as one Excel workbook. Keep the existing column headings. Use the feed ID to edit a row and leave it blank for a new feed. Import applies rows without removing omitted feeds. Test new or changed feed URLs before enabling them. Excel parsing runs in the browser using the bundled SheetJS Community Edition mini build (0.20.3).
+
+Run the workbook tests with:
+
+    node --test scripts/feed-workbook.test.mjs

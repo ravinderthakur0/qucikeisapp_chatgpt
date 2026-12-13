@@ -30,7 +30,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.BookmarkRemove
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -96,8 +95,6 @@ import com.example.ui.theme.StatusError
 import com.example.ui.theme.StatusLiveGreen
 import androidx.compose.material3.OutlinedTextField
 import com.example.util.RelativeTimeFormatter
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -187,8 +184,6 @@ private enum class ProfilePage(val title: String) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ProfileScreen(
-    isAuthenticated: Boolean,
-    isAdmin: Boolean,
     darkCardTheme: Boolean,
     savedArticles: List<SavedArticle>,
     customPrompt: String,
@@ -204,16 +199,12 @@ internal fun ProfileScreen(
     onToggleCardTheme: () -> Unit,
     isRefreshingFeed: Boolean,
     onRefreshFeed: () -> Unit,
-    onSignIn: () -> Unit,
-    onSignOut: () -> Unit,
-    onOpenAdmin: () -> Unit,
     onRemoveSaved: (Article) -> Unit,
     onOpenDetails: (Article) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var promptDraft by rememberSaveable(customPrompt) { mutableStateOf(customPrompt) }
-    val firebaseUser = remember(isAuthenticated) { if (isAuthenticated) runCatching { Firebase.auth.currentUser }.getOrNull() else null }
 
     var selectedArticle by remember { mutableStateOf<Article?>(null) }
 
@@ -315,18 +306,7 @@ internal fun ProfileScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(Icons.Outlined.Person, null, tint = QuickiesChromeMuted)
-                        Column(Modifier.weight(1f)) {
-                            Text(if (isAuthenticated) firebaseUser?.displayName ?: "Quickies reader" else "Guest reader",
-                                color = QuickiesChromeOnPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            firebaseUser?.email?.let {
-                                Text(it, color = QuickiesChromeMuted, style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                        TextButton(if (isAuthenticated) onSignOut else onSignIn,
-                            modifier = Modifier.testTag(if (isAuthenticated) "profile_sign_out_button" else "profile_sign_in_button")) {
-                            Text(if (isAuthenticated) "Sign out" else "Sign in with Google", color = QuickiesChromeOnPrimary)
-                        }
+                        Text("Guest reader", color = QuickiesChromeOnPrimary)
                     }
                 }
                 item { ProfileEntry("Saved Articles", Icons.Outlined.Bookmarks, "${savedArticles.size} saved") { page = ProfilePage.SAVED } }
@@ -341,10 +321,6 @@ internal fun ProfileScreen(
                     }
                 }
                 item { ProfileEntry("Preferences", Icons.Outlined.Settings) { page = ProfilePage.PREFERENCES } }
-                if (isAuthenticated && isAdmin) item {
-                    ProfileEntry("Admin", Icons.Outlined.AdminPanelSettings,
-                        modifier = Modifier.testTag("open_admin_button"), onClick = onOpenAdmin)
-                }
             }
             ProfilePage.PREFERENCES -> {
                 item {

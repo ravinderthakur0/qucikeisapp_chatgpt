@@ -8,6 +8,7 @@ import {
   runTransaction, serverTimestamp, setDoc, updateDoc,
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import { categories, checkFeed, loadImage, publicHttps, regions, requiredText } from "./validation.mjs";
+import { loadWorkbookLibrary, makeFeedWorkbook, mergeWorkbookFeeds, parseFeedWorkbook } from "./feed-workbook.mjs";
 
 const project = "quickiesnewsapp";
 const database = "ai-studio-android-quickies-bfc94563-431e-4789-b1a4-e04417eac82a";
@@ -73,7 +74,9 @@ function editForm(fields, active, save, buttons = []) {
     catch (error) { report(error); }
     finally { event.submitter.disabled = false; }
   };
-  editor.replaceChildren(form);
+  const previous = editor.querySelector("form");
+  if (previous) previous.replaceWith(form);
+  else editor.append(form);
   return form;
 }
 function listTable(rows, headings) {
@@ -133,20 +136,90 @@ async function changeList(ref, property, operation, fallback = []) {
 }
 const upsert = (entry) => (items) => [...items.filter((item) => item.id !== entry.id), entry];
 
+const feedRef = (region) => configRef(region === national ? "rss" : "local-" + region);
+const sourceFallback = (region) => region === national ? builtInFeeds : [];
+
+function workbookControls(ticket) {
+  const controls = el("div");
+  controls.className = "workbook-controls";
+  const note = el("p");
+  const upload = el("input");
+  upload.type = "file";
+  upload.accept = ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  const label = el("label", "Excel workbook");
+  label.append(upload);
+  const apply = action("Apply workbook", async () => {
+    if (!parsed) return;
+    const entries = parsed;
+    const result = await runTransaction(db, async transaction => {
+      const snapshots = await Promise.all(allAreas.map(([code]) => transaction.get(feedRef(code))));
+      const groups = new Map(allAreas.map(([code], index) =>
+        [code, snapshots[index].data()?.sources ?? sourceFallback(code)]));
+      const merged = mergeWorkbookFeeds(groups, entries);
+      for (const code of merged.affected) {
+        const index = allAreas.findIndex(([candidate]) => candidate === code);
+        const data = snapshots[index].data();
+        transaction.set(feedRef(code), code === national
+          ? { sources: merged.next.get(code) }
+          : { sources: merged.next.get(code), revision: (data?.revision ?? 0) + 1 });
+      }
+      return merged;
+    });
+    if (ticket !== view) return;
+    await loadPanel();
+    message(result.pending.length
+      ? entries.length + " feeds applied. Test these imported rows before enabling: " + result.pending.join(", ") + "."
+      : entries.length + " feeds applied.");
+  });
+  apply.hidden = true;
+  let parsed;
+  upload.onchange = async () => {
+    const file = upload.files[0];
+    parsed = undefined;
+    apply.hidden = true;
+    note.textContent = "";
+    if (!file) return;
+    try {
+      if (!file.name.toLowerCase().endsWith(".xlsx") || file.size > 2_000_000) {
+        throw new Error("Choose an .xlsx workbook under 2 MB.");
+      }
+      const xlsx = await loadWorkbookLibrary();
+      const imported = parseFeedWorkbook(xlsx, await file.arrayBuffer());
+      if (ticket !== view || upload.files[0] !== file) return;
+      parsed = imported;
+      note.textContent = parsed.length + " feeds across " + new Set(parsed.map(entry => entry.region)).size +
+        " regions ready. Existing rows absent from the workbook are kept. New or changed URLs require testing before they can be enabled.";
+      apply.hidden = false;
+    } catch (error) {
+      if (ticket === view && upload.files[0] === file) note.textContent = error.message;
+    }
+  };
+  controls.append(action("Download RSS Excel", async () => {
+    const [xlsx, snapshots] = await Promise.all([
+      loadWorkbookLibrary(), Promise.all(allAreas.map(([code]) => getDoc(feedRef(code)))),
+    ]);
+    const groups = new Map(allAreas.map(([code], index) =>
+      [code, snapshots[index].data()?.sources ?? sourceFallback(code)]));
+    xlsx.writeFile(makeFeedWorkbook(xlsx, groups), "Quickies-RSS-Feeds.xlsx", { bookType: "xlsx", compression: true });
+  }), label, apply, note);
+  return controls;
+}
+
 async function showFeeds(ticket, region) {
-  const ref = configRef(region === national ? "rss" : "local-" + region);
+  const ref = feedRef(region);
   const snapshot = await getDoc(ref);
   if (ticket !== view) return;
-  const fallback = region === national ? builtInFeeds : [];
+  const fallback = sourceFallback(region);
   const entries = snapshot.data()?.sources ?? fallback;
   function formFor(item = {}) {
-    let checkedUrl = item.validation ? item.url : null;
+    let checkedUrl = item.validation || item.enabled ? item.url : null;
     let validation = item.validation ?? "";
     const upload = field("sample", "Downloaded RSS XML (optional)", "file", { accept: ".xml,.rss,.atom,application/xml,text/xml" });
     const form = editForm([
       field("publisher", "Publisher", "text", { required: true, maxLength: 120, value: item.publisher ?? "" }),
       field("url", "Feed URL", "url", { required: true, maxLength: 1000, value: item.url ?? "" }),
-      field("category", "Category", categoryChoices),
+      ...(region === national ? [] : [field("city", "City subcategory (optional)", "text", { maxLength: 100, value: item.city ?? "" })]),
+      field("category", "News category", categoryChoices),
       field("enabled", "Enabled", "checkbox", { checked: item.enabled ?? false }),
       upload,
     ], item.id, async (values) => {
@@ -156,8 +229,13 @@ async function showFeeds(ticket, region) {
       const id = item.id ?? crypto.randomUUID();
       const entry = { id, url, publisher: requiredText(values.get("publisher"), 120), category: values.get("category"),
         enabled, priority: item.priority ?? 50, region: region === national ? "Canada" : regions[region],
+        city: region === national ? "" : String(values.get("city") ?? "").trim(),
         validation: checkedUrl === url ? validation : "" };
-      await changeList(ref, "sources", upsert(entry), fallback);
+      if (entry.city.length > 100) throw new Error("Keep the city name to 100 characters.");
+      await changeList(ref, "sources", (items) => {
+        if (items.some(other => other.id !== entry.id && other.url === entry.url)) throw new Error("This feed is already configured.");
+        return upsert(entry)(items);
+      }, fallback);
       await loadPanel();
       message("Feed saved.");
     }, [
@@ -176,8 +254,11 @@ async function showFeeds(ticket, region) {
     form.elements.category.value = item.category ?? "Canada";
   }
   formFor();
-  const draw = () => listTable(entries.map((item) => ({
-    values: [item.publisher, item.url, item.category, item.enabled ? "Enabled" : "Disabled", item.validation || "No recorded test"],
+  const cityChoices = [...new Set(entries.map(entry => entry.city).filter(Boolean))].sort((a, b) => a.localeCompare(b, "en-CA"));
+  const cityFilter = field("city-filter", "City subcategory", [["", "All cities"], ...cityChoices.map(city => [city, city])]);
+  const selectedCity = cityFilter.querySelector("select");
+  const draw = () => listTable(entries.filter(item => !selectedCity.value || item.city === selectedCity.value).map((item) => ({
+    values: [item.publisher, item.url, ...(region === national ? [] : [item.city || "Province or territory wide"]), item.category, item.enabled ? "Enabled" : "Disabled", item.validation || "No recorded test"],
     buttons: () => [
       action("Edit", () => formFor(item)),
       action("Remove", async () => {
@@ -186,8 +267,10 @@ async function showFeeds(ticket, region) {
         await loadPanel();
       }),
     ],
-  })), ["Publisher", "Feed URL", "Category", "Status", "Validation", "Actions"]);
-  editor.prepend(el("p", entries.length + " configured · " + entries.filter((entry) => entry.enabled).length + " enabled"));
+  })), ["Publisher", "Feed URL", ...(region === national ? [] : ["City subcategory"]), "News category", "Status", "Validation", "Actions"]);
+  editor.prepend(workbookControls(ticket), el("p", entries.length + " configured · " + entries.filter((entry) => entry.enabled).length + " enabled"));
+  if (region !== national && cityChoices.length) editor.append(cityFilter);
+  selectedCity.onchange = draw;
   search.oninput = draw;
   draw();
 }

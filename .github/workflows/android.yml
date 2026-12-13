@@ -69,6 +69,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           node --test functions/policy.test.js | tee verification/backend-policy.tap
           npm run test:rules | tee verification/firestore-rules.txt
+          node --test scripts/feed-workbook.test.mjs | tee verification/rss-workbook.tap
       - name: Collect build verification
         run: |
           mkdir -p verification/android

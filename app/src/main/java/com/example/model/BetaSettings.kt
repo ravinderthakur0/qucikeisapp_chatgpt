@@ -3,11 +3,6 @@ package com.example.model
 import com.example.data.rss.PublicRssSource
 import com.example.data.rss.validPhotoUrl
 
-internal data class BetaSettings(
-    val editorial: AppConfig,
-    val sources: List<PublicRssSource>
-)
-
 internal fun publicEditorial(config: AppConfig): Map<String, Any> = mapOf(
     "adsEnabled" to config.adsEnabled, "adFrequency" to config.adFrequency, "engagementEnabled" to config.engagementEnabled,
     "researchMaxArticles" to config.researchMaxArticles, "sponsorshipsEnabled" to config.sponsorshipsEnabled,
@@ -46,11 +41,4 @@ internal fun readPublicEditorial(read: (String) -> Any?): AppConfig {
         masterPrompt = (read("masterPrompt") as? String)?.take(6_000).orEmpty(),
         masterPromptVersion = number("masterPromptVersion", 1, 1, 10_000)
     )
-}
-
-internal fun sanitizeRssSource(source: PublicRssSource): PublicRssSource? {
-    val url = validPhotoUrl(source.url)?.takeIf { it.length <= 1000 } ?: return null
-    val publisher = source.publisher.trim().take(120).ifEmpty { return null }
-    return source.copy(url = url, publisher = publisher, region = source.region.trim().ifEmpty { "Canada" }.take(80),
-        creditText = "Source: $publisher", priority = source.priority.coerceIn(0, 100))
 }

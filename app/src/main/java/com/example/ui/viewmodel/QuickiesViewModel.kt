@@ -17,7 +17,6 @@ import com.example.data.rss.RssCategorizer
 import com.example.data.rss.StoryCluster
 import com.example.data.rss.StoryClusterEngine
 import com.example.model.AppConfig
-import com.example.model.BetaSettings
 import com.example.data.repository.ReaderContent
 import com.example.model.CanadianRegion
 import kotlinx.coroutines.coroutineScope
@@ -34,11 +33,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
 import com.example.model.QuickiesConstants
 import com.example.model.RadioStation
-import com.example.model.RssFeed
 import com.example.model.SavedArticle
 import com.example.model.StoryDetailOption
 import com.example.model.UiState
-import com.example.model.UserProfile
 import com.example.util.RelativeTimeFormatter
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -144,12 +141,6 @@ class QuickiesViewModel(
     private val _darkCardTheme = MutableStateFlow(repository.localDarkMode())
     val darkCardTheme: StateFlow<Boolean> = _darkCardTheme.asStateFlow()
 
-    private val _isAdmin = MutableStateFlow(false)
-    val isAdmin: StateFlow<Boolean> = _isAdmin.asStateFlow()
-
-    private val _showAdminConsole = MutableStateFlow(false)
-    val showAdminConsole: StateFlow<Boolean> = _showAdminConsole.asStateFlow()
-
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
@@ -205,45 +196,6 @@ class QuickiesViewModel(
 
     private val _appConfig = MutableStateFlow(repository.cachedEditorial())
     val appConfig = _appConfig.asStateFlow()
-    private val _betaSettings = MutableStateFlow<BetaSettings?>(null)
-    internal val betaSettings = _betaSettings.asStateFlow()
-
-    internal fun saveBetaSettings(settings: BetaSettings) {
-        viewModelScope.launch {
-            _adminBusy.value = true
-            try {
-                repository.saveBetaSettings(settings)
-                _appConfig.value = repository.cachedEditorial()
-                _betaSettings.value = settings
-                showMessage("Beta settings saved")
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                showMessage(failure.localizedMessage ?: "Unable to save beta settings")
-            } finally {
-                _adminBusy.value = false
-            }
-        }
-    }
-
-    val userProfile: StateFlow<UserProfile> = if (isAuthenticated) {
-        repository.observeUserProfile()
-            .catch { error ->
-                val firestoreError = generateSequence(error) { it.cause }
-                    .filterIsInstance<FirebaseFirestoreException>()
-                    .firstOrNull()
-                if (firestoreError == null && error is CancellationException) throw error
-                emit(UserProfile())
-            }
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(5000L),
-                initialValue = UserProfile()
-            )
-    } else {
-        MutableStateFlow(UserProfile()).asStateFlow()
-    }
-
     val savedArticles: StateFlow<List<SavedArticle>> = repository.observeLocalSavedArticles()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -418,30 +370,10 @@ class QuickiesViewModel(
     }
 
 
-    // --- ADMIN STATE (LAZILY ATTACHED ONLY WHEN VERIFIED ADMIN) ---
-    private val _adminFeeds = MutableStateFlow<List<RssFeed>>(emptyList())
-    val adminFeeds: StateFlow<List<RssFeed>> = _adminFeeds.asStateFlow()
-
-    private val _adminArticles = MutableStateFlow<List<Article>>(emptyList())
-    val adminArticles: StateFlow<List<Article>> = _adminArticles.asStateFlow()
-
-    private val _adminBusy = MutableStateFlow(false)
-    val adminBusy: StateFlow<Boolean> = _adminBusy.asStateFlow()
-
-    private var adminFeedJob: Job? = null
-    private var adminArticleJob: Job? = null
     private var publicRssJob: Job? = null
 
     init {
         if (isAuthenticated) {
-            viewModelScope.launch {
-                repository.ensureUserProfile()
-                val admin = repository.checkIsAdmin()
-                _isAdmin.value = admin
-                if (admin) {
-                    startAdminObservers()
-                }
-            }
             viewModelScope.launch {
                 try {
                     _darkCardTheme.value = repository.restoreLegacyDarkMode()
@@ -486,33 +418,6 @@ class QuickiesViewModel(
             } finally {
                 _publicRssLoading.value = false
             }
-        }
-    }
-
-    private fun startAdminObservers() {
-        adminFeedJob?.cancel()
-        adminArticleJob?.cancel()
-        adminFeedJob = viewModelScope.launch {
-            repository.observeAdminFeeds()
-                .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
-                    Log.e(TAG, "Admin feeds stream failed", error)
-                }
-                .collect { _adminFeeds.value = it }
-        }
-        adminArticleJob = viewModelScope.launch {
-            repository.observeAdminArticles()
-                .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
-                    Log.e(TAG, "Admin articles stream failed", error)
-                }
-                .collect { _adminArticles.value = it }
         }
     }
 
@@ -578,23 +483,6 @@ class QuickiesViewModel(
             _publicRssArticles.value = emptyList()
             showMessage("Reading cache cleared")
         }
-    }
-
-    fun openAdminConsole() {
-        if (_isAdmin.value) {
-            _showAdminConsole.value = true
-            viewModelScope.launch {
-                try { _betaSettings.value = repository.loadBetaSettings() }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { showMessage("Unable to load beta settings") }
-            }
-        } else {
-            showMessage("Admin console requires a verified editorial admin account.")
-        }
-    }
-
-    fun closeAdminConsole() {
-        _showAdminConsole.value = false
     }
 
     fun consumeSnackbar() {
@@ -792,176 +680,5 @@ class QuickiesViewModel(
         }
     }
 
-    fun addFeedAndOptionallyTest(
-        name: String,
-        url: String,
-        category: String,
-        publishMode: String,
-        showImages: Boolean,
-        creditText: String?
-    ) {
-        viewModelScope.launch {
-            _adminBusy.value = true
-            val res = repository.addRssFeed(
-                name = name,
-                url = url,
-                category = category,
-                publishMode = publishMode,
-                enabled = true,
-                showImages = showImages,
-                creditText = creditText
-            )
-            _adminBusy.value = false
-            res.onSuccess {
-                showMessage("Feed \"$name\" added in ${publishMode.uppercase()} mode.")
-            }.onFailure { err ->
-                showMessage(err.localizedMessage ?: "Failed to add RSS feed.")
-            }
-        }
-    }
-
-    fun testFeedUrl(url: String, onResult: (String) -> Unit) {
-        viewModelScope.launch {
-            _adminBusy.value = true
-            val res = repository.testRssFeed(url)
-            _adminBusy.value = false
-            res.onSuccess { parsed ->
-                val sampleTitle = parsed.items.firstOrNull()?.headline ?: "No items"
-                onResult("OK: ${parsed.items.size} items found. Latest: \"$sampleTitle\"")
-            }.onFailure { err ->
-                onResult("Error: ${err.localizedMessage ?: "Could not parse feed"}")
-            }
-        }
-    }
-
-    fun toggleFeedEnabled(feed: RssFeed) {
-        viewModelScope.launch {
-            repository.updateRssFeed(
-                feedId = feed.id,
-                name = feed.name,
-                url = feed.url,
-                category = feed.category,
-                publishMode = feed.publishMode,
-                enabled = !feed.enabled,
-                showImages = feed.showImages,
-                creditText = feed.creditText
-            ).onFailure { showMessage(it.localizedMessage ?: "Failed to update feed") }
-        }
-    }
-
-    fun updateFeed(
-        feedId: String,
-        name: String,
-        url: String,
-        category: String,
-        publishMode: String,
-        enabled: Boolean,
-        showImages: Boolean,
-        creditText: String?
-    ) {
-        viewModelScope.launch {
-            _adminBusy.value = true
-            val res = repository.updateRssFeed(feedId, name, url, category, publishMode, enabled, showImages, creditText)
-            _adminBusy.value = false
-            res.onSuccess { showMessage("Feed \"$name\" updated") }
-                .onFailure { showMessage(it.localizedMessage ?: "Failed to update feed") }
-        }
-    }
-
-    fun deleteFeed(feed: RssFeed) {
-        viewModelScope.launch {
-            repository.deleteRssFeed(feed.id)
-                .onSuccess { showMessage("Deleted feed \"${feed.name}\"") }
-                .onFailure { showMessage(it.localizedMessage ?: "Failed to delete feed") }
-        }
-    }
-
-    fun refreshFeed(feed: RssFeed) {
-        viewModelScope.launch {
-            _adminBusy.value = true
-            val res = repository.refreshRssFeed(feed)
-            _adminBusy.value = false
-            res.onSuccess { summary ->
-                showMessage(
-                    "${summary.feedName}: ${summary.fetchedCount} photographed stories available"
-                )
-            }.onFailure { err ->
-                showMessage("${feed.name} refresh failed: ${err.localizedMessage ?: "Network error"} (existing stories preserved)")
-            }
-        }
-    }
-
-    fun refreshAllEnabledFeeds() {
-        val enabledFeeds = _adminFeeds.value.filter { it.enabled }
-        if (enabledFeeds.isEmpty()) {
-            showMessage("No enabled RSS feeds to refresh.")
-            return
-        }
-        viewModelScope.launch {
-            _adminBusy.value = true
-            var totalNew = 0
-            var failures = 0
-            for (feed in enabledFeeds) {
-                val res = repository.refreshRssFeed(feed)
-                res.onSuccess {
-                    totalNew += it.fetchedCount
-                }.onFailure { failures++ }
-            }
-            _adminBusy.value = false
-            showMessage("Refreshed ${enabledFeeds.size} feeds: $totalNew photographed stories, $failures errors")
-        }
-    }
-
-    fun approveArticle(article: Article) {
-        viewModelScope.launch {
-            repository.updateArticleStatus(article.id, "published")
-                .onSuccess { showMessage("Published to live Quickies feed") }
-                .onFailure { showMessage(it.localizedMessage ?: "Failed to publish") }
-        }
-    }
-
-    fun unpublishArticle(article: Article) {
-        viewModelScope.launch {
-            repository.updateArticleStatus(article.id, "unpublished")
-                .onSuccess { showMessage("Unpublished story") }
-                .onFailure { showMessage(it.localizedMessage ?: "Failed to unpublish") }
-        }
-    }
-
-    fun deleteArticle(article: Article) {
-        viewModelScope.launch {
-            repository.deleteArticle(article.id)
-                .onSuccess { showMessage("Deleted story") }
-                .onFailure { showMessage(it.localizedMessage ?: "Failed to delete story") }
-        }
-    }
-
-    fun createManualStory(
-        headline: String,
-        summary: String,
-        category: String,
-        publisher: String,
-        author: String?,
-        creditText: String?,
-        originalUrl: String,
-        imageUrl: String?,
-        showImage: Boolean,
-        publishImmediately: Boolean,
-        sponsored: Boolean
-    ) {
-        viewModelScope.launch {
-            _adminBusy.value = true
-            val res = repository.createManualArticle(
-                headline, summary, category, publisher, author, creditText,
-                originalUrl, imageUrl, showImage, publishImmediately, sponsored
-            )
-            _adminBusy.value = false
-            res.onSuccess {
-                showMessage(if (publishImmediately) "Manual story published" else "Manual story added to Review Queue")
-            }.onFailure {
-                showMessage(it.localizedMessage ?: "Failed to create story")
-            }
-        }
-    }
 
 }

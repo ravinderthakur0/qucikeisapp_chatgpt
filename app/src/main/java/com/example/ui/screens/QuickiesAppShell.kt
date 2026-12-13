@@ -92,8 +92,6 @@ import com.example.ui.viewmodel.QuickiesViewModel
 @Composable
 fun QuickiesAppShell(
     viewModel: QuickiesViewModel,
-    onSignOut: () -> Unit,
-    onRequestSignIn: () -> Unit
 ) {
     val context = LocalContext.current
     val tabState = rememberSaveableStateHolder()
@@ -120,7 +118,6 @@ fun QuickiesAppShell(
     val favoriteStationsCloud by viewModel.favoriteStations.collectAsStateWithLifecycle()
     val favoriteStationsLocal by viewModel.localFavoriteStations.collectAsStateWithLifecycle()
     val appConfig by viewModel.appConfig.collectAsStateWithLifecycle()
-    val betaSettings by viewModel.betaSettings.collectAsStateWithLifecycle()
     val adConsent by rememberAdConsent(appConfig.adsEnabled)
     val announcement by viewModel.announcement.collectAsStateWithLifecycle()
     announcement?.let { item ->
@@ -162,11 +159,6 @@ fun QuickiesAppShell(
     val customPrompt by viewModel.customAiPrompt.collectAsStateWithLifecycle()
     val personalizationEnabled by viewModel.personalizationEnabled.collectAsStateWithLifecycle()
     val hidden by viewModel.hiddenArticles.collectAsStateWithLifecycle()
-    val isAdmin by viewModel.isAdmin.collectAsStateWithLifecycle()
-    val showAdminConsole by viewModel.showAdminConsole.collectAsStateWithLifecycle()
-    val adminFeeds by viewModel.adminFeeds.collectAsStateWithLifecycle()
-    val adminArticles by viewModel.adminArticles.collectAsStateWithLifecycle()
-    val adminBusy by viewModel.adminBusy.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
 
     BackHandler {
@@ -214,36 +206,6 @@ fun QuickiesAppShell(
             snackbarHostState.showSnackbar(msg)
             viewModel.consumeSnackbar()
         }
-    }
-
-    if (showAdminConsole && isAdmin) {
-        AdminConsoleScreen(
-            feeds = adminFeeds,
-            articles = adminArticles,
-            appConfig = appConfig,
-            busy = adminBusy,
-            onClose = { viewModel.closeAdminConsole() },
-            onAddFeed = { name, url, cat, mode, img, credit ->
-                viewModel.addFeedAndOptionallyTest(name, url, cat, mode, img, credit)
-            },
-            onUpdateFeed = { id, name, url, cat, mode, enabled, img, credit ->
-                viewModel.updateFeed(id, name, url, cat, mode, enabled, img, credit)
-            },
-            onTestFeedUrl = { url, cb -> viewModel.testFeedUrl(url, cb) },
-            onToggleFeedEnabled = { viewModel.toggleFeedEnabled(it) },
-            onDeleteFeed = { viewModel.deleteFeed(it) },
-            onRefreshFeed = { viewModel.refreshFeed(it) },
-            onRefreshAllFeeds = { viewModel.refreshAllEnabledFeeds() },
-            onApproveArticle = { viewModel.approveArticle(it) },
-            onUnpublishArticle = { viewModel.unpublishArticle(it) },
-            onDeleteArticle = { viewModel.deleteArticle(it) },
-            onCreateManualStory = { h, s, c, p, a, cr, u, img, showImg, pubNow, spon ->
-                viewModel.createManualStory(h, s, c, p, a, cr, u, img, showImg, pubNow, spon)
-            },
-            betaSettings = betaSettings,
-            onSaveSettings = viewModel::saveBetaSettings
-        )
-        return
     }
 
     val savedArticleIds = remember(savedArticles) {
@@ -342,8 +304,6 @@ fun QuickiesAppShell(
                 }
                 BottomTab.PROFILE -> {
                     ProfileScreen(
-                        isAuthenticated = viewModel.isAuthenticated,
-                        isAdmin = isAdmin,
                         darkCardTheme = darkCardTheme,
                         savedArticles = savedArticles,
                         customPrompt = customPrompt,
@@ -359,9 +319,6 @@ fun QuickiesAppShell(
                         onToggleCardTheme = { viewModel.toggleCardTheme() },
                         isRefreshingFeed = refreshingFeed,
                         onRefreshFeed = { viewModel.refreshPublicLiveRss() },
-                        onSignIn = onRequestSignIn,
-                        onSignOut = onSignOut,
-                        onOpenAdmin = { viewModel.openAdminConsole() },
                         onRemoveSaved = { viewModel.toggleSave(it) },
                         onOpenDetails = { viewModel.openStoryDetailsForArticle(it) }
                     )
