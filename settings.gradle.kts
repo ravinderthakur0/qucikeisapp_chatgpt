@@ -9,10 +9,6 @@ pluginManagement {
     }
     maven {
       url = uri("https://maven-central.storage-download.googleapis.com/maven2")
-      content {
-        includeGroupByRegex("org\\.jetbrains\\.kotlin(\\..*)?")
-        includeGroup("com.google.devtools.ksp")
-      }
     }
     mavenCentral()
     gradlePluginPortal()
@@ -25,7 +21,6 @@ dependencyResolutionManagement {
     google()
     maven {
       url = uri("https://maven-central.storage-download.googleapis.com/maven2")
-      content { includeGroup("org.robolectric") }
     }
     mavenCentral()
   }
