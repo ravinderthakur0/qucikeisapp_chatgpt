@@ -37,6 +37,7 @@ class FeedRefreshTest {
                 <rss><channel><title>Test Feed</title><item>
                 <title>A new article from a publisher</title><link>https://example.com/story</link>
                 <description>A short description of a new report.</description><pubDate>$date</pubDate>
+                <enclosure url="https://example.com/story.jpg" type="image/jpeg" />
                 </item></channel></rss>
             """.trimIndent()
             val client = OkHttpClient.Builder().addInterceptor { chain ->

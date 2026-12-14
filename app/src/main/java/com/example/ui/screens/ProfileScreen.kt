@@ -61,7 +61,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -95,7 +94,9 @@ import com.example.ui.theme.StatusError
 import com.example.ui.theme.StatusLiveGreen
 import androidx.compose.material3.OutlinedTextField
 import com.example.util.RelativeTimeFormatter
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.zip.ZipFile
 import java.util.Locale
 
 import androidx.compose.foundation.layout.heightIn
@@ -192,7 +193,7 @@ private fun FeedCategoryEditor(
 private enum class ProfilePage(val title: String) {
     HOME("Profile"), SAVED("Saved Articles"), PREFERENCES("Preferences"),
     CATEGORIES("Feed categories"), PROMPTS("Research instructions"), DIAGNOSTICS("Developer Diagnostics"),
-    ABOUT("About Quickies"), SOURCES("News sources")
+    ABOUT("About Quickies"), SOURCES("News sources"), LICENCES("Open-source licences")
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -232,7 +233,7 @@ internal fun ProfileScreen(
     val back = {
         page = when (page) {
             ProfilePage.CATEGORIES, ProfilePage.PROMPTS, ProfilePage.DIAGNOSTICS -> ProfilePage.PREFERENCES
-            ProfilePage.SOURCES -> ProfilePage.ABOUT
+            ProfilePage.SOURCES, ProfilePage.LICENCES -> ProfilePage.ABOUT
             else -> ProfilePage.HOME
         }
     }
@@ -433,6 +434,8 @@ internal fun ProfileScreen(
                         ProfileEntry("Radio providers", Icons.Outlined.Info, "Radio data provided by Online Radios", radius = 0) {
                             openExternalUrl(context, ONLINE_RADIOS_ATTRIBUTION_URL)
                         }
+                        SettingsDivider()
+                        ProfileEntry("Open-source licences", Icons.Outlined.Info, radius = 0) { page = ProfilePage.LICENCES }
                     }
                 }
             }
@@ -444,6 +447,7 @@ internal fun ProfileScreen(
                     SettingsDivider()
                 }
             }
+            ProfilePage.LICENCES -> item { PackagedLicences() }
             ProfilePage.SAVED -> Unit
         }
         if (page == ProfilePage.SAVED) {
@@ -619,11 +623,49 @@ private fun RefreshFeedEntry(progress: FeedRefreshProgress?, onRefresh: () -> Un
             }
         }
         if (running || succeeded) {
-            LinearProgressIndicator(progress = { progress?.fraction ?: 0f }, modifier = Modifier.fillMaxWidth(),
+            LinearProgressIndicator(progress = { progress.fraction }, modifier = Modifier.fillMaxWidth(),
                 color = MapleCrimson, trackColor = QuickiesChromeBorder)
         }
-        if (succeeded && progress != null && progress.failed > 0) {
+        if (succeeded && progress.failed > 0) {
             Text("${progress.failed} feeds unavailable", color = QuickiesChromeMuted, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun PackagedLicences() {
+    val apk = LocalContext.current.applicationInfo.sourceDir
+    var notices by remember(apk) { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var expanded by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(apk) {
+        notices = withContext(Dispatchers.IO) {
+            runCatching {
+                ZipFile(apk).use { archive ->
+                    archive.entries().asSequence().filter { entry ->
+                        !entry.isDirectory && entry.size in 1L..128_000L &&
+                            (entry.name.startsWith("META-INF/") || entry.name.startsWith("okhttp3/")) &&
+                            entry.name.substringAfterLast('/').let {
+                                it.startsWith("LICENSE", ignoreCase = true) || it.startsWith("NOTICE", ignoreCase = true)
+                            }
+                    }.map { entry ->
+                        entry.name.removePrefix("META-INF/") to archive.getInputStream(entry).bufferedReader().use { it.readText() }
+                    }.sortedBy { it.first }.toList()
+                }
+            }.getOrDefault(emptyList())
+        }
+    }
+    val entries = notices
+    when {
+        entries == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+        entries.isEmpty() -> Text("No third-party notices were packaged with this build.", color = QuickiesChromeMuted)
+        else -> SettingsGroup {
+            entries.forEach { (name, text) ->
+                ProfileEntry(name, Icons.Outlined.Info, radius = 0) { expanded = if (expanded == name) null else name }
+                if (expanded == name) androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(text, Modifier.padding(14.dp), color = QuickiesChromeOnPrimary, style = MaterialTheme.typography.bodySmall)
+                }
+                SettingsDivider()
+            }
         }
     }
 }

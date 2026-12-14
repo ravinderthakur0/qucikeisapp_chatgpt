@@ -6,6 +6,8 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import android.content.Context
 import androidx.work.WorkManager
+import com.example.data.repository.NewsRefreshWorker
+import com.example.data.repository.QuickiesRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -16,7 +18,7 @@ class QuickiesApplication : Application(), ImageLoaderFactory {
         super.onCreate()
         com.example.diagnostics.AppDiagnostics.install(this)
         val work = WorkManager.getInstance(this)
-        work.cancelUniqueWork("quickies-news-refresh")
+        NewsRefreshWorker.schedule(this, QuickiesRepository(this).cachedEditorial().backgroundRefreshMinutes)
         work.cancelAllWorkByTag("quickies-model-transfer")
         CoroutineScope(Dispatchers.IO).launch { clearRetiredResearch() }
     }

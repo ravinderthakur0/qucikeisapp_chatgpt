@@ -160,6 +160,9 @@ fun QuickiesAppShell(
         }
     }
     val customPrompt by viewModel.customAiPrompt.collectAsStateWithLifecycle()
+    LaunchedEffect(appConfig.backgroundRefreshMinutes) {
+        com.example.data.repository.NewsRefreshWorker.schedule(context.applicationContext, appConfig.backgroundRefreshMinutes)
+    }
     val hidden by viewModel.hiddenArticles.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
 
