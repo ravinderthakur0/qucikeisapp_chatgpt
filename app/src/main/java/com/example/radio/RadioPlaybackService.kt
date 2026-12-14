@@ -117,6 +117,8 @@ class RadioPlaybackService : Service() {
         ContextCompat.registerReceiver(this, unplugged, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
             ContextCompat.RECEIVER_NOT_EXPORTED)
         session = MediaSession(this, "Quickies audio").apply {
+            @Suppress("DEPRECATION")
+            setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() = playCurrent()
                 override fun onPause() = pausePlayback()
@@ -345,7 +347,12 @@ class RadioPlaybackService : Service() {
             player.setOnCompletionListener { ended ->
                 if (ended === mediaPlayer) {
                     if (currentSpoken == null) handleUnavailableStream(station, java.io.EOFException("Audio stream ended"))
-                    else if (!advanceQueue(1)) stopAndShutdown()
+                    else {
+                        currentSpoken?.takeIf { it.briefing }?.let {
+                            (application as QuickiesApplication).audioDirectory.markBriefingPlayed(it.id)
+                        }
+                        if (!advanceQueue(1)) stopAndShutdown()
+                    }
                 }
             }
             player.setOnErrorListener { failed, what, extra ->

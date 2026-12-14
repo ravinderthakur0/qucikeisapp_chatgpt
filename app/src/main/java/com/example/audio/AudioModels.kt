@@ -13,7 +13,8 @@ data class SpokenTrack(
     val url: String,
     val artwork: String = "",
     val durationMs: Long = 0,
-    val briefing: Boolean = false
+    val briefing: Boolean = false,
+    val source: String = ""
 ) {
     internal fun asStation() = RadioStation(id, title, url, "", favicon = artwork)
 }

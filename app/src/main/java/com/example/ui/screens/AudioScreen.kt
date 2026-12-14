@@ -83,6 +83,7 @@ import com.example.data.radio.radioCountryName
 import com.example.radio.RadioPlaybackController
 import com.example.radio.RadioPlaybackState
 import com.example.ui.theme.MonochromeContent
+import androidx.compose.ui.platform.LocalUriHandler
 import com.example.ui.theme.QuickiesChromeMuted
 import java.text.DateFormat
 import java.util.Date
@@ -138,6 +139,7 @@ internal fun SpokenDirectoryScreen(
     var hasMore by remember { mutableStateOf(false) }
     var shows by remember { mutableStateOf(emptyList<AudioShow>()) }
     var playbackJob by remember { mutableStateOf<Job?>(null) }
+    var preparingQueue by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val filter = AudioSearch(query.trim(), category, language, country)
     val known = remember(section, settings) { directory.sources(section, settings) }
@@ -165,8 +167,10 @@ internal fun SpokenDirectoryScreen(
             }
             if (brief) Button(onClick = {
                 playbackJob?.cancel()
+                preparingQueue = true
                 playbackJob = scope.launch {
-                    val preference = filter.copy(text = "")
+                    try {
+                        val preference = filter.copy(text = "")
                     val favorites = favoriteShows.filter { it.briefing }
                     val chosen = if (favorites.isNotEmpty()) favorites.filter { saved ->
                         matchesAudio(known.firstOrNull { it.id == saved.id } ?: saved, preference)
@@ -174,11 +178,12 @@ internal fun SpokenDirectoryScreen(
                         val preferredLanguage = language.ifBlank { Locale.getDefault().language }
                         known.filter { it.featured && matchesAudio(it, preference.copy(language = preferredLanguage)) }
                     }
-                    val tracks = directory.makeBriefingQueue(chosen).map { it.track }
+                    val tracks = directory.makeBriefingQueue(chosen, skipPlayed = true).map { it.track }
                     if (tracks.isEmpty()) onMessage("No recent bulletins match your briefing preferences.")
                     else play(tracks, 0)
+                    } finally { preparingQueue = false }
                 }
-            }, enabled = playbackJob?.isActive != true, colors = ButtonDefaults.buttonColors(containerColor = audioRed)) {
+            }, enabled = !preparingQueue, colors = ButtonDefaults.buttonColors(containerColor = audioRed)) {
                 Text("Play Latest News", color = Color.White)
             }
         }
@@ -281,6 +286,7 @@ internal fun PodcastEpisodesScreen(
     BackHandler(onBack = close)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val links = LocalUriHandler.current
     var queue by remember(show.id) { mutableStateOf<List<AudioEpisode>>(emptyList()) }
     var next by remember(show.id) { mutableStateOf<String?>(null) }
     var displayed by remember(show.id) { mutableIntStateOf(20) }
@@ -300,6 +306,11 @@ internal fun PodcastEpisodesScreen(
                 Column(Modifier.weight(1f)) {
                     Text(details.title, color = Color.White, style = MaterialTheme.typography.titleMedium)
                     if (details.publisher.isNotBlank()) Text(details.publisher, color = QuickiesChromeMuted)
+                    if (details.site.isNotBlank()) TextButton({ runCatching { links.openUri(details.site) } },
+                        contentPadding = PaddingValues(0.dp)) {
+                        Text(details.terms.takeIf { it == "CC BY-SA 4.0" } ?: "Publisher or directory page",
+                            color = QuickiesChromeMuted, style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
         }
@@ -354,11 +365,14 @@ internal fun AudioPlayerSheet(state: RadioPlaybackState, close: () -> Unit) {
     var showQueue by remember { mutableStateOf(false) }
     var showSpeed by remember { mutableStateOf(false) }
     var showTimer by remember { mutableStateOf(false) }
+    val links = LocalUriHandler.current
     ModalBottomSheet(onDismissRequest = close, containerColor = audioTile, contentColor = Color.White) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(spoken?.let { it.publisher.ifBlank { if (it.briefing) "News Brief" else "Podcast" } } ?: "Live Radio",
                 color = QuickiesChromeMuted, style = MaterialTheme.typography.labelMedium)
             Text(state.activeStation?.name.orEmpty(), style = MaterialTheme.typography.titleMedium)
+            if (spoken != null && spoken.source.isNotBlank()) TextButton({ runCatching { links.openUri(spoken.source) } },
+                contentPadding = PaddingValues(0.dp)) { Text("Publisher page", color = QuickiesChromeMuted) }
             if (spoken != null && state.durationMs > 0) {
                 val progress = if (dragging) slider else state.positionMs.coerceIn(0, state.durationMs).toFloat()
                 Slider(progress, { slider = it; dragging = true }, valueRange = 0f..state.durationMs.toFloat(),

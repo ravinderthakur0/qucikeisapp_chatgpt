@@ -215,7 +215,7 @@ internal fun parseAudioFeed(xml: String, source: AudioShow, pageUrl: String = so
         val duration = audioDuration(FeedText(entry, "itunes:duration"))
         if (show.briefing && duration > 20 * 60_000L) continue
         episodes += AudioEpisode(SpokenTrack(stableArticleId(show.feed + "|" + guid.ifBlank { url }), title,
-            show.publisher.ifBlank { show.title }, url, show.artwork, duration, show.briefing),
+            show.publisher.ifBlank { show.title }, url, show.artwork, duration, show.briefing, show.site),
             date, FeedText(entry, "description", "summary", "content:encoded").take(420))
         if (episodes.size >= 250) break
     }
@@ -256,6 +256,7 @@ private fun interface PodcastProvider {
 
 internal class AudioDirectory(context: Context) {
     private val cache = File(context.cacheDir, "audio_feeds").apply { mkdirs() }
+    private val playedBriefings = context.getSharedPreferences("quickies_played_briefings", Context.MODE_PRIVATE)
     private val feedLocks = List(24) { Mutex() }
     private val feedRequests = Semaphore(4)
     private val appleLock = Mutex()
@@ -339,11 +340,23 @@ internal class AudioDirectory(context: Context) {
         }
     }
 
-    suspend fun makeBriefingQueue(shows: List<AudioShow>, now: Long = System.currentTimeMillis()): List<AudioEpisode> = coroutineScope {
+    fun markBriefingPlayed(id: String) {
+        val now = System.currentTimeMillis()
+        val edit = playedBriefings.edit().putLong(id, now)
+        playedBriefings.all.filterValues { now - (it as? Long ?: 0L) > 3 * 24 * 60 * 60_000L }
+            .keys.forEach(edit::remove)
+        edit.apply()
+    }
+
+    suspend fun makeBriefingQueue(
+        shows: List<AudioShow>, now: Long = System.currentTimeMillis(), skipPlayed: Boolean = false
+    ): List<AudioEpisode> = coroutineScope {
         val episodes = shows.distinctBy { it.feed }.take(12).map { show ->
             async { latestBulletins(episodes(show, force = true)?.episodes.orEmpty(), now).firstOrNull() }
         }.awaitAll().filterNotNull()
-        latestBulletins(episodes, now).distinctBy { it.track.id }
+        latestBulletins(episodes, now).distinctBy { it.track.id }.filter {
+            !skipPlayed || now - playedBriefings.getLong(it.track.id, 0L) > 3 * 24 * 60 * 60_000L
+        }
     }
 }
 

@@ -12,7 +12,7 @@ import java.io.IOException
 import java.util.Locale
 
 class RadioBrowserApi {
-    private val mirrors = listOf("de1", "nl1", "at1")
+    private val mirrors = listOf("de1.api.radio-browser.info", "all.api.radio-browser.info")
 
     internal suspend fun searchStations(query: String, category: RadioCategory, filters: RadioFilters, offset: Int): RadioPage = supervisorScope {
         val fields = radioSearchFields(query, category, filters)
@@ -29,7 +29,7 @@ class RadioBrowserApi {
         var lastError: Exception? = null
         for (mirror in mirrors) {
             try {
-                val url = "https://$mirror.api.radio-browser.info/json/stations/search".toHttpUrl().newBuilder()
+                val url = "https://$mirror/json/stations/search".toHttpUrl().newBuilder()
                     .addQueryParameter("hidebroken", "true")
                     .addQueryParameter("order", "votes")
                     .addQueryParameter("reverse", "true")
