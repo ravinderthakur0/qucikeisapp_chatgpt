@@ -2,7 +2,8 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +29,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,7 +53,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.foundation.shape.RoundedCornerShape
+import coil.compose.AsyncImage
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
@@ -67,7 +71,6 @@ import com.example.data.radio.validRadioUrl
 import com.example.data.radio.verifyRadioPlayback
 import com.example.model.RadioStation
 import com.example.radio.RadioPlaybackState
-import com.example.ui.components.openExternalUrl
 import com.example.ui.theme.MapleCrimson
 import com.example.ui.theme.MonochromeContent
 import com.example.ui.theme.QuickiesChromeBlack
@@ -75,7 +78,6 @@ import com.example.ui.theme.QuickiesChromeOnPrimary
 import com.example.ui.viewmodel.RadioDirectoryState
 
 private val languages = linkedMapOf(
-    "Canada’s official languages" to listOf("English", "French"),
     "South Asia" to listOf("Punjabi", "Hindi", "Bengali", "Urdu", "Tamil"),
     "East and Southeast Asia" to listOf("Chinese (Mandarin)", "Cantonese", "Filipino / Tagalog", "Indonesian", "Japanese"),
     "Europe and the Americas" to listOf("Spanish", "Portuguese", "Russian", "German"),
@@ -141,7 +143,7 @@ internal fun RadioScreen(
         listOf("Favourites" to favoriteStations.filter { matchesRadio(it, query, RadioCategory.POPULAR) })
     } else {
         listOf("Recently played" to recent, "My stations" to matchingManual,
-            (if (query.isBlank()) category.title else "Search results") to directoryState.stations)
+            (if (query.isNotBlank()) "Search results" else if (category == RadioCategory.POPULAR) "Popular" else category.title) to directoryState.stations)
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -178,7 +180,7 @@ internal fun RadioScreen(
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(end = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 RadioCategory.entries.filter { it in setOf(RadioCategory.POPULAR, RadioCategory.NEWS, RadioCategory.MUSIC, RadioCategory.TALK) }.forEach { option ->
-                    FilterChip(!favoritesOnly && category == option, { onSelectCategory(option, "") }, { Text(option.title) })
+                    FilterChip(!favoritesOnly && category == option, { onSelectCategory(option, directoryState.query) }, { Text(option.title) })
                 }
             }
         }
@@ -187,7 +189,7 @@ internal fun RadioScreen(
                 Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                RadioFilterMenu("Language", filters.language, languages) { onChangeFilters(filters.copy(language = it)) }
+                RadioFilterMenu("Language", filters.language, languages, listOf("English", "French")) { onChangeFilters(filters.copy(language = it)) }
                 RadioFilterMenu("Country", filters.country, countries) { onChangeFilters(filters.copy(country = it)) }
             }
         }
@@ -234,7 +236,7 @@ internal fun RadioScreen(
 }
 
 @Composable
-private fun RadioFilterMenu(label: String, selected: String?, options: Map<String, List<String>>, onChange: (String?) -> Unit) {
+private fun RadioFilterMenu(label: String, selected: String?, options: Map<String, List<String>>, direct: List<String> = emptyList(), onChange: (String?) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     var group by remember { mutableStateOf<String?>(null) }
     fun close() { expanded = false; group = null }
@@ -251,7 +253,10 @@ private fun RadioFilterMenu(label: String, selected: String?, options: Map<Strin
         ) {
             val current = group
             if (current == null) {
-                DropdownMenuItem(text = { Text("Any ${label.lowercase()}") }, onClick = { close(); onChange(null) })
+                DropdownMenuItem(text = { Text("All") }, onClick = { close(); onChange(null) })
+                direct.forEach { option ->
+                    DropdownMenuItem(text = { Text(option) }, onClick = { close(); onChange(option) })
+                }
                 options.keys.forEach { name ->
                     DropdownMenuItem(text = { Text(name) }, onClick = { group = name })
                 }
@@ -265,12 +270,12 @@ private fun RadioFilterMenu(label: String, selected: String?, options: Map<Strin
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CompactStationRow(
     station: RadioStation, playback: RadioPlaybackState, favorite: Boolean,
     onPlay: () -> Unit, onFavorite: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit
 ) {
-    val context = LocalContext.current
     val selected = playback.activeStation?.stationUuid == station.stationUuid
     val playing = selected && playback.playing
     var actions by remember { mutableStateOf(false) }
@@ -281,7 +286,15 @@ private fun CompactStationRow(
                 if (playing) "Pause ${station.name}" else "Play ${station.name}",
                 tint = if (playing) MapleCrimson else MaterialTheme.colorScheme.onSurface)
         }
-        Column(Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = "Play or pause", onClick = onPlay).padding(vertical = 6.dp)) {
+        val stationIcon = rememberVectorPainter(Icons.Outlined.Radio)
+        AsyncImage(model = validRadioUrl(station.favicon), contentDescription = null,
+            placeholder = stationIcon, error = stationIcon, fallback = stationIcon,
+            modifier = Modifier.size(32.dp).clip(RoundedCornerShape(6.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant))
+        Column(Modifier.weight(1f).combinedClickable(role = Role.Button, onClickLabel = "Play or pause",
+            onLongClickLabel = if (station.isManualRadioStation()) "Manage station" else null,
+            onLongClick = if (station.isManualRadioStation()) {{ actions = true }} else null,
+            onClick = onPlay).padding(start = 8.dp, top = 6.dp, bottom = 6.dp)) {
             Text(station.name, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.titleSmall)
             val details = listOf(station.state, station.country, station.language,
@@ -294,21 +307,10 @@ private fun CompactStationRow(
                 if (favorite) "Remove ${station.name} from favourites" else "Add ${station.name} to favourites",
                 tint = if (favorite) MapleCrimson else MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (station.isManualRadioStation() || station.sourceWebsite.isNotBlank()) {
-            androidx.compose.foundation.layout.Box {
-                IconButton({ actions = true }) { Icon(Icons.Outlined.MoreVert, "Options for ${station.name}") }
-                DropdownMenu(actions, { actions = false }) {
-                    if (station.isManualRadioStation()) {
-                        DropdownMenuItem({ Text("Edit station") }, { actions = false; onEdit() })
-                        DropdownMenuItem({ Text("Delete station") }, { actions = false; onDelete() })
-                    }
-                    if (station.sourceWebsite.isNotBlank()) {
-                        DropdownMenuItem({ Text("Broadcaster website") }, {
-                            actions = false
-                            openExternalUrl(context, station.sourceWebsite)
-                        })
-                    }
-                }
+        if (station.isManualRadioStation()) {
+            DropdownMenu(actions, { actions = false }) {
+                DropdownMenuItem({ Text("Edit station") }, { actions = false; onEdit() })
+                DropdownMenuItem({ Text("Delete station") }, { actions = false; onDelete() })
             }
         }
     }
@@ -357,7 +359,7 @@ private fun ManualStationDialog(
                     singleLine = true, enabled = !checking)
                 if (checking) LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (verification == false) Text("Playback could not be verified. You can still save and retry later.",
+                if (verification == false) Text("Playback could not be verified. Check the stream or retry.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
@@ -366,13 +368,9 @@ private fun ManualStationDialog(
                 val address = validRadioUrl(url)
                 when {
                     address == null -> error = "Enter a valid HTTPS URL without a username or password."
-                    verification == false -> {
-                        if (onSave(station?.stationUuid, name, address, language, country)) onDismiss()
-                        else error = "The station could not be saved."
-                    }
                     else -> { error = null; checkingUrl = address }
                 }
-            }) { Text(if (verification == false) "Save anyway" else "Verify and save") }
+            }) { Text(if (verification == false) "Retry verification" else "Verify and save") }
         },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } }
     )

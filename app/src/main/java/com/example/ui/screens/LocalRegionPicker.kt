@@ -7,7 +7,27 @@ import android.location.Geocoder
 import android.location.LocationManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.ui.theme.MapleCrimson
+import com.example.ui.theme.QuickiesChromeOnPrimary
+import com.example.ui.theme.QuickiesChromeMuted
+import com.example.ui.theme.QuickiesChromeSurface
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
@@ -42,7 +62,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 internal fun LocalRegionPicker(
-    startWithLocation: Boolean,
+    selectedRegion: NewsRegion?,
     onSelect: (NewsRegion) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -50,8 +70,9 @@ internal fun LocalRegionPicker(
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var manual by remember { mutableStateOf(false) }
-    var search by remember { mutableStateOf("") }
+    var manual by rememberSaveable { mutableStateOf(false) }
+    var search by rememberSaveable { mutableStateOf("") }
+    val locationPrefs = remember(context) { context.getSharedPreferences("local_location_permission", Context.MODE_PRIVATE) }
 
     fun detect() {
         busy = true
@@ -61,52 +82,88 @@ internal fun LocalRegionPicker(
                 val result = withTimeoutOrNull(10_000) { detectRegion(context) }
                 when {
                     result?.region != null -> onSelect(result.region)
-                    result?.outsideCoverage == true -> error = "Local news is available in Canada and the U.S."
-                    else -> error = "We couldn't find your region. Try again or choose it manually."
+                    result?.outsideCoverage == true -> { error = "Local news is available in Canada and the U.S."; manual = true }
+                    else -> { error = "We couldn't find your region. Choose it manually."; manual = true }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                error = "Location is unavailable. You can choose your region manually."
+                error = "Location is unavailable. Choose your region manually."
+                manual = true
             } finally {
                 busy = false
             }
         }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) detect() else error = "Location permission was declined. You can choose your region manually."
+        if (granted) detect() else {
+            locationPrefs.edit().putBoolean("declined", true).apply()
+            error = "Location permission was declined. Choose a region manually."
+            manual = true
+        }
     }
     val requestLocation = {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) detect()
-        else permission.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+        else if (locationPrefs.getBoolean("declined", false)) {
+            error = "Location access is off. Choose a region manually or enable location in Android settings."
+            manual = true
+        } else permission.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
     }
-    LaunchedEffect(Unit) { if (startWithLocation) requestLocation() }
-
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (manual) "Choose your region" else "Local news region") },
+        containerColor = QuickiesChromeSurface,
+        titleContentColor = QuickiesChromeOnPrimary,
+        textContentColor = QuickiesChromeMuted,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (manual) IconButton(onClick = { manual = false; search = ""; error = null }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = QuickiesChromeOnPrimary)
+                }
+                Text(if (manual) "Choose your region" else "Local news region", Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium)
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Filled.Close, "Close", tint = QuickiesChromeOnPrimary)
+                }
+            }
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                error?.let { Text(it) }
                 if (!manual) {
-                    Text("Quickies saves only your province, territory or state.")
-                    error?.let { Text(it) }
+                    Text("Quickies saves only your news region.")
                     Button(onClick = requestLocation, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                         Text(if (busy) "Finding your region…" else "Use my location")
                     }
-                    TextButton({ manual = true }, enabled = !busy) { Text("Choose manually") }
                 } else {
-                    OutlinedTextField(search, { search = it }, singleLine = true, label = { Text("Search regions") })
-                    Column(Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
-                        NewsRegion.localRegions.filter {
-                            it.label.contains(search.trim(), true) || it.key.substringAfter("US-").equals(search.trim(), true)
-                        }.forEach { region ->
-                            TextButton({ onSelect(region) }, modifier = Modifier.fillMaxWidth()) { Text(region.tabLabel) }
+                    OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search regions") })
+                    val query = search.trim()
+                    val groups = NewsRegion.localRegions.filter {
+                        it.label.contains(query, true) || it.key.substringAfter("US-").equals(query, true)
+                    }.groupBy { it.country }
+                    LazyColumn(Modifier.fillMaxWidth().height(280.dp)) {
+                        groups.forEach { (country, regions) ->
+                            item(country) {
+                                Text(if (country == "CA") "Canada" else "United States", color = QuickiesChromeMuted,
+                                    style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+                            }
+                            items(regions.sortedBy { it.label }, key = { it.key }) { region ->
+                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onSelect(region) },
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Text(region.label, Modifier.weight(1f), color = QuickiesChromeOnPrimary)
+                                    if (selectedRegion == region) Icon(Icons.Filled.Check, "Selected", tint = MapleCrimson)
+                                }
+                            }
                         }
+                        if (groups.isEmpty()) item { Text("No regions found", Modifier.padding(vertical = 8.dp)) }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onDismiss) { Text("Close") } }
+        confirmButton = {
+            if (!manual) TextButton({ manual = true }, enabled = !busy) {
+                Text("Choose manually", color = QuickiesChromeOnPrimary)
+            }
+        }
     )
 }
 

@@ -102,6 +102,18 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.text.font.FontFamily
+import com.example.data.rss.FeedRefreshProgress
+import com.example.data.ai.defaultResearchInstructions
+import com.example.diagnostics.Diagnostics
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.AlertDialog
@@ -121,7 +133,6 @@ private fun FeedCategoryEditor(
 ) {
     val move by rememberUpdatedState(onMove)
     Column {
-        Text("Feed categories", color = QuickiesChromeOnPrimary, style = MaterialTheme.typography.titleMedium)
         Text("Drag to reorder. Tap the eye to show or hide a category.", color = QuickiesChromeMuted,
             style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
         Column(Modifier.fillMaxWidth().background(QuickiesChromeSurface, RoundedCornerShape(14.dp))) {
@@ -171,6 +182,7 @@ private fun FeedCategoryEditor(
                             )
                         }
                     }
+                    if (index < order.lastIndex) SettingsDivider()
                 }
             }
         }
@@ -178,7 +190,9 @@ private fun FeedCategoryEditor(
 }
 
 private enum class ProfilePage(val title: String) {
-    HOME("Profile"), SAVED("Saved Articles"), PREFERENCES("Preferences")
+    HOME("Profile"), SAVED("Saved Articles"), PREFERENCES("Preferences"),
+    CATEGORIES("Feed categories"), PROMPTS("Research instructions"), DIAGNOSTICS("Developer Diagnostics"),
+    ABOUT("About Quickies"), SOURCES("News sources")
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -187,17 +201,20 @@ internal fun ProfileScreen(
     darkCardTheme: Boolean,
     savedArticles: List<SavedArticle>,
     customPrompt: String,
+    masterPrompt: String,
+    regionLabel: String?,
+    newsPublishers: () -> List<String>,
+    openRefreshRequest: Int,
+    onRefreshEntryOpened: () -> Unit,
     onSavePrompt: (String) -> Unit,
     categoryOrder: List<String>,
     hiddenCategories: Set<String>,
-    personalizationEnabled: Boolean,
-    onSetPersonalization: (Boolean) -> Unit,
     onClearCache: () -> Unit,
     onResetPersonalization: () -> Unit,
     onToggleCategoryVisibility: (String) -> Unit,
     onMoveCategory: (String, Int) -> Unit,
     onToggleCardTheme: () -> Unit,
-    isRefreshingFeed: Boolean,
+    feedRefresh: FeedRefreshProgress?,
     onRefreshFeed: () -> Unit,
     onChooseRegion: () -> Unit,
     onRemoveSaved: (Article) -> Unit,
@@ -212,7 +229,19 @@ internal fun ProfileScreen(
     var page by rememberSaveable(key = "profile_page_v3") { mutableStateOf(ProfilePage.HOME) }
     val listState = key(page) { rememberLazyListState() }
     var clearCacheConfirmation by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    val back = { page = ProfilePage.HOME }
+    val back = {
+        page = when (page) {
+            ProfilePage.CATEGORIES, ProfilePage.PROMPTS, ProfilePage.DIAGNOSTICS -> ProfilePage.PREFERENCES
+            ProfilePage.SOURCES -> ProfilePage.ABOUT
+            else -> ProfilePage.HOME
+        }
+    }
+    LaunchedEffect(openRefreshRequest) {
+        if (openRefreshRequest > 0 && page == ProfilePage.HOME) {
+            listState.scrollToItem(5)
+            onRefreshEntryOpened()
+        }
+    }
     BackHandler(page != ProfilePage.HOME && selectedArticle == null, onBack = back)
 
     clearCacheConfirmation?.let { clearing ->
@@ -285,7 +314,7 @@ internal fun ProfileScreen(
             if (page != ProfilePage.HOME) IconButton(onClick = back) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to profile", tint = QuickiesChromeOnPrimary)
             }
-            Text(page.title, color = QuickiesChromeOnPrimary, style = MaterialTheme.typography.headlineSmall)
+            Text(page.title, color = QuickiesChromeOnPrimary, style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold))
         }
     }
     LazyColumn(
@@ -317,54 +346,39 @@ internal fun ProfileScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(Icons.Outlined.DarkMode, null, tint = QuickiesChromeOnPrimary)
-                        Text("Dark reading cards", Modifier.weight(1f), color = QuickiesChromeOnPrimary)
+                        Text("Theme", Modifier.weight(1f), color = QuickiesChromeOnPrimary)
                         Switch(darkCardTheme, { onToggleCardTheme() }, modifier = Modifier.testTag("profile_theme_toggle"))
                     }
                 }
                 item { ProfileEntry("Preferences", Icons.Outlined.Settings) { page = ProfilePage.PREFERENCES } }
+                item { RefreshFeedEntry(feedRefresh, onRefreshFeed) }
+                item { ProfileEntry("About Quickies", Icons.Outlined.Info) { page = ProfilePage.ABOUT } }
             }
             ProfilePage.PREFERENCES -> {
-                item { TextButton(onClick = onChooseRegion) { Text("Change local news region", color = QuickiesChromeOnPrimary) } }
                 item {
-                    TextButton(onClick = onRefreshFeed, enabled = !isRefreshingFeed,
-                        modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (isRefreshingFeed) "Refreshing live feeds…" else "Refresh live feeds")
+                    SettingsGroup("News & feed") {
+                        ProfileEntry("Local news region", Icons.Outlined.LocationOn, regionLabel ?: "Choose a region", radius = 0, onClick = onChooseRegion)
+                        SettingsDivider()
+                        ProfileEntry("Manage feed categories", Icons.Outlined.FilterList, radius = 0) { page = ProfilePage.CATEGORIES }
                     }
                 }
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("AI Research Prompts", color = QuickiesChromeOnPrimary, style = MaterialTheme.typography.titleMedium)
-                        OutlinedTextField(
-                            value = promptDraft,
-                            onValueChange = { promptDraft = it.take(1500) },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Instructions for ChatGPT, Perplexity and Grok") },
-                            minLines = 3
-                        )
-                        TextButton({ onSavePrompt(promptDraft.trim()) }, enabled = promptDraft.trim() != customPrompt) {
-                            Text("Save prompt")
-                        }
+                    SettingsGroup("AI research") {
+                        ProfileEntry("Research instructions", Icons.Outlined.AutoAwesome, "ChatGPT, Perplexity & Grok", radius = 0) { page = ProfilePage.PROMPTS }
                     }
                 }
                 item {
-                    TextButton({ openExternalUrl(context, ONLINE_RADIOS_ATTRIBUTION_URL) }) {
-                        Text("Radio data by Online Radios", color = QuickiesChromeOnPrimary)
+                    SettingsGroup("Data & storage") {
+                        ProfileEntry("Clear reading cache", Icons.Outlined.Storage, radius = 0) { clearCacheConfirmation = true }
+                        SettingsDivider()
+                        ProfileEntry("Reset personalization", Icons.Outlined.RestartAlt, radius = 0) { clearCacheConfirmation = false }
                     }
                 }
-                item { DeveloperDiagnostics() }
-                item {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Personalize My Feed", Modifier.weight(1f), color = QuickiesChromeOnPrimary)
-                        Switch(personalizationEnabled, onSetPersonalization)
+                if (Diagnostics.enabled) item {
+                    SettingsGroup("Advanced") {
+                        ProfileEntry("Developer diagnostics", Icons.Outlined.Terminal, radius = 0) { page = ProfilePage.DIAGNOSTICS }
                     }
                 }
-                item {
-                    FeedCategoryEditor(categoryOrder, hiddenCategories, onToggleCategoryVisibility, onMoveCategory)
-                }
-                item { ProfileEntry("Clear reading cache", Icons.Outlined.Storage) { clearCacheConfirmation = true } }
-                item { TextButton({ clearCacheConfirmation = false }) { Text("Reset personalization") } }
                 item {
                     val activity = context as? android.app.Activity
                     if (activity != null &&
@@ -372,6 +386,62 @@ internal fun ProfileScreen(
                         com.google.android.ump.ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED) {
                         TextButton({ com.example.ui.components.showAdPrivacyOptions(activity) }) { Text("Advertising privacy choices") }
                     }
+                }
+            }
+            ProfilePage.CATEGORIES -> item {
+                FeedCategoryEditor(categoryOrder, hiddenCategories, onToggleCategoryVisibility, onMoveCategory)
+            }
+            ProfilePage.DIAGNOSTICS -> item { DeveloperDiagnostics(showHeading = false) }
+            ProfilePage.PROMPTS -> {
+                item {
+                    val defaults = remember(masterPrompt, context) { defaultResearchInstructions(context, masterPrompt) }
+                    var expanded by rememberSaveable { mutableStateOf(false) }
+                    SettingsGroup("Default instructions") {
+                        ProfileEntry("Managed by Quickies", Icons.Outlined.Lock, radius = 0) { expanded = !expanded }
+                        if (expanded) androidx.compose.foundation.text.selection.SelectionContainer {
+                            Text(defaults, Modifier.padding(14.dp), color = QuickiesChromeOnPrimary,
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Your additional instructions", color = QuickiesChromeOnPrimary, style = MaterialTheme.typography.titleMedium)
+                        Text("Quickies adds these to its default instructions and the story you select.", color = QuickiesChromeMuted,
+                            style = MaterialTheme.typography.bodySmall)
+                        OutlinedTextField(promptDraft, { promptDraft = it.take(1500) }, Modifier.fillMaxWidth(),
+                            minLines = 4, label = { Text("Additional instructions") })
+                        Button({ onSavePrompt(promptDraft.trim()) }, enabled = promptDraft.trim() != customPrompt) {
+                            Text("Save instructions")
+                        }
+                    }
+                }
+            }
+            ProfilePage.ABOUT -> {
+                item {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        val installed = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0) }
+                        Text("Quickies", color = MapleCrimson, style = MaterialTheme.typography.headlineMedium,
+                            fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold)
+                        Text("Version ${installed.versionName} (${BuildConfig.VERSION_CODE})", color = QuickiesChromeMuted)
+                    }
+                }
+                item {
+                    SettingsGroup {
+                        ProfileEntry("News sources", Icons.Outlined.Info, radius = 0) { page = ProfilePage.SOURCES }
+                        SettingsDivider()
+                        ProfileEntry("Radio providers", Icons.Outlined.Info, "Radio data provided by Online Radios", radius = 0) {
+                            openExternalUrl(context, ONLINE_RADIOS_ATTRIBUTION_URL)
+                        }
+                    }
+                }
+            }
+            ProfilePage.SOURCES -> {
+                item { Text("Quickies aggregates news from third-party publishers. Each story links to its original article.",
+                    color = QuickiesChromeMuted) }
+                items(newsPublishers()) { publisher ->
+                    Text(publisher, Modifier.fillMaxWidth().padding(vertical = 7.dp), color = QuickiesChromeOnPrimary)
+                    SettingsDivider()
                 }
             }
             ProfilePage.SAVED -> Unit
@@ -495,5 +565,65 @@ private fun ProfileEntry(
             subtitle?.let { Text(it, color = QuickiesChromeMuted, style = MaterialTheme.typography.bodySmall) }
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = QuickiesChromeMuted)
+    }
+}
+
+
+@Composable
+private fun SettingsGroup(title: String? = null, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        title?.let {
+            Text(it.uppercase(Locale.ROOT), color = QuickiesChromeMuted, style = MaterialTheme.typography.labelMedium)
+        }
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(QuickiesChromeSurface)) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SettingsDivider() {
+    HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = QuickiesChromeBorder)
+}
+
+@Composable
+private fun RefreshFeedEntry(progress: FeedRefreshProgress?, onRefresh: () -> Unit) {
+    val running = progress?.running == true
+    val succeeded = progress != null && !running && progress.total > progress.failed
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(QuickiesChromeSurface)
+            .clickable(enabled = !running, role = Role.Button, onClick = onRefresh)
+            .testTag("profile_refresh_feed").animateContentSize().padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(if (succeeded) Icons.Outlined.Check else Icons.Outlined.Refresh, null,
+                tint = if (succeeded) StatusLiveGreen else MapleCrimson)
+            Column(Modifier.weight(1f)) {
+                Text(if (running) "Refreshing feed…" else "Refresh feed", color = QuickiesChromeOnPrimary,
+                    style = MaterialTheme.typography.titleSmall)
+                val status = when {
+                    progress == null -> "Check for new stories"
+                    running && progress.total == 0 -> "Preparing feeds"
+                    running -> "${progress.newArticles} new articles found"
+                    progress.failed > 0 && !succeeded -> "Refresh unavailable · cached stories kept"
+                    progress.total == 0 -> "No feeds available"
+                    progress.newArticles == 0 -> "You’re up to date"
+                    else -> "${progress.newArticles} new articles found"
+                }
+                Text(status, color = QuickiesChromeMuted, style = MaterialTheme.typography.bodySmall)
+            }
+            if (progress != null && (running || succeeded)) {
+                Text("${if (progress.total == 0) 0 else progress.completed * 100 / progress.total}%",
+                    color = QuickiesChromeOnPrimary, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        if (running || succeeded) {
+            LinearProgressIndicator(progress = { progress?.fraction ?: 0f }, modifier = Modifier.fillMaxWidth(),
+                color = MapleCrimson, trackColor = QuickiesChromeBorder)
+        }
+        if (succeeded && progress != null && progress.failed > 0) {
+            Text("${progress.failed} feeds unavailable", color = QuickiesChromeMuted, style = MaterialTheme.typography.bodySmall)
+        }
     }
 }

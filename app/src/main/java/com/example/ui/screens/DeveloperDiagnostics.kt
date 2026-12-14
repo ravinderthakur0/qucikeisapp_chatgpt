@@ -47,11 +47,11 @@ import kotlinx.coroutines.withContext
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun DeveloperDiagnostics() {
+internal fun DeveloperDiagnostics(showHeading: Boolean = true) {
     if (!Diagnostics.enabled) return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(!showHeading) }
     var target by rememberSaveable { mutableStateOf<DiagnosticChannel?>(null) }
     var message by remember { mutableStateOf("") }
     var revision by remember { mutableStateOf(0) }
@@ -69,7 +69,7 @@ internal fun DeveloperDiagnostics() {
         }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        TextButton({ expanded = !expanded }) {
+        if (showHeading) TextButton({ expanded = !expanded }) {
             Text(if (expanded) "Developer Diagnostics ▴" else "Developer Diagnostics ▾", color = QuickiesChromeOnPrimary)
         }
         if (expanded) {

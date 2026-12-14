@@ -5,8 +5,20 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+
+data class FeedRefreshProgress(
+    val completed: Int = 0,
+    val total: Int = 0,
+    val newArticles: Int = 0,
+    val failed: Int = 0,
+    val running: Boolean = true
+) {
+    val fraction: Float get() = if (total == 0) 0f else completed.toFloat() / total
+}
 
 data class PublicRssSource(
     val id: String,
@@ -71,10 +83,12 @@ class PublicRssFeedService(
     suspend fun fetchLiveMultiSourceFeed(
         sources: List<PublicRssSource>,
         validators: (PublicRssSource) -> Pair<String?, String?>,
+        onSourceComplete: (PublicRssSource, Boolean, List<Article>) -> Unit,
         storeResponse: suspend (PublicRssSource, RssFetchResult, List<Article>) -> Unit
     ): Boolean = coroutineScope {
         val permits = Semaphore(4)
-        sources.filter { it.enabled }.sortedByDescending { it.priority }.take(32).map { source ->
+        val publishing = Mutex()
+        sources.map { source ->
             async {
                 val op = com.example.diagnostics.Diagnostics.id()
                 val start = android.os.SystemClock.elapsedRealtime()
@@ -114,13 +128,15 @@ class PublicRssFeedService(
                         storeResponse(source, result, articles)
                         com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.APP, "PublicRssFeedService.storeResponse",
                             "source=${source.id} unchanged=${result.unchanged} parsed=${result.items.size} queued=${articles.size} missingSummary=${articles.count { it.summary.isBlank() }} missingImage=${articles.count { it.imageUrl.isNullOrBlank() }} durationMs=${android.os.SystemClock.elapsedRealtime() - start}", op)
-                        result.unchanged || articles.isNotEmpty()
+                        publishing.withLock { onSourceComplete(source, true, articles) }
+                        true
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
                     com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.APP, "PublicRssFeedService.fetch",
                         "failed source=${source.id} reason=${failure.message}", op, failure)
+                    publishing.withLock { onSourceComplete(source, false, emptyList()) }
                     false
                 }
             }

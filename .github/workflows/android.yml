@@ -118,7 +118,7 @@ jobs:
     needs: build
     if: >-
       github.ref == 'refs/heads/main' || github.ref == 'refs/heads/quickies-production-upgrade' ||
-      (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/quickies-intelligence-diagnostics' || github.ref == 'refs/heads/quickies-rollback-build' || github.ref == 'refs/heads/quickies-local-intelligence'))
+      (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/quickies-intelligence-diagnostics' || github.ref == 'refs/heads/quickies-rollback-build' || github.ref == 'refs/heads/quickies-local-intelligence' || github.ref == 'refs/heads/quickies-profile-feed-radio'))
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:

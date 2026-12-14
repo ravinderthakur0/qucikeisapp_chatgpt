@@ -13,6 +13,7 @@ import com.example.data.radio.isManualRadioStation
 import com.example.data.radio.validRadioUrl
 import com.example.data.repository.QuickiesRepository
 import com.example.data.repository.RankingWeights
+import com.example.data.rss.FeedRefreshProgress
 import com.example.data.rss.RssCategorizer
 import com.example.data.rss.StoryCluster
 import com.example.data.rss.StoryClusterEngine
@@ -93,12 +94,10 @@ class QuickiesViewModel(
         if (signal == "hide") _hiddenArticles.value = repository.reader.hidden()
     }
 
-    private val _feedCategoryOrder = MutableStateFlow(repository.reader.feedCategoryOrder())
+    private val _feedCategoryOrder = MutableStateFlow(repository.reader.feedCategoryOrder(repository.feedCategories()))
     val feedCategoryOrder = _feedCategoryOrder.asStateFlow()
     private val _hiddenFeedCategories = MutableStateFlow(repository.reader.hiddenFeedCategories())
     val hiddenFeedCategories = _hiddenFeedCategories.asStateFlow()
-    private val _personalizationEnabled = MutableStateFlow(repository.reader.personalizationEnabled())
-    val personalizationEnabled = _personalizationEnabled.asStateFlow()
 
     fun moveFeedCategory(category: String, offset: Int) {
         val order = _feedCategoryOrder.value
@@ -117,12 +116,6 @@ class QuickiesViewModel(
         if (category in updated && _selectedCategory.value == category) selectCategory("My Feed")
         repository.reader.setHiddenFeedCategories(updated)
         _hiddenFeedCategories.value = updated
-    }
-
-    fun setPersonalizationEnabled(enabled: Boolean) {
-        repository.reader.setPersonalizationEnabled(enabled)
-        _personalizationEnabled.value = enabled
-        rankingRevision.value += 1
     }
 
     fun resetPersonalization() {
@@ -167,6 +160,31 @@ class QuickiesViewModel(
         _localRegion.value = region
         activeRssSourceIds.value = repository.activeRssSourceIds(region)
         refreshLocalRss(region)
+    }
+
+    private val _feedRefresh = MutableStateFlow<FeedRefreshProgress?>(null)
+    val feedRefresh = _feedRefresh.asStateFlow()
+
+    fun newsPublishers() = repository.newsPublishers(localRegion.value)
+
+    fun refreshAllFeeds() {
+        if (_feedRefresh.value?.running == true) return
+        _feedRefresh.value = FeedRefreshProgress()
+        viewModelScope.launch {
+            try {
+                val fresh = repository.fetchLivePublicRssAndCache(region = localRegion.value) { _feedRefresh.value = it }
+                activeRssSourceIds.value = repository.activeRssSourceIds(localRegion.value)
+                _feedCategoryOrder.value = repository.reader.feedCategoryOrder(repository.feedCategories())
+                if (fresh.isNotEmpty()) _publicRssArticles.value = fresh
+                _offlineBanner.value = _feedRefresh.value?.let { it.total > 0 && it.total == it.failed } == true
+                _feedRefresh.value = _feedRefresh.value?.copy(running = false)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Log.w(TAG, "Manual feed refresh failed", failure)
+                _feedRefresh.value = _feedRefresh.value?.let { it.copy(running = false, failed = maxOf(it.failed, 1)) }
+            }
+        }
     }
 
     private var localRssJob: Job? = null
@@ -291,7 +309,7 @@ class QuickiesViewModel(
                     val national = rawState.data.filter { it.feedId?.startsWith("local-") != true }
                     val local = region?.let { chosen -> rawState.data.filter { it.feedId?.startsWith(chosen.feedPrefix) == true } }.orEmpty()
                     val allClustered = StoryClusterEngine.clusterArticles(national, config.detectDuplicates, config.clusterStories, repository.sourcePriorities())
-                    val map = QuickiesConstants.TOPIC_FILTERS.associateWith { topic ->
+                    val map = (listOf("My Feed", "All") + repository.feedCategories()).associateWith { topic ->
                         if (topic == "My Feed" || topic == "All") {
                             if (topic == "My Feed") {
                                 val weights = RankingWeights(config.freshnessWeight, config.interestWeight,
@@ -405,6 +423,7 @@ class QuickiesViewModel(
     }
 
     fun refreshPublicLiveRss(userTriggered: Boolean = true) {
+        if (_feedRefresh.value?.running == true) return
         if (selectedCategory.value == "US") {
             refreshUs(userTriggered)
             return

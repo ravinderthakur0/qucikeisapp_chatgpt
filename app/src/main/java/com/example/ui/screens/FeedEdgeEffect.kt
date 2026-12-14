@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.Button
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,7 +73,7 @@ internal fun FeedEdgeEffect(state: PagerState, lastStory: String?, onRefresh: ()
             ) {
                 Text("🐣", Modifier.graphicsLayer { rotationZ = shellRotation }, color = QuickiesChromeOnPrimary)
                 Text("You’re caught up", color = QuickiesChromeOnPrimary)
-                TextButton({ cracked = false; onRefresh() }) { Text("Refresh stories", color = QuickiesChromeOnPrimary) }
+                Button(onClick = { cracked = false; onRefresh() }) { Text("Refresh feed") }
             }
         }
     }

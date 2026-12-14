@@ -3,6 +3,7 @@ package com.example.data.repository
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.room.withTransaction
+import com.example.data.rss.FeedRefreshProgress
 import com.example.data.rss.stableArticleId
 import com.example.data.rss.PublicRssSource
 import com.example.data.rss.articleIdentity
@@ -261,28 +262,61 @@ class QuickiesRepository(
     suspend fun getCachedArticlesOnce(): List<Article> =
         cacheDao.getCachedArticlesOnce().map { it.toArticle() }
 
-    suspend fun fetchLivePublicRssAndCache(force: Boolean = true, region: NewsRegion? = null): List<Article> = refreshMutex.withLock {
+    fun feedCategories(): List<String> =
+        (QuickiesConstants.ARTICLE_CATEGORIES + listOf("US") + cachedRssSources(null).filter { it.enabled }.map { it.defaultCategory })
+            .distinctBy { it.lowercase(java.util.Locale.ROOT) }
+
+    fun newsPublishers(region: NewsRegion?): List<String> =
+        (cachedRssSources(null) + cachedRssSources(NewsRegion.US_NATIONAL) + region?.let(::cachedRssSources).orEmpty())
+            .filter { it.enabled }.map { it.publisher }.distinct().sorted()
+
+    suspend fun fetchLivePublicRssAndCache(
+        force: Boolean = true,
+        region: NewsRegion? = null,
+        onProgress: ((FeedRefreshProgress) -> Unit)? = null
+    ): List<Article> = refreshMutex.withLock {
         val op = com.example.diagnostics.Diagnostics.id()
         val start = android.os.SystemClock.elapsedRealtime()
         fun log(message: String) = com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.APP, "QuickiesRepository.fetchLivePublicRssAndCache", message, op)
         log("start force=$force")
         val now = System.currentTimeMillis()
         val config = cachedEditorial()
-        val refreshKey = if (region == null) "rss_refresh" else "rss_refresh_" + region.key
         val cached = getCachedArticlesOnce()
-        val available = cached.any { if (region == null) it.feedId?.startsWith("local-") != true else it.feedId?.startsWith(region.feedPrefix) == true }
-        val sourcesBefore = cachedRssSources(region)
-        val sources = publicRssSources(now, force = force, region = region)
-        val changed = sources != sourcesBefore
-        val age = now - (preferences?.getLong(refreshKey, 0L) ?: 0L)
-        if (sources.none { it.enabled }) return@withLock cached
-        if (!changed && age < 60_000 || !changed && !force && available && age < config.activeRefreshMinutes * 60_000L) {
-            log("cache hit")
-            return@withLock getCachedArticlesOnce()
+        val scopes = if (onProgress == null) listOf(region) else listOf(null, NewsRegion.US_NATIONAL) + listOfNotNull(region)
+        val sourcesByRefreshKey = scopes.associate { scope ->
+            val key = if (scope == null) "rss_refresh" else "rss_refresh_" + scope.key
+            val available = cached.any {
+                if (scope == null) it.feedId?.startsWith("local-") != true
+                else it.feedId?.startsWith(scope.feedPrefix) == true
+            }
+            val previous = cachedRssSources(scope)
+            val sources = publicRssSources(now, force = force, region = scope)
+            val age = now - (preferences?.getLong(key, 0L) ?: 0L)
+            val useCache = onProgress == null && sources == previous &&
+                (age < 60_000 || !force && available && age < config.activeRefreshMinutes * 60_000L)
+            key to if (useCache) emptyList() else sources.filter { it.enabled }.sortedByDescending { it.priority }.take(32)
         }
+        val sources = sourcesByRefreshKey.values.flatten().distinct()
+        var progress = FeedRefreshProgress(total = sources.size)
+        onProgress?.invoke(progress)
+        if (sources.isEmpty()) return@withLock cached
+        val known = cached.mapTo(mutableSetOf()) { it.canonicalHash }
+        val successful = mutableSetOf<PublicRssSource>()
+        val cutoff = articleRetentionCutoff(now, config.retentionHours)
         val sourceKey = { source: PublicRssSource -> "rss_validator_${articleIdentity(source.url, source.id)}" }
         val succeeded = publicRssService.fetchLiveMultiSourceFeed(
             sources,
+            onSourceComplete = { source, succeeded, articles ->
+                if (succeeded) successful.add(source)
+                if (onProgress != null) {
+                    progress = progress.copy(
+                        completed = progress.completed + 1,
+                        newArticles = progress.newArticles + articles.count { it.publishedAtMs >= cutoff && known.add(it.canonicalHash) },
+                        failed = progress.failed + if (succeeded) 0 else 1
+                    )
+                    onProgress(progress)
+                }
+            },
             validators = { source ->
                 val key = sourceKey(source)
                 preferences?.getString("${key}_etag", null) to preferences?.getString("${key}_modified", null)
@@ -300,10 +334,12 @@ class QuickiesRepository(
         )
         if (!succeeded) { log("no sources succeeded"); return@withLock emptyList() }
         localDb.withTransaction {
-            cacheDao.expireArticles(articleRetentionCutoff(now, config.retentionHours))
+            cacheDao.expireArticles(cutoff)
             cacheDao.trimArticles(config.articleLimit.toInt())
         }
-        preferences?.edit()?.putLong(refreshKey, now)?.apply()
+        preferences?.edit()?.apply {
+            sourcesByRefreshKey.forEach { (key, feeds) -> if (feeds.any(successful::contains)) putLong(key, now) }
+        }?.apply()
         getCachedArticlesOnce().also { log("complete cached=${it.size} retentionHours=${config.retentionHours} durationMs=${android.os.SystemClock.elapsedRealtime() - start}") }
     }
 

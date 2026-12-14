@@ -79,7 +79,7 @@ internal fun radioSearchFields(
     }
     val countryCode = filters.country?.let(::radioCountryCode)
     val languages = filters.language?.let(::radioLanguageTerms) ?: listOf(null)
-    return languages.flatMap { language ->
+    val requests = languages.flatMap { language ->
         options.filterNot { candidate ->
             (language != null && candidate["language"]?.let { it != language } == true) ||
                 (countryCode != null && ("country" in candidate ||
@@ -98,6 +98,10 @@ internal fun radioSearchFields(
             }
         }
     }.distinct()
+    if (query.isNotBlank() || filters != RadioFilters()) return requests
+    return requests.flatMap { fields ->
+        listOf("CA", "US").map { fields + mapOf("countrycode" to it, "language" to "english") } + listOf(fields)
+    }
 }
 
 private fun radioQueryFields(query: String, category: RadioCategory): List<Map<String, String>> {

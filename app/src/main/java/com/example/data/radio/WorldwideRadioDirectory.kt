@@ -19,7 +19,7 @@ import java.text.Normalizer
 import java.util.Locale
 
 enum class RadioCategory(val title: String) {
-    POPULAR("Popular"), NEWS("News"), MUSIC("Music"), TALK("Talk"), LANGUAGES("Languages"), COUNTRIES("Countries")
+    POPULAR("All"), NEWS("News"), MUSIC("Music"), TALK("Talk"), LANGUAGES("Languages"), COUNTRIES("Countries")
 }
 
 data class RadioFilters(val language: String? = null, val country: String? = null)
@@ -96,7 +96,8 @@ internal class WorldwideRadioDirectory(private val radioBrowser: RadioBrowserApi
         }
         val official = paradisePlaylists.filter { eligible(it) && matchesRadio(it, query, category) }
         val results = mutableMapOf(0 to previous?.stations, 2 to official, 3 to previousOnline?.stations)
-        fun mergedResults() = mergeRadioStations(query, results.values.filterNotNull().flatten().filter(::eligible)).take(180)
+        fun mergedResults() = mergeRadioStations(query, results.values.filterNotNull().flatten().filter(::eligible),
+            preferNorthAmericanEnglish = query.isBlank() && filters == RadioFilters()).take(180)
         if (official.isNotEmpty() || previous != null || previousOnline != null) emit(RadioSearchUpdate(
             mergedResults(),
             previous != null || previousOnline != null
@@ -138,6 +139,7 @@ private suspend fun searchOnlineRadios(query: String, countryCode: String?): Lis
             add(RadioStation(
                 stationUuid = "online_$id", name = name, streamUrl = streamUrl, country = country,
                 tags = (0 until (tags?.length() ?: 0)).joinToString(",") { tags?.optString(it).orEmpty() }.take(240),
+                favicon = validRadioUrl(station.optString("favicon")).orEmpty(),
                 codec = codec, reliability = 1,
                 sourceWebsite = validRadioUrl(station.optString("website"))
                     ?: validRadioUrl(station.optString("station_url")).orEmpty()
@@ -231,9 +233,12 @@ internal fun matchesRadio(station: RadioStation, query: String, category: RadioC
     }
 }
 
-internal fun mergeRadioStations(query: String, stations: List<RadioStation>): List<RadioStation> {
+internal fun mergeRadioStations(query: String, stations: List<RadioStation>, preferNorthAmericanEnglish: Boolean = false): List<RadioStation> {
     val term = radioSearchKey(query)
+    val english = RadioFilters(language = "English")
     val sorted = stations.sortedWith(compareByDescending<RadioStation> {
+        preferNorthAmericanEnglish && radioCountryCode(it.country) in setOf("CA", "US") && english.matches(it)
+    }.thenByDescending {
         val name = radioSearchKey(it.name)
         when {
             term.isBlank() -> 0

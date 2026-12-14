@@ -90,8 +90,8 @@ internal class ReaderPreferences(private val prefs: SharedPreferences?) {
         prefs?.edit()?.putStringSet("preferred_categories", categories.toSet())?.apply()
     }
 
-    fun feedCategoryOrder(): List<String> {
-        val defaults = QuickiesConstants.ARTICLE_CATEGORIES
+    fun feedCategoryOrder(available: List<String> = QuickiesConstants.ARTICLE_CATEGORIES): List<String> {
+        val defaults = available
         val saved = prefs?.getString("feed_category_order", null).orEmpty().split('|')
         return (saved.filter { it in defaults } + defaults).distinct()
     }
@@ -104,12 +104,6 @@ internal class ReaderPreferences(private val prefs: SharedPreferences?) {
 
     fun setHiddenFeedCategories(categories: Set<String>) {
         prefs?.edit()?.putStringSet("feed_category_hidden", categories.toSet())?.apply()
-    }
-
-    fun personalizationEnabled(): Boolean = prefs?.getBoolean("personalization_enabled", true) ?: true
-
-    fun setPersonalizationEnabled(enabled: Boolean) {
-        prefs?.edit()?.putBoolean("personalization_enabled", enabled)?.apply()
     }
 
     @Synchronized
@@ -142,8 +136,6 @@ internal class ReaderPreferences(private val prefs: SharedPreferences?) {
         val interests = json("reader_interests")
         val preferred = preferredCategories()
         val history = json("reading_history")
-        if (!personalizationEnabled()) return stories.filterNot { it.leadArticle.id in hidden() }
-            .sortedByDescending { it.leadArticle.publishedAtMs }
         val popularity = json("popularity")
         fun categoryScore(cluster: StoryCluster): Double {
             val category = cluster.leadArticle.category

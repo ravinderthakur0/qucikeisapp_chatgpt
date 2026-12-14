@@ -69,6 +69,17 @@ class RadioAndTextRegressionTest {
     }
 
     @Test
+    fun unfilteredRadioIncludesEnglishNewsFromCanadaAndTheUnitedStates() {
+        val requests = radioSearchFields("", RadioCategory.NEWS)
+        assertEquals(setOf("CA", "US"), requests.filter { it["language"] == "english" }.mapNotNull { it["countrycode"] }.toSet())
+        assertTrue(requests.all { it["tag"] == "news" })
+        val ca = RadioStation("ca", "CBC Radio One", "https://ca.example/live", "Canada", language = "English")
+        val us = RadioStation("us", "NPR", "https://us.example/live", "United States", language = "english")
+        val world = RadioStation("world", "BBC", "https://uk.example/live", "United Kingdom", language = "English", reliability = 2)
+        assertEquals(listOf(ca, us, world), mergeRadioStations("", listOf(world, ca, us), preferNorthAmericanEnglish = true))
+    }
+
+    @Test
     fun radioLanguageCountryAndGenreFiltersCanBeCombined() {
         val filters = RadioFilters(language = "English", country = "Canada")
         assertEquals(

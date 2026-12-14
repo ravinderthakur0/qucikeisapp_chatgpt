@@ -24,6 +24,7 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Newspaper
@@ -95,6 +96,7 @@ fun NewsFeedScreen(
     onSignal: (Article, String) -> Unit,
     onSelectCategory: (String) -> Unit,
     onRefreshFeed: () -> Unit,
+    onOpenRefreshEntry: () -> Unit,
     onNearEnd: () -> Unit,
     onToggleSave: (Article) -> Unit,
     onOpenDetails: (StoryCluster, StoryDetailOption?) -> Unit,
@@ -162,10 +164,14 @@ fun NewsFeedScreen(
             itemsIndexed(topics, key = { _, topic -> topic }) { index, topic ->
                 val distance = abs(index - horizontalPagerState.currentPage - horizontalPagerState.currentPageOffsetFraction)
                 val emphasis = 1f - distance.coerceIn(0f, 1f)
+                Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
-                        .clickable { onSelectCategory(topic) }
+                        .clickable {
+                            onSelectCategory(topic)
+                            if (topic == "Local" && localRegionName == null) onChooseRegion()
+                        }
                         .testTag("topic_filter_${topic.lowercase().replace(" ", "_")}")
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -178,6 +184,12 @@ fun NewsFeedScreen(
                             fontWeight = FontWeight.Medium
                         )
                     )
+                }
+                    if (topic == "Local" && localRegionName != null) {
+                        androidx.compose.material3.IconButton(onClick = onChooseRegion) {
+                            Icon(Icons.Filled.ArrowDropDown, "Change local news region", tint = QuickiesChromeMuted)
+                        }
+                    }
                 }
             }
         }
@@ -310,7 +322,7 @@ fun NewsFeedScreen(
                                         Text("Show My Feed", color = MapleCrimson)
                                     }
                                     if (topic == "Local" && localRegionName == null) {
-                                        androidx.compose.material3.Button(onClick = onChooseRegion) { Text("Use my location") }
+                                        androidx.compose.material3.Button(onClick = onChooseRegion) { Text("Choose a region") }
                                     } else TextButton(onClick = onRefreshFeed) {
                                         Text("Refresh", color = QuickiesChromeOnPrimary)
                                     }
@@ -373,7 +385,7 @@ fun NewsFeedScreen(
                                 )
                             )
 
-                            FeedEdgeEffect(verticalPagerState, items.lastOrNull()?.key, onRefreshFeed) {
+                            FeedEdgeEffect(verticalPagerState, items.lastOrNull()?.key, onOpenRefreshEntry) {
                                 VerticalPager(
                                     state = verticalPagerState,
                                     beyondViewportPageCount = 1,

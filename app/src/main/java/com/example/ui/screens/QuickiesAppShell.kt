@@ -103,19 +103,17 @@ fun QuickiesAppShell(
     val categoryOrder by viewModel.feedCategoryOrder.collectAsStateWithLifecycle()
     val hiddenCategories by viewModel.hiddenFeedCategories.collectAsStateWithLifecycle()
     val feedTopics = remember(categoryOrder, hiddenCategories) {
-        val categories = categoryOrder.filterNot { it in hiddenCategories }
-        val nationalIndex = categories.indexOf("Canada") + 1
-        listOf("My Feed", "Local") + categories.take(nationalIndex) + "US" + categories.drop(nationalIndex)
+        listOf("My Feed", "Local") + categoryOrder.filterNot { it in hiddenCategories }
     }
     val region by viewModel.localRegion.collectAsStateWithLifecycle()
     var pickingRegion by remember { mutableStateOf(false) }
-    var detectImmediately by remember { mutableStateOf(false) }
+    var refreshEntryRequest by remember { mutableStateOf(0) }
     if (pickingRegion) LocalRegionPicker(
-        startWithLocation = detectImmediately,
+        selectedRegion = region,
         onSelect = { viewModel.chooseRegion(it); pickingRegion = false },
         onDismiss = { pickingRegion = false }
     )
-    val refreshingFeed by viewModel.isRefreshingFeed.collectAsStateWithLifecycle()
+    val feedRefresh by viewModel.feedRefresh.collectAsStateWithLifecycle()
     val darkCardTheme by viewModel.darkCardTheme.collectAsStateWithLifecycle()
     val clustersByCategoryState by viewModel.clustersByCategoryState.collectAsStateWithLifecycle()
     val offlineBanner by viewModel.offlineBanner.collectAsStateWithLifecycle()
@@ -162,7 +160,6 @@ fun QuickiesAppShell(
         }
     }
     val customPrompt by viewModel.customAiPrompt.collectAsStateWithLifecycle()
-    val personalizationEnabled by viewModel.personalizationEnabled.collectAsStateWithLifecycle()
     val hidden by viewModel.hiddenArticles.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
 
@@ -288,7 +285,7 @@ fun QuickiesAppShell(
                         topics = feedTopics,
                         selectedCategory = selectedCategory,
                         localRegionName = region?.tabLabel,
-                        onChooseRegion = { detectImmediately = true; pickingRegion = true },
+                        onChooseRegion = { pickingRegion = true },
                         darkCardTheme = darkCardTheme,
                         savedArticleIds = savedArticleIds,
                         offlineMode = offlineBanner,
@@ -302,6 +299,7 @@ fun QuickiesAppShell(
                         onSignal = viewModel::recordReadingSignal,
                         onSelectCategory = { viewModel.selectCategory(it) },
                         onRefreshFeed = { viewModel.refreshPublicLiveRss(userTriggered = true) },
+                        onOpenRefreshEntry = { refreshEntryRequest++; viewModel.selectTab(BottomTab.PROFILE) },
                         onNearEnd = { viewModel.refreshPublicLiveRss(userTriggered = false) },
                         onToggleSave = { viewModel.toggleSave(it) },
                         onOpenDetails = { cluster, tab -> viewModel.openStoryDetails(cluster, tab) }
@@ -312,19 +310,22 @@ fun QuickiesAppShell(
                         darkCardTheme = darkCardTheme,
                         savedArticles = savedArticles,
                         customPrompt = customPrompt,
+                        masterPrompt = appConfig.masterPrompt,
+                        regionLabel = region?.let { if (it.country == "CA") it.label + ", Canada" else it.label + ", United States" },
+                        newsPublishers = viewModel::newsPublishers,
+                        openRefreshRequest = refreshEntryRequest,
+                        onRefreshEntryOpened = { refreshEntryRequest = 0 },
                         onSavePrompt = viewModel::saveCustomAiPrompt,
                         categoryOrder = categoryOrder,
                         hiddenCategories = hiddenCategories,
-                        personalizationEnabled = personalizationEnabled,
-                        onSetPersonalization = viewModel::setPersonalizationEnabled,
                         onClearCache = { viewModel.clearReadingCache(); context.imageLoader.diskCache?.clear(); context.imageLoader.memoryCache?.clear() },
                         onResetPersonalization = viewModel::resetPersonalization,
                         onToggleCategoryVisibility = viewModel::toggleFeedCategoryVisibility,
                         onMoveCategory = viewModel::moveFeedCategory,
                         onToggleCardTheme = { viewModel.toggleCardTheme() },
-                        isRefreshingFeed = refreshingFeed,
-                        onRefreshFeed = { viewModel.refreshPublicLiveRss() },
-                        onChooseRegion = { detectImmediately = false; pickingRegion = true },
+                        feedRefresh = feedRefresh,
+                        onRefreshFeed = viewModel::refreshAllFeeds,
+                        onChooseRegion = { pickingRegion = true },
                         onRemoveSaved = { viewModel.toggleSave(it) },
                         onOpenDetails = { viewModel.openStoryDetailsForArticle(it) }
                     )

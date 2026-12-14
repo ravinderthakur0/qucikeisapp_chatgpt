@@ -183,6 +183,9 @@ object RssCategorizer {
         if (trimmed.equals("Business", ignoreCase = true)) return "Finance"
         return QuickiesConstants.ARTICLE_CATEGORIES.firstOrNull {
             it.equals(trimmed, ignoreCase = true)
+        } ?: trimmed.take(40).takeIf {
+            it.isNotBlank() && it.none { c -> c.isISOControl() || c == '|' } &&
+                !it.equals("Local", true) && !it.equals("My Feed", true) && !it.equals("All", true)
         } ?: "Canada"
     }
 }

@@ -1,0 +1,66 @@
+package com.example
+
+import android.app.Application
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.local.QuickiesDatabase
+import com.example.data.repository.QuickiesRepository
+import com.example.data.rss.FeedRefreshProgress
+import com.example.data.rss.RssFeedParser
+import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = Application::class)
+class FeedRefreshTest {
+    @Test
+    fun progressCountsCompletedFeedsFailuresAndUniqueNewArticles() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, QuickiesDatabase::class.java).build()
+        try {
+            val date = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss Z", Locale.US).format(Date())
+            val feed = """
+                <rss><channel><title>Test Feed</title><item>
+                <title>A new article from a publisher</title><link>https://example.com/story</link>
+                <description>A short description of a new report.</description><pubDate>$date</pubDate>
+                </item></channel></rss>
+            """.trimIndent()
+            val client = OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                val unavailable = request.url.host == "globalnews.ca"
+                Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                    .code(if (unavailable) 503 else 200).message(if (unavailable) "Unavailable" else "OK")
+                    .body(feed.toResponseBody("application/rss+xml".toMediaType())).build()
+            }.build()
+            val repository = QuickiesRepository(null, db, RssFeedParser(client))
+            val first = mutableListOf<FeedRefreshProgress>()
+            val stored = repository.fetchLivePublicRssAndCache { first.add(it) }
+            val total = first.first().total
+            assertTrue(total > 1)
+            assertEquals((0..total).toList(), first.map { it.completed })
+            assertEquals(1f, first.last().fraction, 0f)
+            assertEquals(1, first.last().failed)
+            assertEquals(1, first.last().newArticles)
+            assertEquals(1, stored.size)
+            val next = mutableListOf<FeedRefreshProgress>()
+            repository.fetchLivePublicRssAndCache { next.add(it) }
+            assertEquals(0, next.last().newArticles)
+        } finally {
+            db.close()
+        }
+    }
+}

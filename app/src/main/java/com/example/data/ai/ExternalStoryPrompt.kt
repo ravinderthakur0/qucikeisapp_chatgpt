@@ -14,23 +14,45 @@ private fun articlePromptFields(article: Article) = mapOf(
     "URL" to article.originalUrl.take(1_000)
 )
 
+private val providers = listOf("ChatGPT", "Perplexity", "Grok")
+private val placeholder = Regex("""\[([A-Z_]+)]""")
+
+private class ResearchInstructions(context: Context, remote: String) {
+    private val defaults = context.assets.open("default-research.json").bufferedReader().use { JSONObject(it.readText()) }
+    private val configured = runCatching { JSONObject(remote) }.getOrNull()?.takeIf { it.optInt("version") == 2 }
+    val legacy = remote.takeIf { configured == null && it.isNotBlank() }
+    val fallback = if (remote.isBlank()) {
+        context.assets.open("master-prompt.txt").bufferedReader().use { it.readText().trim() }
+    } else null
+
+    fun instruction(key: String): String =
+        configured?.optString(key)?.takeUnless(String::isBlank) ?: defaults.getString(key)
+
+    fun shared(): List<String> = listOf(instruction("shared"), instruction("evidence"), legacy ?: fallback.orEmpty())
+        .filter(String::isNotBlank)
+}
+
+fun defaultResearchInstructions(context: Context, remoteMaster: String): String {
+    val instructions = ResearchInstructions(context, remoteMaster)
+    return (instructions.shared() + providers.map { it + "\n" + instructions.instruction(it) }).joinToString("\n\n")
+}
+
 fun buildStoryPrompt(context: Context, article: Article, customPrompt: String, remoteMaster: String, provider: String = ""): String {
     val fields = articlePromptFields(article)
-    val master = remoteMaster.ifBlank { context.assets.open("master-prompt.txt").bufferedReader().use { it.readText() } }
-    val template = Regex("""\[([A-Z_]+)]""").replace(master) { match ->
+    val instructions = ResearchInstructions(context, remoteMaster)
+    fun bind(text: String) = placeholder.replace(text) { match ->
         fields[match.groupValues[1]]?.ifBlank { "Unknown" } ?: match.value
     }
-    if (provider.isBlank()) return if (customPrompt.isBlank()) template else "$template\nReader preferences: ${customPrompt.take(1_500)}"
-    val defaults = context.assets.open("default-research.json").bufferedReader().use { JSONObject(it.readText()) }
-    val configured = runCatching { JSONObject(remoteMaster) }.getOrNull()?.takeIf { it.optInt("version") == 2 }
-    fun instruction(key: String) = configured?.optString(key)?.takeUnless(String::isBlank) ?: defaults.getString(key)
+    val selectedProvider = provider.takeIf { it in providers } ?: "Grok"
+    val base = instructions.shared() + instructions.instruction(selectedProvider)
+    var additional = customPrompt.trim()
+    (base + defaultResearchInstructions(context, remoteMaster)).forEach { default ->
+        additional = additional.removePrefix(default.trim()).trim()
+    }
     return buildString {
-        appendLine(instruction("shared"))
-        appendLine(instruction(provider.takeIf { it in listOf("ChatGPT", "Perplexity", "Grok") } ?: "Grok"))
-        appendLine(defaults.getString("evidence"))
+        base.forEach { appendLine(bind(it)) }
+        if (additional.isNotBlank()) appendLine("Reader preferences: " + additional)
         appendLine("Article context:")
         fields.forEach { (key, value) -> if (value.isNotBlank()) appendLine("$key: $value") }
-        if (configured == null && remoteMaster.isNotBlank()) appendLine("Editorial formatting: ${template.take(1_500)}")
-        if (customPrompt.isNotBlank()) appendLine("Reader preferences: ${customPrompt.take(600)}")
     }.trim()
 }
