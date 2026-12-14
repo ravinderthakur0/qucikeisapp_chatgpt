@@ -1,182 +1,52 @@
-name: Build, test and release Android APK
-
+name: Verify signed Quickies on Android
 on:
-  push:
-    branches: [main, quickies-production-upgrade]
   workflow_dispatch:
-
+    inputs:
+      apk_run:
+        description: Signed APK Actions run
+        required: true
+        type: string
 permissions:
   contents: read
-
+  actions: read
 jobs:
-  build:
-    name: Build and verify
+  smoke:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 17
+    env:
+      GH_TOKEN: ${{ github.token }}
+      APK_RUN: ${{ inputs.apk_run }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Boot Pixel emulator
+        run: |
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdkmanager --install 'system-images;android-34;google_apis;x86_64'
+          echo no | avdmanager create avd --force --name quickies --package 'system-images;android-34;google_apis;x86_64' --device pixel_6
+          "$ANDROID_HOME/emulator/emulator" @quickies -no-window -no-snapshot -no-audio -gpu swiftshader_indirect > emulator.log 2>&1 &
+          timeout 240 adb wait-for-device
+          for attempt in {1..90}; do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 82
+          for scale in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global "$scale" 0; done
+      - name: Download signed current and previous builds
+        run: |
+          [[ "$APK_RUN" =~ ^[0-9]+$ ]]
+          timeout 300 gh run watch "$APK_RUN" --exit-status
+          gh run download "$APK_RUN" -n Quickies-signed-APK -D current
+          gh release download apk-26 --pattern Quickies.apk --dir previous
+      - name: Check upgrade, fresh install, navigation and capture screenshots
+        run: python3 scripts/profile-apk-smoke.py
+      - name: Save screenshots and emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: gradle
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '22'
-          cache: npm
-      - name: Install Android SDK packages
-        run: bash scripts/setup-android.sh
-      - name: Restore Firebase Android client configuration
-        env:
-          FIREBASE_ANDROID_CONFIG_B64: ${{ secrets.FIREBASE_ANDROID_CONFIG_B64 }}
-        run: |
-          if [[ -z "$FIREBASE_ANDROID_CONFIG_B64" ]]; then
-            case "$GITHUB_REF" in
-              refs/heads/main|refs/heads/quickies-production-upgrade)
-                echo "::error::The production build needs FIREBASE_ANDROID_CONFIG_B64"
-                exit 1
-                ;;
-            esac
-          else
-            umask 077
-            printf '%s' "$FIREBASE_ANDROID_CONFIG_B64" | base64 --decode > app/google-services.json
-            python3 - <<'PY'
-          import json
-          with open("app/google-services.json", encoding="utf-8") as config_file:
-              config = json.load(config_file)
-          assert config["project_info"]["project_id"] == "quickiesnewsapp"
-          assert any(client["client_info"]["android_client_info"]["package_name"] ==
-                     "com.aistudio.quickiesnews.krxvpz" for client in config["client"])
-          PY
-          fi
-      - name: Verify checkout matches this run
-        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - name: Build APK and run Android tests
-        env:
-          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
-          QUICKIES_VERSION_CODE: ${{ github.run_number }}
-          QUICKIES_DEVELOPER_DIAGNOSTICS: 'true'
-        run: ./gradlew --no-daemon --console=plain :app:assembleRelease :app:testDebugUnitTest
-      - name: Verify packaged Android source and remove retired inference
-        run: |
-          python3 - <<'PY'
-          import os
-          import zipfile
-          apk = "app/build/outputs/apk/release/app-release-unsigned.apk"
-          with zipfile.ZipFile(apk) as archive:
-              entries = archive.namelist()
-              assert not any(name.endswith(".litertlm") or "litertlm" in name.lower() for name in entries)
-              dex = [archive.read(name) for name in entries if name.startswith("classes") and name.endswith(".dex")]
-              assert any(os.environ["GITHUB_SHA"].encode() + bytes([0]) in data for data in dex)
-              for forbidden in (b"Lcom/example/data/research/", b"ResearchWorkspaceKt;", b"GeminiQuickiesAiService;"):
-                  assert not any(forbidden in data for data in dex), forbidden
-          PY
-      - name: Verify web admin syntax
-        run: |
-          node --check admin-web/portal.mjs
-          node --check admin-web/validation.mjs
-      - name: Verify backend policy and Firestore rules
-        run: |
-          mkdir -p verification
-          npm ci --ignore-scripts --no-audit --no-fund
-          node --test functions/policy.test.js | tee verification/backend-policy.tap
-          npm run test:rules | tee verification/firestore-rules.txt
-          node --test scripts/feed-workbook.test.mjs | tee verification/rss-workbook.tap
-      - name: Collect build verification
-        run: |
-          mkdir -p verification/android
-          cp app/build/test-results/testDebugUnitTest/TEST-*.xml verification/android/
-          cp docs/verification/2.1-beta-local.txt verification/beta-baseline.txt
-          printf 'Commit: %s\nActions run: %s/%s/actions/runs/%s\nAndroid, backend policy and Firestore checks passed.\n' \
-            "$(git rev-parse HEAD)" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > verification/build.txt
-      - name: Retain test results
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: verification-${{ github.run_attempt }}
+          name: Quickies-Android-screenshots
           path: |
-            app/build/test-results/testDebugUnitTest/TEST-*.xml
-            verification/
-          if-no-files-found: ignore
+            ui-output/
+            emulator.log
           retention-days: 7
-      - name: Hand off unsigned APK and verification
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: android-build
-          overwrite: true
-          path: |
-            app/build/outputs/apk/release/app-release-unsigned.apk
-            verification/
-          if-no-files-found: error
-          retention-days: 1
-
-  sign:
-    name: Sign and verify APK
-    needs: build
-    if: >-
-      github.ref == 'refs/heads/main' || github.ref == 'refs/heads/quickies-production-upgrade' ||
-      (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/quickies-intelligence-diagnostics' || github.ref == 'refs/heads/quickies-rollback-build' || github.ref == 'refs/heads/quickies-local-intelligence' || github.ref == 'refs/heads/quickies-profile-feed-radio'))
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: android-build
-          path: release-input
-      - name: Verify the APK was built from this commit
-        run: |
-          grep -Fx "Commit: $GITHUB_SHA" release-input/verification/build.txt
-      - name: Install signing tools
-        run: bash scripts/setup-android.sh signing
-      - name: Sign APK and verify certificate
-        env:
-          APK_KEYSTORE_B64: ${{ secrets.APK_KEYSTORE_B64 }}
-          APK_KEYSTORE_PASSWORD: ${{ secrets.APK_KEYSTORE_PASSWORD }}
-        run: bash scripts/sign-apk.sh
-      - name: Upload signed APK and verification
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: Quickies-signed-APK
-          overwrite: true
-          path: |
-            release-output/Quickies.apk
-            release-output/Quickies.apk.sha256
-            release-output/verification.zip
-          if-no-files-found: error
-          retention-days: 7
-
-  release:
-    name: Publish latest APK
-    needs: sign
-    if: github.ref == 'refs/heads/main'
-    concurrency:
-      group: quickies-main-release
-      cancel-in-progress: false
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: Quickies-signed-APK
-          path: release-output
-      - name: Publish latest successful APK
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/publish-apk.sh
