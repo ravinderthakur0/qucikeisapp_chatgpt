@@ -40,6 +40,7 @@ object RadioPlaybackController {
             putExtra(RadioPlaybackService.EXTRA_STATE, station.state)
             putExtra(RadioPlaybackService.EXTRA_CODEC, station.codec)
             putExtra(RadioPlaybackService.EXTRA_BITRATE, station.bitrate)
+            putStringArrayListExtra(RadioPlaybackService.EXTRA_ALTERNATIVES, ArrayList(station.alternativeStreams))
         }
         startServiceCompat(context.applicationContext, intent)
     }

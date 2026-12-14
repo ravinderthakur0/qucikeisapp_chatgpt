@@ -192,7 +192,11 @@ data class RadioStation(
     val bitrate: Int = 0,
     val language: String = "",
     val reliability: Int = 0,
-    val sourceWebsite: String = ""
+    val sourceWebsite: String = "",
+    val city: String = "",
+    val countryCode: String = "",
+    val genre: String = "",
+    val alternativeStreams: List<String> = emptyList()
 )
 
 fun SavedArticle.toArticle(): Article = Article(

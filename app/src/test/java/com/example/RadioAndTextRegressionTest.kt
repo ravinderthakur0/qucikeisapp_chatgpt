@@ -12,6 +12,8 @@ import com.example.data.radio.matches
 import com.example.data.radio.matchesRadio
 import com.example.data.radio.mergeRadioStations
 import com.example.data.radio.parseIcecastDirectory
+import com.example.data.radio.parseOnlineRadios
+import com.example.data.radio.radioSecondaryText
 import com.example.data.radio.playlistStream
 import com.example.data.radio.radioSearchFields
 import com.example.data.radio.validRadioUrl
@@ -69,6 +71,27 @@ class RadioAndTextRegressionTest {
     }
 
     @Test
+    fun radioProvidersMergeMetadataAndKeepBackupStreams() {
+        val page = parseOnlineRadios("""
+            {"stations":[{"id":17,"name":"Halifax One","country":"CA","city":"Halifax",
+            "stream_url":"https://live.example/second","logo_url":"https://img.example/logo.png",
+            "tags":["Nova Scotia","News","English","N/A"]}],"next_offset":40}
+        """)
+        val online = page.stations.single()
+        val browser = RadioStation("known", "Halifax One", "https://LIVE.example:443/first#anchor",
+            "Canada", city = "Halifax", tags = "news", language = "english,Unknown", reliability = 2)
+        val merged = mergeRadioStations("", listOf(online, browser)).single()
+        assertEquals("known", merged.stationUuid)
+        assertEquals("https://img.example/logo.png", merged.favicon)
+        assertEquals(listOf("https://live.example/second"), merged.alternativeStreams)
+        assertEquals("Halifax CA | News | English", merged.radioSecondaryText())
+        assertEquals("Ontario CA | Music | English", merged.copy(city = "", state = "Ontario", tags = "rock").radioSecondaryText())
+        assertEquals("India | Hindi", merged.copy(country = "India", countryCode = "IN", city = "",
+            state = "N/A", tags = "India,Unknown", language = "hindi").radioSecondaryText())
+        assertEquals("40", page.next)
+    }
+
+    @Test
     fun unfilteredRadioIncludesEnglishNewsFromCanadaAndTheUnitedStates() {
         val requests = radioSearchFields("", RadioCategory.NEWS)
         assertEquals(setOf("CA", "US"), requests.filter { it["language"] == "english" }.mapNotNull { it["countrycode"] }.toSet())
@@ -98,19 +121,21 @@ class RadioAndTextRegressionTest {
 
     @Test
     fun parsesIndependentDirectoryAndCommonPlaylists() {
-        val xml = """
-            <directory>
-              <entry><server_name>Example Jazz</server_name><server_type>audio/mpeg</server_type>
-                <listen_url>https://live.example/jazz</listen_url><genre>Jazz</genre><bitrate>128</bitrate>
-              </entry>
-              <entry><server_name>Insecure</server_name><server_type>audio/mpeg</server_type>
-                <listen_url>http://live.example/plain</listen_url>
-              </entry>
-            </directory>
+        val html = """
+            <div class="card">
+              <div class="card-title">Example Jazz</div>
+              <div class="card-footer">
+                <a href="/genres/Jazz">Jazz</a><a href="/codecs/MP3">MP3</a>
+                <a href="https://live.example/jazz" class="btn-primary">Play</a>
+              </div>
+            </div>
+            <a class="page-link" href="?cursor=next">Next</a>
         """.trimIndent()
-        val station = parseIcecastDirectory(xml).single()
+        val page = parseIcecastDirectory(html, "https://dir.xiph.org/search")
+        val station = page.stations.single()
         assertEquals("Example Jazz", station.name)
-        assertEquals(128, station.bitrate)
+        assertEquals("MP3", station.codec)
+        assertEquals("next", page.next)
         assertEquals("https://live.example/radio/live.mp3?key=value",
             playlistStream("#EXTM3U\nlive.mp3?key=value", "https://live.example/radio/list.m3u"))
         assertEquals("https://live.example/stream",

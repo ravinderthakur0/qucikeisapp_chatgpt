@@ -3,7 +3,8 @@ package com.example.ui.screens
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +25,6 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Newspaper
@@ -76,6 +76,7 @@ import com.example.ui.theme.QuickiesChromeOnPrimary
 import com.example.ui.theme.QuickiesChromeSurface
 import kotlin.math.abs
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NewsFeedScreen(
     clustersByCategoryState: UiState<Map<String, List<StoryCluster>>>,
@@ -164,14 +165,17 @@ fun NewsFeedScreen(
             itemsIndexed(topics, key = { _, topic -> topic }) { index, topic ->
                 val distance = abs(index - horizontalPagerState.currentPage - horizontalPagerState.currentPageOffsetFraction)
                 val emphasis = 1f - distance.coerceIn(0f, 1f)
-                Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
-                        .clickable {
-                            onSelectCategory(topic)
-                            if (topic == "Local" && localRegionName == null) onChooseRegion()
-                        }
+                        .combinedClickable(
+                            onLongClickLabel = if (topic == "Local") "Change local news region" else null,
+                            onLongClick = if (topic == "Local") onChooseRegion else null,
+                            onClick = {
+                                onSelectCategory(topic)
+                                if (topic == "Local" && localRegionName == null) onChooseRegion()
+                            }
+                        )
                         .testTag("topic_filter_${topic.lowercase().replace(" ", "_")}")
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -184,12 +188,6 @@ fun NewsFeedScreen(
                             fontWeight = FontWeight.Medium
                         )
                     )
-                }
-                    if (topic == "Local" && localRegionName != null) {
-                        androidx.compose.material3.IconButton(onClick = onChooseRegion) {
-                            Icon(Icons.Filled.ArrowDropDown, "Change local news region", tint = QuickiesChromeMuted)
-                        }
-                    }
                 }
             }
         }

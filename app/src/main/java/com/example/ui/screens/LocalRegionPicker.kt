@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.location.Address
+import android.location.Location
+import android.os.Build
+import android.os.SystemClock
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Geocoder
@@ -10,7 +14,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,14 +33,11 @@ import com.example.ui.theme.QuickiesChromeMuted
 import com.example.ui.theme.QuickiesChromeSurface
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,12 +52,13 @@ import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import com.example.model.NewsRegion
 import java.util.Locale
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.resume
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
@@ -72,17 +73,18 @@ internal fun LocalRegionPicker(
     var error by remember { mutableStateOf<String?>(null) }
     var manual by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
-    val locationPrefs = remember(context) { context.getSharedPreferences("local_location_permission", Context.MODE_PRIVATE) }
+    var detection by remember { mutableStateOf<Job?>(null) }
 
     fun detect() {
         busy = true
         error = null
-        scope.launch {
+        detection = scope.launch {
             try {
-                val result = withTimeoutOrNull(10_000) { detectRegion(context) }
+                val result = withTimeoutOrNull(12_000) { detectRegion(context) }
+                    ?: RegionDetection.Unavailable
                 when {
-                    result?.region != null -> onSelect(result.region)
-                    result?.outsideCoverage == true -> { error = "Local news is available in Canada and the U.S."; manual = true }
+                    result is RegionDetection.Found -> onSelect(result.region)
+                    result == RegionDetection.OutsideCoverage -> { error = "Local news is available in Canada and the U.S."; manual = true }
                     else -> { error = "We couldn't find your region. Choose it manually."; manual = true }
                 }
             } catch (cancelled: CancellationException) {
@@ -97,17 +99,13 @@ internal fun LocalRegionPicker(
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) detect() else {
-            locationPrefs.edit().putBoolean("declined", true).apply()
-            error = "Location permission was declined. Choose a region manually."
+            error = "Location access is unavailable. Choose a region manually or allow it in Android settings."
             manual = true
         }
     }
     val requestLocation = {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) detect()
-        else if (locationPrefs.getBoolean("declined", false)) {
-            error = "Location access is off. Choose a region manually or enable location in Android settings."
-            manual = true
-        } else permission.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+        else permission.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -160,29 +158,74 @@ internal fun LocalRegionPicker(
             }
         },
         confirmButton = {
-            if (!manual) TextButton({ manual = true }, enabled = !busy) {
+            if (!manual) TextButton({ detection?.cancel(); busy = false; manual = true }) {
                 Text("Choose manually", color = QuickiesChromeOnPrimary)
             }
         }
     )
 }
 
-private data class RegionDetection(val region: NewsRegion?, val outsideCoverage: Boolean)
+private sealed interface RegionDetection {
+    data class Found(val region: NewsRegion) : RegionDetection
+    data object OutsideCoverage : RegionDetection
+    data object Unavailable : RegionDetection
+}
 
-@Suppress("MissingPermission", "DEPRECATION")
-private suspend fun detectRegion(context: Context): RegionDetection? {
-    val manager = context.getSystemService(LocationManager::class.java) ?: return null
-    val provider = LocationManager.NETWORK_PROVIDER.takeIf(manager::isProviderEnabled) ?: return null
-    val location = suspendCancellableCoroutine<android.location.Location?> { continuation ->
+@Suppress("MissingPermission")
+private suspend fun detectRegion(context: Context): RegionDetection {
+    val manager = context.getSystemService(LocationManager::class.java) ?: return RegionDetection.Unavailable
+    if (!LocationManagerCompat.isLocationEnabled(manager) || !Geocoder.isPresent()) return RegionDetection.Unavailable
+
+    val providers = listOf("fused", LocationManager.NETWORK_PROVIDER).filter { it in manager.getProviders(true) }
+    val now = SystemClock.elapsedRealtimeNanos()
+    val cached = (providers + LocationManager.PASSIVE_PROVIDER)
+        .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
+        .filter { now - it.elapsedRealtimeNanos in 0..120_000_000_000L }
+        .maxByOrNull { it.elapsedRealtimeNanos }
+    val location = cached ?: providers.firstNotNullOfOrNull { provider ->
+        withTimeoutOrNull(4_000) { currentRegionLocation(context, manager, provider) }
+    } ?: return RegionDetection.Unavailable
+    val address = reverseGeocode(context, location) ?: return RegionDetection.Unavailable
+    val country = address.countryCode?.uppercase(Locale.ROOT) ?: return RegionDetection.Unavailable
+    if (country !in setOf("CA", "US")) return RegionDetection.OutsideCoverage
+    return NewsRegion.fromArea(country, address.adminArea)?.let { RegionDetection.Found(it) } ?: RegionDetection.Unavailable
+}
+
+@Suppress("MissingPermission")
+private suspend fun currentRegionLocation(context: Context, manager: LocationManager, provider: String): Location? =
+    suspendCancellableCoroutine { continuation ->
         val signal = androidx.core.os.CancellationSignal()
         continuation.invokeOnCancellation { signal.cancel() }
-        LocationManagerCompat.getCurrentLocation(manager, provider, signal, ContextCompat.getMainExecutor(context)) {
-            if (continuation.isActive) continuation.resume(it)
+        try {
+            LocationManagerCompat.getCurrentLocation(manager, provider, signal, ContextCompat.getMainExecutor(context)) {
+                if (continuation.isActive) continuation.resume(it)
+            }
+        } catch (_: IllegalArgumentException) {
+            if (continuation.isActive) continuation.resume(null)
         }
-    } ?: return null
-    return withContext(Dispatchers.IO) {
-        val address = Geocoder(context, Locale.CANADA).getFromLocation(location.latitude, location.longitude, 1)?.firstOrNull()
-        val country = address?.countryCode?.uppercase(Locale.ROOT)
-        RegionDetection(NewsRegion.fromArea(country, address?.adminArea), country != null && country !in setOf("CA", "US"))
     }
-}
+
+@Suppress("DEPRECATION")
+private suspend fun reverseGeocode(context: Context, location: Location): Address? =
+    suspendCancellableCoroutine { continuation ->
+        val geocoder = Geocoder(context, Locale.CANADA)
+        if (Build.VERSION.SDK_INT >= 33) {
+            geocoder.getFromLocation(location.latitude, location.longitude, 1, object : Geocoder.GeocodeListener {
+                override fun onGeocode(addresses: MutableList<Address>) {
+                    if (continuation.isActive) continuation.resume(addresses.firstOrNull())
+                }
+                override fun onError(errorMessage: String?) {
+                    if (continuation.isActive) continuation.resume(null)
+                }
+            })
+        } else {
+            Dispatchers.IO.dispatch(EmptyCoroutineContext) {
+                if (continuation.isActive) {
+                    val result = runCatching {
+                        geocoder.getFromLocation(location.latitude, location.longitude, 1)?.firstOrNull()
+                    }.getOrNull()
+                    if (continuation.isActive) continuation.resume(result)
+                }
+            }
+        }
+    }

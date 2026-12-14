@@ -9,6 +9,8 @@ import com.example.data.radio.RadioFilters
 import com.example.data.radio.matches
 import com.example.data.radio.matchesRadio
 import com.example.data.radio.WorldwideRadioDirectory
+import com.example.data.radio.mergeRadioStations
+import com.example.data.radio.RadioSearchUpdate
 import com.example.data.radio.isManualRadioStation
 import com.example.data.radio.validRadioUrl
 import com.example.data.repository.QuickiesRepository
@@ -63,6 +65,7 @@ data class RadioDirectoryState(
     val favoritesQuery: String = "",
     val loading: Boolean = false,
     val stations: List<RadioStation> = emptyList(),
+    val hasMore: Boolean = false,
     val error: String? = null
 )
 
@@ -385,6 +388,8 @@ class QuickiesViewModel(
     val recentStations = _recentStations.asStateFlow()
     val radioDirectory: StateFlow<RadioDirectoryState> = _radioDirectory.asStateFlow()
     private var radioSearchJob: Job? = null
+    private var nextRadioPages = emptyMap<String, String>()
+    private var radioPagesLoaded = 0
 
     // --- STORY DETAILS SHEET STATE ---
     private val _detailCluster = MutableStateFlow<StoryCluster?>(null)
@@ -562,13 +567,16 @@ class QuickiesViewModel(
         if (current.favoritesOnly) {
             _radioDirectory.value = current.copy(favoritesQuery = text)
         } else {
+            if (current.query == text) return
             _radioDirectory.value = current.copy(query = text)
             loadRadioStations(debounce = true)
         }
     }
 
     fun selectRadioCategory(category: RadioCategory, query: String = "") {
-        _radioDirectory.value = _radioDirectory.value.copy(category = category, query = query, favoritesOnly = false)
+        val current = _radioDirectory.value
+        if (current.category == category && current.query == query && !current.favoritesOnly) return
+        _radioDirectory.value = current.copy(category = category, query = query, favoritesOnly = false)
         loadRadioStations()
     }
 
@@ -576,7 +584,7 @@ class QuickiesViewModel(
         val current = _radioDirectory.value
         if (current.favoritesOnly == favoritesOnly) return
         _radioDirectory.value = current.copy(favoritesOnly = favoritesOnly, favoritesQuery = "")
-        if (favoritesOnly) radioSearchJob?.cancel() else loadRadioStations()
+        if (!favoritesOnly && radioSearchJob == null) loadRadioStations()
     }
 
     fun setRadioFilters(filters: RadioFilters) {
@@ -587,28 +595,53 @@ class QuickiesViewModel(
 
     fun reloadRadioStations() = loadRadioStations(refresh = true)
 
-    private fun loadRadioStations(debounce: Boolean = false, refresh: Boolean = false) {
+    fun loadMoreRadioStations() {
+        val current = _radioDirectory.value
+        if (!current.loading && !current.favoritesOnly && current.hasMore) loadRadioStations(append = true)
+    }
+
+    private fun loadRadioStations(debounce: Boolean = false, refresh: Boolean = false, append: Boolean = false) {
         radioSearchJob?.cancel()
         val request = _radioDirectory.value
-        val op = com.example.diagnostics.Diagnostics.id()
-        val began = android.os.SystemClock.elapsedRealtime()
-        com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.RADIO, "QuickiesViewModel.loadRadioStations", "start queryChars=${request.query.length} category=${request.category.name} refresh=$refresh", op)
-        _radioDirectory.value = request.copy(loading = true, stations = emptyList(), error = null)
+        val cursors = nextRadioPages.takeIf { append }
+        if (!append) {
+            nextRadioPages = emptyMap()
+            radioPagesLoaded = 0
+        }
+        val keepStations = append || refresh
+        _radioDirectory.value = request.copy(
+            loading = true, stations = request.stations.takeIf { keepStations }.orEmpty(), hasMore = false, error = null
+        )
         radioSearchJob = viewModelScope.launch {
             if (debounce) delay(325)
             val query = request.query.trim()
-            val configured = administratorStations.value.filter { station ->
+            if (query.length == 1) {
+                _radioDirectory.value = _radioDirectory.value.copy(loading = false)
+                return@launch
+            }
+            val base = if (append) request.stations else administratorStations.value.filter { station ->
                 request.filters.matches(station) && matchesRadio(station, query, request.category)
             }
-            _radioDirectory.value = _radioDirectory.value.copy(stations = configured)
-            var available = configured.isNotEmpty()
-            worldwideRadio.search(request.query.trim(), request.category, request.filters, refresh).collect { update ->
-                available = configured.isNotEmpty() || update.anySourceAvailable
-                _radioDirectory.value = _radioDirectory.value.copy(stations = (configured + update.stations).distinctBy { it.streamUrl })
+            if (!keepStations && base.isNotEmpty()) _radioDirectory.value = _radioDirectory.value.copy(stations = base)
+            var last: RadioSearchUpdate? = null
+            worldwideRadio.search(query, request.category, request.filters, refresh, cursors).collect { update ->
+                last = update
+                if (!keepStations && update.stations.isNotEmpty()) {
+                    _radioDirectory.value = _radioDirectory.value.copy(stations = mergeRadioStations(query, base + update.stations,
+                        preferNorthAmericanEnglish = query.isBlank() && request.filters == RadioFilters()))
+                }
             }
-            com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.RADIO, "QuickiesViewModel.loadRadioStations", "available=$available stations=${_radioDirectory.value.stations.size} durationMs=${android.os.SystemClock.elapsedRealtime() - began}", op)
-            _radioDirectory.value = _radioDirectory.value.copy(loading = false,
-                error = if (available) null else "Live directories are unavailable. You can retry or play a saved station.")
+            val update = last
+            val stations = mergeRadioStations(query, base + update?.stations.orEmpty(),
+                preferNorthAmericanEnglish = query.isBlank() && request.filters == RadioFilters())
+            val available = update?.anySourceAvailable == true || base.isNotEmpty()
+            radioPagesLoaded++
+            nextRadioPages = update?.next.orEmpty()
+            _radioDirectory.value = _radioDirectory.value.copy(
+                loading = false, stations = stations.ifEmpty { request.stations.takeIf { refresh && !available }.orEmpty() },
+                hasMore = nextRadioPages.isNotEmpty() && radioPagesLoaded < 5,
+                error = if (available) null else "Live directories are unavailable. You can retry or play a saved station."
+            )
         }
     }
 

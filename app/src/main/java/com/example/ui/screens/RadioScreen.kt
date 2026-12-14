@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -51,10 +52,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.shape.RoundedCornerShape
 import coil.compose.AsyncImage
 import androidx.compose.ui.platform.testTag
@@ -62,7 +65,16 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.QuickiesApplication
+import com.example.data.radio.RadioLogos
 import com.example.data.radio.RadioCategory
+import com.example.data.radio.combineRadioMetadata
+import com.example.data.radio.radioSecondaryText
+import com.example.data.radio.streamCandidates
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.conflate
 import com.example.data.radio.RadioFilters
 import com.example.data.radio.isManualRadioStation
 import com.example.data.radio.matches
@@ -105,6 +117,7 @@ internal fun RadioScreen(
     onSelectFavoritesOnly: (Boolean) -> Unit,
     onChangeFilters: (RadioFilters) -> Unit,
     onRetryDirectory: () -> Unit,
+    onLoadMore: () -> Unit,
     onPlayStation: (RadioStation) -> Unit,
     onToggleFavorite: (RadioStation) -> Unit,
     onSaveStation: (String?, String, String, String, String) -> Boolean,
@@ -135,15 +148,51 @@ internal fun RadioScreen(
     val filters = directoryState.filters
     val backToDirectory = { onSelectFavoritesOnly(false) }
     BackHandler(enabled = favoritesOnly, onBack = backToDirectory)
-    val favoriteIds = remember(favoriteStations) { favoriteStations.map { it.stationUuid }.toSet() }
-    val favoriteUrls = remember(favoriteStations) { favoriteStations.map { it.streamUrl }.toSet() }
-    val matchingManual = manualStations.filter { filters.matches(it) && matchesRadio(it, query, RadioCategory.POPULAR) }
-    val recent = if (category == RadioCategory.POPULAR && query.isBlank()) recentStations.filter(filters::matches) else emptyList()
-    val groups = if (favoritesOnly) {
-        listOf("Favourites" to favoriteStations.filter { matchesRadio(it, query, RadioCategory.POPULAR) })
-    } else {
-        listOf("Recently played" to recent, "My stations" to matchingManual,
-            (if (query.isNotBlank()) "Search results" else if (category == RadioCategory.POPULAR) "Popular" else category.title) to directoryState.stations)
+    val favoritesById = remember(favoriteStations) { favoriteStations.associateBy { it.stationUuid } }
+    val favoritesByStream = remember(favoriteStations) {
+        favoriteStations.flatMap { station -> station.streamCandidates().map { it to station } }.toMap()
+    }
+    val directoryByStream = remember(directoryState.stations, recentStations) {
+        (recentStations + directoryState.stations).flatMap { station -> station.streamCandidates().map { it to station } }.toMap()
+    }
+    val groups = remember(favoritesOnly, favoriteStations, recentStations, manualStations, filters, query, category, directoryState.stations, directoryByStream) {
+        val sourceGroups = if (favoritesOnly) {
+            listOf("Favourites" to favoriteStations.filter { matchesRadio(it, query, RadioCategory.POPULAR) }.map { station ->
+                directoryByStream[station.streamUrl]?.let { combineRadioMetadata(station, it) } ?: station
+            })
+        } else {
+            val matchingManual = manualStations.filter { filters.matches(it) && matchesRadio(it, query, RadioCategory.POPULAR) }
+            val recent = if (category == RadioCategory.POPULAR && query.isBlank()) recentStations.filter(filters::matches) else emptyList()
+            val title = if (query.isNotBlank()) "Search results" else if (category == RadioCategory.POPULAR) "Popular" else category.title
+            listOf("Recently played" to recent, "My stations" to matchingManual, title to directoryState.stations)
+        }
+        val seenIds = mutableSetOf<String>()
+        val seenUrls = mutableSetOf<String>()
+        sourceGroups.mapNotNull { (title, stations) ->
+            val distinct = stations.filter { station ->
+                station.stationUuid !in seenIds && station.streamUrl !in seenUrls &&
+                    seenIds.add(station.stationUuid) && seenUrls.add(station.streamUrl)
+            }
+            (title to distinct).takeIf { distinct.isNotEmpty() }
+        }
+    }
+    val listState = rememberLazyListState()
+    val context = LocalContext.current
+    val logos = (context.applicationContext as QuickiesApplication).radioLogos
+    val rows = remember(groups) { groups.flatMap { it.second } }
+    val rowPositions = remember(rows) { rows.mapIndexed { index, station -> station.stationUuid to index }.toMap() }
+    LaunchedEffect(listState, rows) {
+        val prefetched = mutableSetOf<String>()
+        snapshotFlow {
+            listState.layoutInfo.visibleItemsInfo.asReversed().firstNotNullOfOrNull { (it.key as? String)?.let(rowPositions::get) }
+        }.conflate().collect { lastVisible ->
+            if (lastVisible == null) return@collect
+            val urls = rows.asSequence().drop(lastVisible + 1).take(18)
+                .mapNotNull { validRadioUrl(it.favicon) }.filter(prefetched::add).toList()
+            for (batch in urls.chunked(3)) {
+                coroutineScope { batch.map { url -> async { logos.loader.execute(logos.request(context, url)) } }.awaitAll() }
+            }
+        }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -201,33 +250,30 @@ internal fun RadioScreen(
                 IconButton(onDismissPlaybackError) { Icon(Icons.Outlined.Close, "Dismiss playback error") }
             }
         }
-        LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
-            val seenIds = mutableSetOf<String>()
-            val seenUrls = mutableSetOf<String>()
+        LazyColumn(state = listState, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
             groups.forEach { (title, stations) ->
-                val distinct = stations.filter { station ->
-                    station.stationUuid !in seenIds && station.streamUrl !in seenUrls &&
-                        seenIds.add(station.stationUuid) && seenUrls.add(station.streamUrl)
+                item(key = "section_" + title) {
+                    Text(title, Modifier.padding(top = 10.dp, bottom = 4.dp),
+                        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (distinct.isNotEmpty()) {
-                    item(key = "section_$title") {
-                        Text(title, Modifier.padding(top = 10.dp, bottom = 4.dp),
-                            style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                items(stations, key = { it.stationUuid }, contentType = { "station" }) { station ->
+                    val favorite = remember(station, favoritesById, favoritesByStream) {
+                        favoritesById[station.stationUuid] ?: station.streamCandidates().firstNotNullOfOrNull(favoritesByStream::get)
                     }
-                    items(distinct, key = { it.stationUuid }) { station ->
-                        val favorite = favoriteStations.firstOrNull { it.stationUuid == station.stationUuid || it.streamUrl == station.streamUrl }
-                        CompactStationRow(station, playbackState,
-                            station.stationUuid in favoriteIds || station.streamUrl in favoriteUrls,
-                            { onPlayStation(station) }, { onToggleFavorite(favorite ?: station) },
-                            { editorId = station.stationUuid }, { deleteId = station.stationUuid })
-                    }
+                    CompactStationRow(station, playbackState.activeStation?.stationUuid == station.stationUuid,
+                        playbackState.playing, playbackState.buffering, favorite != null, logos,
+                        { onPlayStation(station) }, { onToggleFavorite(favorite ?: station) },
+                        { editorId = station.stationUuid }, { deleteId = station.stationUuid })
                 }
+            }
+            if (!favoritesOnly && directoryState.hasMore) item(key = "more_stations") {
+                TextButton(onLoadMore) { Text("Load more stations") }
             }
             if (!favoritesOnly && directoryState.error != null) item {
                 Text(directoryState.error, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 TextButton(onRetryDirectory) { Text("Retry directories") }
             }
-            if (seenIds.isEmpty() && (favoritesOnly || !directoryState.loading) && (favoritesOnly || directoryState.error == null)) item {
+            if (groups.isEmpty() && (favoritesOnly || !directoryState.loading) && (favoritesOnly || directoryState.error == null)) item {
                 Text(if (favoritesOnly && query.isBlank()) "No favourite stations yet." else "No stations match your search.",
                     Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -273,33 +319,40 @@ private fun RadioFilterMenu(label: String, selected: String?, options: Map<Strin
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CompactStationRow(
-    station: RadioStation, playback: RadioPlaybackState, favorite: Boolean,
+    station: RadioStation, selected: Boolean, playing: Boolean, buffering: Boolean, favorite: Boolean, logos: RadioLogos,
     onPlay: () -> Unit, onFavorite: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit
 ) {
-    val selected = playback.activeStation?.stationUuid == station.stationUuid
-    val playing = selected && playback.playing
+    val isPlaying = selected && playing
     var actions by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onPlay) {
-            if (selected && playback.buffering) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            else Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                if (playing) "Pause ${station.name}" else "Play ${station.name}",
-                tint = if (playing) MapleCrimson else MaterialTheme.colorScheme.onSurface)
+            if (selected && buffering) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            else Icon(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                if (isPlaying) "Pause ${station.name}" else "Play ${station.name}",
+                tint = if (isPlaying) MapleCrimson else MaterialTheme.colorScheme.onSurface)
+        }
+        val context = LocalContext.current
+        val logo = remember(station.favicon, context, logos) {
+            validRadioUrl(station.favicon)?.let { logos.request(context, it) }
         }
         val stationIcon = rememberVectorPainter(Icons.Outlined.Radio)
-        AsyncImage(model = validRadioUrl(station.favicon), contentDescription = null,
-            placeholder = stationIcon, error = stationIcon, fallback = stationIcon,
-            modifier = Modifier.size(32.dp).clip(RoundedCornerShape(6.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant))
+        Box(
+            Modifier.size(32.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(stationIcon, contentDescription = null, modifier = Modifier.size(22.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (logo != null) AsyncImage(model = logo, contentDescription = null, imageLoader = logos.loader,
+                modifier = Modifier.size(32.dp))
+        }
         Column(Modifier.weight(1f).combinedClickable(role = Role.Button, onClickLabel = "Play or pause",
             onLongClickLabel = if (station.isManualRadioStation()) "Manage station" else null,
             onLongClick = if (station.isManualRadioStation()) {{ actions = true }} else null,
             onClick = onPlay).padding(start = 8.dp, top = 6.dp, bottom = 6.dp)) {
             Text(station.name, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.titleSmall)
-            val details = listOf(station.state, station.country, station.language,
-                station.tags.split(',').firstOrNull().orEmpty()).filter(String::isNotBlank).distinct()
-            if (details.isNotEmpty()) Text(details.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant,
+            val details = remember(station) { station.radioSecondaryText() }
+            if (details.isNotEmpty()) Text(details, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
         }
         IconButton(onFavorite) {

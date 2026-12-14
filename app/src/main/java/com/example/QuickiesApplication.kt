@@ -4,6 +4,7 @@ import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
+import com.example.data.radio.RadioLogos
 import android.content.Context
 import androidx.work.WorkManager
 import com.example.data.repository.NewsRefreshWorker
@@ -14,6 +15,8 @@ import kotlinx.coroutines.launch
 import android.util.AtomicFile
 
 class QuickiesApplication : Application(), ImageLoaderFactory {
+    internal val radioLogos by lazy { RadioLogos(this) }
+
     override fun onCreate() {
         super.onCreate()
         com.example.diagnostics.AppDiagnostics.install(this)

@@ -41,6 +41,8 @@ internal suspend fun <T> radioResult(block: suspend () -> T): T? = try {
     null
 }
 
+internal class RadioRateLimitException(val retryAfterMs: Long) : IOException("Radio HTTP 429")
+
 private suspend fun <T> fetchRadio(url: String, read: (Response) -> T): T = suspendCancellableCoroutine { waiting ->
     val call = radioClient.newCall(Request.Builder().url(url).header("User-Agent", "QuickiesNewsAndroid/2.1").build())
     waiting.invokeOnCancellation { call.cancel() }
@@ -49,6 +51,10 @@ private suspend fun <T> fetchRadio(url: String, read: (Response) -> T): T = susp
         override fun onResponse(call: Call, response: Response) {
             val result = runCatching {
                 response.use {
+                    if (it.code == 429) {
+                        val seconds = it.header("Retry-After")?.toLongOrNull()?.coerceIn(1, 3600) ?: 60
+                        throw RadioRateLimitException(seconds * 1000)
+                    }
                     if (!it.isSuccessful) throw IOException("Radio HTTP ${it.code}")
                     read(it)
                 }

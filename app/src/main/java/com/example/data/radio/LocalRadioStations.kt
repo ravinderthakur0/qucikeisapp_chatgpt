@@ -52,7 +52,11 @@ internal class LocalRadioStations(private val prefs: SharedPreferences?) {
                 add(RadioStation(id, json.optString("name"), url, json.optString("country"),
                     json.optString("state"), json.optString("tags"), json.optString("favicon"),
                     json.optString("codec"), json.optInt("bitrate"), json.optString("language"),
-                    json.optInt("reliability"), json.optString("sourceWebsite")))
+                    json.optInt("reliability"), json.optString("sourceWebsite"),
+                    json.optString("city"), json.optString("countryCode"), json.optString("genre"),
+                    json.optJSONArray("alternativeStreams")?.let { urls ->
+                        (0 until urls.length()).mapNotNull { validRadioUrl(urls.optString(it)) }.take(4)
+                    }.orEmpty()))
             }
         }
     }.getOrDefault(emptyList())
@@ -62,6 +66,8 @@ internal class LocalRadioStations(private val prefs: SharedPreferences?) {
             .put("country", station.country).put("state", station.state).put("tags", station.tags)
             .put("favicon", station.favicon).put("codec", station.codec).put("bitrate", station.bitrate)
             .put("language", station.language).put("reliability", station.reliability).put("sourceWebsite", station.sourceWebsite)
+            .put("city", station.city).put("countryCode", station.countryCode).put("genre", station.genre)
+            .put("alternativeStreams", JSONArray(station.alternativeStreams))
     }).toString()
 }
 

@@ -30,6 +30,7 @@ import com.example.model.RadioStation
 
 import com.example.data.radio.isManualRadioStation
 import com.example.data.radio.resolveRadioStream
+import com.example.data.radio.streamCandidates
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -106,7 +107,8 @@ class RadioPlaybackService : Service() {
                         country = country,
                         state = state,
                         codec = codec,
-                        bitrate = bitrate
+                        bitrate = bitrate,
+                        alternativeStreams = intent.getStringArrayListExtra(EXTRA_ALTERNATIVES).orEmpty().take(4)
                     )
                     val selected = RadioPlaybackController.state.value.activeStation
                     startStream(selected?.takeIf { it.stationUuid == uuid && it.streamUrl == url } ?: station)
@@ -155,7 +157,9 @@ class RadioPlaybackService : Service() {
 
         streamJob = playbackScope.launch {
             try {
-                val url = resolveRadioStream(station.streamUrl, inspect = station.isManualRadioStation(), operationId = playId)
+                val candidates = station.streamCandidates()
+                val candidate = candidates.getOrNull(reconnectAttempts) ?: candidates.lastOrNull() ?: station.streamUrl
+                val url = resolveRadioStream(candidate, inspect = station.isManualRadioStation(), operationId = playId)
                 prepareStream(station, url)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -254,7 +258,7 @@ class RadioPlaybackService : Service() {
         radioLog("handleUnavailableStream", "station=${station.stationUuid} durationMs=${SystemClock.elapsedRealtime() - connectStarted} reason=${failure.message}", failure, true)
         releasePlayer()
         abandonAudioFocus()
-        if (reconnectAttempts < 2) {
+        if (reconnectAttempts < maxOf(2, station.streamCandidates().lastIndex)) {
             val attempt = ++reconnectAttempts
             RadioPlaybackController.updateState { it.copy(playing = false, buffering = true, errorMessage = null) }
             updateNotification(station.name, isPlaying = false, buffering = true)
@@ -464,5 +468,6 @@ class RadioPlaybackService : Service() {
         const val EXTRA_STATE = "extra_state"
         const val EXTRA_CODEC = "extra_codec"
         const val EXTRA_BITRATE = "extra_bitrate"
+        const val EXTRA_ALTERNATIVES = "alternative_streams"
     }
 }

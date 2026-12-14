@@ -35,6 +35,11 @@ case "$GITHUB_REF" in
     ;;
 esac
 
+if [[ "${APK_ONLY:-false}" == true ]]; then
+  cat release-output/application.txt
+  exit 0
+fi
+
 cp -R release-input/verification release-output/
 (
   cd release-output
