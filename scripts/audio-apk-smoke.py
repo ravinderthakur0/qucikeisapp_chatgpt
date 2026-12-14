@@ -1,4 +1,5 @@
 import re
+import json
 import subprocess
 import time
 from pathlib import Path
@@ -20,7 +21,7 @@ def wait(check, description, timeout=35):
         time.sleep(0.5)
     labels = [node.get("text") or node.get("content-desc") for node in nodes()]
     print("Visible accessibility labels:", [label for label in labels if label], flush=True)
-    print(adb("logcat", "-d", "-t", "100", "-s", "AndroidRuntime:E", "RadioPlaybackService:W"))
+    print(adb("logcat", "-d", "-t", "100", "-s", "AndroidRuntime:E", "RadioPlaybackService:W", "MediaPlayerNative:V", "MediaHTTPConnection:V", "AudioFlinger:W"))
     raise RuntimeError("Timed out waiting for " + description)
 
 
@@ -78,26 +79,40 @@ def search(text):
 
 assert "Success" in adb("install", str(Path("previous/Quickies.apk")))
 adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
+adb("root")
+adb("wait-for-device")
+appdir = "/data/user/0/" + PACKAGE
+owner = adb("shell", "stat", "-c", "%u:%g", appdir).strip()
+assert re.fullmatch(r"\d+:\d+", owner), owner
+prefs = XML.Element("map")
+XML.SubElement(prefs, "string", name="manual_radio_stations").text = json.dumps([{
+    "id": "manual_emulator_fixture",
+    "name": "Fixture",
+    "url": "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3",
+    "country": "",
+}])
+XML.SubElement(XML.SubElement(prefs, "set", name="manual_radio_favorites"), "string").text = "manual_emulator_fixture"
+XML.ElementTree(prefs).write("emulator-preferences.xml", encoding="utf-8", xml_declaration=True)
+adb("shell", "mkdir", "-p", appdir + "/shared_prefs")
+adb("push", "emulator-preferences.xml", appdir + "/shared_prefs/quickies_beta.xml")
+adb("shell", "chown", "-R", owner, appdir + "/shared_prefs")
+adb("shell", "restorecon", "-R", appdir + "/shared_prefs")
 launch()
 tap("Live Radio")
-tap("Add station")
-tap("Station name")
-adb("shell", "input", "text", "Quickies%sSmoke%sStation")
-tap("HTTPS stream or playlist URL")
-adb("shell", "input", "text", "https://stream.radioparadise.com/aac-128")
-adb("shell", "input", "keyevent", "KEYCODE_BACK")
-tap("Verify and save")
-tap("Add Quickies Smoke Station to favourites", 40)
+tap("Favourites")
+wait(lambda: find("Remove Fixture from favourites"), "radio favourite in previous version")
 adb("shell", "am", "force-stop", PACKAGE)
+print("Previous APK loaded a station favourite", flush=True)
 
 assert "Success" in adb("install", "-r", str(Path("current/Quickies.apk")))
 launch()
 tap("Live Radio")
 wait(lambda: find("News Briefs"), "audio section buttons")
 tap("Favourites")
-wait(lambda: find("Remove Quickies Smoke Station from favourites"), "existing radio favourite after upgrade")
-tap("Play Quickies Smoke Station", 40)
+wait(lambda: find("Remove Fixture from favourites"), "existing radio favourite after upgrade")
+tap("Play Fixture", 40)
 wait(lambda: media_state(3), "playing radio", 65)
+assert "android.mediaSession" in adb("shell", "dumpsys", "notification")
 media_command("pause", 2)
 media_command("play", 3)
 tap("Podcasts")

@@ -37,7 +37,9 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name quickies --package 'system-images;android-34;google_apis;x86_64' --device pixel_6
-          "$ANDROID_HOME/emulator/emulator" @quickies -no-window -no-snapshot -no-audio -gpu swiftshader_indirect > emulator.log 2>&1 &
+          audio_flags=()
+          if [[ "$AUDIO_SMOKE" != true ]]; then audio_flags=(-no-audio); fi
+          "$ANDROID_HOME/emulator/emulator" @quickies -no-window -no-snapshot "${audio_flags[@]}" -gpu swiftshader_indirect > emulator.log 2>&1 &
           timeout 240 adb wait-for-device
           for attempt in {1..90}; do
             if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
