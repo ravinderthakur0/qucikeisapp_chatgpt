@@ -12,6 +12,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okio.Buffer
+import okio.ByteString.Companion.encodeUtf8
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -76,6 +77,33 @@ private fun Response.boundedText(limit: Int): String {
 
 internal suspend fun readRadioDocument(url: String, limit: Int): String =
     fetchRadio(url) { it.boundedText(limit) }
+
+internal suspend fun readSyndicatedAudio(url: String, brief: Boolean): String = fetchRadio(url) { response ->
+    val source = response.body?.source() ?: throw IOException("Empty audio feed")
+    val buffer = Buffer()
+    val maxBytes = if (brief) 600_000L else 2_500_000L
+    val rssEnd = "</item>".encodeUtf8()
+    val atomEnd = "</entry>".encodeUtf8()
+    var from = 0L
+    var lastComplete = 0L
+    var entries = 0
+    while (buffer.size < maxBytes) {
+        val read = source.read(buffer, minOf(8192, maxBytes - buffer.size))
+        if (read < 0) return@fetchRadio buffer.readUtf8()
+        while (true) {
+            val rss = buffer.indexOf(rssEnd, from)
+            val atom = buffer.indexOf(atomEnd, from)
+            val next = listOfNotNull(rss.takeIf { it >= 0 }, atom.takeIf { it >= 0 }).minOrNull() ?: break
+            val end = next + if (next == rss) rssEnd.size else atomEnd.size
+            from = end
+            lastComplete = end
+            if (brief && ++entries == 12) return@fetchRadio buffer.readUtf8(end)
+        }
+        from = maxOf(from, buffer.size - 7)
+    }
+    if (lastComplete == 0L) throw IOException("Audio feed exceeds its download budget before the first episode")
+    buffer.readUtf8(lastComplete)
+}
 
 internal fun playlistStream(text: String, base: String): String? {
     val baseUrl = base.toHttpUrlOrNull() ?: return null

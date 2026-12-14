@@ -7,6 +7,7 @@ import com.example.data.radio.isoRadioCountry
 import com.example.data.radio.radioResult
 import com.example.data.radio.radioSearchKey
 import com.example.data.radio.readRadioDocument
+import com.example.data.radio.readSyndicatedAudio
 import com.example.data.radio.validRadioUrl
 import com.example.data.rss.stableArticleId
 import com.google.firebase.firestore.FirebaseFirestore
@@ -312,7 +313,7 @@ internal class AudioDirectory(context: Context) {
             if (cached != null && age in 0 until (if (force) 60_000L else maxAge)) return@withLock cached
             feedRequests.withPermit {
                 radioResult {
-                    val raw = readRadioDocument(url, 2_500_000)
+                    val raw = readSyndicatedAudio(url, show.briefing)
                     val feed = parseAudioFeed(raw, show, url)
                     val atomic = AtomicFile(file)
                     val output = atomic.startWrite()

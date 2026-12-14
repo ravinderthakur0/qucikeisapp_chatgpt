@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -357,7 +356,7 @@ internal fun AudioPlayerSheet(state: RadioPlaybackState, close: () -> Unit) {
     var showTimer by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = close, containerColor = audioTile, contentColor = Color.White) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(spoken?.publisher?.ifBlank { if (spoken.briefing) "News Brief" else "Podcast" } ?: "Live Radio",
+            Text(spoken?.let { it.publisher.ifBlank { if (it.briefing) "News Brief" else "Podcast" } } ?: "Live Radio",
                 color = QuickiesChromeMuted, style = MaterialTheme.typography.labelMedium)
             Text(state.activeStation?.name.orEmpty(), style = MaterialTheme.typography.titleMedium)
             if (spoken != null && state.durationMs > 0) {

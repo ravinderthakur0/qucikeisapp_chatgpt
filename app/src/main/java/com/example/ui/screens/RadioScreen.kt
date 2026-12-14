@@ -208,8 +208,11 @@ internal fun RadioScreen(
         OutlinedTextField(query, onQueryChange, Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("radio_search"),
             placeholder = { Text("Station, city, country, language or genre") }, singleLine = true,
             leadingIcon = { Icon(Icons.Outlined.Search, null) },
-            trailingIcon = if (query.isBlank()) null else {
-                { IconButton({ onQueryChange("") }) { Icon(Icons.Outlined.Close, "Clear search") } }
+            trailingIcon = {
+                Row {
+                    if (query.isNotBlank()) IconButton({ onQueryChange("") }) { Icon(Icons.Outlined.Close, "Clear search") }
+                    if (!favoritesOnly) IconButton({ editorId = "" }) { Icon(Icons.Outlined.Add, "Add station") }
+                }
             })
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp),
