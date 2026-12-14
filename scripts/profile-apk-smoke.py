@@ -22,7 +22,7 @@ def find(label, click=False, timeout=30):
             (output / "last-screen.xml").write_bytes(xml)
             nodes = ET.fromstring(xml)
             for node in nodes.iter("node"):
-                if label in (node.get("text"), node.get("content-desc"), node.get("resource-id")):
+                if label in (node.get("text"), node.get("content-desc"), node.get("resource-id")) or label in node.get("text", "").split("\n"):
                     if click:
                         x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
                         adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
@@ -60,7 +60,8 @@ try:
     launch()
     find("Local", True)
     find("Use my location")
-    find("Choose manually", True)
+    find("Use my location", True)
+    find("Don’t allow", True)
     find("Choose your region")
     screenshot("03-region-picker")
     find("Manitoba", True)
@@ -96,7 +97,7 @@ try:
     screenshot("08-about")
     back()
     find("Refresh feed", True)
-    find("Refreshing feed…")
+    find("Refreshing feed…", timeout=12)
     screenshot("02-refresh-feed")
     find("Live Radio", True)
     find("All")
