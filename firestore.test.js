@@ -308,3 +308,29 @@ test("Portal: Google UID and verified email are all required; draft and config w
   await assertFails(ref(guest).get());
   await assertSucceeds(ref(admin).delete());
 });
+
+test("Audio source rules expose only enabled sources and restrict management to the portal administrator", async () => {
+  const admin = testEnv.authenticatedContext("iKP09xv3v4Op3dKZc1Zmm5dRsS63", {
+    email: "work.ravinderthakur@gmail.com", email_verified: true, firebase: { sign_in_provider: "google.com" },
+  }).firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
+  const collection = "audio_sources";
+  const name = "briefs_" + "a".repeat(43);
+  const record = {
+    kind: "briefs", url: "https://publisher.example/news.xml", name: "Bulletins", publisher: "Publisher",
+    site: "https://publisher.example/", terms: "https://publisher.example/terms", artwork: "",
+    country: "CA", language: "en", category: "", priority: 50, enabled: true, featured: true,
+  };
+  await assertFails(guest.collection(collection).doc(name).set(record));
+  await assertSucceeds(admin.collection(collection).doc(name).set(record));
+  await assertSucceeds(guest.collection(collection).where("enabled", "==", true).limit(150).get());
+  await assertFails(guest.collection(collection).get());
+  await assertFails(admin.collection(collection).doc(name).update({ providerSecret: "invalid" }));
+  await assertSucceeds(admin.collection(collection).doc(name).update({ enabled: false }));
+  await assertFails(guest.collection(collection).doc(name).get());
+  await assertSucceeds(admin.collection(collection).doc(name).get());
+  await assertSucceeds(admin.doc("public_config/audio_directory").set({ apple: true, blocked: [] }));
+  await assertSucceeds(guest.doc("public_config/audio_directory").get());
+  await assertFails(guest.doc("public_config/audio_directory").update({ apple: false }));
+  await assertFails(admin.doc("public_config/audio_directory").update({ appleKey: "invalid" }));
+});

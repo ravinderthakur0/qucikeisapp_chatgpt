@@ -28,8 +28,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
-      - if: ${{ !(inputs.focused_android_test && github.ref == 'refs/heads/quickies-profile-feed-radio') }}
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
           cache: npm
@@ -69,7 +68,7 @@ jobs:
         run: |
           tests=()
           if [[ "$FOCUSED_ANDROID_TEST" == true ]]; then
-            tests=(--tests com.example.RadioAndTextRegressionTest --tests com.example.FeedRefreshTest)
+            tests=(--tests com.example.RadioAndTextRegressionTest --tests com.example.FeedRefreshTest --tests com.example.AudioDirectoryTest)
           fi
           ./gradlew --no-daemon --console=plain :app:assembleRelease :app:testDebugUnitTest "${tests[@]}"
       - name: Verify packaged Android source and remove retired inference
@@ -99,6 +98,13 @@ jobs:
           node --test functions/policy.test.js | tee verification/backend-policy.tap
           npm run test:rules | tee verification/firestore-rules.txt
           node --test scripts/feed-workbook.test.mjs | tee verification/rss-workbook.tap
+      - name: Verify audio source access rules
+        if: ${{ inputs.focused_android_test && github.ref == 'refs/heads/quickies-profile-feed-radio' }}
+        run: |
+          node --check admin-web/portal.mjs
+          node --check admin-web/validation.mjs
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx firebase emulators:exec --only firestore --project demo-quickies-beta 'node --test --test-name-pattern="Audio source rules" firestore.test.js'
       - name: Collect build verification
         env:
           FOCUSED_ANDROID_TEST: ${{ inputs.focused_android_test && github.ref == 'refs/heads/quickies-profile-feed-radio' }}

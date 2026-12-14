@@ -103,7 +103,7 @@ async function loadPanel() {
   const ticket = ++view;
   const kind = contentKinds[panel];
   const regionNeeded = Boolean(kind);
-  const list = Boolean(kind) || ["feeds", "radio"].includes(panel);
+  const list = Boolean(kind) || ["feeds", "radio", "briefs", "podcasts"].includes(panel);
   byId("panel-title").textContent = panels.find((button) => button.dataset.panel === panel).textContent;
   byId("region-label").hidden = !regionNeeded;
   byId("search-label").hidden = !list;
@@ -114,6 +114,7 @@ async function loadPanel() {
   if (panel === "feeds") await showFeeds(ticket);
   else if (kind) await showContent(ticket, area.value, kind);
   else if (panel === "radio") await showRadio(ticket);
+  else if (panel === "briefs" || panel === "podcasts") await showAudioSources(ticket, panel);
   else if (panel === "analytics") {
     editor.append(el("p", "Aggregate app usage is unavailable in this portal."));
     const link = el("a", "Open Firebase Analytics");
@@ -406,12 +407,154 @@ async function showSettings(ticket, prompts) {
   });
 }
 
+const audioCategories = ["All", "News", "Comedy", "Culture", "Business", "Sports", "Education", "Technology", "True Crime", "Health"];
+const audioSourcesRef = () => collection(db, "audio_sources");
+
+function canonicalFeed(raw) {
+  const url = new URL(publicHttps(raw));
+  for (const key of [...url.searchParams.keys()]) if (/^(utm_|fbclid$)/i.test(key)) url.searchParams.delete(key);
+  return url.href;
+}
+async function sourceKey(url) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(url));
+  return btoa(String.fromCharCode(...new Uint8Array(digest))).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+}
+async function probeAudio(raw) {
+  let response;
+  try {
+    response = await fetch(publicHttps(raw), {
+      method: "GET", headers: { Range: "bytes=0-0" }, credentials: "omit",
+      referrerPolicy: "no-referrer", redirect: "error", signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    throw new Error("The origin blocked the browser, redirected the request, or timed out. The browser could not verify this stream.");
+  }
+  await response.body?.cancel().catch(() => {});
+  if (!response.ok) throw new Error("The stream returned HTTP " + response.status + ".");
+  if (!/^(audio\/|application\/(?:vnd\.apple\.mpegurl|x-mpegurl|octet-stream))/i.test(response.headers.get("Content-Type") || "")) {
+    throw new Error("The stream did not return a supported audio content type.");
+  }
+  message("Audio response verified.");
+}
+
+async function audioProviderSettings(buttons) {
+  const ref = configRef("audio_directory");
+  const existing = (await getDoc(ref)).data() ?? {};
+  const box = el("details");
+  box.append(el("summary", "Discovery providers and blocked feeds"));
+  const form = el("form");
+  for (const [key, name] of buttons) form.append(field(key, name, "checkbox", { checked: existing[key] !== false }));
+  form.append(field("block", "Block or unblock a public feed URL", "url", { maxLength: 1000 }));
+  form.append(action("Save provider settings", null, "submit"));
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    try {
+      const data = new FormData(form);
+      const changes = Object.fromEntries(buttons.map(([key]) => [key, data.has(key)]));
+      const raw = String(data.get("block") ?? "").trim();
+      const blockedKey = raw ? await sourceKey(canonicalFeed(raw)) : "";
+      await runTransaction(db, async (transaction) => {
+        const snapshot = await transaction.get(ref);
+        const previous = snapshot.data() ?? {};
+        const blocked = new Set(previous.blocked ?? []);
+        if (blockedKey) {
+          if (blocked.has(blockedKey)) blocked.delete(blockedKey);
+          else blocked.add(blockedKey);
+        }
+        if (blocked.size > 150) throw new Error("The blocked-feed list is full.");
+        transaction.set(ref, { ...previous, ...changes, blocked: [...blocked] });
+      });
+      form.elements.block.value = "";
+      message(blockedKey ? "Provider settings and blocked-feed list updated." : "Provider settings saved.");
+    } catch (error) { report(error); }
+  };
+  box.append(form);
+  return box;
+}
+
+async function showAudioSources(ticket, kind) {
+  const snapshot = await getDocs(query(audioSourcesRef(), limit(250)));
+  const entries = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })).filter((item) => item.kind === kind);
+  const providers = await audioProviderSettings(kind === "podcasts" ? [["apple", "Apple Podcasts discovery"]] : []);
+  if (ticket !== view) return;
+  const categoryChoices = audioCategories.slice(1).map((name) => [name, name]);
+  function formFor(item = {}) {
+    const form = editForm([
+      field("name", "Display name", "text", { required: true, maxLength: 150, value: item.name ?? "" }),
+      field("publisher", "Official publisher", "text", { required: true, maxLength: 150, value: item.publisher ?? "" }),
+      field("url", "Public RSS URL", "url", { required: true, maxLength: 1000, value: item.url ?? "" }),
+      field("site", "Official publisher page", "url", { required: true, maxLength: 1000, value: item.site ?? "" }),
+      field("terms", "Permission or terms URL", "url", { required: true, maxLength: 1000, value: item.terms ?? "" }),
+      field("artwork", "Artwork URL", "url", { maxLength: 1000, value: item.artwork ?? "" }),
+      field("language", "Language code (e.g. en, fr)", "text", { maxLength: 12, value: item.language ?? "" }),
+      field("country", "Country code (e.g. CA, US)", "text", { maxLength: 2, value: item.country ?? "" }),
+      ...(kind === "podcasts" ? [field("category", "Category", categoryChoices, { value: item.category ?? "News" })] : []),
+      field("priority", "Priority (0 is first)", "number", { min: 0, max: 100, value: item.priority ?? 50, required: true }),
+      field("enabled", "Enabled", "checkbox", { checked: item.enabled !== false }),
+      field("featured", "Featured and recommended", "checkbox", { checked: item.featured === true }),
+      field("rssFile", "Optional downloaded RSS file for validation", "file", { accept: ".xml,.rss,.atom" }),
+    ], item.id, async (data) => {
+      const url = canonicalFeed(data.get("url"));
+      const id = kind + "_" + await sourceKey(url);
+      const record = {
+        kind, url, name: requiredText(data.get("name"), 150), publisher: requiredText(data.get("publisher"), 150),
+        site: publicHttps(data.get("site")), terms: publicHttps(data.get("terms")),
+        artwork: data.get("artwork") ? publicHttps(data.get("artwork")) : "",
+        language: String(data.get("language")).trim().toLowerCase(), country: String(data.get("country")).trim().toUpperCase(),
+        category: kind === "podcasts" ? data.get("category") : "", priority: Number(data.get("priority")),
+        enabled: data.has("enabled"), featured: data.has("featured"),
+      };
+      if (!/^([a-z]{2,3}(-[a-z0-9]{2,8})?)?$/.test(record.language) || !/^([A-Z]{2})?$/.test(record.country)) {
+        throw new Error("Enter a valid language and country code or leave them blank.");
+      }
+      await runTransaction(db, async (transaction) => {
+        const target = doc(audioSourcesRef(), id);
+        if (id !== item.id && (await transaction.get(target)).exists()) throw new Error("That feed is already listed.");
+        transaction.set(target, record);
+        if (item.id && item.id !== id) transaction.delete(doc(audioSourcesRef(), item.id));
+      });
+      await loadPanel();
+      message("Audio source saved.");
+    }, [
+      action("Test feed", async () => {
+        const feed = await checkFeed(form.elements.url.value, form.elements.rssFile.files[0], true);
+        message("Valid feed with an audio enclosure. Entries checked: " + feed.items);
+      }),
+      action("Test audio", async () => {
+        const feed = await checkFeed(form.elements.url.value, form.elements.rssFile.files[0], true);
+        await probeAudio(feed.url);
+      }),
+      action("Clear form", () => formFor()),
+    ]);
+  }
+  formFor();
+  editor.append(providers);
+  const draw = () => listTable(entries.map((item) => ({
+    values: [item.name, item.publisher, item.country, item.language, item.enabled ? "Enabled" : "Disabled", item.url],
+    buttons: () => [
+      action("Edit", () => formFor(item)),
+      action(item.enabled ? "Disable" : "Enable", async () => {
+        await updateDoc(doc(audioSourcesRef(), item.id), { enabled: !item.enabled });
+        await loadPanel();
+      }),
+      action("Remove", async () => {
+        if (!confirm("Remove this audio source?")) return;
+        await deleteDoc(doc(audioSourcesRef(), item.id));
+        await loadPanel();
+      }),
+    ],
+  })), ["Name", "Publisher", "Country", "Language", "Status", "Feed", "Actions"]);
+  search.oninput = draw;
+  draw();
+}
+
 async function showRadio(ticket) {
   const ref = configRef("radio");
   const entries = (await getDoc(ref)).data()?.stations ?? [];
+  const providers = await audioProviderSettings([["radioBrowser", "Radio Browser"], ["onlineRadios", "Online Radios"], ["icecast", "Icecast"]]);
   if (ticket !== view) return;
   function formFor(item = {}) {
-    editForm([
+    const form = editForm([
       field("name", "Station name", "text", { required: true, maxLength: 150, value: item.name ?? "" }),
       field("url", "Stream URL", "url", { required: true, maxLength: 1000, value: item.url ?? "" }),
       field("country", "Country", "text", { maxLength: 100, value: item.country ?? "" }),
@@ -421,9 +564,10 @@ async function showRadio(ticket) {
         url: publicHttps(data.get("url")), country: data.get("country").trim(), language: data.get("language").trim() }));
       await loadPanel();
       message("Station saved.");
-    }, [action("Clear form", () => formFor())]);
+    }, [action("Test stream", () => probeAudio(form.elements.url.value)), action("Clear form", () => formFor())]);
   }
   formFor();
+  editor.append(providers);
   const draw = () => listTable(entries.map((item) => ({
     values: [item.name, item.country, item.language, item.url],
     buttons: () => [

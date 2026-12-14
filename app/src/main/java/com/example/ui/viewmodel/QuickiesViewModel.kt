@@ -9,6 +9,7 @@ import com.example.data.radio.RadioFilters
 import com.example.data.radio.matches
 import com.example.data.radio.matchesRadio
 import com.example.data.radio.WorldwideRadioDirectory
+import com.example.audio.AudioSettings
 import com.example.data.radio.mergeRadioStations
 import com.example.data.radio.RadioSearchUpdate
 import com.example.data.radio.isManualRadioStation
@@ -390,6 +391,14 @@ class QuickiesViewModel(
     private var radioSearchJob: Job? = null
     private var nextRadioPages = emptyMap<String, String>()
     private var radioPagesLoaded = 0
+    private var radioAudioSettings = AudioSettings()
+
+    internal fun setRadioAudioSettings(settings: AudioSettings) {
+        val old = radioAudioSettings
+        radioAudioSettings = settings
+        if (radioSearchJob != null && (old.radioBrowser != settings.radioBrowser || old.onlineRadios != settings.onlineRadios ||
+                old.icecast != settings.icecast)) loadRadioStations()
+    }
 
     // --- STORY DETAILS SHEET STATE ---
     private val _detailCluster = MutableStateFlow<StoryCluster?>(null)
@@ -624,7 +633,7 @@ class QuickiesViewModel(
             }
             if (!keepStations && base.isNotEmpty()) _radioDirectory.value = _radioDirectory.value.copy(stations = base)
             var last: RadioSearchUpdate? = null
-            worldwideRadio.search(query, request.category, request.filters, refresh, cursors).collect { update ->
+            worldwideRadio.search(query, request.category, request.filters, refresh, cursors, radioAudioSettings).collect { update ->
                 last = update
                 if (!keepStations && update.stations.isNotEmpty()) {
                     _radioDirectory.value = _radioDirectory.value.copy(stations = mergeRadioStations(query, base + update.stations,

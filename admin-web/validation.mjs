@@ -24,7 +24,7 @@ export function requiredText(raw, maximum) {
   return value;
 }
 
-export async function checkFeed(raw, uploadedFile) {
+export async function checkFeed(raw, uploadedFile, audioOnly = false) {
   const url = publicHttps(raw);
   const max = 2_000_000;
   let xml;
@@ -65,6 +65,13 @@ export async function checkFeed(raw, uploadedFile) {
     throw new Error("The response is not a valid RSS or Atom document.");
   }
   const entries = [...document.getElementsByTagName("*")].filter((tag) => ["item", "entry"].includes(tag.localName)).slice(0, 150);
+  if (audioOnly) {
+    const enclosure = entries.flatMap((item) => [...item.children]).find((tag) =>
+      (tag.localName === "enclosure" || (tag.localName === "link" && tag.getAttribute("rel") === "enclosure")) &&
+      /^audio\//i.test(tag.getAttribute("type") || ""));
+    if (!enclosure) throw new Error("The feed is valid but has no declared audio enclosure.");
+    return { items: entries.length, url: publicHttps(new URL(enclosure.getAttribute("url") || enclosure.getAttribute("href"), url).href) };
+  }
   const candidates = entries.flatMap((item) => [...item.getElementsByTagName("*")].flatMap((tag) => {
     if (["thumbnail", "content", "enclosure", "link"].includes(tag.localName)) {
       const value = tag.getAttribute("url") || tag.getAttribute("href");

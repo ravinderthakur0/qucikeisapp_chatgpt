@@ -2,6 +2,7 @@ package com.example.data.radio
 
 import android.os.SystemClock
 import com.example.model.NewsRegion
+import com.example.audio.AudioSettings
 import kotlinx.coroutines.delay
 import com.example.data.rss.stableArticleId
 import com.example.model.RadioStation
@@ -60,7 +61,7 @@ internal class WorldwideRadioDirectory(private val radioBrowser: RadioBrowserApi
 
     fun search(
         query: String, category: RadioCategory, filters: RadioFilters, refresh: Boolean = false,
-        cursors: Map<String, String>? = null
+        cursors: Map<String, String>? = null, settings: AudioSettings = AudioSettings()
     ): Flow<RadioSearchUpdate> = flow {
         fun eligible(station: RadioStation) = filters.matches(station) && when (category) {
             RadioCategory.NEWS, RadioCategory.MUSIC, RadioCategory.TALK -> matchesRadio(station, "", category)
@@ -110,9 +111,12 @@ internal class WorldwideRadioDirectory(private val radioBrowser: RadioBrowserApi
             results.mapNotNull { (provider, page) -> page.next?.let { provider to it } }.toMap()
         )
         if (official.any(::eligible)) emit(snapshot())
-        val sources = if (filters != RadioFilters() || category == RadioCategory.COUNTRIES || category == RadioCategory.LANGUAGES) {
-            listOf(browser, online)
-        } else listOf(browser, online, icecast)
+        val sources = buildList {
+            if (settings.radioBrowser) add(browser)
+            if (settings.onlineRadios) add(online)
+            if (settings.icecast && filters == RadioFilters() && category != RadioCategory.COUNTRIES &&
+                category != RadioCategory.LANGUAGES) add(icecast)
+        }
         merge(*sources.toTypedArray()).collect { (source, page) ->
             if (page != null) results[source] = page
             emit(snapshot())
@@ -250,7 +254,8 @@ internal fun matchesRadio(station: RadioStation, query: String, category: RadioC
     return when (category) {
         RadioCategory.NEWS -> station.radioGenre() == "News"
         RadioCategory.MUSIC -> station.radioGenre() == "Music"
-        RadioCategory.TALK -> station.radioGenre() == "Talk"
+        RadioCategory.TALK -> station.radioGenre() == "Talk" ||
+            (station.radioGenre() == "Sports" && "talk" in radioSearchKey(station.tags))
         RadioCategory.LANGUAGES -> station.language.isNotBlank()
         RadioCategory.COUNTRIES -> station.country.isNotBlank()
         RadioCategory.POPULAR -> true

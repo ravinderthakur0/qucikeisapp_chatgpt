@@ -24,6 +24,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -59,6 +60,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +79,14 @@ import com.example.ui.components.rememberAdConsent
 import com.example.model.BottomTab
 import com.example.model.Article
 import com.example.model.RadioStation
+import com.example.QuickiesApplication
+import com.example.audio.AudioSection
+import com.example.audio.AudioSettings
+import com.example.audio.AudioShow
+import com.example.audio.SpokenTrack
+import com.example.audio.observeAudioSettings
+import com.example.audio.combineShows
+import kotlinx.coroutines.launch
 import com.example.model.toRadioStation
 import com.example.radio.RadioPlaybackController
 import com.example.radio.RadioPlaybackState
@@ -138,7 +148,7 @@ fun QuickiesAppShell(
     val recentStations by viewModel.recentStations.collectAsStateWithLifecycle()
     val playbackState by RadioPlaybackController.state.collectAsStateWithLifecycle()
     LaunchedEffect(playbackState.activeStation?.stationUuid, playbackState.playing) {
-        if (playbackState.playing) playbackState.activeStation?.let(viewModel::rememberRadioPlayback)
+        if (playbackState.playing && playbackState.spoken == null) playbackState.activeStation?.let(viewModel::rememberRadioPlayback)
     }
     val detailCluster by viewModel.detailCluster.collectAsStateWithLifecycle()
     val detailInitialTab by viewModel.detailInitialTab.collectAsStateWithLifecycle()
@@ -184,6 +194,44 @@ fun QuickiesAppShell(
         }) { Text("Exit") } },
         dismissButton = { androidx.compose.material3.TextButton({ showExit = false }) { Text("Stay") } }
     )
+
+    val audioApp = context.applicationContext as QuickiesApplication
+    val directory = remember(audioApp) { audioApp.audioDirectory }
+    var audioFavorites by remember(audioApp) { mutableStateOf(audioApp.audioFavorites.read()) }
+    var audioSection by rememberSaveable { mutableStateOf(AudioSection.RADIO) }
+    var selectedPodcast by remember { mutableStateOf<AudioShow?>(null) }
+    var showAudioPlayer by rememberSaveable { mutableStateOf(false) }
+    var audioSourceSettings by remember { mutableStateOf(AudioSettings()) }
+    val audioScope = androidx.compose.runtime.rememberCoroutineScope()
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == BottomTab.RADIO) observeAudioSettings(audioApp).collect {
+            audioSourceSettings = it
+            viewModel.setRadioAudioSettings(it)
+        }
+    }
+
+    fun toggleAudioFavorite(show: AudioShow) {
+        val existing = audioFavorites.indexOfFirst { it.id == show.id || (show.guid.isNotBlank() && show.guid == it.guid) }
+        audioFavorites = if (existing < 0) combineShows(audioFavorites + show)
+            else audioFavorites.filterIndexed { index, _ -> index != existing }
+        audioApp.audioFavorites.write(audioFavorites)
+    }
+
+    fun playSpoken(tracks: List<SpokenTrack>, index: Int) = RadioPlaybackController.startQueue(context, tracks, index)
+
+    fun showFavoriteAudio(show: AudioShow) {
+        if (show.briefing) audioScope.launch {
+            val latest = directory.makeBriefingQueue(listOf(show)).map { it.track }
+            if (latest.isEmpty()) snackbarHostState.showSnackbar("No recent bulletin is available from " + show.title)
+            else playSpoken(latest, 0)
+        } else {
+            audioSection = AudioSection.PODCASTS
+            viewModel.toggleRadioFavoritesFilter(false)
+            selectedPodcast = show
+        }
+    }
+
+    if (showAudioPlayer && playbackState.activeStation != null) AudioPlayerSheet(playbackState) { showAudioPlayer = false }
 
     var pendingPlayStation by remember { mutableStateOf<RadioStation?>(null) }
     var notificationPermAsked by remember { mutableStateOf(false) }
@@ -239,7 +287,8 @@ fun QuickiesAppShell(
                             station = activeStation,
                             playbackState = playbackState,
                             onTogglePlayPause = { RadioPlaybackController.togglePlayPause(context) },
-                            onStop = { RadioPlaybackController.stop(context) }
+                            onStop = { showAudioPlayer = false; RadioPlaybackController.stop(context) },
+                            onExpand = { showAudioPlayer = true }
                         )
                     }
                 }
@@ -261,27 +310,46 @@ fun QuickiesAppShell(
                 .statusBarsPadding()
         ) {
             when (selectedTab) {
-                BottomTab.RADIO -> {
-                    LaunchedEffect(Unit) { viewModel.openRadioDirectory() }
-                    RadioScreen(
-                        directoryState = radioDirectory,
-                        dark = true,
-                        playbackState = playbackState,
-                        favoriteStations = mergedFavoriteStations,
-                        recentStations = recentStations,
-                        manualStations = manualStations,
-                        onQueryChange = { viewModel.updateRadioQuery(it) },
-                        onSelectCategory = viewModel::selectRadioCategory,
-                        onSelectFavoritesOnly = { viewModel.toggleRadioFavoritesFilter(it) },
-                        onChangeFilters = viewModel::setRadioFilters,
-                        onRetryDirectory = { viewModel.reloadRadioStations() },
-                        onLoadMore = viewModel::loadMoreRadioStations,
-                        onPlayStation = { startStationWithNotificationCheck(it) },
-                        onToggleFavorite = viewModel::toggleFavoriteStation,
-                        onSaveStation = viewModel::saveManualStation,
-                        onDeleteStation = viewModel::deleteManualStation,
-                        onDismissPlaybackError = { RadioPlaybackController.clearError() }
-                    )
+                BottomTab.RADIO -> Column(Modifier.fillMaxSize()) {
+                    AudioSectionTabs(audioSection) { section ->
+                        audioSection = section
+                        selectedPodcast = null
+                        viewModel.toggleRadioFavoritesFilter(false)
+                    }
+                    val show = selectedPodcast
+                    if (show != null) {
+                        PodcastEpisodesScreen(show, directory, playbackState, { selectedPodcast = null }, ::playSpoken)
+                    } else if (radioDirectory.favoritesOnly || audioSection == AudioSection.RADIO) {
+                        LaunchedEffect(radioDirectory.favoritesOnly) {
+                            if (!radioDirectory.favoritesOnly) viewModel.openRadioDirectory()
+                        }
+                        RadioScreen(
+                            directoryState = radioDirectory,
+                            dark = true,
+                            playbackState = playbackState,
+                            favoriteStations = mergedFavoriteStations,
+                            recentStations = recentStations,
+                            manualStations = manualStations,
+                            onQueryChange = viewModel::updateRadioQuery,
+                            onSelectCategory = viewModel::selectRadioCategory,
+                            onSelectFavoritesOnly = viewModel::toggleRadioFavoritesFilter,
+                            onChangeFilters = viewModel::setRadioFilters,
+                            onRetryDirectory = viewModel::reloadRadioStations,
+                            onLoadMore = viewModel::loadMoreRadioStations,
+                            audioFavorites = audioFavorites,
+                            onOpenAudioFavorite = ::showFavoriteAudio,
+                            onRemoveAudioFavorite = ::toggleAudioFavorite,
+                            onPlayStation = ::startStationWithNotificationCheck,
+                            onToggleFavorite = viewModel::toggleFavoriteStation,
+                            onSaveStation = viewModel::saveManualStation,
+                            onDeleteStation = viewModel::deleteManualStation,
+                            onDismissPlaybackError = RadioPlaybackController::clearError
+                        )
+                    } else tabState.SaveableStateProvider(audioSection.name) {
+                        SpokenDirectoryScreen(audioSection, directory, audioSourceSettings, audioFavorites,
+                            { viewModel.toggleRadioFavoritesFilter(true) }, ::toggleAudioFavorite, { selectedPodcast = it },
+                            ::playSpoken, { message -> audioScope.launch { snackbarHostState.showSnackbar(message) } }, playbackState)
+                    }
                 }
                 BottomTab.NEWS -> tabState.SaveableStateProvider("news") {
                     NewsFeedScreen(
@@ -363,7 +431,8 @@ private fun RadioMiniPlayerBar(
     station: RadioStation,
     playbackState: RadioPlaybackState,
     onTogglePlayPause: () -> Unit,
-    onStop: () -> Unit
+    onStop: () -> Unit,
+    onExpand: () -> Unit
 ) {
     Surface(
         color = QuickiesChromeSurface,
@@ -387,7 +456,7 @@ private fun RadioMiniPlayerBar(
                         .background(if (playbackState.playing) MapleCrimson else QuickiesChromeMuted)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f).clickable(onClick = onExpand)) {
                     Text(
                         text = when {
                             playbackState.buffering -> "Connecting…"
@@ -422,7 +491,7 @@ private fun RadioMiniPlayerBar(
                     } else {
                         Icon(
                             imageVector = if (playbackState.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (playbackState.playing) "Pause radio" else "Resume radio",
+                            contentDescription = if (playbackState.playing) "Pause audio" else "Resume audio",
                             tint = QuickiesChromeOnPrimary
                         )
                     }
@@ -433,7 +502,7 @@ private fun RadioMiniPlayerBar(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Close,
-                        contentDescription = "Stop radio",
+                        contentDescription = "Stop audio",
                         tint = QuickiesChromeMuted
                     )
                 }

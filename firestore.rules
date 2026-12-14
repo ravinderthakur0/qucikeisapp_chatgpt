@@ -264,9 +264,42 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /audio_sources/{sourceId} {
+      allow get: if isPortalAdmin() || existing().enabled == true;
+      allow list: if isPortalAdmin() || (request.query.limit <= 150 && existing().enabled == true);
+      allow delete: if isPortalAdmin();
+      allow create, update: if isPortalAdmin() &&
+        sourceId.matches('^(briefs|podcasts)_[A-Za-z0-9_-]{43}$') &&
+        sourceId.matches('^' + incoming().kind + '_.*') &&
+        incoming().keys().hasOnly(['kind', 'url', 'name', 'publisher', 'site', 'terms', 'artwork', 'country', 'language',
+          'category', 'priority', 'enabled', 'featured']) &&
+        incoming().kind in ['briefs', 'podcasts'] &&
+        isValidOptionalString(incoming(), 'name', 150) && incoming().name.size() > 0 &&
+        isValidOptionalString(incoming(), 'publisher', 150) && incoming().publisher.size() > 0 &&
+        incoming().url is string && incoming().url.size() <= 1000 && incoming().url.matches('^https://[^ @]+$') &&
+        incoming().site is string && incoming().site.size() <= 1000 && incoming().site.matches('^https://[^ @]+$') &&
+        incoming().terms is string && incoming().terms.size() <= 1000 && incoming().terms.matches('^https://[^ @]+$') &&
+        incoming().artwork is string && incoming().artwork.size() <= 1000 &&
+          (incoming().artwork == '' || incoming().artwork.matches('^https://[^ @]+$')) &&
+        incoming().country is string && incoming().country.matches('^([A-Z]{2})?$') &&
+        incoming().language is string && incoming().language.matches('^([a-z]{2,3}(-[a-z0-9]{2,8})?)?$') &&
+        ((incoming().kind == 'briefs' && incoming().category == '') ||
+          (incoming().kind == 'podcasts' && incoming().category in
+            ['News', 'Comedy', 'Culture', 'Business', 'Sports', 'Education', 'Technology', 'True Crime', 'Health'])) &&
+        incoming().priority is int && incoming().priority >= 0 && incoming().priority <= 100 &&
+        incoming().enabled is bool && incoming().featured is bool;
+    }
+
     match /public_config/{configId} {
-      allow get: if configId in ['editorial', 'rss', 'radio'] || isLocalRssConfig(configId);
+      allow get: if configId in ['editorial', 'rss', 'radio', 'audio_directory'] || isLocalRssConfig(configId);
       allow create, update: if isPortalAdmin() && (
+        (configId == 'audio_directory' &&
+          incoming().keys().hasOnly(['apple', 'radioBrowser', 'onlineRadios', 'icecast', 'blocked']) &&
+          (!('apple' in incoming()) || incoming().apple is bool) &&
+          (!('radioBrowser' in incoming()) || incoming().radioBrowser is bool) &&
+          (!('onlineRadios' in incoming()) || incoming().onlineRadios is bool) &&
+          (!('icecast' in incoming()) || incoming().icecast is bool) &&
+          incoming().blocked is list && incoming().blocked.size() <= 150) ||
         (isLocalRssConfig(configId) &&
           incoming().keys().hasOnly(['sources', 'revision']) && incoming().sources is list && incoming().sources.size() <= 32 &&
           incoming().revision is int && incoming().revision > 0) ||

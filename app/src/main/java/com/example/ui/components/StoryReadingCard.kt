@@ -52,6 +52,11 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.ai.buildStoryPrompt
+import com.example.audio.ArticleNarrator
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material.icons.filled.Stop
 import com.example.data.rss.StoryCluster
 import com.example.model.Article
 import com.example.ui.theme.DarkReadingCardPalette
@@ -152,6 +157,7 @@ fun StoryReadingCard(
                             Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(14.dp), tint = publisherColor)
                         }
                     }
+                    ArticleReadButton(article, palette.meta)
                     if (enabledProviders.isNotEmpty()) Box {
                         AnimatedAiBorder(Modifier.size(48.dp), visible = animateAi) {
                             IconButton(onClick = { showProviders = !showProviders }) {
@@ -176,6 +182,25 @@ fun StoryReadingCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ArticleReadButton(article: Article, tint: Color) {
+    val context = LocalContext.current
+    val active by ArticleNarrator.active.collectAsStateWithLifecycle()
+    val reading = active == article.id
+    DisposableEffect(article.id) {
+        onDispose { ArticleNarrator.stop(article.id) }
+    }
+    IconButton(onClick = {
+        ArticleNarrator.toggle(context, article) {
+            android.widget.Toast.makeText(context, "A text-to-speech voice is unavailable.", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }) {
+        Icon(if (reading) Icons.Filled.Stop else Icons.Outlined.VolumeUp,
+            if (reading) "Stop reading aloud" else "Read article aloud",
+            tint = if (reading) MapleCrimson else tint, modifier = Modifier.size(20.dp))
     }
 }
 

@@ -23,7 +23,19 @@ import android.media.MediaPlayer
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
-import androidx.core.app.NotificationCompat
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.media.MediaMetadata
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
+import coil.request.SuccessResult
+import com.example.QuickiesApplication
+import com.example.audio.ArticleNarrator
+import com.example.audio.SpokenTrack
+import com.example.data.radio.validRadioUrl
 import com.example.MainActivity
 import com.example.R
 import com.example.model.RadioStation
@@ -43,6 +55,20 @@ import kotlinx.coroutines.delay
 class RadioPlaybackService : Service() {
 
     private val playbackScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private lateinit var session: MediaSession
+    private var currentSpoken: SpokenTrack? = null
+    private var positionUpdates: Job? = null
+    private var sleepTimer: Job? = null
+    private var artworkJob: Job? = null
+    private var artwork: Bitmap? = null
+    private var requestedSpeed = 1f
+    private var resumeAfterFocus = false
+    private val positions by lazy { getSharedPreferences("quickies_audio_positions", MODE_PRIVATE) }
+    private val unplugged = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) pausePlayback()
+        }
+    }
     private var streamJob: Job? = null
     private var streamTimeout: Job? = null
     private var reconnectAttempts = 0
@@ -68,15 +94,18 @@ class RadioPlaybackService : Service() {
     private val focusChangeListener = AudioManager.OnAudioFocusChangeListener { change ->
         radioLog("audioFocus", "change=$change")
         when (change) {
-            AudioManager.AUDIOFOCUS_LOSS,
+            AudioManager.AUDIOFOCUS_LOSS -> pausePlayback()
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                val wasPlaying = RadioPlaybackController.state.value.let { it.playing || it.buffering }
                 pausePlayback()
+                resumeAfterFocus = wasPlaying
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                 mediaPlayer?.setVolume(0.25f, 0.25f)
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
                 mediaPlayer?.setVolume(1.0f, 1.0f)
+                if (resumeAfterFocus) { resumeAfterFocus = false; playCurrent() }
             }
         }
     }
@@ -85,13 +114,42 @@ class RadioPlaybackService : Service() {
         super.onCreate()
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         createNotificationChannel()
+        ContextCompat.registerReceiver(this, unplugged, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+            ContextCompat.RECEIVER_NOT_EXPORTED)
+        session = MediaSession(this, "Quickies audio").apply {
+            setCallback(object : MediaSession.Callback() {
+                override fun onPlay() = playCurrent()
+                override fun onPause() = pausePlayback()
+                override fun onStop() = stopAndShutdown()
+                override fun onSeekTo(pos: Long) = seekSpoken(pos)
+                override fun onSkipToNext() { advanceQueue(1) }
+                override fun onSkipToPrevious() { advanceQueue(-1) }
+                override fun onFastForward() = seekSpoken(RadioPlaybackController.state.value.positionMs + 30_000)
+                override fun onRewind() = seekSpoken(RadioPlaybackController.state.value.positionMs - 15_000)
+                override fun onSetPlaybackSpeed(speed: Float) = applySpeed(speed)
+            })
+        }
         if (Diagnostics.enabled) audioManager?.registerAudioDeviceCallback(audioDevices, Handler(Looper.getMainLooper()))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         radioLog("onStartCommand", "action=${intent?.action.orEmpty()} startId=$startId")
         when (intent?.action) {
+            ACTION_SPOKEN -> RadioPlaybackController.queue.value.current?.let(::startSpoken)
+            ACTION_QUEUE_INDEX -> RadioPlaybackController.selectQueueIndex(intent.getLongExtra(EXTRA_NUMBER, -1).toInt())?.let(::startSpoken)
+            ACTION_SEEK -> seekSpoken(intent.getLongExtra(EXTRA_NUMBER, 0))
+            ACTION_SPEED -> applySpeed(intent.getLongExtra(EXTRA_NUMBER, 100) / 100f)
+            ACTION_SLEEP -> {
+                sleepTimer?.cancel()
+                val minutes = intent.getLongExtra(EXTRA_NUMBER, 0).takeIf { it in listOf(15L, 30L, 45L, 60L) }
+                if (minutes != null) sleepTimer = playbackScope.launch {
+                    delay(minutes * 60_000)
+                    stopAndShutdown()
+                }
+            }
             ACTION_PLAY -> {
+                savePosition()
+                currentSpoken = null
                 val uuid = intent.getStringExtra(EXTRA_UUID).orEmpty()
                 val name = intent.getStringExtra(EXTRA_NAME).orEmpty()
                 val url = intent.getStringExtra(EXTRA_URL).orEmpty()
@@ -129,23 +187,98 @@ class RadioPlaybackService : Service() {
         return START_NOT_STICKY
     }
 
+    private fun startSpoken(track: SpokenTrack) {
+        savePosition()
+        ArticleNarrator.stop()
+        currentSpoken = track
+        startStream(track.asStation())
+    }
+
+    private fun playCurrent() {
+        ArticleNarrator.stop()
+        val state = RadioPlaybackController.state.value
+        if (state.playing || state.buffering) return
+        if (mediaPlayer != null) resumePlayback() else currentStation?.let { startStream(it) }
+    }
+
+    private fun advanceQueue(offset: Int): Boolean {
+        val queue = RadioPlaybackController.queue.value
+        val next = RadioPlaybackController.selectQueueIndex(queue.index + offset) ?: return false
+        startSpoken(next)
+        return true
+    }
+
+    private fun savePosition() {
+        val track = currentSpoken?.takeUnless { it.briefing } ?: return
+        val state = RadioPlaybackController.state.value
+        if (state.spoken?.id == track.id && state.durationMs > 0) {
+            val position = runCatching { mediaPlayer?.currentPosition?.toLong() }.getOrNull() ?: state.positionMs
+            val edit = positions.edit().putLong(track.id, if (position >= state.durationMs - 2000) 0 else position)
+            val keys = positions.all.keys
+            if (keys.size >= 512 && track.id !in keys) keys.take(keys.size - 511).forEach(edit::remove)
+            edit.apply()
+        }
+    }
+
+    private fun seekSpoken(position: Long) {
+        if (currentSpoken == null) return
+        val player = mediaPlayer ?: return
+        val duration = RadioPlaybackController.state.value.durationMs
+        if (duration <= 0) return
+        val target = position.coerceIn(0, duration)
+        if (runCatching { player.seekTo(target.toInt()) }.isFailure) return
+        RadioPlaybackController.updateState { it.copy(positionMs = target) }
+        publishSessionState()
+    }
+
+    private fun applySpeed(speed: Float) {
+        if (currentSpoken == null || speed !in 0.5f..2.5f) return
+        requestedSpeed = speed
+        if (RadioPlaybackController.state.value.playing) {
+            runCatching { mediaPlayer?.let { it.playbackParams = it.playbackParams.setSpeed(speed) } }
+        }
+        RadioPlaybackController.updateState { it.copy(speed = speed) }
+        publishSessionState()
+    }
+
+    private fun trackPosition(player: MediaPlayer) {
+        positionUpdates?.cancel()
+        if (currentSpoken == null) return
+        positionUpdates = playbackScope.launch {
+            var ticks = 0
+            while (player === mediaPlayer) {
+                delay(1000)
+                val position = runCatching { player.currentPosition.toLong() }.getOrNull() ?: continue
+                RadioPlaybackController.updateState { it.copy(positionMs = position) }
+                if (++ticks % 10 == 0) savePosition()
+            }
+        }
+    }
+
     private fun startStream(station: RadioStation, reconnecting: Boolean = false) {
-        if (!reconnecting) reconnectAttempts = 0
+        if (!reconnecting) { reconnectAttempts = 0; resumeAfterFocus = false }
         streamJob?.cancel()
         currentStation = station
         playId = Diagnostics.id()
         connectStarted = SystemClock.elapsedRealtime()
         radioLog("startStream", "station=${station.stationUuid} name=${station.name} stream=${Diagnostics.url(station.streamUrl)} codec=${station.codec} bitrate=${station.bitrate}", snapshot = true)
         releasePlayer()
-        startForegroundSafe(buildNotification(station.name, isPlaying = false, buffering = true))
         RadioPlaybackController.updateState {
             it.copy(
                 activeStation = station,
+                spoken = currentSpoken,
+                positionMs = if (reconnecting) it.positionMs else 0,
+                durationMs = currentSpoken?.durationMs ?: 0,
+                speed = if (currentSpoken != null) requestedSpeed else 1f,
                 playing = false,
                 buffering = true,
                 errorMessage = null
             )
         }
+
+        if (!reconnecting) updateSessionMetadata(station)
+        publishSessionState()
+        startForegroundSafe(buildNotification(station.name, isPlaying = false, buffering = true))
 
         if (!requestAudioFocus()) {
             radioLog("startStream", "focus denied")
@@ -186,6 +319,17 @@ class RadioPlaybackService : Service() {
                 if (prepared === mediaPlayer) {
                     try {
                         streamTimeout?.cancel()
+                        val track = currentSpoken
+                        if (track != null) {
+                            val duration = prepared.duration.toLong().coerceAtLeast(0)
+                            val saved = if (track.briefing) 0 else positions.getLong(track.id, 0)
+                            val resume = if (reconnectAttempts > 0) RadioPlaybackController.state.value.positionMs else saved
+                            if (resume in 1 until duration) prepared.seekTo(resume.toInt())
+                            prepared.playbackParams = prepared.playbackParams.setSpeed(requestedSpeed)
+                            RadioPlaybackController.updateState { it.copy(durationMs = duration, positionMs = resume) }
+                            updateSessionMetadata(station, loadArtwork = false)
+                            trackPosition(prepared)
+                        }
                         prepared.start()
                         radioLog("onPrepared", "playing connectMs=${SystemClock.elapsedRealtime() - connectStarted}", snapshot = true)
                         samplePlayback(prepared)
@@ -199,7 +343,10 @@ class RadioPlaybackService : Service() {
                 }
             }
             player.setOnCompletionListener { ended ->
-                if (ended === mediaPlayer) handleUnavailableStream(station, java.io.EOFException("Audio stream ended"))
+                if (ended === mediaPlayer) {
+                    if (currentSpoken == null) handleUnavailableStream(station, java.io.EOFException("Audio stream ended"))
+                    else if (!advanceQueue(1)) stopAndShutdown()
+                }
             }
             player.setOnErrorListener { failed, what, extra ->
                 if (failed === mediaPlayer) handleUnavailableStream(station, java.io.IOException("MediaPlayer $what/$extra"))
@@ -213,12 +360,14 @@ class RadioPlaybackService : Service() {
                             bufferStarted = SystemClock.elapsedRealtime()
                             radioLog("onBufferingStart", "buffering")
                             RadioPlaybackController.updateState { it.copy(buffering = true) }
+                            publishSessionState()
                         }
                         MediaPlayer.MEDIA_INFO_BUFFERING_END -> {
                             radioLog("onBufferingEnd", "durationMs=${if (bufferStarted > 0) SystemClock.elapsedRealtime() - bufferStarted else "unavailable"}")
                             if (runCatching { reporting.isPlaying }.getOrDefault(false)) streamTimeout?.cancel()
                             bufferStarted = 0
                             RadioPlaybackController.updateState { it.copy(buffering = false) }
+                            publishSessionState()
                         }
                         else -> radioLog("onInfo", "code=$what")
                     }
@@ -256,8 +405,10 @@ class RadioPlaybackService : Service() {
 
     private fun handleUnavailableStream(station: RadioStation, failure: Exception) {
         radioLog("handleUnavailableStream", "station=${station.stationUuid} durationMs=${SystemClock.elapsedRealtime() - connectStarted} reason=${failure.message}", failure, true)
+        savePosition()
         releasePlayer()
         abandonAudioFocus()
+        if (currentSpoken?.briefing == true && advanceQueue(1)) return
         if (reconnectAttempts < maxOf(2, station.streamCandidates().lastIndex)) {
             val attempt = ++reconnectAttempts
             RadioPlaybackController.updateState { it.copy(playing = false, buffering = true, errorMessage = null) }
@@ -279,6 +430,9 @@ class RadioPlaybackService : Service() {
     }
 
     private fun pausePlayback() {
+        resumeAfterFocus = false
+        savePosition()
+        positionUpdates?.cancel()
         streamTimeout?.cancel()
         radioLog("pausePlayback", "pause")
         val playback = RadioPlaybackController.state.value
@@ -300,7 +454,13 @@ class RadioPlaybackService : Service() {
         val station = currentStation ?: return
         if (!requestAudioFocus()) return
         try {
-            mediaPlayer?.start()
+            mediaPlayer?.let { player ->
+                player.start()
+                if (currentSpoken != null) {
+                    player.playbackParams = player.playbackParams.setSpeed(requestedSpeed)
+                    trackPosition(player)
+                }
+            }
             RadioPlaybackController.updateState { it.copy(playing = true, buffering = false, errorMessage = null) }
             updateNotification(station.name, isPlaying = true, buffering = false)
         } catch (_: Exception) {
@@ -310,6 +470,12 @@ class RadioPlaybackService : Service() {
 
     private fun stopAndShutdown() {
         radioLog("stopAndShutdown", "stop")
+        savePosition()
+        sleepTimer?.cancel()
+        artworkJob?.cancel()
+        session.isActive = false
+        currentSpoken = null
+        RadioPlaybackController.clearQueue()
         streamJob?.cancel()
         releasePlayer()
         abandonAudioFocus()
@@ -327,6 +493,7 @@ class RadioPlaybackService : Service() {
     private fun releasePlayer() {
         streamTimeout?.cancel()
         radioSample?.cancel()
+        positionUpdates?.cancel()
         val player = mediaPlayer
         if (player != null) radioLog("releasePlayer", "released media resources")
         mediaPlayer = null
@@ -371,10 +538,10 @@ class RadioPlaybackService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Quickies Live Radio",
+                "Quickies Audio",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Live Canadian and worldwide radio playback controls"
+                description = "Radio, podcast and news briefing playback controls"
                 setShowBadge(false)
             }
             val nm = getSystemService(NotificationManager::class.java)
@@ -391,6 +558,7 @@ class RadioPlaybackService : Service() {
     }
 
     private fun updateNotification(stationName: String, isPlaying: Boolean, buffering: Boolean) {
+        publishSessionState()
         val nm = getSystemService(NotificationManager::class.java)
         nm?.notify(NOTIFICATION_ID, buildNotification(stationName, isPlaying, buffering))
     }
@@ -419,29 +587,79 @@ class RadioPlaybackService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        val subtitle = when {
-            buffering -> "Connecting to live stream…"
-            isPlaying -> "Live on Quickies Radio"
-            else -> "Paused"
-        }
-
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        session.setSessionActivity(openIntent)
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL_ID)
+            else @Suppress("DEPRECATION") Notification.Builder(this)
+        return builder
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(stationName.ifBlank { "Quickies Live Radio" })
-            .setContentText(subtitle)
+            .setContentTitle(stationName.ifBlank { "Quickies Audio" })
+            .setContentText(currentSpoken?.publisher ?: "Live Radio")
             .setContentIntent(openIntent)
+            .setDeleteIntent(stopIntent)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOngoing(isPlaying || buffering)
             .setOnlyAlertOnce(true)
-            .addAction(
-                0,
-                if (isPlaying) "Pause" else "Play",
-                toggleIntent
-            )
-            .addAction(0, "Stop", stopIntent)
+            .setLargeIcon(artwork)
+            .addAction(Notification.Action.Builder(
+                if (isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
+                if (isPlaying) "Pause" else "Play", toggleIntent).build())
+            .addAction(Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopIntent).build())
+            .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(0, 1))
             .build()
     }
 
+    private fun publishSessionState() {
+        val state = RadioPlaybackController.state.value
+        val queue = RadioPlaybackController.queue.value
+        var actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP
+        if (currentSpoken != null) {
+            if (state.durationMs > 0 && !state.buffering) actions = actions or PlaybackState.ACTION_SEEK_TO or
+                PlaybackState.ACTION_FAST_FORWARD or PlaybackState.ACTION_REWIND or PlaybackState.ACTION_SET_PLAYBACK_SPEED
+            if (queue.index > 0) actions = actions or PlaybackState.ACTION_SKIP_TO_PREVIOUS
+            if (queue.index < queue.tracks.lastIndex) actions = actions or PlaybackState.ACTION_SKIP_TO_NEXT
+        }
+        val status = when {
+            state.buffering -> PlaybackState.STATE_BUFFERING
+            state.playing -> PlaybackState.STATE_PLAYING
+            state.errorMessage != null -> PlaybackState.STATE_ERROR
+            else -> PlaybackState.STATE_PAUSED
+        }
+        session.setPlaybackState(PlaybackState.Builder().setActions(actions)
+            .setState(status, if (currentSpoken != null) state.positionMs else -1L, if (state.playing) state.speed else 0f).build())
+        session.isActive = true
+    }
+
+    private fun updateSessionMetadata(station: RadioStation, loadArtwork: Boolean = true) {
+        if (loadArtwork) {
+            artworkJob?.cancel()
+            artwork = null
+        }
+        val track = currentSpoken
+        val metadata = MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_TITLE, station.name)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, track?.publisher ?: listOf(station.state, station.country)
+                .filter(String::isNotBlank).joinToString(", ").ifBlank { "Live Radio" })
+        if (track != null) metadata.putLong(MediaMetadata.METADATA_KEY_DURATION, RadioPlaybackController.state.value.durationMs)
+        artwork?.let { metadata.putBitmap(MediaMetadata.METADATA_KEY_ART, it) }
+        session.setMetadata(metadata.build())
+        if (!loadArtwork) return
+        val url = validRadioUrl(station.favicon) ?: return
+        artworkJob = playbackScope.launch {
+            val logos = (application as QuickiesApplication).radioLogos
+            val image = logos.loader.execute(logos.request(applicationContext, url))
+            if (image is SuccessResult && currentStation?.stationUuid == station.stationUuid) {
+                artwork = image.drawable.toBitmap()
+                updateSessionMetadata(station, loadArtwork = false)
+                val state = RadioPlaybackController.state.value
+                updateNotification(station.name, state.playing, state.buffering)
+            }
+        }
+    }
+
     override fun onDestroy() {
+        savePosition()
+        unregisterReceiver(unplugged)
+        session.release()
         if (Diagnostics.enabled) audioManager?.unregisterAudioDeviceCallback(audioDevices)
         radioLog("onDestroy", "service destroyed")
         playbackScope.cancel()
@@ -460,6 +678,12 @@ class RadioPlaybackService : Service() {
         const val ACTION_PLAY = "com.example.radio.ACTION_PLAY"
         const val ACTION_TOGGLE = "com.example.radio.ACTION_TOGGLE"
         const val ACTION_STOP = "com.example.radio.ACTION_STOP"
+        const val ACTION_SPOKEN = "com.example.audio.SPOKEN"
+        const val ACTION_QUEUE_INDEX = "com.example.audio.QUEUE_INDEX"
+        const val ACTION_SEEK = "com.example.audio.SEEK"
+        const val ACTION_SPEED = "com.example.audio.SPEED"
+        const val ACTION_SLEEP = "com.example.audio.SLEEP"
+        const val EXTRA_NUMBER = "audio_number"
 
         const val EXTRA_UUID = "extra_uuid"
         const val EXTRA_NAME = "extra_name"

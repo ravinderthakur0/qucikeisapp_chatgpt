@@ -5,6 +5,8 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import com.example.data.radio.RadioLogos
+import com.example.audio.AudioDirectory
+import com.example.audio.AudioFavorites
 import android.content.Context
 import androidx.work.WorkManager
 import com.example.data.repository.NewsRefreshWorker
@@ -16,6 +18,8 @@ import android.util.AtomicFile
 
 class QuickiesApplication : Application(), ImageLoaderFactory {
     internal val radioLogos by lazy { RadioLogos(this) }
+    internal val audioDirectory by lazy { AudioDirectory(this) }
+    internal val audioFavorites by lazy { AudioFavorites(this) }
 
     override fun onCreate() {
         super.onCreate()

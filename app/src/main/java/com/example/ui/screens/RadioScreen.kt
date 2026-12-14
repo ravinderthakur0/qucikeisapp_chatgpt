@@ -66,6 +66,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.QuickiesApplication
+import com.example.audio.AudioShow
+import com.example.audio.AudioSearch
+import com.example.audio.matchesAudio
 import com.example.data.radio.RadioLogos
 import com.example.data.radio.RadioCategory
 import com.example.data.radio.combineRadioMetadata
@@ -118,6 +121,9 @@ internal fun RadioScreen(
     onChangeFilters: (RadioFilters) -> Unit,
     onRetryDirectory: () -> Unit,
     onLoadMore: () -> Unit,
+    audioFavorites: List<AudioShow>,
+    onOpenAudioFavorite: (AudioShow) -> Unit,
+    onRemoveAudioFavorite: (AudioShow) -> Unit,
     onPlayStation: (RadioStation) -> Unit,
     onToggleFavorite: (RadioStation) -> Unit,
     onSaveStation: (String?, String, String, String, String) -> Boolean,
@@ -179,6 +185,9 @@ internal fun RadioScreen(
     val listState = rememberLazyListState()
     val context = LocalContext.current
     val logos = (context.applicationContext as QuickiesApplication).radioLogos
+    val matchingAudioFavorites = remember(audioFavorites, query, favoritesOnly) {
+        if (favoritesOnly) audioFavorites.filter { matchesAudio(it, AudioSearch(query)) } else emptyList()
+    }
     val rows = remember(groups) { groups.flatMap { it.second } }
     val rowPositions = remember(rows) { rows.mapIndexed { index, station -> station.stationUuid to index }.toMap() }
     LaunchedEffect(listState, rows) {
@@ -196,13 +205,6 @@ internal fun RadioScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().background(QuickiesChromeBlack).padding(start = 16.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Live Radio", Modifier.weight(1f), color = QuickiesChromeOnPrimary, style = MaterialTheme.typography.headlineSmall)
-            IconButton({ editorId = "" }) { Icon(Icons.Outlined.Add, "Add station", tint = QuickiesChromeOnPrimary) }
-        }
         OutlinedTextField(query, onQueryChange, Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("radio_search"),
             placeholder = { Text("Station, city, country, language or genre") }, singleLine = true,
             leadingIcon = { Icon(Icons.Outlined.Search, null) },
@@ -266,6 +268,14 @@ internal fun RadioScreen(
                         { editorId = station.stationUuid }, { deleteId = station.stationUuid })
                 }
             }
+            if (matchingAudioFavorites.isNotEmpty() && groups.isEmpty()) item(key = "section_Favourites") {
+                Text("Favourites", Modifier.padding(top = 10.dp, bottom = 4.dp),
+                    style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            items(matchingAudioFavorites, key = { it.id }, contentType = { "audio_favorite" }) { show ->
+                AudioShowRow(show, favorited = true, onPlay = { onOpenAudioFavorite(show) },
+                    onFavorite = { onRemoveAudioFavorite(show) })
+            }
             if (!favoritesOnly && directoryState.hasMore) item(key = "more_stations") {
                 TextButton(onLoadMore) { Text("Load more stations") }
             }
@@ -273,7 +283,7 @@ internal fun RadioScreen(
                 Text(directoryState.error, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 TextButton(onRetryDirectory) { Text("Retry directories") }
             }
-            if (groups.isEmpty() && (favoritesOnly || !directoryState.loading) && (favoritesOnly || directoryState.error == null)) item {
+            if (groups.isEmpty() && matchingAudioFavorites.isEmpty() && (favoritesOnly || !directoryState.loading) && (favoritesOnly || directoryState.error == null)) item {
                 Text(if (favoritesOnly && query.isBlank()) "No favourite stations yet." else "No stations match your search.",
                     Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
