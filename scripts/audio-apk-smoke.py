@@ -53,7 +53,7 @@ def media_state(number):
         if start < 0:
             continue
         details = block[start:start + 3200]
-        if re.search(r"state=PlaybackState \{state=" + str(number) + r"(?:,|\b)", details):
+        if re.search(r"state=PlaybackState \{state=(?:[A-Z_]+\()?" + str(number) + r"\)?[, ]", details):
             return details
     return None
 
