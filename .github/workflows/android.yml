@@ -14,7 +14,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 17
     env:
-      ANDROID_HOME: ${{ runner.temp }}/quickies-sdk
       GH_TOKEN: ${{ github.token }}
       APK_RUN: ${{ inputs.apk_run }}
     steps:
@@ -26,6 +25,7 @@ jobs:
       - name: Boot Pixel emulator
         run: |
           test -e /dev/kvm
+          export ANDROID_HOME="$RUNNER_TEMP/quickies-sdk"
           sudo chmod a+rw /dev/kvm
           bash scripts/setup-android.sh signing
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install platform-tools emulator 'system-images;android-34;google_apis;x86_64'
