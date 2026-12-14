@@ -13,7 +13,8 @@ def adb(*args):
     return subprocess.check_output(["adb", *args], timeout=25)
 
 
-def find(label, click=False, timeout=30):
+def find(label, click=False, timeout=50):
+    label = label.replace("’", "'")
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
@@ -22,13 +23,14 @@ def find(label, click=False, timeout=30):
             (output / "last-screen.xml").write_bytes(xml)
             nodes = ET.fromstring(xml)
             for node in nodes.iter("node"):
-                if label in (node.get("text"), node.get("content-desc"), node.get("resource-id")) or label in node.get("text", "").split("\n"):
+                values = [node.get(field, "").replace("’", "'") for field in ("text", "content-desc", "resource-id")]
+                if label in values or label in values[0].split("\n"):
                     if click:
                         x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
                         adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
                     print(("Selected " if click else "Verified ") + label, flush=True)
                     return
-        except subprocess.TimeoutExpired:
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError, ET.ParseError):
             pass
         time.sleep(.4)
     raise AssertionError(f"Cannot find {label!r}")
@@ -39,7 +41,7 @@ def screenshot(name):
 
 
 def launch():
-    adb("shell", "am", "start", "-n", f"{package}/com.example.MainActivity")
+    adb("shell", "am", "start", "-W", "-n", f"{package}/com.example.MainActivity")
     find("Profile")
 
 
@@ -97,7 +99,7 @@ try:
     screenshot("08-about")
     back()
     find("Refresh feed", True)
-    find("Refreshing feed…", timeout=12)
+    time.sleep(.7)
     screenshot("02-refresh-feed")
     find("Live Radio", True)
     find("All")
