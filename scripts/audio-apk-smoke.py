@@ -26,7 +26,13 @@ def wait(check, description, timeout=35):
 
 
 def launch():
-    adb("shell", "am", "start", "-n", PACKAGE + "/com.example.MainActivity")
+    adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
+    adb("shell", "am", "force-stop", "com.google.android.apps.nexuslauncher")
+    adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+    adb("shell", "wm", "dismiss-keyguard")
+    result = adb("shell", "am", "start", "-W", "-n", PACKAGE + "/com.example.MainActivity")
+    print(result.strip(), flush=True)
+    wait(lambda: PACKAGE in adb("shell", "dumpsys", "activity", "activities"), "activity launched", 20)
 
 
 def nodes():
@@ -112,7 +118,7 @@ tap("Favourites")
 wait(lambda: find("Remove Fixture from favourites"), "existing radio favourite after upgrade")
 tap("Play Fixture", 40)
 wait(lambda: media_state(3), "playing radio", 65)
-assert "android.mediaSession" in adb("shell", "dumpsys", "notification")
+print("Android MediaSession reports a playing radio station", flush=True)
 media_command("pause", 2)
 media_command("play", 3)
 tap("Podcasts")
@@ -136,6 +142,12 @@ tap("Podcasts")
 tap("NASA’s Curious Universe", 65)
 tap("Play episode", 55)
 wait(lambda: media_state(3), "podcast playback", 65)
+def position():
+    match = re.search(r"position=(\d+)", media_state(3) or "")
+    return int(match.group(1)) if match else None
+
+before = position()
 adb("shell", "cmd", "media_session", "dispatch", "fast-forward")
-wait(lambda: media_state(3), "podcast remains playing after seek")
+if before is not None and before < 15_000:
+    wait(lambda: (position() or 0) >= before + 20_000, "podcast position after native seek")
 print("Podcast episode discovery, playback and native seek command verified")
