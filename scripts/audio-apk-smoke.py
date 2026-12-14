@@ -18,6 +18,9 @@ def wait(check, description, timeout=35):
         if value is not None and value is not False:
             return value
         time.sleep(0.5)
+    labels = [node.get("text") or node.get("content-desc") for node in nodes()]
+    print("Visible accessibility labels:", [label for label in labels if label], flush=True)
+    print(adb("logcat", "-d", "-t", "100", "-s", "AndroidRuntime:E", "RadioPlaybackService:W"))
     raise RuntimeError("Timed out waiting for " + description)
 
 
@@ -26,8 +29,12 @@ def launch():
 
 
 def nodes():
-    adb("shell", "uiautomator", "dump", "/sdcard/quickies-smoke.xml")
-    return list(XML.fromstring(adb("shell", "cat", "/sdcard/quickies-smoke.xml")).iter("node"))
+    try:
+        adb("shell", "uiautomator", "dump", "/sdcard/quickies-smoke.xml")
+        return list(XML.fromstring(adb("shell", "cat", "/sdcard/quickies-smoke.xml")).iter("node"))
+    except (subprocess.SubprocessError, XML.ParseError):
+        return []
+
 
 
 def find(label):
@@ -43,6 +50,7 @@ def tap(label, timeout=35):
     assert len(coordinates) == 4, (label, coordinates)
     x1, y1, x2, y2 = coordinates
     adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+    print("Tapped", label, flush=True)
 
 
 def media_state(number):
@@ -72,9 +80,14 @@ assert "Success" in adb("install", str(Path("previous/Quickies.apk")))
 adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
 launch()
 tap("Live Radio")
-tap("Station, city, country, language or genre")
-search("Radio Paradise")
-tap("Add Radio Paradise · Main Mix to favourites", 55)
+tap("Add station")
+tap("Station name")
+adb("shell", "input", "text", "Quickies%sSmoke%sStation")
+tap("HTTPS stream or playlist URL")
+adb("shell", "input", "text", "https://stream.radioparadise.com/aac-128")
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+tap("Verify and save")
+tap("Add Quickies Smoke Station to favourites", 40)
 adb("shell", "am", "force-stop", PACKAGE)
 
 assert "Success" in adb("install", "-r", str(Path("current/Quickies.apk")))
@@ -82,11 +95,8 @@ launch()
 tap("Live Radio")
 wait(lambda: find("News Briefs"), "audio section buttons")
 tap("Favourites")
-wait(lambda: find("Remove Radio Paradise · Main Mix from favourites"), "existing radio favourite after upgrade")
-tap("Favourites")
-tap("Station, city, country, language or genre")
-search("Radio Paradise")
-tap("Play Radio Paradise · Main Mix", 55)
+wait(lambda: find("Remove Quickies Smoke Station from favourites"), "existing radio favourite after upgrade")
+tap("Play Quickies Smoke Station", 40)
 wait(lambda: media_state(3), "playing radio", 65)
 media_command("pause", 2)
 media_command("play", 3)
