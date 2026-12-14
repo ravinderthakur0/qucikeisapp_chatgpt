@@ -1,6 +1,6 @@
 # Quickies Android
 
-This private repository is the source of truth for Quickies Android. Its [latest signed APK](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/latest/download/Quickies.apk) is available to signed-in GitHub users with repository access. Each successful main build publishes an APK, checksum and verification archive. [GitHub Actions](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/actions) retains the run history.
+This private repository is the source of truth for Quickies Android. The approved Radio, News Briefs and Podcasts release is build `10039`. The `latest-working` branch tracks the promoted source and the [stable backup tag](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/tree/stable-dec14-radio-news-briefs-podcasts-first-build) identifies the exact APK source. Its [latest signed APK](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/latest/download/Quickies.apk) is available to signed-in GitHub users with repository access. Each successful main build publishes an APK, checksum and verification archive. [GitHub Actions](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/actions) retains the run history.
 
 ## Build and test
 
@@ -39,7 +39,7 @@ Android, the portal and the existing backend use project quickiesnewsapp and the
 
 Test a publisher feed before enabling it. If browser access is blocked, validate a downloaded XML sample and confirm the source and geographic coverage. The Android parser also checks images before a story can appear.
 
-Rollback references are apk-13 (published APK) and recovery-quickies-build-10017 (verified source). Candidate branches retain their APKs in Actions. Only main publishes the latest release.
+Rollback references are apk-13 (published APK) and recovery-quickies-build-10017 (verified source). Candidate branches retain their APKs in Actions. Approved test APKs can also be promoted in place.
 
 ### RSS city categories and Excel
 
