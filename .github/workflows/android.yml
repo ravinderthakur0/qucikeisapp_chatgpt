@@ -19,6 +19,11 @@ on:
         type: boolean
         default: false
 
+      test_ios_simulator:
+        description: Compile and test Quickies on the iOS Simulator
+        type: boolean
+        default: false
+
       build_google_demo_apk:
         description: Build one signed APK with Google's demo ads on the AdMob test branch
         type: boolean
@@ -39,7 +44,7 @@ permissions:
 jobs:
   build:
     name: Build and verify
-    if: ${{ (!inputs.test_google_demo_ads || inputs.build_google_demo_apk) && (!inputs.build_google_demo_apk || github.ref == 'refs/heads/codex/admob-demo-test' || github.ref == 'refs/heads/codex/quickies-final-upgrade') && !inputs.check_play_upload_key && !inputs.approved_play_upload_sha256 && (!inputs.prepare_play_bundle || github.ref == 'refs/heads/codex/play-release-preparation') }}
+    if: ${{ !inputs.test_ios_simulator && (!inputs.test_google_demo_ads || inputs.build_google_demo_apk) && (!inputs.build_google_demo_apk || github.ref == 'refs/heads/codex/admob-demo-test' || github.ref == 'refs/heads/codex/quickies-final-upgrade') && !inputs.check_play_upload_key && !inputs.approved_play_upload_sha256 && (!inputs.prepare_play_bundle || github.ref == 'refs/heads/codex/play-release-preparation') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -228,6 +233,36 @@ jobs:
             verification/
           if-no-files-found: error
           retention-days: 1
+
+  ios:
+    name: Verify shared core and iOS Simulator
+    if: ${{ inputs.test_ios_simulator && github.ref == 'refs/heads/codex/quickies-final-upgrade' }}
+    runs-on: macos-26
+    timeout-minutes: 24
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Test Kotlin shared rules and compile the iOS framework
+        run: ./gradlew --no-daemon :shared:jvmTest :shared:linkDebugFrameworkIosSimulatorArm64
+      - name: Generate the simulator project
+        run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          cd ios
+          xcodegen generate
+      - name: Compile and test the unsigned simulator app
+        run: |
+          device=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if ".iOS-" in k for x in d[k] if x["name"].startswith("iPhone") and x["isAvailable"]))')
+          xcodebuild -project ios/Quickies.xcodeproj -scheme Quickies -configuration Debug \
+            -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/quickies-ios" \
+            CODE_SIGNING_ALLOWED=NO -parallel-testing-enabled NO test
 
   play-signing:
     name: Verify Play upload key and sign the validated bundle

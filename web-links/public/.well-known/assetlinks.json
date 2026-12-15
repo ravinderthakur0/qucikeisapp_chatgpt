@@ -1,0 +1,13 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.aistudio.quickiesnews.krxvpz",
+      "sha256_cert_fingerprints": [
+        "A3:5A:95:97:6C:6E:49:A2:9A:26:AF:22:A7:60:08:C6:4F:F5:B2:8C:22:72:85:21:83:52:95:58:79:91:DC:6E",
+        "44:DB:1B:64:01:20:80:81:16:5D:0A:08:B6:D4:2A:6D:81:64:3D:80:67:EF:14:B9:C6:9B:15:C5:AC:84:B7:87"
+      ]
+    }
+  }
+]

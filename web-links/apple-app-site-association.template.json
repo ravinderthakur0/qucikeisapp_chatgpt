@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["APPLE_TEAM_ID.com.aistudio.quickiesnews.ios"],
+        "components": [{"/": "/article/*"}]
+      }
+    ]
+  }
+}
