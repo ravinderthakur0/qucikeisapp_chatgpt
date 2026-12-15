@@ -754,6 +754,17 @@ class QuickiesViewModel(
         )
     }
 
+    fun openSharedStory(fallback: Article) {
+        selectTab(BottomTab.NEWS)
+        viewModelScope.launch {
+            val article = repository.getCachedArticlesOnce().firstOrNull {
+                it.canonicalHash == fallback.canonicalHash || articleIdentity(it.originalUrl, it.id) == fallback.canonicalHash
+            }
+            val selected = article ?: fallback
+            openStoryDetails(StoryCluster(selected.id, selected), StoryDetailOption.ALL_SOURCES)
+        }
+    }
+
     fun openStoryDetailsForArticle(article: Article) {
         val cluster = StoryCluster(
             clusterId = article.id.ifBlank { article.canonicalHash },

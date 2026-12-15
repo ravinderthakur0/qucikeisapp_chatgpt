@@ -40,6 +40,8 @@ import kotlin.coroutines.resume
 sealed interface NewsFeedItem {
     val key: String
 
+    data object Daily : NewsFeedItem { override val key = "quickies_daily" }
+
     data class Editorial(val story: StoryCluster) : NewsFeedItem {
         override val key = story.clusterId
     }
@@ -133,7 +135,6 @@ suspend fun loadNativeFeedAd(context: Context): NativeAd? = suspendCancellableCo
             val rejected = when {
                 !continuation.isActive -> "canceled"
                 ad.mediaContent == null -> "missing_media"
-                ad.mediaContent?.hasVideoContent() == true -> "video_creative"
                 ad.headline.isNullOrBlank() -> "missing_headline"
                 else -> null
             }

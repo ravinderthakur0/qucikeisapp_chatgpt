@@ -16,11 +16,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -159,15 +157,7 @@ fun StoryReadingCard(
                     }
                     ArticleReadButton(article, palette.meta)
                     if (enabledProviders.isNotEmpty()) Box {
-                        AnimatedAiBorder(Modifier.size(48.dp), visible = animateAi) {
-                            IconButton(onClick = { showProviders = !showProviders }) {
-                                Icon(
-                                    if (showProviders) Icons.Outlined.Close else Icons.Filled.Bolt,
-                                    if (showProviders) "Close AI providers" else "External AI providers",
-                                    tint = MapleCrimson
-                                )
-                            }
-                        }
+                        com.example.ui.glass.AiGlassOrb(visible = animateAi) { showProviders = !showProviders }
                         DropdownMenu(
                             expanded = showProviders,
                             onDismissRequest = { showProviders = false },
@@ -310,7 +300,11 @@ fun shareArticle(context: Context, article: Article) {
         append(article.headline)
         append("\n")
         append(article.publisher)
-        append(" — ")
+        com.example.sharing.quickiesArticleLink(article)?.let {
+            append("\n")
+            append(it)
+        }
+        append("\nOriginal: ")
         append(article.originalUrl)
     }
     val intent = Intent(Intent.ACTION_SEND).apply {

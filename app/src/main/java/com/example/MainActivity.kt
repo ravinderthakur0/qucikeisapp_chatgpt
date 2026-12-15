@@ -1,6 +1,10 @@
 package com.example
 
+import android.content.Intent
 import android.graphics.Color
+import androidx.compose.runtime.LaunchedEffect
+import com.example.model.Article
+import com.example.sharing.readSharedArticle
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -28,8 +32,17 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 
 class MainActivity : ComponentActivity() {
+    private var pendingSharedArticle by mutableStateOf<Article?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingSharedArticle = intent.data?.let(::readSharedArticle)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingSharedArticle = intent.data?.let(::readSharedArticle)
 
         // STEP 1: Configure Firebase App Check with launch intent BEFORE setContent, ViewModels, or Firebase ops
         configureAppCheck(this, intent)
@@ -42,14 +55,17 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             QuickiesTheme {
-                QuickiesRoot()
+                QuickiesRoot(pendingSharedArticle) {
+                    pendingSharedArticle = null
+                    intent.data = null
+                }
             }
         }
     }
 }
 
 @Composable
-private fun QuickiesRoot() {
+private fun QuickiesRoot(sharedArticle: Article?, onLinkHandled: () -> Unit) {
     val context = LocalContext.current
 
     val firebaseAuth = remember { runCatching { Firebase.auth }.getOrNull() }
@@ -82,6 +98,12 @@ private fun QuickiesRoot() {
                 }
             }
         )
+        LaunchedEffect(sharedArticle) {
+            if (sharedArticle != null) {
+                model.openSharedStory(sharedArticle)
+                onLinkHandled()
+            }
+        }
         QuickiesAppShell(viewModel = model)
     }
 }

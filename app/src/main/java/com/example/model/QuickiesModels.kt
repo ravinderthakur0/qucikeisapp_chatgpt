@@ -6,17 +6,7 @@ import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
 
 object QuickiesConstants {
-    val TOPIC_FILTERS = listOf(
-        "My Feed",
-        "Canada",
-        "Politics",
-        "Finance",
-        "Sports",
-        "Tech",
-        "Climate",
-        "Culture",
-        "World"
-    )
+    val TOPIC_FILTERS = quickies.core.ReaderCore.categories
 
     val ARTICLE_CATEGORIES = listOf(
         "Canada",

@@ -28,4 +28,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Quickies"
 
-include(":app")
+include(":app", ":shared")

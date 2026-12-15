@@ -48,6 +48,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -56,7 +57,8 @@ import coil.imageLoader
 import coil.request.SuccessResult
 import coil.request.ErrorResult
 import com.example.ui.components.storyPhotoRequest
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -103,7 +105,8 @@ fun NewsFeedScreen(
     onNearEnd: () -> Unit,
     onToggleSave: (Article) -> Unit,
     onOpenDetails: (StoryCluster, StoryDetailOption?) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    dailyPage: (@Composable (Boolean) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -225,7 +228,7 @@ fun NewsFeedScreen(
         ) {
             when (clustersByCategoryState) {
                 is UiState.Loading -> {
-                    Column(
+                    if (selectedCategory == "My Feed" && dailyPage != null) dailyPage(true) else Column(
                         modifier = Modifier.fillMaxSize(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
@@ -239,7 +242,7 @@ fun NewsFeedScreen(
                     }
                 }
                 is UiState.Error -> {
-                    Column(
+                    if (selectedCategory == "My Feed" && dailyPage != null) dailyPage(true) else Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(28.dp),
@@ -275,6 +278,7 @@ fun NewsFeedScreen(
                             .testTag("news_category_horizontal_pager")
                     ) { topicPage ->
                         val topic = topics[topicPage]
+                        val daily = dailyPage?.takeIf { topic == "My Feed" }
                         val clusters = map[topic].orEmpty().filter { cluster ->
                             cluster.leadArticle.id !in hiddenArticles
                         }.mapNotNull { cluster ->
@@ -292,7 +296,7 @@ fun NewsFeedScreen(
 
                         Column(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f)) {
-                        if (clusters.isEmpty()) {
+                        if (clusters.isEmpty() && daily == null) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -331,11 +335,12 @@ fun NewsFeedScreen(
                         } else {
                             // Snappy, ultra-responsive VerticalPager: short flick immediately snaps next/previous card
                             val ads = remember(topic, adEnabled) { mutableStateMapOf<String, NativeAd>() }
-                            val attempted = remember(topic, adEnabled) { mutableSetOf<String>() }
+                            val attempted = remember(topic, adEnabled) { mutableStateMapOf<String, Boolean>() }
                             DisposableEffect(ads) { onDispose { ads.values.forEach(NativeAd::destroy) } }
                             val anchors = adInsertionAnchors(clusters.map { it.clusterId }, adFrequency)
                             val sponsoredSlots = anchors.zip(sponsoredCards).toMap()
                             val items = buildList {
+                                if (daily != null) add(NewsFeedItem.Daily)
                                 for (cluster in clusters) {
                                     add(NewsFeedItem.Editorial(cluster))
                                     val sponsor = sponsoredSlots[cluster.clusterId]
@@ -350,36 +355,64 @@ fun NewsFeedScreen(
                                 is NewsFeedItem.Editorial -> item.story.clusterId
                                 is NewsFeedItem.Advertisement -> item.afterStory
                                 is NewsFeedItem.Sponsored -> item.afterStory
-                                null -> ""
+                                NewsFeedItem.Daily, null -> ""
                             }
                             val storyIndex = clusters.indexOfFirst { it.clusterId == pageKey }
                             LaunchedEffect(storyIndex, clusters.size, topicPage == horizontalPagerState.settledPage) {
                                 if (topicPage == horizontalPagerState.settledPage &&
                                     storyIndex >= (clusters.size - 3).coerceAtLeast(0)) onNearEnd()
                             }
-                            val anchorIndex = anchors.indexOfFirst { anchor ->
-                                clusters.indexOfFirst { it.clusterId == anchor } >= (storyIndex - 1).coerceAtLeast(0)
+                            val positions = remember(clusters) {
+                                clusters.mapIndexed { index, story -> story.clusterId to index }.toMap()
                             }
-                            val nearSlot = anchors.getOrNull(anchorIndex)?.takeIf { anchor ->
-                                clusters.indexOfFirst { it.clusterId == anchor } - storyIndex <= 3
+                            val active = topicPage == horizontalPagerState.settledPage
+                            val latestItems by rememberUpdatedState(items)
+                            val latestPositions by rememberUpdatedState(positions)
+                            val progress = if (storyIndex < 0) 0 else storyIndex
+                            val candidates = anchors.filter { key ->
+                                val distance = positions.getValue(key) - progress
+                                distance in 1..maxOf(6, adFrequency) && key !in sponsoredSlots
                             }
-                            LaunchedEffect(adEnabled, nearSlot, topicPage == horizontalPagerState.settledPage) {
-                                if (adEnabled && nearSlot != null && nearSlot !in sponsoredSlots && topicPage == horizontalPagerState.settledPage && attempted.add(nearSlot)) {
-                                    val ad = try {
-                                        loadNativeFeedAd(context)
-                                    } catch (canceled: CancellationException) {
-                                        attempted.remove(nearSlot)
-                                        throw canceled
-                                    }
-                                    if (ad != null) {
-                                        if (ads.size >= 2) {
-                                            val oldest = ads.keys.minByOrNull { key -> clusters.indexOfFirst { it.clusterId == key } }
-                                            if (oldest != null) {
-                                                ads.remove(oldest)?.destroy()
-                                                attempted.remove(oldest)
-                                            }
+                            val latestCandidates by rememberUpdatedState(candidates)
+                            LaunchedEffect(topic, ads, active) {
+                                if (!active || !adEnabled) return@LaunchedEffect
+                                while (true) {
+                                    val slot = snapshotFlow {
+                                        latestCandidates.firstOrNull { it !in attempted && it !in ads }
+                                    }.first { it != null } ?: continue
+                                    // Keep one request in flight as the user swipes. Publish only into an upcoming slot
+                                    // after the pager settles, so an ad can never replace the current page.
+                                    val ad = withTimeoutOrNull(15_000L) { loadNativeFeedAd(context) }
+                                        ?: run {
+                                            delay(1_200)
+                                            withTimeoutOrNull(12_000L) { loadNativeFeedAd(context) }
                                         }
-                                        ads[nearSlot] = ad
+                                    attempted[slot] = true
+                                    if (ad == null) continue
+                                    try {
+                                        snapshotFlow { verticalPagerState.isScrollInProgress }.first { !it }
+                                        val settled = latestItems.getOrNull(verticalPagerState.settledPage)
+                                        val current = when (settled) {
+                                            is NewsFeedItem.Editorial -> latestPositions[settled.story.clusterId] ?: -1
+                                            is NewsFeedItem.Advertisement -> latestPositions[settled.afterStory] ?: -1
+                                            is NewsFeedItem.Sponsored -> latestPositions[settled.afterStory] ?: -1
+                                            else -> -1
+                                        }
+                                        if (slot in latestCandidates && (latestPositions[slot] ?: -1) > current) {
+                                            if (ads.size >= 3) {
+                                                val distant = ads.keys.firstOrNull {
+                                                    val distance = (latestPositions[it] ?: -100) - current
+                                                    distance < -3 || distance > 7
+                                                }
+                                                if (distant != null) {
+                                                    ads.remove(distant)?.destroy()
+                                                    attempted.remove(distant)
+                                                }
+                                            }
+                                            if (ads.size < 3) ads[slot] = ad
+                                        }
+                                    } finally {
+                                        if (ads[slot] !== ad) ad.destroy()
                                     }
                                 }
                             }
@@ -404,6 +437,10 @@ fun NewsFeedScreen(
                                         .testTag("news_vertical_pager")
                                 ) { page ->
                                     val item = items.getOrNull(page) ?: return@VerticalPager
+                                    if (item == NewsFeedItem.Daily) {
+                                        daily?.invoke(topicPage == horizontalPagerState.settledPage && page == verticalPagerState.settledPage)
+                                        return@VerticalPager
+                                    }
                                     if (item is NewsFeedItem.Advertisement) {
                                         NativeAdvertisementCard(item.ad, darkCardTheme, Modifier.testTag("news_native_ad"))
                                         return@VerticalPager

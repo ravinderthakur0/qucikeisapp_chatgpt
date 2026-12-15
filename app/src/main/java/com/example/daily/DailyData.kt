@@ -1,0 +1,117 @@
+package com.example.daily
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.concurrent.TimeUnit
+import quickies.core.ReaderCore
+
+internal data class ForecastCity(val name: String, val province: String, val lat: Double, val lon: Double) {
+    val key get() = "$province/$name"
+}
+
+internal data class HourlyWeather(val time: Instant, val temperature: Double)
+internal data class DailyWeather(
+    val time: Instant, val temperature: Double?, val condition: String?, val icon: Int?,
+    val high: Double?, val low: Double?, val hours: List<HourlyWeather>, val sunrise: Instant?, val sunset: Instant?
+)
+
+internal class DailyData(private val context: Context) {
+    private val prefs = context.getSharedPreferences("quickies_daily", Context.MODE_PRIVATE)
+    private val client = OkHttpClient.Builder().callTimeout(9, TimeUnit.SECONDS).build()
+    private val content by lazy {
+        runCatching { context.assets.open("daily.json").bufferedReader().use { JSONObject(it.readText()) } }.getOrDefault(JSONObject())
+    }
+    val cities: List<ForecastCity> by lazy {
+        runCatching { context.assets.open("weather-cities.json").bufferedReader().use {
+            val rows = JSONArray(it.readText())
+            List(rows.length()) { i ->
+                val row = rows.getJSONArray(i)
+                ForecastCity(row.getString(0), row.getString(1), row.getDouble(2), row.getDouble(3))
+            }
+        } }.getOrDefault(emptyList())
+    }
+
+    fun content(day: LocalDate): JSONObject? = content.optJSONObject(ReaderCore.dayKey(day.monthValue, day.dayOfMonth))
+    fun city(region: String): ForecastCity? = cities.firstOrNull { it.key == prefs.getString("city_$region", null) }
+    fun save(city: ForecastCity) = prefs.edit().putString("city_${city.province}", city.key).apply()
+    fun enabled(section: String) = prefs.getBoolean("section_$section", true)
+    fun setEnabled(section: String, value: Boolean) = prefs.edit().putBoolean("section_$section", value).apply()
+
+    suspend fun weather(city: ForecastCity): DailyWeather? = withContext(Dispatchers.IO) {
+        val point = listOf(city.lon - .022, city.lat - .022, city.lon + .022, city.lat + .022).joinToString(",")
+        val url = "https://api.weather.gc.ca/collections/citypageweather-realtime/items".toHttpUrl().newBuilder()
+            .addQueryParameter("bbox", point).addQueryParameter("limit", "12").build().toString()
+        val data = cached("weather_${city.key}", url, TimeUnit.MINUTES.toMillis(30)) ?: return@withContext null
+        val features = data.optJSONArray("features") ?: return@withContext null
+        val w = (0 until features.length()).mapNotNull { features.optJSONObject(it)?.optJSONObject("properties") }
+            .firstOrNull { it.en("name").equals(city.name, true) } ?: return@withContext null
+        val now = Instant.now()
+        val current = w.optJSONObject("currentConditions")
+        val hourly = w.optJSONObject("hourlyForecastGroup")?.optJSONArray("hourlyForecasts")
+        val hours = (0 until (hourly?.length() ?: 0)).mapNotNull { i ->
+            val row = hourly?.optJSONObject(i) ?: return@mapNotNull null
+            val time = row.optString("timestamp").instant() ?: return@mapNotNull null
+            val temperature = row.value("temperature") ?: return@mapNotNull null
+            HourlyWeather(time, temperature)
+        }
+        val timezone = ZoneId.systemDefault()
+        val today = now.atZone(timezone).toLocalDate()
+        val forecast = w.optJSONObject("forecastGroup")
+        val forecastDay = forecast?.en("timestamp")?.instant()?.atZone(timezone)?.toLocalDate()
+        val periods = forecast?.optJSONArray("forecasts")
+        val temperatures = if (forecastDay == today) (0 until (periods?.length() ?: 0)).flatMap { i ->
+            val row = periods?.optJSONObject(i)
+            val period = row?.optJSONObject("period")?.en("textForecastName")
+            val entries = row?.optJSONObject("temperatures")?.optJSONArray("temperature")
+            if (period !in setOf("Today", "Tonight")) emptyList()
+            else (0 until (entries?.length() ?: 0)).mapNotNull { index -> entries?.optJSONObject(index) }
+        } else emptyList()
+        val high = temperatures.firstOrNull { it.en("class") == "high" }?.optJSONObject("value")?.optDouble("en")?.takeIf(Double::isFinite)
+        val low = temperatures.firstOrNull { it.en("class") == "low" }?.optJSONObject("value")?.optDouble("en")?.takeIf(Double::isFinite)
+        val rise = w.optJSONObject("riseSet")
+        val dataTime = current?.en("timestamp")?.instant() ?: w.optString("lastUpdated").instant() ?: return@withContext null
+        if (Duration.between(dataTime, now).toDays() > 2) return@withContext null
+        DailyWeather(dataTime, current?.value("temperature"), current?.en("condition")?.ifBlank { null },
+            current?.optJSONObject("iconCode")?.optInt("value", -1)?.takeIf { it >= 0 },
+            high, low,
+            hours.filter { it.time >= now }.take(4), rise?.en("sunrise")?.instant(), rise?.en("sunset")?.instant())
+    }
+
+    suspend fun cadUsd(): Pair<Double, String>? = withContext(Dispatchers.IO) {
+        val result = cached("fx_cad", "https://www.bankofcanada.ca/valet/observations/FXUSDCAD/json?recent=1", TimeUnit.HOURS.toMillis(8))
+            ?.optJSONArray("observations")?.optJSONObject(0) ?: return@withContext null
+        val rate = result.optJSONObject("FXUSDCAD")?.optString("v")?.toDoubleOrNull()?.takeIf { it > 0 }
+            ?: return@withContext null
+        (1 / rate) to result.optString("d")
+    }
+
+    private fun cached(key: String, url: String, ttl: Long): JSONObject? {
+        fun fromDisk() = prefs.getString(key, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val now = System.currentTimeMillis()
+        if (now - prefs.getLong("${key}_attempt", 0L) < ttl) return fromDisk()
+        prefs.edit().putLong("${key}_attempt", now).apply()
+        return runCatching {
+            client.newCall(Request.Builder().url(url).header("User-Agent", "Quickies/2.1").build()).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                val source = response.body?.source() ?: return@use null
+                if (source.request(750_001)) return@use null
+                JSONObject(source.readUtf8()).also { prefs.edit().putString(key, it.toString()).apply() }
+            }
+        }.getOrNull() ?: fromDisk()
+    }
+}
+
+private fun JSONObject.en(key: String): String = optJSONObject(key)?.optString("en").orEmpty()
+private fun JSONObject.value(key: String): Double? =
+    optJSONObject(key)?.optJSONObject("value")?.optDouble("en")?.takeIf(Double::isFinite)
+private fun String.instant(): Instant? = runCatching { Instant.parse(this) }.getOrNull()

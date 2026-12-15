@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.BookmarkRemove
 import androidx.compose.material.icons.outlined.Bookmarks
@@ -109,12 +110,10 @@ import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.RestartAlt
-import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.text.font.FontFamily
 import com.example.data.rss.FeedRefreshProgress
 import com.example.data.ai.defaultResearchInstructions
-import com.example.diagnostics.Diagnostics
 import androidx.compose.material.icons.outlined.Settings
 import com.example.model.NewsRegion
 import androidx.compose.material.icons.outlined.Storage
@@ -234,6 +233,8 @@ internal fun ProfileScreen(
 
     var selectedArticle by remember { mutableStateOf<Article?>(null) }
 
+    var showDailyPreferences by remember { mutableStateOf(false) }
+    if (showDailyPreferences) com.example.daily.DailySectionPreferences { showDailyPreferences = false }
     var page by rememberSaveable(key = "profile_page_v3") { mutableStateOf(ProfilePage.HOME) }
     val listState = key(page) { rememberLazyListState() }
     var clearCacheConfirmation by rememberSaveable { mutableStateOf<Boolean?>(null) }
@@ -371,6 +372,9 @@ internal fun ProfileScreen(
                     }
                 }
                 item {
+                    SettingsGroup("Quickies Daily") {
+                        ProfileEntry("Show or hide sections", Icons.Outlined.Tune, radius = 0) { showDailyPreferences = true }
+                    }
                     SettingsGroup("AI research") {
                         ProfileEntry("Research instructions", Icons.Outlined.AutoAwesome, "ChatGPT, Perplexity & Grok", radius = 0) { page = ProfilePage.PROMPTS }
                     }
@@ -382,10 +386,8 @@ internal fun ProfileScreen(
                         ProfileEntry("Reset personalization", Icons.Outlined.RestartAlt, radius = 0) { clearCacheConfirmation = false }
                     }
                 }
-                if (Diagnostics.enabled) item {
-                    SettingsGroup("Advanced") {
-                        ProfileEntry("Developer diagnostics", Icons.Outlined.Terminal, radius = 0) { page = ProfilePage.DIAGNOSTICS }
-                    }
+                if (BuildConfig.DEBUG) item {
+                    ProfileEntry("Developer diagnostics", Icons.Outlined.Tune) { page = ProfilePage.DIAGNOSTICS }
                 }
                 item {
                     val activity = context as? android.app.Activity
@@ -396,11 +398,11 @@ internal fun ProfileScreen(
                     }
                 }
             }
+            ProfilePage.DIAGNOSTICS -> item { if (BuildConfig.DEBUG) DeveloperDiagnostics(showHeading = false) }
             ProfilePage.CATEGORIES -> item {
                 TextButton(onAddNewsRegion) { Text("Add Local News Region") }
                 FeedCategoryEditor(categoryOrder, hiddenCategories, onToggleCategoryVisibility, onMoveCategory, onRemoveNewsRegion)
             }
-            ProfilePage.DIAGNOSTICS -> item { DeveloperDiagnostics(showHeading = false) }
             ProfilePage.PROMPTS -> {
                 item {
                     val defaults = remember(masterPrompt, context) { defaultResearchInstructions(context, masterPrompt) }

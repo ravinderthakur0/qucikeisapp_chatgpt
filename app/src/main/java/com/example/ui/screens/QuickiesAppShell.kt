@@ -77,6 +77,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import coil.imageLoader
 import com.example.ui.components.rememberAdConsent
 import com.example.model.BottomTab
+import com.example.model.UiState
 import com.example.model.Article
 import com.example.model.RadioStation
 import com.example.QuickiesApplication
@@ -205,11 +206,22 @@ fun QuickiesAppShell(
     var showAudioPlayer by rememberSaveable { mutableStateOf(false) }
     var audioSourceSettings by remember { mutableStateOf(AudioSettings()) }
     val audioScope = androidx.compose.runtime.rememberCoroutineScope()
-    LaunchedEffect(selectedTab) {
-        if (selectedTab == BottomTab.RADIO) observeAudioSettings(audioApp).collect {
+    LaunchedEffect(audioApp) {
+        observeAudioSettings(audioApp).collect {
             audioSourceSettings = it
             viewModel.setRadioAudioSettings(it)
         }
+    }
+    var dailyTrackIds by remember { mutableStateOf(emptySet<String>()) }
+    var dailyPreparing by remember { mutableStateOf(false) }
+    val dailyActive = playbackState.spoken?.id?.let(dailyTrackIds::contains) == true
+    val regionalStories = (clustersByCategoryState as? UiState.Success)?.data?.get("Local").orEmpty()
+    val dailyHeadlines = remember(regionalStories, hidden) {
+        val cutoff = System.currentTimeMillis() - 72L * 60L * 60L * 1000L
+        regionalStories.filter { it.leadArticle.id !in hidden && it.leadArticle.publishedAtMs >= cutoff }
+            .sortedByDescending { it.leadArticle.publishedAtMs }
+            .distinctBy { it.leadArticle.publisher.lowercase(java.util.Locale.ROOT).trim() }
+            .take(3)
     }
 
     fun toggleAudioFavorite(show: AudioShow) {
@@ -376,7 +388,38 @@ fun QuickiesAppShell(
                         onOpenRefreshEntry = { refreshEntryRequest++; viewModel.selectTab(BottomTab.PROFILE) },
                         onNearEnd = { viewModel.refreshPublicLiveRss(userTriggered = false) },
                         onToggleSave = { viewModel.toggleSave(it) },
-                        onOpenDetails = { cluster, tab -> viewModel.openStoryDetails(cluster, tab) }
+                        onOpenDetails = { cluster, tab -> viewModel.openStoryDetails(cluster, tab) },
+                        dailyPage = { visible ->
+                            com.example.daily.QuickiesDaily(darkCardTheme, visible, region, dailyHeadlines,
+                                dailyActive && playbackState.playing, dailyPreparing,
+                                onBriefing = {
+                                    if (dailyActive) RadioPlaybackController.togglePlayPause(context)
+                                    else if (!dailyPreparing) {
+                                        dailyPreparing = true
+                                        audioScope.launch {
+                                            try {
+                                                val preference = com.example.audio.AudioSearch("",
+                                                    language = java.util.Locale.getDefault().language,
+                                                    country = region?.country.orEmpty())
+                                                val sources = directory.sources(AudioSection.BRIEFS, audioSourceSettings)
+                                                val preferred = sources.filter { source ->
+                                                    com.example.audio.matchesAudio(source, preference) &&
+                                                        audioFavorites.any { it.briefing && sameAudioShow(it, source) }
+                                                }
+                                                val selected = preferred.ifEmpty {
+                                                    sources.filter { it.featured && com.example.audio.matchesAudio(it, preference) }
+                                                }
+                                                val tracks = directory.makeBriefingQueue(selected).map { it.track }
+                                                if (tracks.isEmpty()) snackbarHostState.showSnackbar("No recent local-language briefing is available.")
+                                                else {
+                                                    dailyTrackIds = tracks.mapTo(mutableSetOf()) { it.id }
+                                                    playSpoken(tracks, 0)
+                                                }
+                                            } finally { dailyPreparing = false }
+                                        }
+                                    }
+                                }, onRead = { viewModel.openStoryDetails(it) })
+                        }
                     )
                 }
                 BottomTab.PROFILE -> {

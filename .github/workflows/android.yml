@@ -39,7 +39,7 @@ permissions:
 jobs:
   build:
     name: Build and verify
-    if: ${{ (!inputs.test_google_demo_ads || inputs.build_google_demo_apk) && (!inputs.build_google_demo_apk || github.ref == 'refs/heads/codex/admob-demo-test') && !inputs.check_play_upload_key && !inputs.approved_play_upload_sha256 && (!inputs.prepare_play_bundle || github.ref == 'refs/heads/codex/play-release-preparation') }}
+    if: ${{ (!inputs.test_google_demo_ads || inputs.build_google_demo_apk) && (!inputs.build_google_demo_apk || github.ref == 'refs/heads/codex/admob-demo-test' || github.ref == 'refs/heads/codex/quickies-final-upgrade') && !inputs.check_play_upload_key && !inputs.approved_play_upload_sha256 && (!inputs.prepare_play_bundle || github.ref == 'refs/heads/codex/play-release-preparation') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -134,7 +134,7 @@ jobs:
         run: |
           tests=()
           if [[ "$QUICKIES_GOOGLE_DEMO_ADS" == true ]]; then
-            tests=(--tests com.example.BetaPoliciesTest)
+            tests=(--tests com.example.BetaPoliciesTest --tests com.example.FeedRefreshTest --tests com.example.AudioDirectoryTest)
           elif [[ "$FOCUSED_ANDROID_TEST" == true ]]; then
             tests=(--tests com.example.RadioAndTextRegressionTest --tests com.example.FeedRefreshTest --tests com.example.AudioDirectoryTest)
             if [[ "$GITHUB_REF" == refs/heads/codex/audio-catalogue-expansion-2026-12-14 ]]; then
@@ -345,7 +345,7 @@ jobs:
     needs: build
     if: >-
       github.ref == 'refs/heads/main' || github.ref == 'refs/heads/quickies-production-upgrade' ||
-      (github.event_name == 'workflow_dispatch' && ((inputs.build_google_demo_apk && github.ref == 'refs/heads/codex/admob-demo-test') || github.ref == 'refs/heads/quickies-intelligence-diagnostics' || github.ref == 'refs/heads/quickies-rollback-build' || github.ref == 'refs/heads/quickies-local-intelligence' || (github.ref == 'refs/heads/quickies-profile-feed-radio' || github.ref == 'refs/heads/codex/audio-catalogue-expansion-2026-12-14')))
+      (github.event_name == 'workflow_dispatch' && ((inputs.build_google_demo_apk && (github.ref == 'refs/heads/codex/admob-demo-test' || github.ref == 'refs/heads/codex/quickies-final-upgrade')) || github.ref == 'refs/heads/quickies-intelligence-diagnostics' || github.ref == 'refs/heads/quickies-rollback-build' || github.ref == 'refs/heads/quickies-local-intelligence' || (github.ref == 'refs/heads/quickies-profile-feed-radio' || github.ref == 'refs/heads/codex/audio-catalogue-expansion-2026-12-14')))
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
