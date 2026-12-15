@@ -16,6 +16,8 @@ android {
   val releaseStorePassword = providers.environmentVariable("STORE_PASSWORD").orNull
   val releaseKeyPassword = providers.environmentVariable("KEY_PASSWORD").orNull
   val hasReleaseSigning = releaseStorePassword != null && releaseKeyPassword != null
+  val googleDemoAds = providers.environmentVariable("QUICKIES_GOOGLE_DEMO_ADS").orNull == "true"
+  val googleDemoAppId = "ca-app-pub-3940256099942544~3347511713"
 
   defaultConfig {
     val diagnostics = providers.environmentVariable("QUICKIES_DEVELOPER_DIAGNOSTICS").orNull != "false"
@@ -23,7 +25,8 @@ android {
     buildConfigField("boolean", "DEVELOPER_DIAGNOSTICS", diagnostics.toString())
     buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
     applicationId = "com.aistudio.quickiesnews.krxvpz"
-    manifestPlaceholders["adMobAppId"] = "ca-app-pub-7539401624128726~5849056926"
+    buildConfigField("boolean", "GOOGLE_DEMO_ADS", googleDemoAds.toString())
+    manifestPlaceholders["adMobAppId"] = if (googleDemoAds) googleDemoAppId else "ca-app-pub-7539401624128726~5849056926"
     minSdk = 24
     targetSdk = 36
     versionCode = ciBuildNumber?.let { Math.addExact(10_000, it) } ?: 3
@@ -60,7 +63,8 @@ android {
       if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
     }
     debug {
-      manifestPlaceholders["adMobAppId"] = "ca-app-pub-3940256099942544~3347511713"
+      buildConfigField("boolean", "GOOGLE_DEMO_ADS", "true")
+      manifestPlaceholders["adMobAppId"] = googleDemoAppId
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       if (rootProject.file("debug.keystore").isFile) {

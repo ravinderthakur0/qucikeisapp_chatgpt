@@ -1,51 +1,94 @@
 package com.example
 
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.example.ui.components.NativeAdvertisementCard
-import com.example.ui.components.loadNativeFeedAd
-import com.google.android.gms.ads.MobileAds
-import com.google.android.gms.ads.nativead.NativeAd
-import kotlinx.coroutines.suspendCancellableCoroutine
+import com.example.data.rss.StoryCluster
+import com.example.model.Article
+import com.example.model.UiState
+import com.example.ui.components.rememberAdConsent
+import com.example.ui.screens.NewsFeedScreen
+import com.example.ui.theme.DarkReadingCardPalette
+import com.example.ui.theme.LightReadingCardPalette
+import com.example.ui.theme.QuickiesTheme
+import com.google.android.gms.ads.nativead.NativeAdView
+import org.hamcrest.Matchers.instanceOf
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import kotlin.coroutines.resume
+import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class NativeFeedAdSmokeTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun googleDemoAdLoadsAndRendersInTheExistingCard() {
-        assertTrue("Use only the debug manifest and Google demo ad unit", BuildConfig.DEBUG)
-        val activity = compose.activity
-        val ad = mutableStateOf<NativeAd?>(null)
+    fun googleDemoAdRendersBetweenEditorialCardsInBothThemes() {
+        assertTrue("Use only Google's demo app and native ad unit", BuildConfig.GOOGLE_DEMO_ADS)
+        val photo = File(compose.activity.cacheDir, "demo-feed-test-photo.png")
+        val bitmap = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.LTGRAY)
+        photo.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
+
+        val stories = (1..4).map { index ->
+            val id = "story-$index"
+            StoryCluster(id, Article(id = id, headline = "Editorial story $index", publisher = "Test publisher",
+                originalUrl = "https://example.com/$id", imageUrl = photo.toURI().toString()))
+        }
+        val dark = mutableStateOf(true)
         compose.setContent {
-            LaunchedEffect(Unit) {
-                suspendCancellableCoroutine { ready ->
-                    MobileAds.initialize(activity) {
-                        if (ready.isActive) ready.resume(Unit)
-                    }
-                }
-                ad.value = loadNativeFeedAd(activity)
-            }
-            ad.value?.let { nativeAd ->
-                DisposableEffect(nativeAd) { onDispose { nativeAd.destroy() } }
-                NativeAdvertisementCard(nativeAd, dark = true)
+            QuickiesTheme {
+                val adReady by rememberAdConsent(true)
+                NewsFeedScreen(
+                    clustersByCategoryState = UiState.Success(mapOf("Canada" to stories)),
+                    topics = listOf("Canada"), selectedCategory = "Canada", localRegionName = null,
+                    onChooseRegion = {}, darkCardTheme = dark.value, savedArticleIds = emptySet(),
+                    offlineMode = false, adEnabled = adReady, adFrequency = 3, customPrompt = "",
+                    masterPrompt = "", providers = emptyList(), hiddenArticles = emptySet(),
+                    onSignal = { _, _ -> }, onSelectCategory = {}, onRefreshFeed = {},
+                    onOpenRefreshEntry = {}, onNearEnd = {}, onToggleSave = {}, onOpenDetails = { _, _ -> },
+                )
             }
         }
-        compose.waitUntil(timeoutMillis = 60_000) { ad.value != null }
+        val pager = compose.onNodeWithTag("news_vertical_pager")
+        pager.performScrollToIndex(2)
+        compose.waitUntil(timeoutMillis = 65_000) {
+            compose.onAllNodesWithTag("news_native_ad").fetchSemanticsNodes().isNotEmpty()
+        }
+        pager.performScrollToIndex(3)
         onView(withText("Advertisement")).check(matches(isDisplayed()))
-        onView(withText(ad.value!!.headline)).check(matches(isDisplayed()))
+        val card = onView(instanceOf(NativeAdView::class.java))
+        card.check { view, error ->
+            if (error != null) throw error
+            val layout = (view as NativeAdView).getChildAt(0)
+            assertEquals(DarkReadingCardPalette.surface.toArgb(), (layout.background as ColorDrawable).color)
+            assertTrue(view.mediaView!!.height > 0)
+        }
+        compose.runOnIdle { dark.value = false }
+        card.check { view, error ->
+            if (error != null) throw error
+            assertEquals(LightReadingCardPalette.surface.toArgb(),
+                ((view as NativeAdView).getChildAt(0).background as ColorDrawable).color)
+        }
+        pager.performScrollToIndex(4)
+        compose.onNodeWithText("Editorial story 4").assertIsDisplayed()
     }
 }

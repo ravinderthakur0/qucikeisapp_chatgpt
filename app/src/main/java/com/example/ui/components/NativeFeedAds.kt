@@ -69,6 +69,14 @@ fun rememberAdConsent(enabled: Boolean): State<Boolean> {
             adEvent("Ads skipped enabled=$enabled hasActivity=${activity != null}")
             return@LaunchedEffect
         }
+        if (BuildConfig.GOOGLE_DEMO_ADS) {
+            adEvent("SDK initialization started with Google's demo configuration")
+            MobileAds.initialize(activity) { status ->
+                adEvent("Demo SDK initialized adapters=${status.adapterStatusMap.size}")
+                allowed.value = true
+            }
+            return@LaunchedEffect
+        }
         val info = UserMessagingPlatform.getConsentInformation(activity)
         var initializing = false
         fun initializeIfAllowed(stage: String) {
@@ -114,12 +122,12 @@ fun showAdPrivacyOptions(activity: Activity) {
 }
 
 suspend fun loadNativeFeedAd(context: Context): NativeAd? = suspendCancellableCoroutine { continuation ->
-    val adUnit = if (BuildConfig.DEBUG) "ca-app-pub-3940256099942544/2247696110"
+    val adUnit = if (BuildConfig.GOOGLE_DEMO_ADS) "ca-app-pub-3940256099942544/2247696110"
         else "ca-app-pub-7539401624128726/4267008795"
     val requestId = Diagnostics.id()
     val started = SystemClock.elapsedRealtime()
     continuation.invokeOnCancellation { adEvent("Request canceled", requestId) }
-    adEvent("Request started test=${BuildConfig.DEBUG}", requestId)
+    adEvent("Request started test=${BuildConfig.GOOGLE_DEMO_ADS}", requestId)
     AdLoader.Builder(context, adUnit)
         .forNativeAd { ad ->
             val rejected = when {
@@ -143,7 +151,10 @@ suspend fun loadNativeFeedAd(context: Context): NativeAd? = suspendCancellableCo
             .build())
         .withAdListener(object : AdListener() {
             override fun onAdFailedToLoad(error: com.google.android.gms.ads.LoadAdError) {
-                adEvent("Ad load failed code=${error.code} domain=${error.domain} adapterResponses=${error.responseInfo?.adapterResponses?.size ?: 0} elapsedMs=${SystemClock.elapsedRealtime() - started}", requestId)
+                val adapterErrors = error.responseInfo?.adapterResponses.orEmpty().take(3)
+                    .mapNotNull { it.adError }
+                    .joinToString(" | ") { "${it.domain}/${it.code}: ${it.message.take(180)}" }
+                adEvent("Ad load failed code=${error.code} domain=${error.domain} elapsedMs=${SystemClock.elapsedRealtime() - started} message=${error.message.take(240)} adapterErrors=$adapterErrors", requestId)
                 if (continuation.isActive) continuation.resume(null)
             }
 
@@ -208,6 +219,10 @@ fun NativeAdvertisementCard(ad: NativeAd, dark: Boolean, modifier: Modifier = Mo
             view
         },
         update = { view ->
+            view.getChildAt(0).setBackgroundColor(palette.surface.toArgb())
+            (view.headlineView as TextView).setTextColor(palette.headline.toArgb())
+            (view.bodyView as TextView).setTextColor(palette.body.toArgb())
+            (view.advertiserView as TextView).setTextColor(palette.meta.toArgb())
             if (view.tag === ad) return@AndroidView
             (view.headlineView as TextView).text = ad.headline
             (view.bodyView as TextView).apply { text = ad.body; visibility = if (ad.body.isNullOrBlank()) View.GONE else View.VISIBLE }

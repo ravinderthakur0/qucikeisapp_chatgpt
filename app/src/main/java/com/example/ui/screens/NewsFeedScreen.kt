@@ -374,7 +374,10 @@ fun NewsFeedScreen(
                                     if (ad != null) {
                                         if (ads.size >= 2) {
                                             val oldest = ads.keys.minByOrNull { key -> clusters.indexOfFirst { it.clusterId == key } }
-                                            ads.remove(oldest)?.destroy()
+                                            if (oldest != null) {
+                                                ads.remove(oldest)?.destroy()
+                                                attempted.remove(oldest)
+                                            }
                                         }
                                         ads[nearSlot] = ad
                                     }
@@ -402,7 +405,7 @@ fun NewsFeedScreen(
                                 ) { page ->
                                     val item = items.getOrNull(page) ?: return@VerticalPager
                                     if (item is NewsFeedItem.Advertisement) {
-                                        NativeAdvertisementCard(item.ad, darkCardTheme)
+                                        NativeAdvertisementCard(item.ad, darkCardTheme, Modifier.testTag("news_native_ad"))
                                         return@VerticalPager
                                     }
                                     if (item is NewsFeedItem.Sponsored) {
