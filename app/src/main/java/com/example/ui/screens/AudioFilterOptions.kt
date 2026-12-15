@@ -1,21 +1,19 @@
 package com.example.ui.screens
 
-import android.icu.util.Region
 import android.icu.util.ULocale
 import java.util.Locale
 
 internal val audioCountryGroups by lazy {
-    val continents = linkedMapOf("019" to "North America", "142" to "Asia", "150" to "Europe",
-        "002" to "Africa", "005" to "South America", "009" to "Oceania")
-    val grouped = Locale.getISOCountries().groupBy { code ->
-        val region = runCatching { Region.getInstance(code) }.getOrNull()
-        val continent = region?.getContainingRegion(Region.RegionType.CONTINENT)?.toString()
-        val subcontinent = region?.getContainingRegion(Region.RegionType.SUBCONTINENT)?.toString()
-        continents[if (subcontinent == "005") "005" else continent]
-    }
-    continents.values.associateWith { group ->
-        grouped[group].orEmpty().sortedBy(::audioCountryLabel)
-    }
+    // Unicode CLDR 48 territory containment, with the Americas split into two groups.
+    val isoCountries = Locale.getISOCountries().toSet()
+    linkedMapOf(
+        "North America" to "AG AI AW BB BL BM BQ BS BZ CA CR CU CW DM DO GD GL GP GT HN HT JM KN KY LC MF MQ MS MX NI PA PM PR SV SX TC TT US VC VG VI",
+        "Asia" to "AE AF AM AZ BD BH BN BT CN CY GE HK ID IL IN IQ IR JO JP KG KH KP KR KW KZ LA LB LK MM MN MO MV MY NP OM PH PK PS QA SA SG SY TH TJ TL TM TR TW UZ VN YE",
+        "Europe" to "AD AL AT AX BA BE BG BY CH CQ CZ DE DK EE ES FI FO FR GB GG GI GR HR HU IE IM IS IT JE LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS RU SE SI SJ SK SM UA VA XK",
+        "Africa" to "AO BF BI BJ BW CD CF CG CI CM CV DJ DZ EA EG EH ER ET GA GH GM GN GQ GW IC IO KE KM LR LS LY MA MG ML MR MU MW MZ NA NE NG RE RW SC SD SH SL SN SO SS ST SZ TD TF TG TN TZ UG YT ZA ZM ZW",
+        "South America" to "AR BO BR BV CL CO EC FK GF GS GY PE PY SR UY VE",
+        "Oceania" to "AC AQ AS AU CC CK CP CX DG FJ FM GU HM KI MH MP NC NF NR NU NZ PF PG PN PW SB TA TK TO TV UM VU WF WS"
+    ).mapValues { (_, countries) -> countries.split(' ').filter { it in isoCountries }.sortedBy(::audioCountryLabel) }
 }
 
 internal fun audioCountryLabel(code: String): String =

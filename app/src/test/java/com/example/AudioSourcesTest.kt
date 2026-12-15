@@ -3,12 +3,15 @@ package com.example
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.example.audio.audioRelevance
 import com.example.audio.builtInAudio
+import com.example.audio.loadPopularPodcasts
 import com.example.audio.parseBundledAudioJson
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -41,6 +44,27 @@ class AudioSourcesTest {
         org.junit.Assert.assertTrue(sources.any { it.briefing && it.country == "CA" && it.language == "en" })
         org.junit.Assert.assertTrue(sources.any { it.briefing && it.country == "IN" && it.language == "en" })
         org.junit.Assert.assertTrue(sources.any { it.language.substringBefore('-') == "pa" })
+    }
+
+    @Test
+    fun popularPodcastsAreSearchableOfflineByHostAliasAndMisspelling() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val text = context.assets.open("audio/catalogue-v1.json").bufferedReader().use { it.readText() }
+        val shows = loadPopularPodcasts(context, parseBundledAudioJson(text)).filterNot { it.briefing }
+        val expected = mapOf(
+            "Raj Shamanee" to "Figuring Out with Raj Shamani",
+            "Beer Biceps" to "The Ranveer Show",
+            "Ranvir Allahbadia" to "The Ranveer Show",
+            "Prakar" to "The Prakhar Gupta Xperience",
+            "Andrew Hubreman" to "Huberman Lab",
+            "Jay Shety" to "On Purpose with Jay Shetty",
+            "Joe Rogen" to "The Joe Rogan Experience",
+            "Lex Friedman" to "Lex Fridman Podcast"
+        )
+        expected.forEach { (query, title) ->
+            assertTrue("Expected $title for $query",
+                shows.any { it.title.startsWith(title) && audioRelevance(it, query) > 0 })
+        }
     }
 
     @Test

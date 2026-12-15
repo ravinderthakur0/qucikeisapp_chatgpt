@@ -145,5 +145,124 @@
     "https://minnesotareformer.com/feed/",
     "US",
     "US-MN"
+  ],
+  [
+    "global_bc",
+    "Global News — BC",
+    "https://globalnews.ca/bc/feed/",
+    "Canada",
+    "BC"
+  ],
+  [
+    "global_calgary",
+    "Global News — Calgary",
+    "https://globalnews.ca/calgary/feed/",
+    "Canada",
+    "AB"
+  ],
+  [
+    "global_edmonton",
+    "Global News — Edmonton",
+    "https://globalnews.ca/edmonton/feed/",
+    "Canada",
+    "AB"
+  ],
+  [
+    "global_halifax",
+    "Global News — Halifax",
+    "https://globalnews.ca/halifax/feed/",
+    "Canada",
+    "NS"
+  ],
+  [
+    "global_montreal",
+    "Global News — Montreal",
+    "https://globalnews.ca/montreal/feed/",
+    "Canada",
+    "QC"
+  ],
+  [
+    "global_new-brunswick",
+    "Global News — New Brunswick",
+    "https://globalnews.ca/new-brunswick/feed/",
+    "Canada",
+    "NB"
+  ],
+  [
+    "global_ottawa",
+    "Global News — Ottawa",
+    "https://globalnews.ca/ottawa/feed/",
+    "Canada",
+    "ON"
+  ],
+  [
+    "global_regina",
+    "Global News — Regina",
+    "https://globalnews.ca/regina/feed/",
+    "Canada",
+    "SK"
+  ],
+  [
+    "global_saskatoon",
+    "Global News — Saskatoon",
+    "https://globalnews.ca/saskatoon/feed/",
+    "Canada",
+    "SK"
+  ],
+  [
+    "global_toronto",
+    "Global News — Toronto",
+    "https://globalnews.ca/toronto/feed/",
+    "Canada",
+    "ON"
+  ],
+  [
+    "global_winnipeg",
+    "Global News — Winnipeg",
+    "https://globalnews.ca/winnipeg/feed/",
+    "Canada",
+    "MB"
+  ],
+  [
+    "global_world",
+    "Global News — World",
+    "https://globalnews.ca/world/feed/",
+    "World",
+    ""
+  ],
+  [
+    "global_politics",
+    "Global News — Politics",
+    "https://globalnews.ca/politics/feed/",
+    "Politics",
+    ""
+  ],
+  [
+    "global_money",
+    "Global News — Money",
+    "https://globalnews.ca/money/feed/",
+    "Finance",
+    ""
+  ],
+  [
+    "global_entertainment",
+    "Global News — Entertainment",
+    "https://globalnews.ca/entertainment/feed/",
+    "Culture",
+    ""
+  ],
+  [
+    "global_environment",
+    "Global News — Environment",
+    "https://globalnews.ca/environment/feed/",
+    "Climate",
+    ""
+  ],
+  [
+    "global_lifestyle",
+    "Global News — Lifestyle",
+    "https://globalnews.ca/lifestyle/feed/",
+    "Culture",
+    ""
   ]
 ]

@@ -154,6 +154,39 @@
       "feed": "https://anchor.fm/s/f5f50230/podcast/rss",
       "site": "https://podcasts.apple.com/in/podcast/desi-crime-hindi/id1772930286",
       "priority": 15
+    },
+    {
+      "title": "On Purpose with Jay Shetty",
+      "publisher": "iHeartPodcasts",
+      "language": "en",
+      "country": "US",
+      "category": "Health",
+      "keywords": "Jay Shetty Jay Shety On Purpose",
+      "feed": "https://feeds.megaphone.fm/on-purpose",
+      "site": "https://jayshetty.me/podcast/",
+      "priority": 4
+    },
+    {
+      "title": "The Diary of a CEO",
+      "publisher": "Steven Bartlett",
+      "language": "en",
+      "country": "GB",
+      "category": "Business",
+      "keywords": "Steven Bartlett Diary CEO",
+      "feed": "https://rss2.flightcast.com/xmsftuzjjykcmqwolaqn6mdn",
+      "site": "https://stevenbartlett.com/the-diary-of-a-ceo-podcast/",
+      "priority": 5
+    },
+    {
+      "title": "Modern Wisdom",
+      "publisher": "Chris Williamson",
+      "language": "en",
+      "country": "",
+      "category": "Culture",
+      "keywords": "Chris Williamson Modern Wisdom",
+      "feed": "https://feeds.megaphone.fm/modernwisdom",
+      "site": "https://chriswillx.com/podcast/",
+      "priority": 7
     }
   ]
 }
