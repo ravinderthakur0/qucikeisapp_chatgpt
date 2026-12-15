@@ -210,6 +210,7 @@ jobs:
 
   play-signing:
     name: Verify Play upload key and sign the validated bundle
+    environment: quickies-play-upload
     if: ${{ (inputs.check_play_upload_key || inputs.approved_play_upload_sha256) && github.ref == 'refs/heads/codex/play-release-preparation' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
