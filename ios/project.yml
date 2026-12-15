@@ -16,6 +16,8 @@ targets:
     platform: iOS
     sources:
       - path: Quickies
+      - path: ../functions/master-prompt.txt
+        buildPhase: resources
       - path: ../shared/content/daily.json
         buildPhase: resources
       - path: ../shared/content/weather-cities.json

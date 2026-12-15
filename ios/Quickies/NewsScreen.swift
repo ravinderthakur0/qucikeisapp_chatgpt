@@ -94,11 +94,27 @@ struct StoryCard: View {
     }
 
     private func openResearch(_ provider: String) {
-        let prompt = "Research this article. Explain the context, use independent sources, and distinguish verified facts from analysis.\n" +
-            story.title + "\n" + story.summary + "\n" + story.url.absoluteString
+        let file = Bundle.main.url(forResource: "master-prompt", withExtension: "txt")
+        let defaultPrompt = file.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+        let fields = [
+            "HEADLINE": story.title, "RSS_DESCRIPTION": story.summary, "PUBLISHER": story.publisher,
+            "CATEGORY": story.category, "URL": story.url.absoluteString, "AUTHOR": "Unknown",
+            "DATE": story.published?.formatted(date: .complete, time: .omitted) ?? "Unknown"
+        ]
+        let prompt = fields.reduce(defaultPrompt) { text, field in
+            text.replacingOccurrences(of: "[\(field.key)]", with: field.value)
+        }
         let base = ["ChatGPT": "https://chatgpt.com/", "Perplexity": "https://www.perplexity.ai/search", "Grok": "https://grok.com/"]
         guard let address = base[provider], var components = URLComponents(string: address) else { return }
-        components.queryItems = [.init(name: "q", value: prompt)]
+        if provider == "Grok" {
+            UIPasteboard.general.string = prompt
+        } else {
+            components.queryItems = [.init(name: "q", value: prompt)]
+            if (components.url?.absoluteString.count ?? 0) > 6000 {
+                UIPasteboard.general.string = prompt
+                components.queryItems = nil
+            }
+        }
         if let url = components.url { UIApplication.shared.open(url) }
     }
 }

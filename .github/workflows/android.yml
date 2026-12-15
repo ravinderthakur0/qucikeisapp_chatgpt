@@ -24,6 +24,11 @@ on:
         type: boolean
         default: false
 
+      test_final_android_run:
+        description: Install the signed final candidate from this Actions run and verify cold and warm deep links
+        type: string
+        default: ''
+
       build_google_demo_apk:
         description: Build one signed APK with Google's demo ads on the AdMob test branch
         type: boolean
@@ -44,7 +49,7 @@ permissions:
 jobs:
   build:
     name: Build and verify
-    if: ${{ !inputs.test_ios_simulator && (!inputs.test_google_demo_ads || inputs.build_google_demo_apk) && (!inputs.build_google_demo_apk || github.ref == 'refs/heads/codex/admob-demo-test' || github.ref == 'refs/heads/codex/quickies-final-upgrade') && !inputs.check_play_upload_key && !inputs.approved_play_upload_sha256 && (!inputs.prepare_play_bundle || github.ref == 'refs/heads/codex/play-release-preparation') }}
+    if: ${{ !inputs.test_final_android_run && !inputs.test_ios_simulator && (!inputs.test_google_demo_ads || inputs.build_google_demo_apk) && (!inputs.build_google_demo_apk || github.ref == 'refs/heads/codex/admob-demo-test' || github.ref == 'refs/heads/codex/quickies-final-upgrade') && !inputs.check_play_upload_key && !inputs.approved_play_upload_sha256 && (!inputs.prepare_play_bundle || github.ref == 'refs/heads/codex/play-release-preparation') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -316,9 +321,12 @@ jobs:
 
   demo-ad:
     name: Verify Google demo ad on Android
-    if: ${{ inputs.test_google_demo_ads && (github.ref == 'refs/heads/codex/play-release-preparation' || github.ref == 'refs/heads/codex/admob-demo-test') }}
+    if: ${{ (inputs.test_google_demo_ads && (github.ref == 'refs/heads/codex/play-release-preparation' || github.ref == 'refs/heads/codex/admob-demo-test')) || (inputs.test_final_android_run && github.ref == 'refs/heads/codex/quickies-final-upgrade') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 22
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -328,11 +336,23 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
+      - name: Prepare Android SDK
+        run: bash scripts/setup-android.sh
+      - name: Download the signed final candidate
+        if: ${{ inputs.test_final_android_run }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.test_final_android_run }}
+          name: Quickies-signed-APK
+          path: signed-candidate
       - name: Assemble debug app and demo-ad instrumentation
+        if: ${{ !inputs.test_final_android_run }}
         run: |
-          bash scripts/setup-android.sh
           ./gradlew --no-daemon --console=plain :app:assembleDebug :app:assembleDebugAndroidTest
-      - name: Run the Google demo ad and check the native card
+      - name: Verify the Android runtime
+        env:
+          TEST_FINAL_ANDROID_RUN: ${{ inputs.test_final_android_run }}
         run: |
           sudo chmod 666 /dev/kvm
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/.local/share/quickies-android-sdk}}"
@@ -370,6 +390,10 @@ jobs:
             exit 1
           fi
           adb shell input keyevent 82
+          if [[ -n "$TEST_FINAL_ANDROID_RUN" ]]; then
+            bash scripts/check-final-android.sh
+            exit
+          fi
           adb install app/build/outputs/apk/debug/app-debug.apk
           adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           package=com.aistudio.quickiesnews.krxvpz

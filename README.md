@@ -58,3 +58,24 @@ The RSS feeds tab and its Excel workbook now include both national catalogues an
 The app displays the saved regional name and emoji on the Local tab. Location uses Android's approximate permission. The manual fallback is available from Profile preferences.
 
 Production builds use the existing Quickies Google AdMob application and feed unit. Debug builds use Google test IDs. AdMob account approval and app-store review determine live serving. The portal sets the reading-card interval and can disable native placements.
+
+## Shared app and iOS
+
+See [AGENTS.md](AGENTS.md) for the feature-to-file map and cross-platform change checklist. Android keeps its existing platform integrations and consumes the JVM target in `shared`. The same Kotlin policies and offline Daily content are available to the iOS SwiftUI app. The iOS app reads the existing published Firebase configuration as a guest and keeps its own native media and persistence adapters.
+
+On a Mac with Xcode 26.4, JDK 21 and XcodeGen, run:
+
+```sh
+./gradlew :shared:jvmTest :shared:linkDebugFrameworkIosSimulatorArm64
+cd ios
+xcodegen generate
+open Quickies.xcodeproj
+```
+
+The simulator configuration uses Google's iOS demo identifiers. iOS production registration, signing, consent configuration and the Apple Associated Domains entitlement depend on the app’s eventual Apple team and production configuration. No separate Firebase project is necessary.
+
+## Quickies Daily and sharing
+
+History excerpts come from Wikimedia’s On This Day feed. Each row includes a link to the corresponding contributors and article. Vocabulary uses Princeton WordNet with the bundled licence. The Android weather adapter uses Environment and Climate Change Canada’s City Page Weather. CAD/USD is calculated from European Central Bank reference rates. TSX and S&P 500 values are omitted pending a compatible free redistribution licence.
+
+Android constructs stateless article links and prefers the existing cached article on receipt. The direct publisher link is included when it can be shared safely. The Firebase Hosting preview in `web-links/` is an isolated hosting target. Serving its association files on `quickies.online` requires an active DNS and hosting mapping. Substitute the real Apple team prefix before serving the Apple association file. Add public store links only once the listings resolve. No new Firestore collection is required for Daily or sharing.
