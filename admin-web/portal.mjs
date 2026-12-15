@@ -4,8 +4,8 @@ import {
   setPersistence, browserSessionPersistence,
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {
-  collection, doc, deleteDoc, getDoc, getDocs, getFirestore, limit, query,
-  runTransaction, serverTimestamp, setDoc, updateDoc,
+  collection, doc, deleteDoc, documentId, getDoc, getDocs, getFirestore, limit, orderBy, query,
+  runTransaction, serverTimestamp, setDoc, startAfter, updateDoc, where,
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import { categories, checkFeed, loadImage, publicHttps, regions, requiredText } from "./validation.mjs";
 import { countryForRegion, feedAreas, feedCategories, feedRegions, loadWorkbookLibrary, makeFeedWorkbook, mergeWorkbookFeeds, parseFeedWorkbook } from "./feed-workbook.mjs";
@@ -409,6 +409,9 @@ async function showSettings(ticket, prompts) {
 
 const audioCategories = ["All", "News", "Comedy", "Culture", "Business", "Sports", "Education", "Technology", "True Crime", "Health"];
 const audioSourcesRef = () => collection(db, "audio_sources");
+const audioSourcePageSize = 150;
+const maxAudioSourcePages = 100;
+const maxBlockedFeeds = 150;
 
 function canonicalFeed(raw) {
   const url = new URL(publicHttps(raw));
@@ -418,6 +421,44 @@ function canonicalFeed(raw) {
 async function sourceKey(url) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(url));
   return btoa(String.fromCharCode(...new Uint8Array(digest))).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+}
+
+async function loadAudioSourceEntries(ticket, kind) {
+  const entries = [];
+  let cursor;
+  for (let page = 0; page < maxAudioSourcePages; page++) {
+    const constraints = [where("kind", "==", kind), orderBy(documentId()), limit(audioSourcePageSize)];
+    if (cursor) constraints.push(startAfter(cursor));
+    const snapshot = await getDocs(query(audioSourcesRef(), ...constraints));
+    if (ticket !== view) return null;
+    entries.push(...snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id })));
+    if (snapshot.size < audioSourcePageSize) return entries;
+    cursor = snapshot.docs.at(-1);
+  }
+  throw new Error("The audio catalogue is too large to load safely. No partial list was displayed.");
+}
+
+async function changeAudioSourceBlocks(changes, operation) {
+  const updates = await Promise.all(changes.map(async ({ url, blocked }) => ({
+    key: await sourceKey(canonicalFeed(url)), blocked,
+  })));
+  const ref = configRef("audio_directory");
+  await runTransaction(db, async (transaction) => {
+    const previous = (await transaction.get(ref)).data() ?? {};
+    const before = new Set(previous.blocked ?? []);
+    const blocked = new Set(before);
+    for (const update of updates) {
+      if (update.blocked) blocked.add(update.key);
+      else blocked.delete(update.key);
+    }
+    if (blocked.size > maxBlockedFeeds) {
+      throw new Error("The blocked-feed list is full (150). Unblock an existing feed before disabling or removing another. Nothing was changed.");
+    }
+    await operation(transaction);
+    if (blocked.size !== before.size || [...blocked].some((key) => !before.has(key))) {
+      transaction.set(ref, { ...previous, blocked: [...blocked] });
+    }
+  });
 }
 async function probeAudio(raw) {
   let response;
@@ -461,7 +502,7 @@ async function audioProviderSettings(buttons) {
           if (blocked.has(blockedKey)) blocked.delete(blockedKey);
           else blocked.add(blockedKey);
         }
-        if (blocked.size > 150) throw new Error("The blocked-feed list is full.");
+        if (blocked.size > maxBlockedFeeds) throw new Error("The blocked-feed list is full.");
         transaction.set(ref, { ...previous, ...changes, blocked: [...blocked] });
       });
       form.elements.block.value = "";
@@ -473,8 +514,8 @@ async function audioProviderSettings(buttons) {
 }
 
 async function showAudioSources(ticket, kind) {
-  const snapshot = await getDocs(query(audioSourcesRef(), limit(250)));
-  const entries = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })).filter((item) => item.kind === kind);
+  const entries = await loadAudioSourceEntries(ticket, kind);
+  if (entries === null) return;
   const providers = await audioProviderSettings(kind === "podcasts" ? [["apple", "Apple Podcasts discovery"]] : []);
   if (ticket !== view) return;
   const categoryChoices = audioCategories.slice(1).map((name) => [name, name]);
@@ -507,7 +548,9 @@ async function showAudioSources(ticket, kind) {
       if (!/^([a-z]{2,3}(-[a-z0-9]{2,8})?)?$/.test(record.language) || !/^([A-Z]{2})?$/.test(record.country)) {
         throw new Error("Enter a valid language and country code or leave them blank.");
       }
-      await runTransaction(db, async (transaction) => {
+      const changes = [{ url, blocked: !record.enabled }];
+      if (item.id && item.id !== id) changes.unshift({ url: item.url, blocked: true });
+      await changeAudioSourceBlocks(changes, async (transaction) => {
         const target = doc(audioSourcesRef(), id);
         if (id !== item.id && (await transaction.get(target)).exists()) throw new Error("That feed is already listed.");
         transaction.set(target, record);
@@ -534,12 +577,17 @@ async function showAudioSources(ticket, kind) {
     buttons: () => [
       action("Edit", () => formFor(item)),
       action(item.enabled ? "Disable" : "Enable", async () => {
-        await updateDoc(doc(audioSourcesRef(), item.id), { enabled: !item.enabled });
+        const enabled = !item.enabled;
+        await changeAudioSourceBlocks([{ url: item.url, blocked: !enabled }], async (transaction) => {
+          transaction.update(doc(audioSourcesRef(), item.id), { enabled });
+        });
         await loadPanel();
       }),
       action("Remove", async () => {
         if (!confirm("Remove this audio source?")) return;
-        await deleteDoc(doc(audioSourcesRef(), item.id));
+        await changeAudioSourceBlocks([{ url: item.url, blocked: true }], async (transaction) => {
+          transaction.delete(doc(audioSourcesRef(), item.id));
+        });
         await loadPanel();
       }),
     ],

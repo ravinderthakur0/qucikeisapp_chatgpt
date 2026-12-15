@@ -78,6 +78,7 @@ import com.example.audio.latestBulletins
 import com.example.audio.matchesAudio
 import com.example.audio.podcastCategories
 import com.example.audio.publicAudioUrl
+import com.example.audio.sameAudioShow
 import com.example.data.radio.isoRadioCountry
 import com.example.data.radio.radioCountryName
 import com.example.radio.RadioPlaybackController
@@ -173,7 +174,7 @@ internal fun SpokenDirectoryScreen(
                         val preference = filter.copy(text = "")
                     val favorites = favoriteShows.filter { it.briefing }
                     val chosen = if (favorites.isNotEmpty()) favorites.filter { saved ->
-                        matchesAudio(known.firstOrNull { it.id == saved.id } ?: saved, preference)
+                        matchesAudio(known.firstOrNull { sameAudioShow(it, saved) } ?: saved, preference)
                     } else {
                         val preferredLanguage = language.ifBlank { Locale.getDefault().language }
                         known.filter { it.featured && matchesAudio(it, preference.copy(language = preferredLanguage)) }
@@ -204,7 +205,7 @@ internal fun SpokenDirectoryScreen(
                 }
                 val enriched = feed?.show ?: show
                 val latest = if (brief) latestBulletins(feed?.episodes.orEmpty(), System.currentTimeMillis()).firstOrNull() else null
-                AudioShowRow(enriched, favoriteShows.any { it.id == show.id || it.id == enriched.id }, latest,
+                AudioShowRow(enriched, favoriteShows.any { sameAudioShow(it, show) || sameAudioShow(it, enriched) }, latest,
                     onPlay = {
                         if (brief) {
                             playbackJob?.cancel()

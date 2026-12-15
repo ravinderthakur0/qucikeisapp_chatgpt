@@ -49,6 +49,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
@@ -62,6 +63,7 @@ class RadioPlaybackService : Service() {
     private var artworkJob: Job? = null
     private var artwork: Bitmap? = null
     private var requestedSpeed = 1f
+    private var playbackRequested = false
     private var resumeAfterFocus = false
     private val positions by lazy { getSharedPreferences("quickies_audio_positions", MODE_PRIVATE) }
     private val unplugged = object : BroadcastReceiver() {
@@ -96,15 +98,15 @@ class RadioPlaybackService : Service() {
         when (change) {
             AudioManager.AUDIOFOCUS_LOSS -> pausePlayback()
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                val wasPlaying = RadioPlaybackController.state.value.let { it.playing || it.buffering }
+                val wasPlaying = playbackRequested || resumeAfterFocus
                 pausePlayback()
                 resumeAfterFocus = wasPlaying
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                mediaPlayer?.setVolume(0.25f, 0.25f)
+                runCatching { mediaPlayer?.setVolume(0.25f, 0.25f) }
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
-                mediaPlayer?.setVolume(1.0f, 1.0f)
+                runCatching { mediaPlayer?.setVolume(1.0f, 1.0f) }
                 if (resumeAfterFocus) { resumeAfterFocus = false; playCurrent() }
             }
         }
@@ -258,7 +260,13 @@ class RadioPlaybackService : Service() {
     }
 
     private fun startStream(station: RadioStation, reconnecting: Boolean = false) {
-        if (!reconnecting) { reconnectAttempts = 0; resumeAfterFocus = false }
+        if (reconnecting) {
+            if (!playbackRequested || currentStation !== station) return
+        } else {
+            playbackRequested = true
+            reconnectAttempts = 0
+            resumeAfterFocus = false
+        }
         streamJob?.cancel()
         currentStation = station
         playId = Diagnostics.id()
@@ -284,9 +292,7 @@ class RadioPlaybackService : Service() {
 
         if (!requestAudioFocus()) {
             radioLog("startStream", "focus denied")
-            RadioPlaybackController.updateState {
-                it.copy(playing = false, buffering = false, errorMessage = "Unable to obtain audio focus.")
-            }
+            reportFocusDenied(station)
             return
         }
 
@@ -295,6 +301,7 @@ class RadioPlaybackService : Service() {
                 val candidates = station.streamCandidates()
                 val candidate = candidates.getOrNull(reconnectAttempts) ?: candidates.lastOrNull() ?: station.streamUrl
                 val url = resolveRadioStream(candidate, inspect = station.isManualRadioStation(), operationId = playId)
+                ensureActive()
                 prepareStream(station, url)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -305,6 +312,7 @@ class RadioPlaybackService : Service() {
     }
 
     private fun prepareStream(station: RadioStation, url: String) {
+        if (!playbackRequested || currentStation !== station) return
         val player = MediaPlayer()
         mediaPlayer = player
         try {
@@ -318,7 +326,7 @@ class RadioPlaybackService : Service() {
             radioLog("prepareStream", "preparing origin=${Diagnostics.url(url)}")
             player.setDataSource(url)
             player.setOnPreparedListener { prepared ->
-                if (prepared === mediaPlayer) {
+                if (prepared === mediaPlayer && playbackRequested) {
                     try {
                         streamTimeout?.cancel()
                         val track = currentSpoken
@@ -345,7 +353,7 @@ class RadioPlaybackService : Service() {
                 }
             }
             player.setOnCompletionListener { ended ->
-                if (ended === mediaPlayer) {
+                if (ended === mediaPlayer && playbackRequested) {
                     if (currentSpoken == null) handleUnavailableStream(station, java.io.EOFException("Audio stream ended"))
                     else {
                         currentSpoken?.takeIf { it.briefing }?.let {
@@ -360,7 +368,7 @@ class RadioPlaybackService : Service() {
                 true
             }
             player.setOnInfoListener { reporting, what, _ ->
-                if (reporting === mediaPlayer) {
+                if (reporting === mediaPlayer && playbackRequested) {
                     when (what) {
                         MediaPlayer.MEDIA_INFO_BUFFERING_START -> {
                             watchStreamTimeout(player, station)
@@ -392,7 +400,9 @@ class RadioPlaybackService : Service() {
         streamTimeout?.cancel()
         streamTimeout = playbackScope.launch {
             delay(22_000)
-            if (player === mediaPlayer) handleUnavailableStream(station, java.io.IOException("Audio stream timed out"))
+            if (player === mediaPlayer && playbackRequested) {
+                handleUnavailableStream(station, java.io.IOException("Audio stream timed out"))
+            }
         }
     }
 
@@ -411,9 +421,15 @@ class RadioPlaybackService : Service() {
     }
 
     private fun handleUnavailableStream(station: RadioStation, failure: Exception) {
+        if (currentStation !== station) return
         radioLog("handleUnavailableStream", "station=${station.stationUuid} durationMs=${SystemClock.elapsedRealtime() - connectStarted} reason=${failure.message}", failure, true)
         savePosition()
         releasePlayer()
+        if (!playbackRequested) {
+            RadioPlaybackController.updateState { it.copy(playing = false, buffering = false) }
+            updateNotification(station.name, isPlaying = false, buffering = false)
+            return
+        }
         abandonAudioFocus()
         if (currentSpoken?.briefing == true && advanceQueue(1)) return
         if (reconnectAttempts < maxOf(2, station.streamCandidates().lastIndex)) {
@@ -429,6 +445,7 @@ class RadioPlaybackService : Service() {
             return
         }
         Log.w(TAG, "Failed to initialize stream for ${station.name}", failure)
+        playbackRequested = false
         RadioPlaybackController.updateState {
             it.copy(activeStation = station, playing = false, buffering = false,
                 errorMessage = "Could not connect to ${station.name}. Stream may be offline.")
@@ -437,14 +454,15 @@ class RadioPlaybackService : Service() {
     }
 
     private fun pausePlayback() {
+        playbackRequested = false
         resumeAfterFocus = false
+        streamJob?.cancel()
         savePosition()
         positionUpdates?.cancel()
         streamTimeout?.cancel()
         radioLog("pausePlayback", "pause")
         val playback = RadioPlaybackController.state.value
         if (playback.buffering && !playback.playing) {
-            streamJob?.cancel()
             releasePlayer()
         }
         try {
@@ -459,14 +477,18 @@ class RadioPlaybackService : Service() {
     private fun resumePlayback() {
         radioLog("resumePlayback", "resume")
         val station = currentStation ?: return
-        if (!requestAudioFocus()) return
+        val player = mediaPlayer ?: return startStream(station)
+        playbackRequested = true
+        resumeAfterFocus = false
+        if (!requestAudioFocus()) {
+            reportFocusDenied(station)
+            return
+        }
         try {
-            mediaPlayer?.let { player ->
-                player.start()
-                if (currentSpoken != null) {
-                    player.playbackParams = player.playbackParams.setSpeed(requestedSpeed)
-                    trackPosition(player)
-                }
+            player.start()
+            if (currentSpoken != null) {
+                player.playbackParams = player.playbackParams.setSpeed(requestedSpeed)
+                trackPosition(player)
             }
             RadioPlaybackController.updateState { it.copy(playing = true, buffering = false, errorMessage = null) }
             updateNotification(station.name, isPlaying = true, buffering = false)
@@ -475,7 +497,18 @@ class RadioPlaybackService : Service() {
         }
     }
 
+    private fun reportFocusDenied(station: RadioStation) {
+        playbackRequested = false
+        resumeAfterFocus = false
+        RadioPlaybackController.updateState {
+            it.copy(playing = false, buffering = false, errorMessage = "Unable to obtain audio focus.")
+        }
+        updateNotification(station.name, isPlaying = false, buffering = false)
+    }
+
     private fun stopAndShutdown() {
+        playbackRequested = false
+        resumeAfterFocus = false
         radioLog("stopAndShutdown", "stop")
         savePosition()
         sleepTimer?.cancel()
@@ -664,6 +697,8 @@ class RadioPlaybackService : Service() {
     }
 
     override fun onDestroy() {
+        playbackRequested = false
+        resumeAfterFocus = false
         savePosition()
         unregisterReceiver(unplugged)
         session.release()

@@ -86,6 +86,7 @@ import com.example.audio.AudioShow
 import com.example.audio.SpokenTrack
 import com.example.audio.observeAudioSettings
 import com.example.audio.combineShows
+import com.example.audio.sameAudioShow
 import kotlinx.coroutines.launch
 import com.example.model.toRadioStation
 import com.example.radio.RadioPlaybackController
@@ -211,7 +212,7 @@ fun QuickiesAppShell(
     }
 
     fun toggleAudioFavorite(show: AudioShow) {
-        val existing = audioFavorites.indexOfFirst { it.id == show.id || (show.guid.isNotBlank() && show.guid == it.guid) }
+        val existing = audioFavorites.indexOfFirst { sameAudioShow(it, show) }
         audioFavorites = if (existing < 0) combineShows(audioFavorites + show)
             else audioFavorites.filterIndexed { index, _ -> index != existing }
         audioApp.audioFavorites.write(audioFavorites)
