@@ -220,7 +220,10 @@ jobs:
       - name: Run the Google demo ad and check the native card
         run: |
           sudo chmod 666 /dev/kvm
-          sdkmanager 'emulator' 'platform-tools' 'system-images;android-34;google_apis;x86_64'
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/.local/share/quickies-android-sdk}}"
+          cli="$sdk/cmdline-tools/latest/bin"
+          export PATH="$sdk/platform-tools:$sdk/emulator:$cli:$PATH"
+          sdkmanager --sdk_root="$sdk" 'emulator' 'platform-tools' 'system-images;android-34;google_apis;x86_64'
           echo no | avdmanager create avd --name quickies-ad --package 'system-images;android-34;google_apis;x86_64'
           emulator -avd quickies-ad -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/quickies-emulator.log" 2>&1 &
           trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
