@@ -25,8 +25,8 @@ struct QuickiesApp: App {
                         Toggle("Dark theme", isOn: $theme)
                         Picker("Local region", selection: $region) {
                             Text("Choose a region").tag("")
-                            ForEach(["AB","BC","MB","NB","NL","NS","NT","NU","ON","PE","QC","SK","YT"], id: \.self) { code in
-                                Text(code).tag(code)
+                            ForEach(IosDailyWeather.provinces.keys.sorted(), id: \.self) { code in
+                                Text(IosDailyWeather.provinces[code] ?? code).tag(code)
                             }
                         }
                         Section("Bookmarks") {

@@ -7,12 +7,17 @@ import com.example.model.Article
 import quickies.core.ArticleLink
 import java.net.URI
 
-private fun publicPublisherUrl(value: String): String? = runCatching {
+internal fun publicPublisherUrl(value: String): String? = runCatching {
     val url = URI(value)
     val labels = url.host?.lowercase()?.split('.').orEmpty()
     require(url.scheme in setOf("http", "https") && url.userInfo == null && url.port == -1)
     require(labels.size >= 2 && labels.last().length >= 2 && labels.last().all(Char::isLetter))
     require(labels.last() !in setOf("local", "internal", "localhost"))
+    val privateParameters = setOf("token", "access_token", "auth", "authorization", "signature", "key", "api_key", "api-key", "password", "session", "sessionid")
+    require(Uri.parse(value).queryParameterNames.none { name ->
+        val key = name.lowercase(java.util.Locale.ROOT)
+        key in privateParameters || key.startsWith("x-amz-") || key.startsWith("x-goog-")
+    })
     canonicalArticleUrl(value).takeIf { it.length in 1..1600 }
 }.getOrNull()
 

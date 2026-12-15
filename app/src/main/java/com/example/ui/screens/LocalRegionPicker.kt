@@ -173,22 +173,28 @@ private sealed interface RegionDetection {
 
 @Suppress("MissingPermission")
 private suspend fun detectRegion(context: Context): RegionDetection {
-    val manager = context.getSystemService(LocationManager::class.java) ?: return RegionDetection.Unavailable
-    if (!LocationManagerCompat.isLocationEnabled(manager) || !Geocoder.isPresent()) return RegionDetection.Unavailable
+    if (!Geocoder.isPresent()) return RegionDetection.Unavailable
+    val location = currentApproximateLocation(context) ?: return RegionDetection.Unavailable
+    val address = reverseGeocode(context, location) ?: return RegionDetection.Unavailable
+    val country = address.countryCode?.uppercase(Locale.ROOT) ?: return RegionDetection.Unavailable
+    if (country !in setOf("CA", "US")) return RegionDetection.OutsideCoverage
+    return NewsRegion.fromArea(country, address.adminArea)?.let { RegionDetection.Found(it) } ?: RegionDetection.Unavailable
+}
 
+@Suppress("MissingPermission")
+internal suspend fun currentApproximateLocation(context: Context): Location? {
+    if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return null
+    val manager = context.getSystemService(LocationManager::class.java) ?: return null
+    if (!LocationManagerCompat.isLocationEnabled(manager)) return null
     val providers = listOf("fused", LocationManager.NETWORK_PROVIDER).filter { it in manager.getProviders(true) }
     val now = SystemClock.elapsedRealtimeNanos()
     val cached = (providers + LocationManager.PASSIVE_PROVIDER)
         .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
         .filter { now - it.elapsedRealtimeNanos in 0..120_000_000_000L }
         .maxByOrNull { it.elapsedRealtimeNanos }
-    val location = cached ?: providers.firstNotNullOfOrNull { provider ->
+    return cached ?: providers.firstNotNullOfOrNull { provider ->
         withTimeoutOrNull(4_000) { currentRegionLocation(context, manager, provider) }
-    } ?: return RegionDetection.Unavailable
-    val address = reverseGeocode(context, location) ?: return RegionDetection.Unavailable
-    val country = address.countryCode?.uppercase(Locale.ROOT) ?: return RegionDetection.Unavailable
-    if (country !in setOf("CA", "US")) return RegionDetection.OutsideCoverage
-    return NewsRegion.fromArea(country, address.adminArea)?.let { RegionDetection.Found(it) } ?: RegionDetection.Unavailable
+    }
 }
 
 @Suppress("MissingPermission")
@@ -201,6 +207,8 @@ private suspend fun currentRegionLocation(context: Context, manager: LocationMan
                 if (continuation.isActive) continuation.resume(it)
             }
         } catch (_: IllegalArgumentException) {
+            if (continuation.isActive) continuation.resume(null)
+        } catch (_: SecurityException) {
             if (continuation.isActive) continuation.resume(null)
         }
     }

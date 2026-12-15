@@ -30,6 +30,7 @@ struct DailyCard: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text(date.formatted(date: .complete, time: .omitted)).font(.caption).foregroundStyle(.secondary)
                 Text(ReaderCore.shared.greeting(hour: Int32(calendar.component(.hour, from: date)))).font(.largeTitle)
+                DailyWeatherBlock(region: region)
                 Button(action: play) {
                     Label("Listen to today’s news", systemImage: "play.circle.fill").font(.headline)
                 }.tint(.red)

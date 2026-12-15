@@ -140,6 +140,10 @@ jobs:
           tests=()
           if [[ "$QUICKIES_GOOGLE_DEMO_ADS" == true ]]; then
             tests=(--tests com.example.BetaPoliciesTest --tests com.example.FeedRefreshTest --tests com.example.AudioDirectoryTest)
+            if [[ "$GITHUB_REF" == refs/heads/codex/quickies-final-upgrade ]]; then
+              tests+=(--tests com.example.DailyAndSharingTest)
+              ./gradlew --no-daemon --console=plain :shared:jvmTest
+            fi
           elif [[ "$FOCUSED_ANDROID_TEST" == true ]]; then
             tests=(--tests com.example.RadioAndTextRegressionTest --tests com.example.FeedRefreshTest --tests com.example.AudioDirectoryTest)
             if [[ "$GITHUB_REF" == refs/heads/codex/audio-catalogue-expansion-2026-12-14 ]]; then

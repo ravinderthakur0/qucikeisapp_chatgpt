@@ -45,7 +45,8 @@ final class NewsReader: ObservableObject {
         async let configured = backend.sources(region: region)
         let allowed = BundledResources.newsSources().filter { $0.region.isEmpty || $0.region == region }
         let remote = await configured
-        let enabled = (remote + allowed).reduce(into: [FeedSource]()) { list, source in
+        let disabled = Set(remote.filter { !$0.enabled }.map(\.url))
+        let enabled = (remote + allowed).filter { $0.enabled && !disabled.contains($0.url) }.reduce(into: [FeedSource]()) { list, source in
             if !list.contains(where: { $0.url == source.url }) { list.append(source) }
         }
         if let (ads, interval) = await editorial {

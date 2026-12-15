@@ -17,6 +17,7 @@ struct FeedSource {
     let url: URL
     let category: String
     let region: String
+    var enabled = true
 }
 
 enum BundledResources {

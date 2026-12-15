@@ -28,19 +28,7 @@ internal fun DailyWeatherSection(weather: DailyWeather, primary: Color, secondar
             if (temperature != null) Text("${temperature.roundToInt()}°C", color = primary, fontSize = 53.sp)
             weather.condition?.let { Text(it, color = primary, style = MaterialTheme.typography.titleMedium) }
         }
-        weather.icon?.let { icon ->
-            val symbol = when (icon) {
-                0, 1 -> "☀️"
-                2, 3 -> "🌤️"
-                4, 5, 6 -> "☁️"
-                in 7..14 -> "🌧️"
-                in 15..19 -> "❄️"
-                20, 21 -> "⛈️"
-                30, 31, 32 -> "🌙"
-                else -> ""
-            }
-            if (symbol.isNotEmpty()) Text(symbol, fontSize = 49.sp)
-        }
+        weather.icon?.let { WeatherGlassIcon(it) }
     }
     val highLow = listOfNotNull(weather.high?.let { "H ${it.roundToInt()}°" }, weather.low?.let { "L ${it.roundToInt()}°" })
     if (highLow.isNotEmpty()) Text(highLow.joinToString("   "), color = secondary)

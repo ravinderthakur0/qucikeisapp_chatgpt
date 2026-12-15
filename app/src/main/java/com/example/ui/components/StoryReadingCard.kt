@@ -304,8 +304,10 @@ fun shareArticle(context: Context, article: Article) {
             append("\n")
             append(it)
         }
-        append("\nOriginal: ")
-        append(article.originalUrl)
+        com.example.sharing.publicPublisherUrl(article.originalUrl)?.let {
+            append("\nOriginal: ")
+            append(it)
+        }
     }
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"

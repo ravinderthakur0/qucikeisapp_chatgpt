@@ -55,7 +55,7 @@ internal fun QuickiesDaily(
     var city by remember(region) { mutableStateOf(region?.let { data.city(it.key) }) }
     var choosingCity by remember { mutableStateOf(false) }
     val enabled = dailySections.filter(data::enabled)
-    val weather by produceState<DailyWeather?>(null, data, city, visible, "Weather" in enabled) {
+    val weather by produceState<DailyWeather?>(null, data, city, visible, now.hour, "Weather" in enabled) {
         val selection = city
         if (selection == null) value = null
         else if (visible && "Weather" in enabled) {
@@ -63,7 +63,7 @@ internal fun QuickiesDaily(
             value = data.weather(selection)
         }
     }
-    val rate by produceState<Pair<Double, String>?>(null, data, visible, "Market snapshot" in enabled) {
+    val rate by produceState<DailyRate?>(null, data, visible, now.toLocalDate(), "Market snapshot" in enabled) {
         if (visible && "Market snapshot" in enabled) value = data.cadUsd()
     }
     LaunchedEffect(visible) {
@@ -144,9 +144,18 @@ internal fun QuickiesDaily(
             }
 
             if ("Market snapshot" in enabled && rate != null) {
-                val (value, asOf) = rate!!
-                Text("CAD/USD  ${String.format(Locale.getDefault(), "%.4f", value)}", color = primary, fontWeight = FontWeight.SemiBold)
-                Text("Daily indicative rate · $asOf · Bank of Canada", color = secondary, style = MaterialTheme.typography.bodySmall)
+                val (value, asOf, change) = rate!!
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("CAD/USD  ${String.format(Locale.getDefault(), "%.4f", value)}", color = primary,
+                        fontWeight = FontWeight.SemiBold)
+                    change?.let {
+                        val trendColor = if (dark) {
+                            if (it > 0) Color(0xFF9FE2B5) else Color(0xFFFFA7AE)
+                        } else if (it > 0) Color(0xFF236B47) else Color(0xFFAC253E)
+                        Text(String.format(Locale.getDefault(), "%+.2f%%", it), color = if (it == 0.0) secondary else trendColor)
+                    }
+                }
+                Text("$asOf · ${quickies.core.DailyMarket.attribution}", color = secondary, style = MaterialTheme.typography.bodySmall)
                 SectionRule(secondary)
             }
 
@@ -223,18 +232,4 @@ internal fun DailySectionPreferences(onDismiss: () -> Unit) {
                 }
             }
         }, confirmButton = { TextButton(onDismiss) { Text("Done") } })
-}
-
-@Composable
-private fun DailyCityPicker(cities: List<ForecastCity>, onSelect: (ForecastCity) -> Unit, onDismiss: () -> Unit) {
-    var query by remember { mutableStateOf("") }
-    val shown = remember(cities, query) { cities.filter { it.name.contains(query.trim(), true) }.take(100) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Weather city") }, text = {
-        Column {
-            OutlinedTextField(query, { query = it }, label = { Text("Find a city") }, singleLine = true)
-            Column(Modifier.heightIn(max = 230.dp).verticalScroll(rememberScrollState())) {
-                shown.forEach { city -> TextButton({ onSelect(city) }) { Text(city.name) } }
-            }
-        }
-    }, confirmButton = { TextButton(onDismiss) { Text("Cancel") } })
 }

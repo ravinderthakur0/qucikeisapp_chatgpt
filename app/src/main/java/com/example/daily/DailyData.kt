@@ -87,15 +87,21 @@ internal class DailyData(private val context: Context) {
             hours.filter { it.time >= now }.take(4), rise?.en("sunrise")?.instant(), rise?.en("sunset")?.instant())
     }
 
-    suspend fun cadUsd(): Pair<Double, String>? = withContext(Dispatchers.IO) {
-        val result = cached("fx_cad", "https://www.bankofcanada.ca/valet/observations/FXUSDCAD/json?recent=1", TimeUnit.HOURS.toMillis(8))
-            ?.optJSONArray("observations")?.optJSONObject(0) ?: return@withContext null
-        val rate = result.optJSONObject("FXUSDCAD")?.optString("v")?.toDoubleOrNull()?.takeIf { it > 0 }
-            ?: return@withContext null
-        (1 / rate) to result.optString("d")
+    suspend fun cadUsd(): DailyRate? = withContext(Dispatchers.IO) {
+        val quotes = cached("fx_ecb_cad", quickies.core.DailyMarket.referenceUrl, TimeUnit.HOURS.toMillis(8), ::parseDailyRates)
+            ?.optJSONArray("quotes") ?: return@withContext null
+        val current = quotes.optJSONObject(0) ?: return@withContext null
+        val date = current.optString("date")
+        val age = runCatching { java.time.temporal.ChronoUnit.DAYS.between(LocalDate.parse(date), LocalDate.now()) }
+            .getOrDefault(99L)
+        if (age !in 0..10) return@withContext null
+        val value = current.optDouble("value")
+        val previous = quotes.optJSONObject(1)?.optDouble("value")
+        DailyRate(value, date, previous?.let { quickies.core.DailyMarket.change(value, it) })
     }
 
-    private fun cached(key: String, url: String, ttl: Long): JSONObject? {
+    private fun cached(key: String, url: String, ttl: Long,
+        parse: (String) -> JSONObject? = { JSONObject(it) }): JSONObject? {
         fun fromDisk() = prefs.getString(key, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
         val now = System.currentTimeMillis()
         if (now - prefs.getLong("${key}_attempt", 0L) < ttl) return fromDisk()
@@ -105,7 +111,7 @@ internal class DailyData(private val context: Context) {
                 if (!response.isSuccessful) return@use null
                 val source = response.body?.source() ?: return@use null
                 if (source.request(750_001)) return@use null
-                JSONObject(source.readUtf8()).also { prefs.edit().putString(key, it.toString()).apply() }
+                parse(source.readUtf8())?.also { prefs.edit().putString(key, it.toString()).apply() }
             }
         }.getOrNull() ?: fromDisk()
     }

@@ -28,11 +28,12 @@ struct PublicQuickiesConfig {
             let array = fields["sources"]?["arrayValue"] as? [String: [[String: Any]]]
             return (array?["values"] ?? []).compactMap { row in
                 guard let entry = row["mapValue"] as? [String: [String: [String: Any]]],
-                    let fields = entry["fields"], fields["enabled"]?["booleanValue"] as? Bool != false,
+                    let fields = entry["fields"],
                     let text = fields["url"]?["stringValue"] as? String, let url = URL(string: text),
                     url.scheme == "https", url.host?.contains(".") == true else { return nil }
                 return FeedSource(name: fields["publisher"]?["stringValue"] as? String ?? url.host ?? "",
-                                  url: url, category: fields["category"]?["stringValue"] as? String ?? "World", region: code)
+                                  url: url, category: fields["category"]?["stringValue"] as? String ?? "World", region: code,
+                                  enabled: fields["enabled"]?["booleanValue"] as? Bool ?? true)
             }
         }
     }

@@ -10,6 +10,11 @@ enum SharedLinks {
               parts.port == nil, host.contains("."),
               ![".local", ".internal", ".localhost"].contains(where: { host.hasSuffix($0) })
         else { return nil }
+        let restricted = ["token","access_token","auth","authorization","signature","key","api_key","api-key","password","session","sessionid"]
+        guard !((parts.queryItems ?? []).contains { item in
+            let key = item.name.lowercased()
+            return restricted.contains(key) || key.hasPrefix("x-amz-") || key.hasPrefix("x-goog-")
+        }) else { return nil }
         parts.scheme = scheme
         parts.host = host
         parts.fragment = nil
@@ -32,7 +37,7 @@ enum SharedLinks {
     }
 
     static func share(_ story: NewsStory) -> String {
-        guard let origin = canonical(story.url) else { return "\(story.title)\n\(story.publisher)\n\(story.url)" }
+        guard let origin = canonical(story.url) else { return "\(story.title)\n\(story.publisher)" }
         var link = URLComponents()
         link.scheme = "https"
         link.host = ArticleLink.shared.host
