@@ -108,7 +108,7 @@ class RadioPlaybackIntentTest {
 
         assertQuiet()
         assertFalse(player.isPlaying)
-        assertEquals(PlaybackState.STATE_PAUSED, field<MediaSession>("session").controller.playbackState?.state)
+        assertEquals(PlaybackState.STATE_PAUSED, publishedPlaybackState())
     }
 
     @Test
@@ -198,23 +198,24 @@ class RadioPlaybackIntentTest {
 
     @Test
     fun deniedFocusClearsBufferingAndPublishesAnOsErrorState() {
-        shadowOf(service.getSystemService(Context.AUDIO_SERVICE) as AudioManager)
-            .setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        val audioManager = shadowOf(service.getSystemService(Context.AUDIO_SERVICE) as AudioManager)
+        audioManager.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
 
         call("startStream", ClassParameter.from(RadioStation::class.java, station),
             ClassParameter.from(Boolean::class.javaPrimitiveType!!, false))
 
         assertQuiet()
         assertNotNull(RadioPlaybackController.state.value.errorMessage)
-        assertEquals(PlaybackState.STATE_ERROR, field<MediaSession>("session").controller.playbackState?.state)
+        assertEquals(PlaybackState.STATE_ERROR, publishedPlaybackState())
 
         playingPlayer()
         call("pausePlayback")
+        audioManager.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
         call("resumePlayback")
 
         assertQuiet()
         assertNotNull(RadioPlaybackController.state.value.errorMessage)
-        assertEquals(PlaybackState.STATE_ERROR, field<MediaSession>("session").controller.playbackState?.state)
+        assertEquals(PlaybackState.STATE_ERROR, publishedPlaybackState())
     }
 
     private fun playingPlayer(): MediaPlayer {
@@ -235,6 +236,10 @@ class RadioPlaybackIntentTest {
         RadioPlaybackController.updateState { it.copy(spoken = track, positionMs = 12_000, durationMs = 60_000) }
         return track
     }
+
+    // Robolectric does not propagate MediaSession updates to its shadow MediaController.
+    private fun publishedPlaybackState(): Int? =
+        ReflectionHelpers.getField<PlaybackState?>(field<MediaSession>("session"), "mPlaybackState")?.state
 
     private fun assertQuiet() {
         assertFalse(field<Boolean>("playbackRequested"))
