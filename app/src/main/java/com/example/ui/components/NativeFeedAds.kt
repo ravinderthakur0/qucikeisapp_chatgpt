@@ -3,6 +3,7 @@ package com.example.ui.components
 import android.app.Activity
 import android.content.Context
 import android.graphics.Typeface
+import android.os.SystemClock
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
@@ -16,12 +17,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.BuildConfig
 import com.example.data.rss.StoryCluster
+import com.example.diagnostics.DiagnosticChannel
+import com.example.diagnostics.Diagnostics
 import com.example.ui.theme.DarkReadingCardPalette
 import com.example.ui.theme.LightReadingCardPalette
 import com.google.android.gms.ads.AdListener
 import com.google.android.gms.ads.AdLoader
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.initialization.AdapterStatus
 import com.google.android.gms.ads.nativead.AdChoicesView
 import com.google.android.gms.ads.nativead.MediaView
 import com.google.android.gms.ads.nativead.NativeAd
@@ -52,21 +56,47 @@ sealed interface NewsFeedItem {
 internal fun adInsertionAnchors(storyKeys: List<String>, frequency: Int): List<String> =
     storyKeys.filterIndexed { index, _ -> (index + 1) % frequency.coerceIn(3, 30) == 0 && index + 1 < storyKeys.size }
 
+private fun adEvent(message: String, requestId: String = "-") {
+    Diagnostics.event(DiagnosticChannel.APP, "NativeFeedAds", message, requestId)
+}
+
 @Composable
 fun rememberAdConsent(enabled: Boolean): State<Boolean> {
     val activity = LocalContext.current as? Activity
     val allowed = remember(activity, enabled) { mutableStateOf(false) }
     LaunchedEffect(activity, enabled) {
-        if (activity == null || !enabled) return@LaunchedEffect
+        if (activity == null || !enabled) {
+            adEvent("Ads skipped enabled=$enabled hasActivity=${activity != null}")
+            return@LaunchedEffect
+        }
         val info = UserMessagingPlatform.getConsentInformation(activity)
+        var initializing = false
+        fun initializeIfAllowed(stage: String) {
+            val canRequest = info.canRequestAds()
+            adEvent("Consent stage=$stage status=${info.consentStatus} canRequest=$canRequest privacyOptions=${info.privacyOptionsRequirementStatus}")
+            if (!canRequest || initializing) return
+            initializing = true
+            adEvent("SDK initialization started")
+            MobileAds.initialize(activity) { status ->
+                val adapters = status.adapterStatusMap.values
+                adEvent("SDK initialized ready=${adapters.count { it.initializationState == AdapterStatus.State.READY }} total=${adapters.size}")
+                allowed.value = info.canRequestAds()
+            }
+        }
+        adEvent("Consent update requested")
         info.requestConsentInfoUpdate(
             activity, ConsentRequestParameters.Builder().build(),
             {
-                UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) {
-                    if (info.canRequestAds()) MobileAds.initialize(activity) { allowed.value = true }
+                adEvent("Consent update succeeded")
+                UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { error ->
+                    if (error != null) adEvent("Consent form failed code=${error.errorCode}")
+                    initializeIfAllowed("form_finished")
                 }
             },
-            { if (info.canRequestAds()) MobileAds.initialize(activity) { allowed.value = true } }
+            { error ->
+                adEvent("Consent update failed code=${error.errorCode}")
+                initializeIfAllowed("update_failed")
+            }
         )
     }
     return allowed
@@ -76,19 +106,35 @@ fun showAdPrivacyOptions(activity: Activity) {
     val info = UserMessagingPlatform.getConsentInformation(activity)
     if (info.privacyOptionsRequirementStatus ==
         com.google.android.ump.ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED) {
-        UserMessagingPlatform.showPrivacyOptionsForm(activity) {}
+        UserMessagingPlatform.showPrivacyOptionsForm(activity) { error ->
+            if (error != null) adEvent("Privacy options failed code=${error.errorCode}")
+            else adEvent("Privacy options completed canRequest=${info.canRequestAds()}")
+        }
     }
 }
 
 suspend fun loadNativeFeedAd(context: Context): NativeAd? = suspendCancellableCoroutine { continuation ->
     val adUnit = if (BuildConfig.DEBUG) "ca-app-pub-3940256099942544/2247696110"
         else "ca-app-pub-7539401624128726/4267008795"
+    val requestId = Diagnostics.id()
+    val started = SystemClock.elapsedRealtime()
+    continuation.invokeOnCancellation { adEvent("Request canceled", requestId) }
+    adEvent("Request started test=${BuildConfig.DEBUG}", requestId)
     AdLoader.Builder(context, adUnit)
         .forNativeAd { ad ->
-            if (!continuation.isActive || ad.mediaContent == null || ad.mediaContent?.hasVideoContent() == true || ad.headline.isNullOrBlank()) {
+            val rejected = when {
+                !continuation.isActive -> "canceled"
+                ad.mediaContent == null -> "missing_media"
+                ad.mediaContent?.hasVideoContent() == true -> "video_creative"
+                ad.headline.isNullOrBlank() -> "missing_headline"
+                else -> null
+            }
+            if (rejected != null) {
+                adEvent("Loaded creative discarded reason=$rejected", requestId)
                 ad.destroy()
                 if (continuation.isActive) continuation.resume(null)
             } else {
+                adEvent("Ad loaded elapsedMs=${SystemClock.elapsedRealtime() - started} adapter=${ad.responseInfo?.mediationAdapterClassName}", requestId)
                 continuation.resume(ad) { _, value, _ -> value.destroy() }
             }
         }
@@ -97,7 +143,12 @@ suspend fun loadNativeFeedAd(context: Context): NativeAd? = suspendCancellableCo
             .build())
         .withAdListener(object : AdListener() {
             override fun onAdFailedToLoad(error: com.google.android.gms.ads.LoadAdError) {
+                adEvent("Ad load failed code=${error.code} domain=${error.domain} adapterResponses=${error.responseInfo?.adapterResponses?.size ?: 0} elapsedMs=${SystemClock.elapsedRealtime() - started}", requestId)
                 if (continuation.isActive) continuation.resume(null)
+            }
+
+            override fun onAdImpression() {
+                adEvent("Impression recorded", requestId)
             }
         })
         .build().loadAd(AdRequest.Builder().build())
@@ -157,12 +208,15 @@ fun NativeAdvertisementCard(ad: NativeAd, dark: Boolean, modifier: Modifier = Mo
             view
         },
         update = { view ->
+            if (view.tag === ad) return@AndroidView
             (view.headlineView as TextView).text = ad.headline
             (view.bodyView as TextView).apply { text = ad.body; visibility = if (ad.body.isNullOrBlank()) View.GONE else View.VISIBLE }
             (view.advertiserView as TextView).apply { text = ad.advertiser; visibility = if (ad.advertiser.isNullOrBlank()) View.GONE else View.VISIBLE }
             (view.callToActionView as Button).apply { text = ad.callToAction; visibility = if (ad.callToAction.isNullOrBlank()) View.GONE else View.VISIBLE }
             ad.mediaContent?.let { view.mediaView?.setMediaContent(it) }
             view.setNativeAd(ad)
+            view.tag = ad
+            adEvent("Native ad card bound media=${ad.mediaContent != null} cta=${!ad.callToAction.isNullOrBlank()}")
         }
     )
 }

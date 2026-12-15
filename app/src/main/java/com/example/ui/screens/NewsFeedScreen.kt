@@ -56,6 +56,7 @@ import coil.imageLoader
 import coil.request.SuccessResult
 import coil.request.ErrorResult
 import com.example.ui.components.storyPhotoRequest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -364,7 +365,12 @@ fun NewsFeedScreen(
                             }
                             LaunchedEffect(adEnabled, nearSlot, topicPage == horizontalPagerState.settledPage) {
                                 if (adEnabled && nearSlot != null && nearSlot !in sponsoredSlots && topicPage == horizontalPagerState.settledPage && attempted.add(nearSlot)) {
-                                    val ad = loadNativeFeedAd(context)
+                                    val ad = try {
+                                        loadNativeFeedAd(context)
+                                    } catch (canceled: CancellationException) {
+                                        attempted.remove(nearSlot)
+                                        throw canceled
+                                    }
                                     if (ad != null) {
                                         if (ads.size >= 2) {
                                             val oldest = ads.keys.minByOrNull { key -> clusters.indexOfFirst { it.clusterId == key } }

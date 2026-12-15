@@ -9,6 +9,10 @@ on:
         description: Run focused Android checks on the Quickies test branch
         type: boolean
         default: false
+      prepare_play_bundle:
+        description: Validate a Google Play bundle without uploading it to Google Play
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -16,6 +20,7 @@ permissions:
 jobs:
   build:
     name: Build and verify
+    if: ${{ !inputs.prepare_play_bundle || github.ref == 'refs/heads/codex/play-release-preparation' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -40,7 +45,7 @@ jobs:
         run: |
           if [[ -z "$FIREBASE_ANDROID_CONFIG_B64" ]]; then
             case "$GITHUB_REF" in
-              refs/heads/main|refs/heads/quickies-production-upgrade)
+              refs/heads/main|refs/heads/quickies-production-upgrade|refs/heads/codex/play-release-preparation)
                 echo "::error::The production build needs FIREBASE_ANDROID_CONFIG_B64"
                 exit 1
                 ;;
@@ -59,7 +64,48 @@ jobs:
           fi
       - name: Verify checkout matches this run
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Build and validate the Play bundle
+        if: ${{ inputs.prepare_play_bundle }}
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
+          QUICKIES_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          ./gradlew --no-daemon --console=plain :app:bundleRelease :app:testDebugUnitTest --tests com.example.BetaPoliciesTest
+          bundle=app/build/outputs/bundle/release/app-release.aab
+          tool="$RUNNER_TEMP/bundletool.jar"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$tool"
+          printf '%s  %s\n' a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29 "$tool" | sha256sum -c -
+          java -jar "$tool" validate --bundle="$bundle"
+          java -jar "$tool" dump manifest --bundle="$bundle" > "$RUNNER_TEMP/play-manifest.xml"
+          python3 - "$bundle" <<'PY_CHECK'
+          import os, sys, xml.etree.ElementTree as ET, zipfile
+          manifest = ET.parse(os.path.join(os.environ["RUNNER_TEMP"], "play-manifest.xml")).getroot()
+          android = "{http://schemas.android.com/apk/res/android}"
+          assert manifest.get("package") == "com.aistudio.quickiesnews.krxvpz"
+          assert manifest.get(android + "versionCode") == str(10000 + int(os.environ["GITHUB_RUN_NUMBER"]))
+          assert int(manifest.find("uses-sdk").get(android + "targetSdkVersion")) >= 36
+          app = manifest.find("application")
+          assert app.get(android + "debuggable") != "true"
+          metadata = {item.get(android + "name"): item.get(android + "value") for item in app.findall("meta-data")}
+          assert metadata["com.google.android.gms.ads.APPLICATION_ID"] == "ca-app-pub-7539401624128726~5849056926"
+          with zipfile.ZipFile(sys.argv[1]) as bundle:
+              resources = bundle.read("base/resources.pb")
+              assert b"quickiesnewsapp" in resources
+              assert b"ai-studio-android-quickies-bfc94563-431e-4789-b1a4-e04417eac82a" in resources
+              assert not any(name.startswith("META-INF/") and name.endswith((".RSA", ".DSA", ".EC")) for name in bundle.namelist())
+          print("Verified release package, version, SDK target, AdMob ID and Firebase resources.")
+          PY_CHECK
+      - name: Retain the validated unsigned Play bundle
+        if: ${{ inputs.prepare_play_bundle }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Quickies-Play-bundle-unsigned
+          path: app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 7
       - name: Build APK and run Android tests
+        if: ${{ !inputs.prepare_play_bundle }}
         env:
           JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
           QUICKIES_VERSION_CODE: ${{ github.run_number }}
@@ -76,6 +122,7 @@ jobs:
           fi
           ./gradlew --no-daemon --console=plain :app:assembleRelease :app:testDebugUnitTest "${tests[@]}"
       - name: Verify packaged Android source and remove retired inference
+        if: ${{ !inputs.prepare_play_bundle }}
         run: |
           python3 - <<'PY'
           import os
@@ -90,12 +137,12 @@ jobs:
                   assert not any(forbidden in data for data in dex), forbidden
           PY
       - name: Verify web admin syntax
-        if: ${{ !(inputs.focused_android_test && (github.ref == 'refs/heads/quickies-profile-feed-radio' || github.ref == 'refs/heads/codex/audio-catalogue-expansion-2026-12-14')) }}
+        if: ${{ !inputs.prepare_play_bundle && !(inputs.focused_android_test && (github.ref == 'refs/heads/quickies-profile-feed-radio' || github.ref == 'refs/heads/codex/audio-catalogue-expansion-2026-12-14')) }}
         run: |
           node --check admin-web/portal.mjs
           node --check admin-web/validation.mjs
       - name: Verify backend policy and Firestore rules
-        if: ${{ !(inputs.focused_android_test && (github.ref == 'refs/heads/quickies-profile-feed-radio' || github.ref == 'refs/heads/codex/audio-catalogue-expansion-2026-12-14')) }}
+        if: ${{ !inputs.prepare_play_bundle && !(inputs.focused_android_test && (github.ref == 'refs/heads/quickies-profile-feed-radio' || github.ref == 'refs/heads/codex/audio-catalogue-expansion-2026-12-14')) }}
         run: |
           mkdir -p verification
           npm ci --ignore-scripts --no-audit --no-fund
@@ -103,7 +150,7 @@ jobs:
           npm run test:rules | tee verification/firestore-rules.txt
           node --test scripts/feed-workbook.test.mjs | tee verification/rss-workbook.tap
       - name: Verify audio source access rules
-        if: ${{ inputs.focused_android_test && (github.ref == 'refs/heads/quickies-profile-feed-radio' || github.ref == 'refs/heads/codex/audio-catalogue-expansion-2026-12-14') }}
+        if: ${{ !inputs.prepare_play_bundle && inputs.focused_android_test && (github.ref == 'refs/heads/quickies-profile-feed-radio' || github.ref == 'refs/heads/codex/audio-catalogue-expansion-2026-12-14') }}
         run: |
           node --check admin-web/portal.mjs
           node --check admin-web/validation.mjs
@@ -114,6 +161,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npx firebase emulators:exec --only firestore --project demo-quickies-beta 'node --test --test-name-pattern="Audio source rules|RSS catalogue" firestore.test.js'
       - name: Collect build verification
+        if: ${{ !inputs.prepare_play_bundle }}
         env:
           FOCUSED_ANDROID_TEST: ${{ inputs.focused_android_test && (github.ref == 'refs/heads/quickies-profile-feed-radio' || github.ref == 'refs/heads/codex/audio-catalogue-expansion-2026-12-14') }}
         run: |
@@ -135,6 +183,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Hand off unsigned APK and verification
+        if: ${{ !inputs.prepare_play_bundle }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: android-build
