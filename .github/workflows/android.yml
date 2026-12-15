@@ -14,13 +14,18 @@ on:
         type: boolean
         default: false
 
+      test_google_demo_ads:
+        description: Run the native demo ad test on a Google APIs emulator
+        type: boolean
+        default: false
+
 permissions:
   contents: read
 
 jobs:
   build:
     name: Build and verify
-    if: ${{ !inputs.prepare_play_bundle || github.ref == 'refs/heads/codex/play-release-preparation' }}
+    if: ${{ !inputs.test_google_demo_ads && (!inputs.prepare_play_bundle || github.ref == 'refs/heads/codex/play-release-preparation') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -193,6 +198,42 @@ jobs:
             verification/
           if-no-files-found: error
           retention-days: 1
+
+  demo-ad:
+    name: Verify Google demo ad on Android
+    if: ${{ inputs.test_google_demo_ads && github.ref == 'refs/heads/codex/play-release-preparation' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Assemble debug app and demo-ad instrumentation
+        run: |
+          bash scripts/setup-android.sh
+          ./gradlew --no-daemon --console=plain :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Run the Google demo ad and check the native card
+        run: |
+          sudo chmod 666 /dev/kvm
+          sdkmanager 'emulator' 'platform-tools' 'system-images;android-34;google_apis;x86_64'
+          echo no | avdmanager create avd --name quickies-ad --package 'system-images;android-34;google_apis;x86_64'
+          emulator -avd quickies-ad -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/quickies-emulator.log" 2>&1 &
+          trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
+          timeout 240 bash -c 'adb wait-for-device; until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 4; done'
+          adb shell input keyevent 82
+          adb install app/build/outputs/apk/debug/app-debug.apk
+          adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          package=com.aistudio.quickiesnews.krxvpz
+          adb shell am instrument -w -e class com.example.NativeFeedAdSmokeTest \
+            "$package.test/androidx.test.runner.AndroidJUnitRunner" | tee "$RUNNER_TEMP/quickies-ad-test.txt"
+          adb shell "run-as $package sh -c 'cat no_backup/developer-diagnostics/APP.0.txt'" \
+            | grep 'NativeFeedAds' || true
+          grep -F 'OK (1 test)' "$RUNNER_TEMP/quickies-ad-test.txt"
 
   sign:
     name: Sign and verify APK
