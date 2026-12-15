@@ -321,7 +321,7 @@ jobs:
 
   demo-ad:
     name: Verify Google demo ad on Android
-    if: ${{ (inputs.test_google_demo_ads && (github.ref == 'refs/heads/codex/play-release-preparation' || github.ref == 'refs/heads/codex/admob-demo-test')) || (inputs.test_final_android_run && github.ref == 'refs/heads/codex/quickies-final-upgrade') }}
+    if: ${{ (inputs.test_google_demo_ads && (github.ref == 'refs/heads/codex/play-release-preparation' || github.ref == 'refs/heads/codex/admob-demo-test' || github.ref == 'refs/heads/codex/quickies-final-upgrade')) || (inputs.test_final_android_run && github.ref == 'refs/heads/codex/quickies-final-upgrade') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 22
     permissions:

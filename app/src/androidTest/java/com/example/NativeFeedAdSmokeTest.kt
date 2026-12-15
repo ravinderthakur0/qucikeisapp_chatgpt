@@ -19,6 +19,8 @@ import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.data.rss.StoryCluster
+import com.example.diagnostics.DiagnosticChannel
+import com.example.diagnostics.Diagnostics
 import com.example.model.Article
 import com.example.model.UiState
 import com.example.ui.components.rememberAdConsent
@@ -27,6 +29,7 @@ import com.example.ui.theme.DarkReadingCardPalette
 import com.example.ui.theme.LightReadingCardPalette
 import com.example.ui.theme.QuickiesTheme
 import com.google.android.gms.ads.nativead.NativeAdView
+import kotlinx.coroutines.runBlocking
 import org.hamcrest.Matchers.instanceOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -69,8 +72,13 @@ class NativeFeedAdSmokeTest {
             }
         }
         val pager = compose.onNodeWithTag("news_vertical_pager")
+        // Leave the first story settled while Google's ad loads. A result arriving after the
+        // reader reaches the anchor must never insert a page in place of the visible card.
+        compose.waitUntil(timeoutMillis = 52_000) {
+            runBlocking { Diagnostics.read(DiagnosticChannel.APP).contains("NativeFeedAds Ad loaded") }
+        }
         pager.performScrollToIndex(2)
-        compose.waitUntil(timeoutMillis = 65_000) {
+        compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithTag("news_native_ad").fetchSemanticsNodes().isNotEmpty()
         }
         pager.performScrollToIndex(3)
