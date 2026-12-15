@@ -58,6 +58,7 @@ class RssFeedParser(
         .build()
 ) {
     private val imageChecks = LinkedHashMap<String, Boolean>(64, 0.75f, true)
+    private val imageClient = client.newBuilder().callTimeout(4, TimeUnit.SECONDS).build()
 
     suspend fun fetchAndParse(feedUrl: String, etag: String? = null, lastModified: String? = null, operationId: String = "-",
         knownImages: Set<String> = emptySet()): RssFetchResult = withContext(Dispatchers.IO) {
@@ -89,9 +90,10 @@ class RssFeedParser(
             }
             val parsed = parseXml(xmlBody)
             var retryPending = false
+            val imageDeadline = android.os.SystemClock.elapsedRealtime() + 8_000L
             val eligible = parsed.items.take(150).filter { item ->
                 val image = item.imageUrl ?: return@filter false
-                val checked = if (image in knownImages) true else checkImage(image)
+                val checked = if (image in knownImages) true else checkImage(image, imageDeadline)
                 if (checked == null) retryPending = true
                 checked == true
             }
@@ -103,12 +105,13 @@ class RssFeedParser(
         }
     }
 
-    private fun checkImage(url: String): Boolean? {
+    private fun checkImage(url: String, deadline: Long): Boolean? {
         synchronized(imageChecks) { imageChecks[url] }?.let { return it }
+        if (android.os.SystemClock.elapsedRealtime() >= deadline) return null
         val result = runCatching {
             val request = Request.Builder().url(url).header("Range", "bytes=0-98303")
                 .header("Accept", "image/*").build()
-            client.newCall(request).execute().use { response ->
+            imageClient.newCall(request).execute().use { response ->
                 if (response.code == 429 || response.code >= 500 || response.code == 403) return@use null
                 val source = response.body?.source()
                 if (!response.isSuccessful || source == null ||

@@ -362,7 +362,7 @@ class QuickiesRepository(
                 }
             }
         }?.apply()
-        if (!succeeded) { log("no sources succeeded"); return@withLock emptyList() }
+        if (!succeeded) { log("no sources succeeded"); return@withLock cached }
         localDb.withTransaction {
             cacheDao.expireArticles(cutoff)
             val keys = cacheDao.cachedArticleKeys()

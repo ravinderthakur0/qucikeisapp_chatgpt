@@ -38,6 +38,11 @@ class FeedRefreshTest {
                 <title>A new article from a publisher</title><link>https://example.com/story</link>
                 <description>A short description of a new report.</description><pubDate>$date</pubDate>
                 <enclosure url="https://example.com/story.jpg" type="image/jpeg" />
+                </item><item>
+                <title>An article without an image</title><link>https://example.com/missing</link><pubDate>$date</pubDate>
+                </item><item>
+                <title>An article with invalid image bytes</title><link>https://example.com/broken</link><pubDate>$date</pubDate>
+                <enclosure url="https://example.com/broken.jpg" type="image/jpeg" />
                 </item></channel></rss>
             """.trimIndent()
             val image = java.io.ByteArrayOutputStream().also { output ->
@@ -47,12 +52,15 @@ class FeedRefreshTest {
             val client = OkHttpClient.Builder().addInterceptor { chain ->
                 val request = chain.request()
                 val isImage = request.url.encodedPath.endsWith(".jpg")
-                val unavailable = request.url.host == "globalnews.ca"
+                val unavailable = request.url.host == "globalnews.ca" && request.url.encodedPath == "/canada/feed/"
                 Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
                     .code(if (unavailable) 503 else 200).message(if (unavailable) "Unavailable" else "OK")
                     .apply { if (isImage) header("Content-Type", "image/png") }
-                    .body(if (isImage) image.toResponseBody("image/png".toMediaType())
-                        else feed.toResponseBody("application/rss+xml".toMediaType())).build()
+                    .body(when (request.url.encodedPath) {
+                        "/broken.jpg" -> "invalid image".toResponseBody("image/png".toMediaType())
+                        "/story.jpg" -> image.toResponseBody("image/png".toMediaType())
+                        else -> feed.toResponseBody("application/rss+xml".toMediaType())
+                    }).build()
             }.build()
             val repository = QuickiesRepository(null, db, RssFeedParser(client))
             val first = mutableListOf<FeedRefreshProgress>()
