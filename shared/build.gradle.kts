@@ -14,8 +14,7 @@ kotlin {
             }
         }
     }
-}
-
-kotlin.sourceSets.commonTest.dependencies {
-    implementation(kotlin("test"))
+    sourceSets {
+        getByName("commonTest").dependencies { implementation(kotlin("test")) }
+    }
 }
