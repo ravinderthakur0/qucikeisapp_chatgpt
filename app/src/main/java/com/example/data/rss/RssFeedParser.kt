@@ -122,8 +122,8 @@ class RssFeedParser(
                 }
                 val bytes = buffer.readByteArray()
                 val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-                options.outWidth >= 120 && options.outHeight >= 80
+                runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) }.isSuccess &&
+                    options.outWidth >= 120 && options.outHeight >= 80
             }
         }.getOrNull()
         if (result != null) synchronized(imageChecks) {

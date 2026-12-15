@@ -20,12 +20,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class FeedRefreshTest {
     @Test
     fun progressCountsCompletedFeedsFailuresAndUniqueNewArticles() = runBlocking {
@@ -46,8 +48,8 @@ class FeedRefreshTest {
                 </item></channel></rss>
             """.trimIndent()
             val image = java.io.ByteArrayOutputStream().also { output ->
-                android.graphics.Bitmap.createBitmap(320, 180, android.graphics.Bitmap.Config.ARGB_8888)
-                    .compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output)
+                val bitmap = java.awt.image.BufferedImage(320, 180, java.awt.image.BufferedImage.TYPE_INT_RGB)
+                check(javax.imageio.ImageIO.write(bitmap, "png", output))
             }.toByteArray()
             val client = OkHttpClient.Builder().addInterceptor { chain ->
                 val request = chain.request()
