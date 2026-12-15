@@ -52,10 +52,16 @@ struct AudioScreen: View {
             }
         }
         .task(id: section + "|" + query) {
-            if section == "Radio" { radio = await AudioCatalogue.radio(query) }
-            else if section == "Podcasts", query.count > 2 {
+            if section == "Radio" {
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled else { return }
+                let stations = await AudioCatalogue.radio(query)
+                if !Task.isCancelled { radio = stations }
+            } else if section == "Podcasts", query.count > 2 {
                 try? await Task.sleep(for: .milliseconds(350))
-                if !Task.isCancelled { remote = await AudioCatalogue.discover(query) }
+                guard !Task.isCancelled else { return }
+                let discovered = await AudioCatalogue.discover(query)
+                if !Task.isCancelled { remote = discovered }
             } else { remote = [] }
         }
         .sheet(item: $selected) { source in

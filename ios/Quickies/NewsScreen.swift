@@ -4,6 +4,7 @@ import SwiftUI
 struct NewsScreen: View {
     @ObservedObject var reader: NewsReader
     let region: String
+    let briefingPlaying: Bool
     let playBriefing: () -> Void
     @State private var category = "My Feed"
     @State private var selected: NewsStory?
@@ -29,7 +30,7 @@ struct NewsScreen: View {
                 LazyVStack(spacing: 8) {
                     if category == "My Feed" {
                         DailyCard(local: region.isEmpty ? [] : reader.stories.filter { $0.region == region },
-                                  region: region, play: playBriefing, open: { selected = $0 }).id("daily")
+                                  region: region, playing: briefingPlaying, play: playBriefing, open: { selected = $0 }).id("daily")
                     }
                     if stories.isEmpty && category != "My Feed" {
                         if reader.loading { ProgressView().padding() }

@@ -35,3 +35,15 @@ enum BundledResources {
         }
     }
 }
+
+struct ReaderRegion: Identifiable {
+    let id: String
+    let label: String
+    let country: String
+
+    static let available: [ReaderRegion] = {
+        guard let data = BundledResources.read("reading-regions"),
+              let rows = try? JSONDecoder().decode([[String]].self, from: data) else { return [] }
+        return rows.filter { $0.count == 3 }.map { ReaderRegion(id: $0[0], label: $0[1], country: $0[2]) }
+    }()
+}

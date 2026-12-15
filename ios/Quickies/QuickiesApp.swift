@@ -7,6 +7,8 @@ struct QuickiesApp: App {
     @StateObject private var reader = NewsReader()
     @StateObject private var player = AudioPlayer()
     @State private var shared: NewsStory?
+    @State private var dailyTracks: Set<URL> = []
+    @State private var startingDaily = false
     @AppStorage("quickies_dark_theme") private var theme = false
     @AppStorage("quickies_region") private var region = ""
     @AppStorage("quickies_audio_favourites") private var audioFavourites = ""
@@ -15,7 +17,8 @@ struct QuickiesApp: App {
         WindowGroup {
             TabView {
                 NavigationStack {
-                    NewsScreen(reader: reader, region: region, playBriefing: playDaily)
+                    NewsScreen(reader: reader, region: region, briefingPlaying: player.isPlaying &&
+                               (player.track.map { dailyTracks.contains($0.id) } ?? false), playBriefing: playDaily)
                 }.tabItem { Label("News", systemImage: "newspaper") }
                 NavigationStack {
                     AudioScreen(player: player)
@@ -25,10 +28,11 @@ struct QuickiesApp: App {
                         Toggle("Dark theme", isOn: $theme)
                         Picker("Local region", selection: $region) {
                             Text("Choose a region").tag("")
-                            ForEach(IosDailyWeather.provinces.keys.sorted(), id: \.self) { code in
-                                Text(IosDailyWeather.provinces[code] ?? code).tag(code)
+                            ForEach(ReaderRegion.available) { region in
+                                Text(region.label).tag(region.id)
                             }
                         }
+                        DailyPreferences()
                         Section("Bookmarks") {
                             ForEach(reader.bookmarks) { story in Button(story.title) { shared = story } }
                         }
@@ -54,12 +58,16 @@ struct QuickiesApp: App {
     }
 
     private func playDaily() {
+        if let track = player.track, dailyTracks.contains(track.id) { player.toggle(); return }
+        guard !startingDaily else { return }
+        startingDaily = true
         Task {
+            defer { startingDaily = false }
             let language = Locale.current.language.languageCode?.identifier ?? "en"
-            let country = region.isEmpty ? Locale.current.region?.identifier ?? "" : "CA"
+            let country = ReaderRegion.available.first(where: { $0.id == region })?.country ?? Locale.current.region?.identifier ?? ""
             let favourites = Set(audioFavourites.split(separator: "\n").map(String.init))
             let list = await AudioCatalogue.latest(language: language, country: country, favourites: favourites)
-            if !list.isEmpty { player.start(list) }
+            if !list.isEmpty { dailyTracks = Set(list.map(\.id)); player.start(list) }
         }
     }
 }
