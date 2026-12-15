@@ -246,7 +246,7 @@ jobs:
   ios:
     name: Verify shared core and iOS Simulator
     if: ${{ inputs.test_ios_simulator && github.ref == 'refs/heads/codex/quickies-final-upgrade' }}
-    runs-on: macos-26
+    runs-on: macos-latest
     timeout-minutes: 24
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer

@@ -49,9 +49,10 @@ final class NewsReader: ObservableObject {
         let enabled = (remote + allowed).filter { $0.enabled && !disabled.contains($0.url) }.reduce(into: [FeedSource]()) { list, source in
             if !list.contains(where: { $0.url == source.url }) { list.append(source) }
         }
-        if let (ads, interval) = await editorial {
-            adsEnabled = ads
-            adFrequency = interval
+        let settings = await editorial
+        if let settings {
+            adsEnabled = settings.0
+            adFrequency = settings.1
         }
         var downloaded: [NewsStory] = []
         for offset in stride(from: 0, to: min(enabled.count, 45), by: 4) {
