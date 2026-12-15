@@ -64,11 +64,15 @@ jobs:
           JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
           QUICKIES_VERSION_CODE: ${{ github.run_number }}
           QUICKIES_DEVELOPER_DIAGNOSTICS: 'true'
-          FOCUSED_ANDROID_TEST: ${{ inputs.focused_android_test && github.ref == 'refs/heads/quickies-profile-feed-radio' }}
+          FOCUSED_ANDROID_TEST: ${{ inputs.focused_android_test && (github.ref == 'refs/heads/quickies-profile-feed-radio' || github.ref == 'refs/heads/codex/audio-catalogue-expansion-2026-12-14') }}
         run: |
           tests=()
           if [[ "$FOCUSED_ANDROID_TEST" == true ]]; then
             tests=(--tests com.example.RadioAndTextRegressionTest --tests com.example.FeedRefreshTest --tests com.example.AudioDirectoryTest)
+            if [[ "$GITHUB_REF" == refs/heads/codex/audio-catalogue-expansion-2026-12-14 ]]; then
+              tests+=(--tests com.example.AudioDirectoryStorageTest --tests com.example.AudioSettingsTest
+                --tests com.example.AudioSourcePaginationTest --tests com.example.AudioSourcesTest --tests com.example.RadioPlaybackIntentTest)
+            fi
           fi
           ./gradlew --no-daemon --console=plain :app:assembleRelease :app:testDebugUnitTest "${tests[@]}"
       - name: Verify packaged Android source and remove retired inference
@@ -86,12 +90,12 @@ jobs:
                   assert not any(forbidden in data for data in dex), forbidden
           PY
       - name: Verify web admin syntax
-        if: ${{ !(inputs.focused_android_test && github.ref == 'refs/heads/quickies-profile-feed-radio') }}
+        if: ${{ !(inputs.focused_android_test && (github.ref == 'refs/heads/quickies-profile-feed-radio' || github.ref == 'refs/heads/codex/audio-catalogue-expansion-2026-12-14')) }}
         run: |
           node --check admin-web/portal.mjs
           node --check admin-web/validation.mjs
       - name: Verify backend policy and Firestore rules
-        if: ${{ !(inputs.focused_android_test && github.ref == 'refs/heads/quickies-profile-feed-radio') }}
+        if: ${{ !(inputs.focused_android_test && (github.ref == 'refs/heads/quickies-profile-feed-radio' || github.ref == 'refs/heads/codex/audio-catalogue-expansion-2026-12-14')) }}
         run: |
           mkdir -p verification
           npm ci --ignore-scripts --no-audit --no-fund
@@ -99,15 +103,19 @@ jobs:
           npm run test:rules | tee verification/firestore-rules.txt
           node --test scripts/feed-workbook.test.mjs | tee verification/rss-workbook.tap
       - name: Verify audio source access rules
-        if: ${{ inputs.focused_android_test && github.ref == 'refs/heads/quickies-profile-feed-radio' }}
+        if: ${{ inputs.focused_android_test && (github.ref == 'refs/heads/quickies-profile-feed-radio' || github.ref == 'refs/heads/codex/audio-catalogue-expansion-2026-12-14') }}
         run: |
           node --check admin-web/portal.mjs
           node --check admin-web/validation.mjs
+          if [[ "$GITHUB_REF" == refs/heads/codex/audio-catalogue-expansion-2026-12-14 ]]; then
+            python3 scripts/build-audio-catalogue.py --check
+            node --test scripts/audio-admin.test.mjs
+          fi
           npm ci --ignore-scripts --no-audit --no-fund
           npx firebase emulators:exec --only firestore --project demo-quickies-beta 'node --test --test-name-pattern="Audio source rules" firestore.test.js'
       - name: Collect build verification
         env:
-          FOCUSED_ANDROID_TEST: ${{ inputs.focused_android_test && github.ref == 'refs/heads/quickies-profile-feed-radio' }}
+          FOCUSED_ANDROID_TEST: ${{ inputs.focused_android_test && (github.ref == 'refs/heads/quickies-profile-feed-radio' || github.ref == 'refs/heads/codex/audio-catalogue-expansion-2026-12-14') }}
         run: |
           mkdir -p verification/android
           cp app/build/test-results/testDebugUnitTest/TEST-*.xml verification/android/
@@ -142,7 +150,7 @@ jobs:
     needs: build
     if: >-
       github.ref == 'refs/heads/main' || github.ref == 'refs/heads/quickies-production-upgrade' ||
-      (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/quickies-intelligence-diagnostics' || github.ref == 'refs/heads/quickies-rollback-build' || github.ref == 'refs/heads/quickies-local-intelligence' || github.ref == 'refs/heads/quickies-profile-feed-radio'))
+      (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/quickies-intelligence-diagnostics' || github.ref == 'refs/heads/quickies-rollback-build' || github.ref == 'refs/heads/quickies-local-intelligence' || (github.ref == 'refs/heads/quickies-profile-feed-radio' || github.ref == 'refs/heads/codex/audio-catalogue-expansion-2026-12-14')))
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -167,7 +175,7 @@ jobs:
         env:
           APK_KEYSTORE_B64: ${{ secrets.APK_KEYSTORE_B64 }}
           APK_KEYSTORE_PASSWORD: ${{ secrets.APK_KEYSTORE_PASSWORD }}
-          APK_ONLY: ${{ inputs.focused_android_test && github.ref == 'refs/heads/quickies-profile-feed-radio' }}
+          APK_ONLY: ${{ inputs.focused_android_test && (github.ref == 'refs/heads/quickies-profile-feed-radio' || github.ref == 'refs/heads/codex/audio-catalogue-expansion-2026-12-14') }}
         run: bash scripts/sign-apk.sh
       - name: Upload signed APK and verification
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
