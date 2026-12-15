@@ -19,8 +19,12 @@ on:
         type: boolean
         default: false
 
-      play_upload_sha256:
-        description: Compare the CI keystore with this public Play upload certificate fingerprint
+      check_play_upload_key:
+        description: Verify the dedicated Play upload keystore and public certificate
+        type: boolean
+        default: false
+      approved_play_upload_sha256:
+        description: Sign the validated bundle using the SHA-256 shown in Play Console after reset approval
         type: string
         default: ''
 
@@ -30,7 +34,7 @@ permissions:
 jobs:
   build:
     name: Build and verify
-    if: ${{ !inputs.test_google_demo_ads && !inputs.play_upload_sha256 && (!inputs.prepare_play_bundle || github.ref == 'refs/heads/codex/play-release-preparation') }}
+    if: ${{ !inputs.test_google_demo_ads && !inputs.check_play_upload_key && !inputs.approved_play_upload_sha256 && (!inputs.prepare_play_bundle || github.ref == 'refs/heads/codex/play-release-preparation') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -204,71 +208,44 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  check-play-key:
-    name: Check CI keystore for the registered Play upload key
-    if: ${{ inputs.play_upload_sha256 && github.ref == 'refs/heads/codex/play-release-preparation' }}
+  play-signing:
+    name: Verify Play upload key and sign the validated bundle
+    if: ${{ (inputs.check_play_upload_key || inputs.approved_play_upload_sha256) && github.ref == 'refs/heads/codex/play-release-preparation' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     permissions:
       contents: read
       actions: read
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: '21'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: ${{ inputs.approved_play_upload_sha256 }}
         with:
           github-token: ${{ github.token }}
           run-id: 49579172399
           name: Quickies-Play-bundle-unsigned
           path: play-candidate
-      - name: Compare private-key entry certificates and sign on an exact match
-        id: check
+      - name: Verify the dedicated key and optionally sign the AAB
         env:
-          PLAY_UPLOAD_SHA256: ${{ inputs.play_upload_sha256 }}
-          APK_KEYSTORE_B64: ${{ secrets.APK_KEYSTORE_B64 }}
-          APK_KEYSTORE_PASSWORD: ${{ secrets.APK_KEYSTORE_PASSWORD }}
+          APPROVED_PLAY_UPLOAD_SHA256: ${{ inputs.approved_play_upload_sha256 }}
+          PLAY_UPLOAD_KEYSTORE_B64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_B64 }}
+          PLAY_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
         run: |
-          umask 077
-          [[ "$PLAY_UPLOAD_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]
-          scratch="$(mktemp -d)"
-          trap 'rm -rf -- "$scratch"' EXIT
-          printf '%s' "$APK_KEYSTORE_B64" | base64 --decode > "$scratch/ci-keystore"
-          unset APK_KEYSTORE_B64
-          keytool -J-Duser.language=en -J-Duser.country=US -list -v -keystore "$scratch/ci-keystore" \
-            -storepass:env APK_KEYSTORE_PASSWORD > "$scratch/certificates"
-          alias=$(python3 - "$scratch/certificates" <<'PY_KEY'
-          import os, re, sys
-          from pathlib import Path
-          expected = os.environ["PLAY_UPLOAD_SHA256"].lower()
-          entries = re.split(r"(?m)^Alias name: ", Path(sys.argv[1]).read_text())[1:]
-          private = [entry for entry in entries if re.search(r"(?m)^Entry type: PrivateKeyEntry$", entry)]
-          print(f"Checked {len(entries)} keystore entry certificates, including {len(private)} private-key entries.", file=sys.stderr)
-          assert entries, "No keystore entries could be inspected"
-          for entry in private:
-              leaf = re.search(r"(?m)^\s*SHA256:\s*([A-Fa-f0-9:]+)", entry)
-              if leaf and leaf.group(1).replace(":", "").lower() == expected:
-                  print(entry.splitlines()[0])
-                  break
-          PY_KEY
-          )
-          if [[ -z "$alias" ]]; then
-            echo 'The CI keystore contains no private-key entry matching the registered Play upload certificate.'
-            exit 0
+          if [[ -z "$APPROVED_PLAY_UPLOAD_SHA256" ]]; then
+            bash scripts/sign-play-bundle.sh
+          else
+            printf '%s  %s\n' d0c675ab2a257651372f030b184dfe3241fa9a8ced5658cc42c503db696f58b7 play-candidate/app-release.aab | sha256sum -c -
+            mkdir -p play-signed
+            bash scripts/sign-play-bundle.sh play-candidate/app-release.aab play-signed/Quickies-10048.aab
           fi
-          echo 'Found a matching private-key entry.'
-          printf '%s  %s\n' d0c675ab2a257651372f030b184dfe3241fa9a8ced5658cc42c503db696f58b7 play-candidate/app-release.aab | sha256sum -c -
-          mkdir -p play-signed
-          jarsigner -keystore "$scratch/ci-keystore" -storepass:env APK_KEYSTORE_PASSWORD \
-            -keypass:env APK_KEYSTORE_PASSWORD -signedjar play-signed/Quickies-10048.aab play-candidate/app-release.aab "$alias"
-          jarsigner -verify play-signed/Quickies-10048.aab
-          keytool -J-Duser.language=en -J-Duser.country=US -printcert -jarfile play-signed/Quickies-10048.aab \
-            | awk '/SHA256:/ {gsub(/:/,"",$2); print tolower($2); exit}' \
-            | grep -Fxi "${PLAY_UPLOAD_SHA256,,}" >/dev/null
-          echo 'signed=true' >> "$GITHUB_OUTPUT"
       - name: Retain the signed Play bundle
-        if: ${{ steps.check.outputs.signed == 'true' }}
+        if: ${{ inputs.approved_play_upload_sha256 }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Quickies-Play-bundle-signed
