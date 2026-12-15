@@ -7,6 +7,7 @@ import com.example.model.RadioStation
 import com.example.audio.AudioQueue
 import com.example.audio.SpokenTrack
 import com.example.audio.ArticleNarrator
+import com.example.data.radio.withVerifiedStationStream
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -62,7 +63,8 @@ object RadioPlaybackController {
         if (foreground) startServiceCompat(context, intent) else context.startService(intent)
     }
 
-    fun playStation(context: Context, station: RadioStation) {
+    fun playStation(context: Context, selected: RadioStation) {
+        val station = selected.withVerifiedStationStream()
         val current = _state.value
         if (current.activeStation?.stationUuid == station.stationUuid && (current.playing || current.buffering)) {
             togglePlayPause(context)

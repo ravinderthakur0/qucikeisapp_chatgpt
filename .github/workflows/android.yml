@@ -109,10 +109,10 @@ jobs:
           node --check admin-web/validation.mjs
           if [[ "$GITHUB_REF" == refs/heads/codex/audio-catalogue-expansion-2026-12-14 ]]; then
             python3 scripts/build-audio-catalogue.py --check
-            node --test scripts/audio-admin.test.mjs
+            node --test scripts/audio-admin.test.mjs scripts/feed-workbook.test.mjs
           fi
           npm ci --ignore-scripts --no-audit --no-fund
-          npx firebase emulators:exec --only firestore --project demo-quickies-beta 'node --test --test-name-pattern="Audio source rules" firestore.test.js'
+          npx firebase emulators:exec --only firestore --project demo-quickies-beta 'node --test --test-name-pattern="Audio source rules|RSS catalogue" firestore.test.js'
       - name: Collect build verification
         env:
           FOCUSED_ANDROID_TEST: ${{ inputs.focused_android_test && (github.ref == 'refs/heads/quickies-profile-feed-radio' || github.ref == 'refs/heads/codex/audio-catalogue-expansion-2026-12-14') }}

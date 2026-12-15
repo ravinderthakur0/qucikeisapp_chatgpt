@@ -116,6 +116,7 @@ import com.example.data.rss.FeedRefreshProgress
 import com.example.data.ai.defaultResearchInstructions
 import com.example.diagnostics.Diagnostics
 import androidx.compose.material.icons.outlined.Settings
+import com.example.model.NewsRegion
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.LaunchedEffect
@@ -130,7 +131,8 @@ private fun FeedCategoryEditor(
     order: List<String>,
     hidden: Set<String>,
     onToggle: (String) -> Unit,
-    onMove: (String, Int) -> Unit
+    onMove: (String, Int) -> Unit,
+    onRemoveRegion: (String) -> Unit
 ) {
     val move by rememberUpdatedState(onMove)
     Column {
@@ -140,6 +142,8 @@ private fun FeedCategoryEditor(
             order.forEachIndexed { index, category ->
                 key(category) {
                     val visible = category !in hidden
+                    val region = NewsRegion.fromTopic(category)
+                    val label = region?.tabLabel ?: category
                     var dragging by remember { mutableStateOf(false) }
                     Row(
                         Modifier.fillMaxWidth().height(48.dp)
@@ -174,14 +178,15 @@ private fun FeedCategoryEditor(
                         ) {
                             Icon(Icons.Outlined.DragHandle, "Reorder $category", tint = QuickiesChromeMuted)
                         }
-                        Text(category, Modifier.weight(1f), color = if (visible) QuickiesChromeOnPrimary else QuickiesChromeMuted)
+                        Text(label, Modifier.weight(1f), color = if (visible) QuickiesChromeOnPrimary else QuickiesChromeMuted)
                         IconButton(onClick = { onToggle(category) }) {
                             Icon(
                                 if (visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
-                                if (visible) "Hide $category" else "Show $category",
+                                if (visible) "Hide $label" else "Show $label",
                                 tint = if (visible) QuickiesChromeOnPrimary else QuickiesChromeMuted
                             )
                         }
+                        if (region != null) TextButton({ onRemoveRegion(category) }) { Text("Remove") }
                     }
                     if (index < order.lastIndex) SettingsDivider()
                 }
@@ -214,6 +219,8 @@ internal fun ProfileScreen(
     onResetPersonalization: () -> Unit,
     onToggleCategoryVisibility: (String) -> Unit,
     onMoveCategory: (String, Int) -> Unit,
+    onAddNewsRegion: () -> Unit,
+    onRemoveNewsRegion: (String) -> Unit,
     onToggleCardTheme: () -> Unit,
     feedRefresh: FeedRefreshProgress?,
     onRefreshFeed: () -> Unit,
@@ -390,7 +397,8 @@ internal fun ProfileScreen(
                 }
             }
             ProfilePage.CATEGORIES -> item {
-                FeedCategoryEditor(categoryOrder, hiddenCategories, onToggleCategoryVisibility, onMoveCategory)
+                TextButton(onAddNewsRegion) { Text("Add Local News Region") }
+                FeedCategoryEditor(categoryOrder, hiddenCategories, onToggleCategoryVisibility, onMoveCategory, onRemoveNewsRegion)
             }
             ProfilePage.DIAGNOSTICS -> item { DeveloperDiagnostics(showHeading = false) }
             ProfilePage.PROMPTS -> {

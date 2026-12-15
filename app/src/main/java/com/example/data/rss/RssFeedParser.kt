@@ -1,6 +1,7 @@
 package com.example.data.rss
 
 import android.net.Uri
+import android.graphics.BitmapFactory
 import android.util.Xml
 import androidx.core.text.HtmlCompat
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +38,8 @@ data class RssFetchResult(
     val items: List<ParsedRssItem>,
     val etag: String? = null,
     val lastModified: String? = null,
-    val unchanged: Boolean = false
+    val unchanged: Boolean = false,
+    val retryPending: Boolean = false
 )
 
 class RssFeedParser(
@@ -55,7 +57,10 @@ class RssFeedParser(
         .followRedirects(true)
         .build()
 ) {
-    suspend fun fetchAndParse(feedUrl: String, etag: String? = null, lastModified: String? = null, operationId: String = "-"): RssFetchResult = withContext(Dispatchers.IO) {
+    private val imageChecks = LinkedHashMap<String, Boolean>(64, 0.75f, true)
+
+    suspend fun fetchAndParse(feedUrl: String, etag: String? = null, lastModified: String? = null, operationId: String = "-",
+        knownImages: Set<String> = emptySet()): RssFetchResult = withContext(Dispatchers.IO) {
         val started = android.os.SystemClock.elapsedRealtime()
         val validatedUrl = validateSafeHttpUrl(feedUrl)
         val request = Request.Builder()
@@ -82,11 +87,47 @@ class RssFeedParser(
             if (xmlBody.isBlank()) {
                 throw IllegalStateException("Feed returned an empty response body.")
             }
-            val result = parseXml(xmlBody).copy(etag = response.header("ETag"), lastModified = response.header("Last-Modified"))
+            val parsed = parseXml(xmlBody)
+            var retryPending = false
+            val eligible = parsed.items.take(150).filter { item ->
+                val image = item.imageUrl ?: return@filter false
+                val checked = if (image in knownImages) true else checkImage(image)
+                if (checked == null) retryPending = true
+                checked == true
+            }
+            val result = parsed.copy(items = eligible, etag = response.header("ETag"),
+                lastModified = response.header("Last-Modified"), retryPending = retryPending)
             com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.APP, "RssFeedParser.parseXml",
                 "responseChars=${xmlBody.length} accepted=${result.items.size} durationMs=${android.os.SystemClock.elapsedRealtime() - started}", operationId)
             result
         }
+    }
+
+    private fun checkImage(url: String): Boolean? {
+        synchronized(imageChecks) { imageChecks[url] }?.let { return it }
+        val result = runCatching {
+            val request = Request.Builder().url(url).header("Range", "bytes=0-98303")
+                .header("Accept", "image/*").build()
+            client.newCall(request).execute().use { response ->
+                if (response.code == 429 || response.code >= 500 || response.code == 403) return@use null
+                val source = response.body?.source()
+                if (!response.isSuccessful || source == null ||
+                    response.header("Content-Type")?.startsWith("image/", true) != true) return@use false
+                val buffer = okio.Buffer()
+                while (buffer.size < 98_304L) {
+                    if (source.read(buffer, minOf(8192L, 98_304L - buffer.size)) < 0) break
+                }
+                val bytes = buffer.readByteArray()
+                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                options.outWidth >= 120 && options.outHeight >= 80
+            }
+        }.getOrNull()
+        if (result != null) synchronized(imageChecks) {
+            imageChecks[url] = result
+            if (imageChecks.size > 2048) imageChecks.remove(imageChecks.keys.first())
+        }
+        return result
     }
 
     fun validateSafeHttpUrl(rawUrl: String): String {
@@ -341,11 +382,14 @@ internal fun cleanArticleText(raw: String?): String {
         .replace(articleWhitespace, " ").trim()
 }
 
+private val placeholderPhoto = Regex("(?i)(?:^|[/_.-])(?:placeholder|noimage|no-image|default-image|spacer|tracking-pixel)(?:[/_.-]|$)")
+
 fun validPhotoUrl(rawUrl: String?): String? {
     val url = rawUrl?.trim()?.toHttpUrlOrNull() ?: return null
     return url.takeIf {
         it.username.isEmpty() && it.password.isEmpty() && it.host.contains('.') &&
-            it.host != "localhost" && !it.host.endsWith(".local") && !it.host.endsWith(".internal")
+            it.host != "localhost" && !it.host.endsWith(".local") && !it.host.endsWith(".internal") &&
+            !placeholderPhoto.containsMatchIn(it.encodedPath)
     }?.toString()
 }
 
@@ -355,7 +399,7 @@ fun canonicalArticleUrl(rawUrl: String): String {
     val host = uri.host?.lowercase(Locale.ROOT) ?: return ""
     if (scheme !in setOf("http", "https") || uri.userInfo != null) return ""
     val port = uri.port.takeUnless { it == -1 || (scheme == "https" && it == 443) || (scheme == "http" && it == 80) }
-    val tracking = setOf("fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid")
+    val tracking = setOf("fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid", "igshid", "srsltid", "vero_id", "_hsenc", "_hsmi", "twclid", "gbraid", "wbraid")
     val query = uri.rawQuery?.split('&')?.filterNot { field ->
         val name = runCatching { URLDecoder.decode(field.substringBefore('='), "UTF-8") }
             .getOrDefault(field.substringBefore('=')).lowercase(Locale.ROOT)
@@ -364,7 +408,7 @@ fun canonicalArticleUrl(rawUrl: String): String {
     return buildString {
         append(scheme).append("://").append(host)
         if (port != null) append(':').append(port)
-        append(uri.rawPath.ifEmpty { "/" })
+        append(uri.normalize().rawPath.ifEmpty { "/" })
         if (query != null) append('?').append(query)
     }
 }

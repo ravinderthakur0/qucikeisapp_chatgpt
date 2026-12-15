@@ -1,0 +1,149 @@
+[
+  [
+    "cbc_culture",
+    "CBC Arts and Entertainment",
+    "https://www.cbc.ca/webfeed/rss/rss-arts",
+    "Culture",
+    ""
+  ],
+  [
+    "cbc_world",
+    "CBC World",
+    "https://www.cbc.ca/webfeed/rss/rss-world",
+    "World",
+    ""
+  ],
+  [
+    "cbc_ns",
+    "CBC Nova Scotia",
+    "https://www.cbc.ca/webfeed/rss/rss-canada-novascotia",
+    "Canada",
+    "NS"
+  ],
+  [
+    "cbc_bc",
+    "CBC British Columbia",
+    "https://www.cbc.ca/webfeed/rss/rss-canada-britishcolumbia",
+    "Canada",
+    "BC"
+  ],
+  [
+    "cbc_north",
+    "CBC North",
+    "https://www.cbc.ca/webfeed/rss/rss-canada-north",
+    "Canada",
+    "NT"
+  ],
+  [
+    "cbc_pei",
+    "CBC Prince Edward Island",
+    "https://www.cbc.ca/webfeed/rss/rss-canada-pei",
+    "Canada",
+    "PE"
+  ],
+  [
+    "cbc_nl",
+    "CBC Newfoundland and Labrador",
+    "https://www.cbc.ca/webfeed/rss/rss-canada-newfoundland",
+    "Canada",
+    "NL"
+  ],
+  [
+    "nasa_news",
+    "NASA",
+    "https://www.nasa.gov/news-release/feed/",
+    "Tech",
+    ""
+  ],
+  [
+    "noaa_news",
+    "NOAA",
+    "https://www.noaa.gov/rss.xml",
+    "Climate",
+    ""
+  ],
+  [
+    "au_abc_world",
+    "ABC Australia",
+    "https://www.abc.net.au/news/feed/45910/rss.xml",
+    "World",
+    ""
+  ],
+  [
+    "propublica",
+    "ProPublica",
+    "https://www.propublica.org/feeds/propublica/main",
+    "Politics",
+    "US"
+  ],
+  [
+    "theconversation_au",
+    "The Conversation Australia",
+    "https://theconversation.com/au/articles.atom",
+    "World",
+    ""
+  ],
+  [
+    "theconversation_us",
+    "The Conversation US",
+    "https://theconversation.com/us/articles.atom",
+    "US",
+    "US"
+  ],
+  [
+    "theconversation_ca",
+    "The Conversation Canada",
+    "https://theconversation.com/ca/articles.atom",
+    "Canada",
+    ""
+  ],
+  [
+    "ars",
+    "Ars Technica",
+    "https://arstechnica.com/feed/",
+    "Tech",
+    ""
+  ],
+  [
+    "openclimate",
+    "Inside Climate News",
+    "https://insideclimatenews.org/feed/",
+    "Climate",
+    ""
+  ],
+  [
+    "calmatters",
+    "CalMatters",
+    "https://calmatters.org/feed/",
+    "US",
+    "US-CA"
+  ],
+  [
+    "ctmirror",
+    "Connecticut Mirror",
+    "https://ctmirror.org/feed/",
+    "US",
+    "US-CT"
+  ],
+  [
+    "vtdigger",
+    "VTDigger",
+    "https://vtdigger.org/feed/",
+    "US",
+    "US-VT"
+  ],
+  [
+    "nhbulletin",
+    "New Hampshire Bulletin",
+    "https://newhampshirebulletin.com/feed/",
+    "US",
+    "US-NH"
+  ],
+  [
+    "minnesotareformer",
+    "Minnesota Reformer",
+    "https://minnesotareformer.com/feed/",
+    "US",
+    "US-MN"
+  ]
+]

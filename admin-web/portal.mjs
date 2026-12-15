@@ -130,7 +130,8 @@ async function changeList(ref, property, operation, fallback = []) {
     const data = snapshot.data();
     const current = data?.[property] ?? fallback;
     const updated = operation(current);
-    if (updated.length > 32) throw new Error("A list can contain up to 32 entries.");
+    const maximum = property === "sources" ? 400 : 32;
+    if (updated.length > maximum) throw new Error("A list can contain up to " + maximum + " entries.");
     const payload = ref.id === "rss" ? { [property]: updated } : { [property]: updated, revision: (data?.revision ?? 0) + 1 };
     transaction.set(ref, payload);
   });

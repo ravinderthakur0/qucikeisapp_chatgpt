@@ -301,14 +301,14 @@ service cloud.firestore {
           (!('icecast' in incoming()) || incoming().icecast is bool) &&
           incoming().blocked is list && incoming().blocked.size() <= 150) ||
         (isLocalRssConfig(configId) &&
-          incoming().keys().hasOnly(['sources', 'revision']) && incoming().sources is list && incoming().sources.size() <= 32 &&
+          incoming().keys().hasOnly(['sources', 'revision']) && incoming().sources is list && incoming().sources.size() <= 400 &&
           incoming().revision is int && incoming().revision > 0) ||
         (configId == 'radio' && incoming().keys().hasOnly(['stations', 'revision']) && incoming().stations is list &&
           incoming().stations.size() <= 32 && incoming().revision is int && incoming().revision > 0)
       );
       allow create, update: if isPortalAdmin() && (
         (configId == 'rss' && incoming().keys().hasOnly(['sources']) &&
-          incoming().sources is list && incoming().sources.size() <= 32) ||
+          incoming().sources is list && incoming().sources.size() <= 400) ||
         (configId == 'editorial' && incoming().keys().hasOnly([
           'adsEnabled', 'adFrequency', 'engagementEnabled', 'activeRefreshMinutes', 'researchMaxArticles',
           'backgroundRefreshMinutes', 'articleLimit', 'myFeedLimit', 'retentionHours',

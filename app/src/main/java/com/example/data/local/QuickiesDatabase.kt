@@ -70,6 +70,8 @@ data class LocalFavoriteStationEntity(
     val savedAtMs: Long
 )
 
+data class CachedArticleKey(val id: String, val category: String, val feedId: String?, val publishedAtMs: Long)
+
 @Dao
 interface QuickiesCacheDao {
     @Query("SELECT * FROM cached_articles ORDER BY publishedAtMs DESC")
@@ -84,8 +86,11 @@ interface QuickiesCacheDao {
     @Query("DELETE FROM cached_articles WHERE publishedAtMs < :cutoff")
     suspend fun expireArticles(cutoff: Long)
 
-    @Query("DELETE FROM cached_articles WHERE id IN (SELECT id FROM cached_articles ORDER BY publishedAtMs DESC, id LIMIT -1 OFFSET :limit)")
-    suspend fun trimArticles(limit: Int)
+    @Query("SELECT id, category, feedId, publishedAtMs FROM cached_articles ORDER BY publishedAtMs DESC, id")
+    suspend fun cachedArticleKeys(): List<CachedArticleKey>
+
+    @Query("DELETE FROM cached_articles WHERE id IN (:ids)")
+    suspend fun deleteCachedArticles(ids: List<String>)
 
     @Query("DELETE FROM cached_articles")
     suspend fun clearCachedArticles()

@@ -100,7 +100,7 @@ internal class WorldwideRadioDirectory(private val radioBrowser: RadioBrowserApi
         val icecast = provider("icecast", 15 * 60_000L) { cursor ->
             searchIcecast(query, category, cursor)
         }
-        val official = if (cursors == null) paradisePlaylists.filter { matchesRadio(it, query, category) } else emptyList()
+        val official = if (cursors == null) (curatedRadioStations + paradisePlaylists).filter { matchesRadio(it, query, category) } else emptyList()
         val results = linkedMapOf<String, RadioPage>()
         fun snapshot() = RadioSearchUpdate(
             // Keep provider precedence stable even when one of the requests takes longer.
@@ -247,9 +247,12 @@ internal fun radioCountryCode(query: String): String? = radioSearchKey(query).le
 internal fun matchesRadio(station: RadioStation, query: String, category: RadioCategory): Boolean {
     val term = radioSearchKey(query)
     val metadata = listOf(station.name, station.country, station.countryCode, station.city, station.state, station.language, station.tags)
+    val words = query.trim().split(Regex("\\s+")).map(::radioSearchKey).filter(String::isNotBlank)
+    val allMetadata = radioSearchKey(metadata.joinToString(" "))
     if (term.isNotBlank()) {
         val country = radioCountryCode(query)
-        return (country != null && country == (isoRadioCountry(station.countryCode) ?: isoRadioCountry(station.country))) || metadata.any { term in radioSearchKey(it) }
+        return (country != null && country == (isoRadioCountry(station.countryCode) ?: isoRadioCountry(station.country))) || metadata.any { term in radioSearchKey(it) } ||
+            (words.size > 1 && words.all { it in allMetadata })
     }
     return when (category) {
         RadioCategory.NEWS -> station.radioGenre() == "News"
@@ -266,6 +269,8 @@ internal fun mergeRadioStations(query: String, stations: List<RadioStation>, pre
     val term = radioSearchKey(query)
     val english = RadioFilters(language = "English")
     val sorted = stations.sortedWith(compareByDescending<RadioStation> {
+        query.isBlank() && it.stationUuid.startsWith("curated_")
+    }.thenByDescending {
         preferNorthAmericanEnglish && isoRadioCountry(it.country) in setOf("CA", "US") && english.matches(it)
     }.thenByDescending {
         val name = radioSearchKey(it.name)

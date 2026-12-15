@@ -92,20 +92,8 @@ import com.example.ui.theme.QuickiesChromeBlack
 import com.example.ui.theme.QuickiesChromeOnPrimary
 import com.example.ui.viewmodel.RadioDirectoryState
 
-private val languages = linkedMapOf(
-    "South Asia" to listOf("Punjabi", "Hindi", "Bengali", "Urdu", "Tamil"),
-    "East and Southeast Asia" to listOf("Chinese (Mandarin)", "Cantonese", "Filipino / Tagalog", "Indonesian", "Japanese"),
-    "Europe and the Americas" to listOf("Spanish", "Portuguese", "Russian", "German"),
-    "Africa and the Middle East" to listOf("Arabic", "Amharic")
-)
-private val countries = linkedMapOf(
-    "North America" to listOf("Canada", "United States", "Mexico"),
-    "Asia" to listOf("India", "China", "Indonesia", "Pakistan", "Bangladesh", "Philippines", "Japan"),
-    "Europe" to listOf("Russia", "United Kingdom", "France", "Germany"),
-    "Africa" to listOf("Nigeria", "Ethiopia"),
-    "South America" to listOf("Brazil"),
-    "Oceania" to listOf("Australia")
-)
+private val languages by lazy { audioLanguageGroups().mapValues { (_, codes) -> codes.map(::audioLanguageLabel).distinct() } }
+private val countries by lazy { audioCountryGroups.mapValues { (_, codes) -> codes.map(::audioCountryLabel) } }
 
 @Composable
 internal fun RadioScreen(
@@ -295,7 +283,7 @@ internal fun RadioScreen(
 }
 
 @Composable
-private fun RadioFilterMenu(label: String, selected: String?, options: Map<String, List<String>>, direct: List<String> = emptyList(), onChange: (String?) -> Unit) {
+internal fun RadioFilterMenu(label: String, selected: String?, options: Map<String, List<String>>, direct: List<String> = emptyList(), display: (String) -> String = { it }, onChange: (String?) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     var group by remember { mutableStateOf<String?>(null) }
     fun close() { expanded = false; group = null }
@@ -303,7 +291,7 @@ private fun RadioFilterMenu(label: String, selected: String?, options: Map<Strin
         FilterChip(
             selected = selected != null,
             onClick = { expanded = !expanded },
-            label = { Text(selected ?: label) },
+            label = { Text(selected?.let(display) ?: label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null, modifier = Modifier.size(18.dp)) }
         )
         DropdownMenu(
@@ -314,7 +302,7 @@ private fun RadioFilterMenu(label: String, selected: String?, options: Map<Strin
             if (current == null) {
                 DropdownMenuItem(text = { Text("All") }, onClick = { close(); onChange(null) })
                 direct.forEach { option ->
-                    DropdownMenuItem(text = { Text(option) }, onClick = { close(); onChange(option) })
+                    DropdownMenuItem(text = { Text(display(option)) }, onClick = { close(); onChange(option) })
                 }
                 options.keys.forEach { name ->
                     DropdownMenuItem(text = { Text(name) }, onClick = { group = name })
@@ -322,7 +310,7 @@ private fun RadioFilterMenu(label: String, selected: String?, options: Map<Strin
             } else {
                 DropdownMenuItem(text = { Text("‹  All groups") }, onClick = { group = null })
                 options[current].orEmpty().forEach { option ->
-                    DropdownMenuItem(text = { Text(option) }, onClick = { close(); onChange(option) })
+                    DropdownMenuItem(text = { Text(display(option)) }, onClick = { close(); onChange(option) })
                 }
             }
         }

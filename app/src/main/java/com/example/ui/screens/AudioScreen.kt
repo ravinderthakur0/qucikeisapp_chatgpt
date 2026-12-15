@@ -90,7 +90,6 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val audioRed = Color(0xFFB80000)
@@ -144,11 +143,9 @@ internal fun SpokenDirectoryScreen(
     val scope = rememberCoroutineScope()
     val filter = AudioSearch(query.trim(), category, language, country)
     val known = remember(section, settings) { directory.sources(section, settings) }
-    val languages = remember(known) { known.map { it.language.substringBefore('-') }.filter(String::isNotBlank).distinct().sorted() }
-    val countries = remember(known) { known.mapNotNull { isoRadioCountry(it.country) }.distinct().sorted() }
+    val languages = remember(known) { audioLanguageGroups(known.map { it.language.substringBefore('-') }.filter(String::isNotBlank)) }
     LaunchedEffect(section, filter, settings, page) {
         loading = true
-        if (page == 1 && query.isNotBlank()) delay(325)
         directory.search(section, filter, settings, page).collect {
             shows = it.shows
             hasMore = it.hasMore
@@ -188,12 +185,14 @@ internal fun SpokenDirectoryScreen(
                 Text("Play Latest News", color = Color.White)
             }
         }
-        if (brief || languages.isNotEmpty() || countries.isNotEmpty()) Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            AudioFilter("Language", language, languages, { Locale.forLanguageTag(it).getDisplayLanguage(Locale.getDefault()) }) {
-                language = it; page = 1
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            RadioFilterMenu("Language", language.ifBlank { null }, languages, listOf("en", "fr"), ::audioLanguageLabel) {
+                language = it.orEmpty(); page = 1
             }
-            AudioFilter("Country", country, countries, ::radioCountryName) { country = it; page = 1 }
+            RadioFilterMenu("Country", country.ifBlank { null }, audioCountryGroups, display = ::audioCountryLabel) {
+                country = it.orEmpty(); page = 1
+            }
         }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = audioRed)
         playback.errorMessage?.let { Text(it, Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.error) }
@@ -221,22 +220,6 @@ internal fun SpokenDirectoryScreen(
             if (shows.isEmpty() && !loading) item {
                 Text(if (brief) "No news briefings match your search." else "No podcasts match your search.",
                     color = QuickiesChromeMuted, modifier = Modifier.padding(vertical = 12.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun AudioFilter(label: String, current: String, values: List<String>, name: (String) -> String, select: (String) -> Unit) {
-    var opened by remember { mutableStateOf(false) }
-    Box {
-        FilterChip(current.isNotBlank(), { opened = true }, label = {
-            Text(if (current.isBlank()) label else name(current), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        })
-        DropdownMenu(opened, { opened = false }) {
-            DropdownMenuItem(text = { Text("All " + label.lowercase(Locale.ROOT)) }, onClick = { select(""); opened = false })
-            values.forEach { value ->
-                DropdownMenuItem(text = { Text(name(value)) }, onClick = { select(value); opened = false })
             }
         }
     }

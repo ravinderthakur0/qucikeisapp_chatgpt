@@ -334,3 +334,18 @@ test("Audio source rules expose only enabled sources and restrict management to 
   await assertFails(guest.doc("public_config/audio_directory").update({ apple: false }));
   await assertFails(admin.doc("public_config/audio_directory").update({ appleKey: "invalid" }));
 });
+
+test("RSS catalogue accepts expanded admin lists and keeps the size and access boundaries", async () => {
+  const admin = testEnv.authenticatedContext("iKP09xv3v4Op3dKZc1Zmm5dRsS63", {
+    email: "work.ravinderthakur@gmail.com", email_verified: true, firebase: { sign_in_provider: "google.com" },
+  }).firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
+  const sources = Array.from({ length: 80 }, (_, index) => ({
+    id: "rss" + index, url: "https://news.example/" + index, publisher: "Example", category: "Culture",
+  }));
+  await assertSucceeds(admin.doc("public_config/rss").set({ sources }));
+  await assertSucceeds(admin.doc("public_config/local-NS").set({ sources, revision: 1 }));
+  await assertSucceeds(guest.doc("public_config/local-NS").get());
+  await assertFails(guest.doc("public_config/rss").set({ sources: [] }));
+  await assertFails(admin.doc("public_config/rss").set({ sources: Array(401).fill(sources[0]) }));
+});

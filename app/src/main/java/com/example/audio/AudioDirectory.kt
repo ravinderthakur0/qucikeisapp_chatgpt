@@ -55,7 +55,9 @@ internal data class AudioShow(
     val featured: Boolean = false,
     val priority: Int = 50,
     val terms: String = "",
-    val aliases: Set<String> = emptySet()
+    val aliases: Set<String> = emptySet(),
+    val keywords: String = "",
+    val description: String = ""
 ) {
     val id: String get() = (if (briefing) "brief:" else "podcast:") + stableArticleId(feed)
 }
@@ -146,21 +148,14 @@ private fun mergeAudioMetadata(first: AudioShow, later: AudioShow): AudioShow = 
     artwork = first.artwork.ifBlank { later.artwork }, language = first.language.ifBlank { later.language },
     country = first.country.ifBlank { later.country }, category = first.category.ifBlank { later.category },
     publisher = first.publisher.ifBlank { later.publisher }, site = first.site.ifBlank { later.site },
+    keywords = first.keywords.ifBlank { later.keywords }, description = first.description.ifBlank { later.description },
     guid = first.guid.ifBlank { later.guid }, directoryId = first.directoryId.ifBlank { later.directoryId },
     aliases = (first.aliases + later.aliases + later.feed).mapNotNull(::canonicalAudioFeed)
         .filterNot { it == canonicalAudioFeed(first.feed) }.toSet()
 )
 
-internal fun matchesAudio(show: AudioShow, search: AudioSearch): Boolean {
-    if (search.language.isNotBlank() && !show.language.substringBefore('-')
-            .equals(search.language.substringBefore('-'), true)) return false
-    if (search.country.isNotBlank() && (isoRadioCountry(search.country) == null ||
-            isoRadioCountry(show.country) != isoRadioCountry(search.country))) return false
-    if (search.category != "All" && show.category != search.category) return false
-    val terms = search.text.trim().split(Regex("\\s+")).map(::radioSearchKey).filter(String::isNotEmpty)
-    val haystack = radioSearchKey(listOf(show.title, show.publisher, show.category, show.terms).joinToString(" "))
-    return terms.all { it in haystack }
-}
+internal fun matchesAudio(show: AudioShow, search: AudioSearch): Boolean =
+    matchesAudioFilters(show, search) && audioRelevance(show, search.text) > 0
 
 private fun FeedText(element: Element, vararg tags: String): String =
     tags.firstNotNullOfOrNull { tag -> element.children().firstOrNull { it.normalName() == tag } }
@@ -213,7 +208,8 @@ internal fun parseAudioFeed(xml: String, source: AudioShow, pageUrl: String = so
         publisher = source.publisher.ifBlank { FeedText(channel, "itunes:author").ifBlank { author.orEmpty() }.take(140) },
         language = source.language.ifBlank { FeedText(channel, "language", "dc:language").ifBlank { root.attr("xml:lang") }.take(30) },
         artwork = source.artwork.ifBlank { if (source.terms == "NASA") "" else publicAudioUrl(art.orEmpty()).orEmpty() },
-        guid = FeedText(channel, "podcast:guid").ifBlank { source.guid }
+        guid = FeedText(channel, "podcast:guid").ifBlank { source.guid },
+        description = source.description.ifBlank { FeedText(channel, "description", "subtitle", "itunes:summary").take(800) }
     )
     val episodes = ArrayList<AudioEpisode>()
     val seenGuids = mutableSetOf<String>()
@@ -282,7 +278,8 @@ internal fun audioSearchResults(local: List<AudioShow>, discovered: List<AudioSh
     val providerMatches = combineShows(known + discovered).filter { show ->
         audioIdentityKeys(show).any { it in discoveredKeys } && matchesAudio(show, structuredFilters)
     }
-    return combineShows(localMatches + providerMatches)
+    return combineShows(localMatches + providerMatches).map { it to audioRelevance(it, query.text) }
+        .sortedByDescending { it.second }.map { it.first }
 }
 
 internal fun expandedAudioBlocks(known: List<AudioShow>, blocked: Set<String>): Set<String> {
@@ -302,7 +299,7 @@ private fun interface PodcastProvider {
 
 internal class AudioDirectory(context: Context) {
     private val applicationContext = context.applicationContext
-    val bundledSources: List<AudioShow> by lazy { loadBundledAudio(applicationContext) }
+    val bundledSources: List<AudioShow> by lazy { loadPopularPodcasts(applicationContext, loadBundledAudio(applicationContext)) }
     private val cache = File(context.cacheDir, "audio_feeds").apply { mkdirs() }
     private val playedBriefings = context.getSharedPreferences("quickies_played_briefings", Context.MODE_PRIVATE)
     private val feedLocks = List(24) { Mutex() }
@@ -316,7 +313,7 @@ internal class AudioDirectory(context: Context) {
         appleLock.withLock {
             val boundedLimit = limit.coerceIn(1, 200)
             val now = SystemClock.elapsedRealtime()
-            val cached = applePages[query]
+            val cached = synchronized(applePages) { applePages[query] }
             if (cached != null && now - cached.first < 10 * 60_000 && cached.second.limit >= boundedLimit) {
                 return@withLock cached.second.shows
             }
@@ -342,24 +339,48 @@ internal class AudioDirectory(context: Context) {
                 appleUnavailableUntil = maxOf(appleUnavailableUntil, SystemClock.elapsedRealtime() + 60_000)
                 return@withLock cached?.second?.shows.orEmpty()
             }
-            applePages[query] = SystemClock.elapsedRealtime() to ApplePage(shows, boundedLimit)
-            if (applePages.size > 24) applePages.remove(applePages.keys.first())
+            synchronized(applePages) {
+                applePages[query] = SystemClock.elapsedRealtime() to ApplePage(shows, boundedLimit)
+                if (applePages.size > 24) applePages.remove(applePages.keys.first())
+            }
             shows
         }
     }
 
     fun search(section: AudioSection, query: AudioSearch, settings: AudioSettings, page: Int): Flow<AudioDirectoryPage> = flow {
-        val local = sources(section, settings).map(::withKnownMetadata)
+        val preferredCountry = query.country.ifBlank { Locale.getDefault().country }
+        val local = sources(section, settings).map(::withKnownMetadata).let { shows ->
+            if (query.text.isNotBlank() || preferredCountry.isBlank()) shows
+            else shows.sortedByDescending { it.featured && it.country == preferredCountry }
+        }
         val blocked = expandedAudioBlocks(combineShows(settings.sources + bundledSources), settings.blocked)
         val useApple = section == AudioSection.PODCASTS && settings.apple
-        val cached = if (useApple) appleLock.withLock { applePages[query]?.second?.shows.orEmpty() } else emptyList()
+        val cached = if (useApple) synchronized(applePages) { applePages[query]?.second?.shows.orEmpty() } else emptyList()
         fun results(remote: List<AudioShow>) = audioSearchResults(local,
             remote.filterNot { stableArticleId(it.feed) in blocked }.map(::withKnownMetadata), query)
         val initial = pageAudioShows(results(cached), page)
         emit(initial)
         if (useApple) {
-            val refreshed = pageAudioShows(results(apple.search(query, 200)), page)
+            if (page == 1 && query.text.isNotBlank()) delay(325)
+            val primary = apple.search(query, 200)
+            val resolved = if (query.language.isBlank()) primary else coroutineScope {
+                primary.filter { it.language.isBlank() }.take(6).map { show ->
+                    async { episodes(show)?.show ?: show }
+                }.awaitAll() + primary
+            }
+            val refreshed = pageAudioShows(results(resolved), page)
             if (refreshed != initial) emit(refreshed)
+            if (query.text.isNotBlank() && query.country.isBlank() && refreshed.shows.count {
+                    audioRelevance(it, query.text) >= 18
+                } < 2) {
+                val locale = Locale.getDefault().country.uppercase(Locale.ROOT)
+                val knownCountry = local.firstOrNull { audioRelevance(it, query.text) >= 18 }?.country.orEmpty()
+                val alternate = listOf(knownCountry, "US", "IN").firstOrNull { it.isNotBlank() && it != locale }
+                if (alternate != null) {
+                    val extended = pageAudioShows(results(resolved + apple.search(query.copy(country = alternate), 80)), page)
+                    if (extended != refreshed) emit(extended)
+                }
+            }
         }
     }.flowOn(Dispatchers.IO)
 

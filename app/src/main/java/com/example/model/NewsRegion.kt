@@ -68,10 +68,14 @@ enum class NewsRegion(val label: String, val emoji: String, val country: String 
 
     val key: String get() = if (this == US_NATIONAL) "US" else name.replace('_', '-')
     val feedPrefix: String get() = if (this == US_NATIONAL) "local-US-national-" else "local-$key-"
+    val topic: String get() = "Local:" + key
     val tabLabel: String get() = "$emoji $label"
 
     companion object {
         val localRegions = entries.filter { it != US_NATIONAL }
+
+        fun fromTopic(value: String): NewsRegion? = value.takeIf { it.startsWith("Local:") }
+            ?.substringAfter(':')?.let(::fromSaved)
 
         fun fromSaved(value: String?): NewsRegion? = localRegions.firstOrNull {
             it.key.equals(value, true) || (it.country == "CA" && it.label.equals(value, true))

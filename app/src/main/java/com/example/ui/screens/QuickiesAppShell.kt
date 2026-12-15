@@ -118,11 +118,12 @@ fun QuickiesAppShell(
     }
     val region by viewModel.localRegion.collectAsStateWithLifecycle()
     var pickingRegion by remember { mutableStateOf(false) }
+    var addingRegion by remember { mutableStateOf(false) }
     var refreshEntryRequest by remember { mutableStateOf(0) }
-    if (pickingRegion) LocalRegionPicker(
+    if (pickingRegion || addingRegion) LocalRegionPicker(
         selectedRegion = region,
-        onSelect = { viewModel.chooseRegion(it); pickingRegion = false },
-        onDismiss = { pickingRegion = false }
+        onSelect = { if (addingRegion) viewModel.addNewsRegion(it) else viewModel.chooseRegion(it); pickingRegion = false; addingRegion = false },
+        onDismiss = { pickingRegion = false; addingRegion = false }
     )
     val feedRefresh by viewModel.feedRefresh.collectAsStateWithLifecycle()
     val darkCardTheme by viewModel.darkCardTheme.collectAsStateWithLifecycle()
@@ -395,6 +396,8 @@ fun QuickiesAppShell(
                         onResetPersonalization = viewModel::resetPersonalization,
                         onToggleCategoryVisibility = viewModel::toggleFeedCategoryVisibility,
                         onMoveCategory = viewModel::moveFeedCategory,
+                        onAddNewsRegion = { addingRegion = true },
+                        onRemoveNewsRegion = viewModel::removeNewsRegion,
                         onToggleCardTheme = { viewModel.toggleCardTheme() },
                         feedRefresh = feedRefresh,
                         onRefreshFeed = viewModel::refreshAllFeeds,

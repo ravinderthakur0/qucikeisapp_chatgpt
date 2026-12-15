@@ -33,7 +33,8 @@ data class PublicRssSource(
 )
 
 class PublicRssFeedService(
-    private val parser: RssFeedParser = RssFeedParser()
+    private val parser: RssFeedParser = RssFeedParser(),
+    private val bundledCatalogue: Map<String, List<PublicRssSource>> = emptyMap()
 ) {
     val defaultSources = listOf(
         PublicRssSource(
@@ -80,8 +81,12 @@ class PublicRssFeedService(
         )
     )
 
+    fun bundledSources(region: com.example.model.NewsRegion?): List<PublicRssSource> =
+        if (region == null) defaultSources + bundledCatalogue[""].orEmpty() else bundledCatalogue[region.key].orEmpty()
+
     suspend fun fetchLiveMultiSourceFeed(
         sources: List<PublicRssSource>,
+        knownImages: Set<String> = emptySet(),
         validators: (PublicRssSource) -> Pair<String?, String?>,
         onSourceComplete: (PublicRssSource, Boolean, List<Article>) -> Unit,
         storeResponse: suspend (PublicRssSource, RssFetchResult, List<Article>) -> Unit
@@ -97,7 +102,7 @@ class PublicRssFeedService(
                 try {
                     permits.withPermit {
                         val (etag, modified) = validators(source)
-                        val result = parser.fetchAndParse(source.url, etag, modified, op)
+                        val result = parser.fetchAndParse(source.url, etag, modified, op, knownImages)
                         val articles = result.items.take(150).map { item ->
                             val autoCategory = RssCategorizer.classify(
                             headline = item.headline,
@@ -128,7 +133,7 @@ class PublicRssFeedService(
                         storeResponse(source, result, articles)
                         com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.APP, "PublicRssFeedService.storeResponse",
                             "source=${source.id} unchanged=${result.unchanged} parsed=${result.items.size} queued=${articles.size} missingSummary=${articles.count { it.summary.isBlank() }} missingImage=${articles.count { it.imageUrl.isNullOrBlank() }} durationMs=${android.os.SystemClock.elapsedRealtime() - start}", op)
-                        publishing.withLock { onSourceComplete(source, true, articles) }
+                        publishing.withLock { onSourceComplete(source, !result.retryPending, articles) }
                         true
                     }
                 } catch (cancelled: CancellationException) {

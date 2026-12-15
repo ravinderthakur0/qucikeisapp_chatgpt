@@ -16,7 +16,7 @@ class NewsRefreshWorker(context: Context, parameters: WorkerParameters) : Corout
         val repository = QuickiesRepository(applicationContext)
         repository.fetchLivePublicRssAndCache(force = false)
         repository.fetchLivePublicRssAndCache(force = false, region = com.example.model.NewsRegion.US_NATIONAL)
-        repository.selectedRegion()?.let { repository.fetchLivePublicRssAndCache(force = false, region = it) }
+        repository.selectedNewsRegions().forEach { repository.fetchLivePublicRssAndCache(force = false, region = it) }
         Result.success()
     } catch (cancelled: CancellationException) {
         throw cancelled

@@ -40,12 +40,19 @@ class FeedRefreshTest {
                 <enclosure url="https://example.com/story.jpg" type="image/jpeg" />
                 </item></channel></rss>
             """.trimIndent()
+            val image = java.io.ByteArrayOutputStream().also { output ->
+                android.graphics.Bitmap.createBitmap(320, 180, android.graphics.Bitmap.Config.ARGB_8888)
+                    .compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output)
+            }.toByteArray()
             val client = OkHttpClient.Builder().addInterceptor { chain ->
                 val request = chain.request()
+                val isImage = request.url.encodedPath.endsWith(".jpg")
                 val unavailable = request.url.host == "globalnews.ca"
                 Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
                     .code(if (unavailable) 503 else 200).message(if (unavailable) "Unavailable" else "OK")
-                    .body(feed.toResponseBody("application/rss+xml".toMediaType())).build()
+                    .apply { if (isImage) header("Content-Type", "image/png") }
+                    .body(if (isImage) image.toResponseBody("image/png".toMediaType())
+                        else feed.toResponseBody("application/rss+xml".toMediaType())).build()
             }.build()
             val repository = QuickiesRepository(null, db, RssFeedParser(client))
             val first = mutableListOf<FeedRefreshProgress>()

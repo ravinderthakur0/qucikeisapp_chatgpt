@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
+import com.example.model.NewsRegion
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -181,7 +182,7 @@ fun NewsFeedScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (topic == "Local") localRegionName ?: topic else topic,
+                        text = if (topic == "Local") localRegionName ?: topic else NewsRegion.fromTopic(topic)?.tabLabel ?: topic,
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontSize = 14.5.sp,
                             color = lerp(Color(0xFF9EA6B2), Color(0xFFFF4D57), emphasis),
@@ -306,7 +307,7 @@ fun NewsFeedScreen(
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Text(
-                                    text = if (topic == "Local" && localRegionName == null) "Local news" else if (topic == "Local") "No local stories available" else "No stories in " + topic + " yet",
+                                    text = if (topic == "Local" && localRegionName == null) "Local news" else if (topic == "Local" || NewsRegion.fromTopic(topic) != null) "No local stories available" else "No stories in " + topic + " yet",
                                     style = MaterialTheme.typography.headlineSmall.copy(color = QuickiesChromeOnPrimary)
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))

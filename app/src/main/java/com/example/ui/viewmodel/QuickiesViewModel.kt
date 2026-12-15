@@ -98,7 +98,8 @@ class QuickiesViewModel(
         if (signal == "hide") _hiddenArticles.value = repository.reader.hidden()
     }
 
-    private val _feedCategoryOrder = MutableStateFlow(repository.reader.feedCategoryOrder(repository.feedCategories()))
+    private fun categoriesWithRegions() = repository.reader.feedCategoryOrder(repository.feedCategories() + repository.additionalRegions().map { it.topic })
+    private val _feedCategoryOrder = MutableStateFlow(categoriesWithRegions())
     val feedCategoryOrder = _feedCategoryOrder.asStateFlow()
     private val _hiddenFeedCategories = MutableStateFlow(repository.reader.hiddenFeedCategories())
     val hiddenFeedCategories = _hiddenFeedCategories.asStateFlow()
@@ -157,12 +158,37 @@ class QuickiesViewModel(
 
     private val _localRegion = MutableStateFlow(repository.selectedRegion())
     val localRegion = _localRegion.asStateFlow()
+    private val selectedNewsRegions = MutableStateFlow(repository.selectedNewsRegions())
+    private val regionalTopics = combine(localRegion, selectedNewsRegions) { primary, regions -> primary to regions }
+
+    fun addNewsRegion(region: NewsRegion) {
+        if (region in selectedNewsRegions.value) return
+        repository.setAdditionalRegions(repository.additionalRegions() + region)
+        updateSelectedRegions()
+        refreshLocalRss(region)
+    }
+
+    fun removeNewsRegion(topic: String) {
+        val region = NewsRegion.fromTopic(topic) ?: return
+        repository.setAdditionalRegions(repository.additionalRegions() - region)
+        updateSelectedRegions()
+        if (selectedCategory.value == topic) selectCategory("My Feed")
+    }
+
+    private fun updateSelectedRegions() {
+        selectedNewsRegions.value = repository.selectedNewsRegions()
+        _feedCategoryOrder.value = categoriesWithRegions()
+        activeRssSourceIds.value = repository.activeRssSourceIds(_localRegion.value)
+    }
+
+    private fun localTopicRegion(topic: String): NewsRegion? =
+        if (topic == "Local") localRegion.value else NewsRegion.fromTopic(topic)
     private val activeRssSourceIds = MutableStateFlow(repository.activeRssSourceIds(_localRegion.value))
 
     fun chooseRegion(region: NewsRegion) {
         repository.saveRegion(region)
         _localRegion.value = region
-        activeRssSourceIds.value = repository.activeRssSourceIds(region)
+        updateSelectedRegions()
         refreshLocalRss(region)
     }
 
@@ -178,7 +204,7 @@ class QuickiesViewModel(
             try {
                 val fresh = repository.fetchLivePublicRssAndCache(region = localRegion.value) { _feedRefresh.value = it }
                 activeRssSourceIds.value = repository.activeRssSourceIds(localRegion.value)
-                _feedCategoryOrder.value = repository.reader.feedCategoryOrder(repository.feedCategories())
+                _feedCategoryOrder.value = categoriesWithRegions()
                 if (fresh.isNotEmpty()) _publicRssArticles.value = fresh
                 _offlineBanner.value = _feedRefresh.value?.let { it.total > 0 && it.total == it.failed } == true
                 _feedRefresh.value = _feedRefresh.value?.copy(running = false)
@@ -262,8 +288,8 @@ class QuickiesViewModel(
             initialValue = emptyList()
         )
 
-    private val currentContent = combine(nationalContent, regionalContent, localRegion, contentTime) { national, regional, region, now ->
-        (national + regional.filter { it.region == region?.name }).filter { it.active(now) }
+    private val currentContent = combine(nationalContent, regionalContent, selectedNewsRegions, contentTime) { national, regional, regions, now ->
+        (national + regional.filter { article -> regions.any { article.region == it.key } }).filter { it.active(now) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(0), emptyList())
 
     internal val announcement = combine(currentContent, dismissed) { items, hidden ->
@@ -305,13 +331,16 @@ class QuickiesViewModel(
      * between categories instantaneously with zero recomputation lag.
      */
     val clustersByCategoryState: StateFlow<UiState<Map<String, List<StoryCluster>>>> =
-        combine(rawSourceArticles, appConfig, rankingRevision, hiddenFeedCategories, localRegion) { rawState, config, _, hiddenCategories, region ->
+        combine(rawSourceArticles, appConfig, rankingRevision, hiddenFeedCategories, regionalTopics) { rawState, config, _, hiddenCategories, (primary, regions) ->
             when (rawState) {
                 is UiState.Loading -> UiState.Loading
                 is UiState.Error -> UiState.Error(rawState.message)
                 is UiState.Success -> {
                     val national = rawState.data.filter { it.feedId?.startsWith("local-") != true }
-                    val local = region?.let { chosen -> rawState.data.filter { it.feedId?.startsWith(chosen.feedPrefix) == true } }.orEmpty()
+                    val regional = regions.associateWith { chosen ->
+                        StoryClusterEngine.clusterArticles(rawState.data.filter { it.feedId?.startsWith(chosen.feedPrefix) == true },
+                            config.detectDuplicates, config.clusterStories)
+                    }
                     val allClustered = StoryClusterEngine.clusterArticles(national, config.detectDuplicates, config.clusterStories, repository.sourcePriorities())
                     val map = (listOf("My Feed", "All") + repository.feedCategories()).associateWith { topic ->
                         if (topic == "My Feed" || topic == "All") {
@@ -335,9 +364,9 @@ class QuickiesViewModel(
                     }
                     val us = rawState.data.filter { it.feedId?.startsWith(NewsRegion.US_NATIONAL.feedPrefix) == true }
                     UiState.Success(map + mapOf(
-                        "Local" to StoryClusterEngine.clusterArticles(local, config.detectDuplicates, config.clusterStories),
+                        "Local" to primary?.let { regional[it] }.orEmpty(),
                         "US" to StoryClusterEngine.clusterArticles(us, config.detectDuplicates, config.clusterStories)
-                    ))
+                    ) + regional.filterKeys { it != primary }.mapKeys { it.key.topic })
                 }
             }
         }
@@ -442,8 +471,8 @@ class QuickiesViewModel(
             refreshUs(userTriggered)
             return
         }
-        if (selectedCategory.value == "Local") {
-            localRegion.value?.let(::refreshLocalRss)
+        if (selectedCategory.value == "Local" || NewsRegion.fromTopic(selectedCategory.value) != null) {
+            localTopicRegion(selectedCategory.value)?.let(::refreshLocalRss)
             if (userTriggered) return
         }
         com.example.diagnostics.Diagnostics.event(com.example.diagnostics.DiagnosticChannel.APP, "QuickiesViewModel.refreshPublicLiveRss", "userTriggered=$userTriggered")
@@ -482,10 +511,11 @@ class QuickiesViewModel(
     suspend fun refreshWhileForeground(): Unit = coroutineScope {
         launch { repository.observeReaderContent("national").retryWhen { _, _ -> delay(60_000); true }.collect { nationalContent.value = it } }
         launch {
-            localRegion.collectLatest { region ->
+            selectedNewsRegions.collectLatest { regions ->
                 regionalContent.value = emptyList()
-                if (region != null) repository.observeReaderContent(region.key).retryWhen { _, _ -> delay(60_000); true }
-                    .collect { regionalContent.value = it }
+                if (regions.isNotEmpty()) combine(regions.map { region ->
+                    repository.observeReaderContent(region.key).retryWhen { _, _ -> delay(60_000); true }
+                }) { pages -> pages.flatMap { it } }.collect { regionalContent.value = it }
             }
         }
         launch {
@@ -501,7 +531,7 @@ class QuickiesViewModel(
             while (true) {
                 refreshPublicLiveRss(userTriggered = false)
                 _appConfig.value = repository.refreshEditorial()
-                if (selectedCategory.value == "Local") localRegion.value?.let(::refreshLocalRss)
+                localTopicRegion(selectedCategory.value)?.let(::refreshLocalRss)
                 repository.flushEngagement()
                 delay(appConfig.value.activeRefreshMinutes * 60_000L)
             }
@@ -525,7 +555,7 @@ class QuickiesViewModel(
     fun selectCategory(category: String) {
         if (_selectedCategory.value == category) return
         _selectedCategory.value = if (category in _hiddenFeedCategories.value) "My Feed" else category
-        if (category == "Local") localRegion.value?.let(::refreshLocalRss)
+        localTopicRegion(category)?.let(::refreshLocalRss)
         if (category == "US") refreshUs()
     }
 

@@ -26,6 +26,27 @@ class AudioDirectoryTest {
     private val feed = "https://publisher.example/podcast.xml"
 
     @Test
+    fun podcastSearchRanksHostAliasesAndTyposWithinSelectedFilters() {
+        val india = AudioShow("https://example.com/raj", "Figuring Out with Raj Shamani", "Raj Shamani", "hi", "IN",
+            "Business", keywords = "entrepreneurship interviews")
+        val english = AudioShow("https://example.com/beer", "The Ranveer Show", "BeerBiceps", "en", "IN",
+            "Culture", keywords = "Ranveer Allahbadia Beer Biceps")
+        val huberman = AudioShow("https://example.com/huberman", "Huberman Lab", "Scicomm Media", "en", "US",
+            "Health", keywords = "Andrew Huberman")
+        val shows = listOf(huberman, english, india)
+        assertEquals(india.id, com.example.audio.audioSearchResults(shows, emptyList(),
+            AudioSearch("Raj Shmani", "Business", "hi", "IN")).first().id)
+        assertEquals(english.id, com.example.audio.audioSearchResults(shows, emptyList(),
+            AudioSearch("Beer Biceps")).first().id)
+        assertEquals(english.id, com.example.audio.audioSearchResults(shows, emptyList(),
+            AudioSearch("Ranver Allahbadia")).first().id)
+        assertEquals(huberman.id, com.example.audio.audioSearchResults(shows, emptyList(),
+            AudioSearch("Andrw Huberman")).first().id)
+        assertTrue(com.example.audio.audioSearchResults(shows, emptyList(),
+            AudioSearch("Raj Shamani", country = "US")).isEmpty())
+    }
+
+    @Test
     fun extractsOnlyUniquePlayableShortBulletins() {
         val show = AudioShow(feed, "Daily news", "Publisher", briefing = true)
         val document = """

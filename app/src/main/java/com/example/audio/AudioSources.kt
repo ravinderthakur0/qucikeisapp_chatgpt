@@ -147,3 +147,28 @@ private fun hasBoundedAudioJsonDepth(text: String): Boolean {
     }
     return !quoted && depth == 0
 }
+
+internal fun loadPopularPodcasts(context: android.content.Context, rows: List<AudioShow>): List<AudioShow> {
+    return runCatching {
+        val catalogue = context.assets.open("audio/popular-podcasts.json").bufferedReader().use {
+            org.json.JSONObject(it.readText())
+        }
+        val featured = catalogue.getJSONObject("featured")
+        val originals = rows.map { show ->
+            val preference = featured.optJSONArray(show.title)?.takeUnless { show.briefing }
+            if (preference == null) show else show.copy(featured = true, priority = preference.optInt(1, 10),
+                keywords = preference.optString(0))
+        }
+        val additions = catalogue.getJSONArray("additions")
+        val extra = (0 until additions.length()).mapNotNull { index ->
+            val item = additions.optJSONObject(index) ?: return@mapNotNull null
+            val feed = canonicalAudioFeed(item.optString("feed")) ?: return@mapNotNull null
+            val title = item.optString("title")
+            if (title.isBlank() || originals.any { it.feed == feed || it.aliases.contains(feed) }) return@mapNotNull null
+            AudioShow(feed, title, item.optString("publisher"), item.optString("language"), item.optString("country"),
+                item.optString("category"), site = publicAudioUrl(item.optString("site")).orEmpty(),
+                featured = true, priority = item.optInt("priority", 20), keywords = item.optString("keywords"))
+        }
+        combineShows(originals + extra)
+    }.getOrDefault(rows)
+}

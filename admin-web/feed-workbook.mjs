@@ -10,7 +10,7 @@ export const countryForRegion = region => region === "US" || region.startsWith("
 const headers = ["Feed ID", "Country", "Province, territory or state", "City", "Category", "Publisher", "RSS URL", "Enabled"];
 const legacyHeaders = headers.filter(heading => heading !== "Country").map(heading =>
   heading === "Province, territory or state" ? "Province or territory" : heading);
-const maximumFeeds = 32;
+const maximumFeeds = 400;
 const maximumRows = feedAreas.length * maximumFeeds;
 let library;
 

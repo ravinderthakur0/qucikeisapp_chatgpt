@@ -68,6 +68,7 @@ class QuickiesRepository(
             context.applicationContext.getString(R.string.firestore_database_id)
         ) }.getOrNull(),
         localDb = QuickiesDatabase.getInstance(context.applicationContext),
+        publicRssService = PublicRssFeedService(bundledCatalogue = com.example.data.rss.loadNewsCatalogue(context)),
         preferences = context.getSharedPreferences("quickies_beta", Context.MODE_PRIVATE)
     )
 
@@ -252,8 +253,19 @@ class QuickiesRepository(
         preferences?.edit()?.putString("local_region", region.key)?.apply()
     }
 
+    fun additionalRegions(): List<NewsRegion> =
+        preferences?.getStringSet("additional_news_regions", emptySet()).orEmpty()
+            .mapNotNull(NewsRegion::fromSaved).filterNot { it == selectedRegion() }.sortedBy { it.key }
+
+    fun setAdditionalRegions(regions: Collection<NewsRegion>) {
+        preferences?.edit()?.putStringSet("additional_news_regions", regions.map { it.key }.toSet())?.apply()
+    }
+
+    fun selectedNewsRegions(): List<NewsRegion> = listOfNotNull(selectedRegion()) + additionalRegions()
+
     fun activeRssSourceIds(region: NewsRegion?): Set<String> =
-        (cachedRssSources(null) + cachedRssSources(NewsRegion.US_NATIONAL) + (region?.let(::cachedRssSources) ?: emptyList()))
+        (cachedRssSources(null) + cachedRssSources(NewsRegion.US_NATIONAL) +
+            (listOfNotNull(region) + additionalRegions()).distinct().flatMap(::cachedRssSources))
             .filter { it.enabled }.map { it.id }.toSet()
 
     fun observeCachedArticles(): Flow<List<Article>> =
@@ -267,7 +279,8 @@ class QuickiesRepository(
             .distinctBy { it.lowercase(java.util.Locale.ROOT) }
 
     fun newsPublishers(region: NewsRegion?): List<String> =
-        (cachedRssSources(null) + cachedRssSources(NewsRegion.US_NATIONAL) + region?.let(::cachedRssSources).orEmpty())
+        (cachedRssSources(null) + cachedRssSources(NewsRegion.US_NATIONAL) +
+            (listOfNotNull(region) + additionalRegions()).distinct().flatMap(::cachedRssSources))
             .filter { it.enabled }.map { it.publisher }.distinct().sorted()
 
     suspend fun fetchLivePublicRssAndCache(
@@ -282,7 +295,7 @@ class QuickiesRepository(
         val now = System.currentTimeMillis()
         val config = cachedEditorial()
         val cached = getCachedArticlesOnce()
-        val scopes = if (onProgress == null) listOf(region) else listOf(null, NewsRegion.US_NATIONAL) + listOfNotNull(region)
+        val scopes = if (onProgress == null) listOf(region) else listOf(null, NewsRegion.US_NATIONAL) + (listOfNotNull(region) + additionalRegions()).distinct()
         val sourcesByRefreshKey = scopes.associate { scope ->
             val key = if (scope == null) "rss_refresh" else "rss_refresh_" + scope.key
             val available = cached.any {
@@ -292,9 +305,15 @@ class QuickiesRepository(
             val previous = cachedRssSources(scope)
             val sources = publicRssSources(now, force = force, region = scope)
             val age = now - (preferences?.getLong(key, 0L) ?: 0L)
-            val useCache = onProgress == null && sources == previous &&
-                (age < 60_000 || !force && available && age < config.activeRefreshMinutes * 60_000L)
-            key to if (useCache) emptyList() else sources.filter { it.enabled }.sortedByDescending { it.priority }.take(32)
+            val enabled = sources.filter { it.enabled }.sortedByDescending { it.priority }
+            val pending = preferences?.getStringSet(key + "_pending", emptySet()).orEmpty()
+            val due = when {
+                onProgress != null || sources != previous -> enabled
+                age < 60_000L -> emptyList()
+                !force && available && age < config.activeRefreshMinutes * 60_000L -> enabled.filter { it.id in pending }
+                else -> enabled
+            }
+            key to due
         }
         val sources = sourcesByRefreshKey.values.flatten().distinct()
         var progress = FeedRefreshProgress(total = sources.size)
@@ -306,6 +325,7 @@ class QuickiesRepository(
         val sourceKey = { source: PublicRssSource -> "rss_validator_${articleIdentity(source.url, source.id)}" }
         val succeeded = publicRssService.fetchLiveMultiSourceFeed(
             sources,
+            knownImages = cached.mapNotNull { it.imageUrl }.toSet(),
             onSourceComplete = { source, succeeded, articles ->
                 if (succeeded) successful.add(source)
                 if (onProgress != null) {
@@ -326,31 +346,43 @@ class QuickiesRepository(
                     val before = android.os.SystemClock.elapsedRealtime()
                     cacheDao.upsertCachedArticles(articles.map { it.toCachedEntity() })
                     log("database upsert source=${source.id} rows=${articles.size} durationMs=${android.os.SystemClock.elapsedRealtime() - before}")
+                }
+                if (!result.unchanged && !result.retryPending) {
                     val key = sourceKey(source)
                     preferences?.edit()?.putString("${key}_etag", result.etag)
                         ?.putString("${key}_modified", result.lastModified)?.apply()
                 }
             }
         )
+        preferences?.edit()?.apply {
+            sourcesByRefreshKey.forEach { (key, feeds) ->
+                if (feeds.isNotEmpty()) {
+                    putLong(key, now)
+                    putStringSet(key + "_pending", feeds.filterNot(successful::contains).map { it.id }.toSet())
+                }
+            }
+        }?.apply()
         if (!succeeded) { log("no sources succeeded"); return@withLock emptyList() }
         localDb.withTransaction {
             cacheDao.expireArticles(cutoff)
-            cacheDao.trimArticles(config.articleLimit.toInt())
+            val keys = cacheDao.cachedArticleKeys()
+            val budget = config.articleLimit.coerceIn(1000L, 8000L).toInt()
+            if (keys.size > budget) {
+                val sections = (listOf(NewsRegion.US_NATIONAL) + selectedNewsRegions()).distinct()
+                val ranked = keys.groupBy { row ->
+                    val scope = sections.firstOrNull { row.feedId?.startsWith(it.feedPrefix) == true }?.key
+                    scope to row.category
+                }.values.flatMap { group -> group.mapIndexed { index, key -> index to key } }
+                    .sortedWith(compareBy<Pair<Int, com.example.data.local.CachedArticleKey>> { it.first }
+                        .thenByDescending { it.second.publishedAtMs }).drop(budget)
+                for (batch in ranked.chunked(400)) cacheDao.deleteCachedArticles(batch.map { it.second.id })
+            }
         }
-        preferences?.edit()?.apply {
-            sourcesByRefreshKey.forEach { (key, feeds) -> if (feeds.any(successful::contains)) putLong(key, now) }
-        }?.apply()
         getCachedArticlesOnce().also { log("complete cached=${it.size} retentionHours=${config.retentionHours} durationMs=${android.os.SystemClock.elapsedRealtime() - start}") }
     }
 
-    fun sourcePriorities(): Map<String, Int> {
-        val saved = preferences?.getString("public_rss_sources", null) ?: return publicRssService.defaultSources.associate { it.id to it.priority }
-        val items = runCatching { JSONArray(saved) }.getOrNull() ?: return emptyMap()
-        return (0 until items.length().coerceAtMost(32)).mapNotNull { index ->
-            val item = items.optJSONObject(index) ?: return@mapNotNull null
-            item.optString("id") to item.optInt("priority", 50)
-        }.toMap()
-    }
+    fun sourcePriorities(): Map<String, Int> =
+        cachedRssSources(null).associate { it.id to it.priority }
 
     private fun sourceKey(region: NewsRegion?) = if (region == null) "public_rss_sources" else "public_rss_sources_" + region.key
 
@@ -362,8 +394,10 @@ class QuickiesRepository(
                 val snapshot = withTimeoutOrNull(2_500) { db.collection("public_config").document(id).get(Source.SERVER).await() }
                 if (snapshot != null) {
                     val sources = snapshot.get("sources") as? List<*>
-                    preferences?.edit()?.putString(key, sources?.let { JSONArray(it).toString() })
-                        ?.putLong(key + "_checked", now)?.apply()
+                    if (!snapshot.exists() || (sources != null && sources.size <= 400 && sources.all { it is Map<*, *> })) {
+                        preferences?.edit()?.putString(key, sources?.let { JSONArray(it).toString() })
+                            ?.putLong(key + "_checked", now)?.apply()
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -377,8 +411,8 @@ class QuickiesRepository(
     private fun cachedRssSources(region: NewsRegion?): List<PublicRssSource> {
         val cached = preferences?.getString(sourceKey(region), null)
         val items = cached?.let { runCatching { JSONArray(it) }.getOrNull() }
-            ?: return if (region == null) publicRssService.defaultSources else emptyList()
-        return (0 until items.length().coerceAtMost(32)).mapNotNull { index ->
+            ?: return publicRssService.bundledSources(region)
+        val configured = (0 until items.length().coerceAtMost(400)).mapNotNull { index ->
             val item = items.optJSONObject(index) ?: return@mapNotNull null
             val url = validPhotoUrl(item.optString("url")) ?: return@mapNotNull null
             val publisher = item.optString("publisher").trim().take(120).ifEmpty { return@mapNotNull null }
@@ -394,6 +428,9 @@ class QuickiesRepository(
                 enabled = item.optBoolean("enabled", true),
                 city = item.optString("city").trim().take(100).ifBlank { null }
             )
+        }
+        return (configured + publicRssService.bundledSources(region)).distinctBy {
+            com.example.data.rss.canonicalArticleUrl(it.url).trimEnd('/')
         }
     }
 
