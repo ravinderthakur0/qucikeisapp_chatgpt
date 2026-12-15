@@ -13,8 +13,12 @@ printf '%s' "$PLAY_UPLOAD_KEYSTORE_B64" | base64 --decode > "$keystore"
 unset PLAY_UPLOAD_KEYSTORE_B64
 keytool -exportcert -alias upload -keystore "$keystore" -storetype PKCS12 \
   -storepass:env PLAY_UPLOAD_KEYSTORE_PASSWORD -file "$scratch/local.der" >/dev/null
-keytool -printcert -rfc -file "$scratch/local.der" > "$scratch/local.pem"
-cmp -s "$scratch/local.pem" "$root/.github/play-upload-certificate.pem" || {
+python3 - "$root/.github/play-upload-certificate.pem" "$scratch/pinned.der" <<'PY_CERT'
+import ssl, sys
+from pathlib import Path
+Path(sys.argv[2]).write_bytes(ssl.PEM_cert_to_DER_cert(Path(sys.argv[1]).read_text()))
+PY_CERT
+cmp -s "$scratch/local.der" "$scratch/pinned.der" || {
   echo 'Play upload keystore certificate does not match the pinned public certificate.' >&2
   exit 1
 }
@@ -41,5 +45,9 @@ jarsigner -keystore "$keystore" -storetype PKCS12 -storepass:env PLAY_UPLOAD_KEY
 jarsigner -verify "$scratch/Quickies.aab"
 keytool -printcert -rfc -jarfile "$scratch/Quickies.aab" > "$scratch/signers"
 sed -n '/-----BEGIN CERTIFICATE-----/,/-----END CERTIFICATE-----/p' "$scratch/signers" > "$scratch/bundle.pem"
-cmp -s "$scratch/bundle.pem" "$root/.github/play-upload-certificate.pem"
+python3 - "$scratch/bundle.pem" "$scratch/pinned.der" <<'PY_CERT'
+import ssl, sys
+from pathlib import Path
+assert ssl.PEM_cert_to_DER_cert(Path(sys.argv[1]).read_text()) == Path(sys.argv[2]).read_bytes()
+PY_CERT
 install -m 600 "$scratch/Quickies.aab" "$2"
