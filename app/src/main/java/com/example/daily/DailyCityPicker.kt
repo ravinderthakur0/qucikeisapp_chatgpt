@@ -24,7 +24,7 @@ internal fun DailyCityPicker(cities: List<ForecastCity>, onSelect: (ForecastCity
     var query by remember { mutableStateOf("") }
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val shown = remember(cities, query) { cities.filter { it.name.contains(query.trim(), true) }.take(120) }
+    val shown = remember(cities, query) { cities.filter { city -> city.name.contains(query.trim(), true) || city.aliases.any { it.contains(query.trim(), true) } }.take(120) }
     fun locate() {
         busy = true
         status = null

@@ -18,9 +18,10 @@ import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 import quickies.core.ReaderCore
 
-internal data class ForecastCity(val name: String, val province: String, val lat: Double, val lon: Double) {
-    val key get() = "$province/$name"
-}
+internal data class ForecastCity(
+    val name: String, val province: String, val lat: Double, val lon: Double,
+    val siteId: String, val aliases: List<String>
+)
 
 internal data class HourlyWeather(val time: Instant, val temperature: Double, val precipitation: Int?, val icon: Int?)
 internal data class WeatherAlert(val title: String, val url: String, val expires: Instant)
@@ -37,18 +38,26 @@ internal class DailyData(private val context: Context) {
         runCatching { context.assets.open("daily.json").bufferedReader().use { JSONObject(it.readText()) } }.getOrDefault(JSONObject())
     }
     val cities: List<ForecastCity> by lazy {
-        runCatching { context.assets.open("weather-cities.json").bufferedReader().use {
+        runCatching { context.assets.open("weather-geomet-sites.json").bufferedReader().use {
             val rows = JSONArray(it.readText())
             List(rows.length()) { i ->
                 val row = rows.getJSONArray(i)
-                ForecastCity(row.getString(0), row.getString(1), row.getDouble(2), row.getDouble(3))
+                val aliases = row.getJSONArray(5)
+                ForecastCity(row.getString(0), row.getString(1), row.getDouble(2), row.getDouble(3),
+                    row.getString(4), List(aliases.length()) { aliases.getString(it) })
             }
         } }.getOrDefault(emptyList())
     }
 
     fun content(day: LocalDate): JSONObject? = content.optJSONObject(ReaderCore.dayKey(day.monthValue, day.dayOfMonth))
-    fun city(region: String): ForecastCity? = cities.firstOrNull { it.key == prefs.getString("city_$region", null) }
-    fun save(city: ForecastCity) = prefs.edit().putString("city_${city.province}", city.key).apply()
+    fun city(region: String): ForecastCity? {
+        val selection = prefs.getString("city_$region", null) ?: return null
+        return cities.firstOrNull { it.province == region && it.siteId == selection }
+            ?: cities.firstOrNull { it.province == region &&
+                (selection == "$region/${it.name}" || selection.substringAfter('/') in it.aliases) }
+    }
+
+    fun save(city: ForecastCity) = prefs.edit().putString("city_${city.province}", city.siteId).apply()
     fun enabled(section: String) = prefs.getBoolean("section_$section", true)
     fun setEnabled(section: String, value: Boolean) = prefs.edit().putBoolean("section_$section", value).apply()
 
@@ -60,13 +69,11 @@ internal class DailyData(private val context: Context) {
     }
 
     suspend fun weather(city: ForecastCity): DailyWeather? = withContext(Dispatchers.IO) {
-        val point = listOf(city.lon - .022, city.lat - .022, city.lon + .022, city.lat + .022).joinToString(",")
-        val url = "https://api.weather.gc.ca/collections/citypageweather-realtime/items".toHttpUrl().newBuilder()
-            .addQueryParameter("bbox", point).addQueryParameter("limit", "12").build().toString()
-        val data = cached("weather_${city.key}", url, TimeUnit.MINUTES.toMillis(30)) ?: return@withContext null
-        val features = data.optJSONArray("features") ?: return@withContext null
-        val w = (0 until features.length()).mapNotNull { features.optJSONObject(it)?.optJSONObject("properties") }
-            .firstOrNull { it.en("name").equals(city.name, true) } ?: return@withContext null
+        val url = "https://api.weather.gc.ca/collections/citypageweather-realtime/items".toHttpUrl()
+            .newBuilder().addPathSegment(city.siteId).build().toString()
+        val data = cached("weather_site_${city.siteId}", url, TimeUnit.MINUTES.toMillis(30)) ?: return@withContext null
+        val w = data.optJSONObject("properties")?.takeIf { data.optString("id") == city.siteId }
+            ?: return@withContext null
         val now = Instant.now()
         val current = w.optJSONObject("currentConditions")
         val hourly = w.optJSONObject("hourlyForecastGroup")?.optJSONArray("hourlyForecasts")
