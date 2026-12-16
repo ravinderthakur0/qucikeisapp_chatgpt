@@ -65,9 +65,11 @@ def check_preferences(dark):
     back = find("Back to profile", attempts=1, field="content-desc", required=False)
     if back is not None:
         tap(back)
-    theme = find("android.widget.Switch", field="class")
-    if (theme.get("checked") == "true") != dark:
-        tap(theme)
+    theme = find("Theme")
+    _, row_y = center(theme)
+    _, _, label_right, _ = bounds(theme)
+    # The switch is next to the weighted Theme label. The fresh baseline is light.
+    adb("shell", "input", "tap", min(label_right + 50, 740), row_y)
     click("Preferences")
     click("Show or hide sections")
     find("Quickies Daily")
