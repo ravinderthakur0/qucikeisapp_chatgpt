@@ -127,24 +127,7 @@ def check_audio():
 
 
 
-def verify():
-    adb("shell", "am", "force-stop", PACKAGE)
-    adb("shell", "wm", "size", "800x1360")
-    adb("shell", "wm", "density", "390")
-    adb("shell", "settings", "put", "system", "font_scale", "1.2")
-    adb("shell", "am", "start", "-n", f"{PACKAGE}/com.example.MainActivity")
-    find("Good ", contains=True)
-    if os.environ.get("DAILY_WEATHER_REGRESSION") == "true":
-        toggle_theme()
-    else:
-        check_preferences(True)
-        check_audio()
-        check_preferences(False)
-        print("Rendered all eight switches and verified the fixed footer in both themes.")
-        toggle_theme()
-    tab("My Feed")
-    find("Good ", contains=True)
-    # Set a real city using the saved-region fallback, with no location permission.
+def select_region():
     click("Choose your region")
     click("Choose manually")
     click("Search regions")
@@ -152,23 +135,9 @@ def verify():
     adb("shell", "input", "keyevent", 4)
     time.sleep(0.7)
     click("Nova Scotia", last=True)
-    tab("Profile")
-    back = find("Back to profile", attempts=1, field="content-desc", required=False)
-    if back is not None:
-        tap(back)
-    click("Preferences")
-    if find("Weather location", attempts=1, required=False) is None:
-        adb("shell", "input", "swipe", 460, 1030, 460, 650, 350)
-    click("Weather location")
-    click("Find a city")
-    adb("shell", "input", "text", "Halifax")
-    adb("shell", "input", "keyevent", 4)
-    time.sleep(0.7)
-    click("Halifax", last=True)
-    tab("My Feed")
-    find("Halifax, Nova Scotia", attempts=12)
-    find("°C", contains=True)
-    screenshot("daily-dark")
+
+
+def verify_local_and_globe(require_reader=True):
     found_article = False
     for _ in range(5):
         if find("Swipe up or tap for news", attempts=1, required=False) is not None:
@@ -205,6 +174,63 @@ def verify():
         adb("shell", "input", "swipe", 470, 1040, 470, 485, 395)
     if not found_article:
         print("No selectable live headline was available to automate the Local article check.")
+    if found_article or not require_reader:
+        return
+    click("Canada")
+    verify_globe()
+
+
+def verify_globe():
+    globe = find("AI research", attempts=15, field="content-desc")
+    screenshot("globe")
+    x, y = center(globe)
+    adb("shell", "input", "swipe", x - 30, y, x + 30, y, 240)
+    click("AI research", field="content-desc")
+    find("ChatGPT", contains=True)
+    print("Rendered the globe on the article reader and opened AI research after a drag.")
+
+
+def verify():
+    adb("shell", "am", "force-stop", PACKAGE)
+    adb("shell", "wm", "size", "800x1360")
+    adb("shell", "wm", "density", "390")
+    adb("shell", "settings", "put", "system", "font_scale", "1.2")
+    adb("shell", "am", "start", "-n", f"{PACKAGE}/com.example.MainActivity")
+    find("Good ", contains=True)
+    if os.environ.get("DAILY_WEATHER_REGRESSION") == "reader":
+        select_region()
+        verify_local_and_globe()
+        return
+    if os.environ.get("DAILY_WEATHER_REGRESSION") == "true":
+        toggle_theme()
+    else:
+        check_preferences(True)
+        check_audio()
+        check_preferences(False)
+        print("Rendered all eight switches and verified the fixed footer in both themes.")
+        toggle_theme()
+    tab("My Feed")
+    find("Good ", contains=True)
+    # Set a real city using the saved-region fallback, with no location permission.
+    select_region()
+    tab("Profile")
+    back = find("Back to profile", attempts=1, field="content-desc", required=False)
+    if back is not None:
+        tap(back)
+    click("Preferences")
+    if find("Weather location", attempts=1, required=False) is None:
+        adb("shell", "input", "swipe", 460, 1030, 460, 650, 350)
+    click("Weather location")
+    click("Find a city")
+    adb("shell", "input", "text", "Halifax")
+    adb("shell", "input", "keyevent", 4)
+    time.sleep(0.7)
+    click("Halifax", last=True)
+    tab("My Feed")
+    find("Halifax, Nova Scotia", attempts=12)
+    find("°C", contains=True)
+    screenshot("daily-dark")
+    verify_local_and_globe(require_reader=False)
     print("Rendered Daily and live Halifax weather on a narrow dark screen.")
 
 
