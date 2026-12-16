@@ -93,7 +93,7 @@ internal fun QuickiesDaily(
     Box(layout) {
         Canvas(Modifier.matchParentSize()) {
             val center = Offset(size.width * (.75f + tilt.x * .12f), size.height * (.12f + tilt.y * .08f))
-            val weatherTint = if ((weather?.icon ?: -1) in 10..18) Color(0xFF9EABBD) else tint
+            val weatherTint = if ((weather?.second?.icon ?: -1) in 10..18) Color(0xFF9EABBD) else tint
             drawRect(Brush.radialGradient(listOf(weatherTint.copy(alpha = if (dark) .28f else .48f), Color.Transparent), center, size.height * .66f))
             drawRect(Brush.linearGradient(listOf(Color.White.copy(alpha = if (dark) .1f else .58f), Color.Transparent,
                 Color(0x38DBA1CC)), Offset.Zero, Offset(size.width, size.height)))

@@ -48,6 +48,16 @@ class DailyAndSharingTest {
         assertTrue(weatherIconHasRain(28))
     }
 
+    @Test fun liveRainAndNightDescriptionsTakePriorityOverTheProviderIcon() {
+        val now = Instant.parse("2026-12-16T22:00:00Z")
+        val rise = Instant.parse("2026-12-16T11:41:00Z")
+        val set = Instant.parse("2026-12-16T20:24:00Z")
+        assertEquals(12, com.example.daily.weatherIllustration("Light rain", 0, now, rise, set))
+        assertEquals(30, com.example.daily.weatherIllustration("Clear", 0, now, rise, set))
+        assertEquals(24, com.example.daily.weatherIllustration("Fog", null, now, rise, set))
+        assertNull(com.example.daily.weatherIllustration(null, null, now, rise, set))
+    }
+
     @Test fun currencyParserUsesOnlyValidPairedReferenceRates() {
         val xml = """<Cube><Cube time="2026-12-15"><Cube currency="USD" rate="1.2"/>
             <Cube currency="CAD" rate="1.6"/></Cube><Cube time="2026-12-14">
