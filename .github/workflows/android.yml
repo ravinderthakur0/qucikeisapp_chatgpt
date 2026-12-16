@@ -49,7 +49,7 @@ permissions:
 jobs:
   build:
     name: Build and verify
-    if: ${{ !inputs.test_final_android_run && !inputs.test_ios_simulator && (!inputs.test_google_demo_ads || inputs.build_google_demo_apk) && (!inputs.build_google_demo_apk || github.ref == 'refs/heads/codex/admob-demo-test' || github.ref == 'refs/heads/codex/quickies-final-upgrade') && !inputs.check_play_upload_key && !inputs.approved_play_upload_sha256 && (!inputs.prepare_play_bundle || github.ref == 'refs/heads/codex/play-release-preparation') }}
+    if: ${{ !inputs.test_final_android_run && !inputs.test_ios_simulator && (!inputs.test_google_demo_ads || inputs.build_google_demo_apk) && (!inputs.build_google_demo_apk || github.ref == 'refs/heads/codex/admob-demo-test' || github.ref == 'refs/heads/codex/quickies-final-upgrade' || github.ref == 'refs/heads/codex/quickies-daily-ui') && !inputs.check_play_upload_key && !inputs.approved_play_upload_sha256 && (!inputs.prepare_play_bundle || github.ref == 'refs/heads/codex/play-release-preparation') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
