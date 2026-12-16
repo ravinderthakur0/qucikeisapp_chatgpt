@@ -50,7 +50,7 @@ internal val dailySections = listOf("Weather", "Audio briefing", "Around you", "
 internal fun QuickiesDaily(
     dark: Boolean, visible: Boolean, region: NewsRegion?, local: List<StoryCluster>,
     briefingPlaying: Boolean, briefingLoading: Boolean, briefingDurationMs: Long,
-    onContinue: (() -> Unit)?, onBriefing: () -> Unit,
+    onContinue: (() -> Unit)?, onBriefing: () -> Unit, onChooseRegion: () -> Unit,
     onRead: (StoryCluster) -> Unit
 ) {
     val context = LocalContext.current
@@ -114,13 +114,19 @@ internal fun QuickiesDaily(
             Text(listOfNotNull(date, place).joinToString(" · "), color = secondary,
                 style = MaterialTheme.typography.labelLarge)
 
-            if ("Weather" in enabled) {
+            if (region == null) {
+                TextButton(onClick = onChooseRegion, contentPadding = PaddingValues(0.dp)) {
+                    Text("Choose your region", color = primary)
+                }
+            }
+
+            if ("Weather" in enabled && region != null) {
                 DailyGlassPanel(dark, Color(0xFF58A6CE)) {
                     val forecast = weather
                     if (forecast != null) DailyWeatherSection(forecast, primary, secondary, motion)
-                    if (selected == null && region?.country != "CA") Text("Weather unavailable for this region", color = secondary)
+                    if (selected == null && region.country != "CA") Text("Weather unavailable for this region", color = secondary)
                     if (selected != null && forecast == null) Text("Weather unavailable", color = secondary)
-                    if (region?.country == "CA") TextButton({ choosingCity = true }) {
+                    if (region.country == "CA") TextButton({ choosingCity = true }) {
                         Text(if (selected == null) "Choose a weather city" else "Change weather city", color = primary)
                     }
                 }

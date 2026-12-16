@@ -394,6 +394,7 @@ fun QuickiesAppShell(
                                 dailyActive && playbackState.playing, dailyPreparing,
                                 briefingDurationMs = if (dailyActive) playbackState.durationMs else 0L,
                                 onContinue = onContinue,
+                                onChooseRegion = { pickingRegion = true },
                                 onBriefing = {
                                     if (dailyActive) RadioPlaybackController.togglePlayPause(context)
                                     else if (!dailyPreparing) {
