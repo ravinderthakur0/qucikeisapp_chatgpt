@@ -71,6 +71,9 @@ internal fun WeatherGlassIcon(code: Int, animate: Boolean, iconSize: Dp = 98.dp)
     }
 }
 
+internal fun weatherIconSupported(code: Int): Boolean = code in 0..3 || code in 6..19 ||
+    code == 24 || code == 28 || code in 30..33 || code in 36..39 || code in 46..47
+
 internal fun weatherIconHasRain(code: Int): Boolean = code in setOf(6, 7, 9, 11, 12, 13, 14, 15, 19, 28, 36, 37, 39, 46, 47)
 
 private fun DrawScope.litSphere(center: Offset, radius: Float, light: Color, shade: Color) {

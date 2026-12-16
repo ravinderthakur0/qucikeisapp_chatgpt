@@ -118,20 +118,28 @@ internal class DailyData(private val context: Context) {
         val rise = w.optJSONObject("riseSet")
         val observation = current?.en("timestamp")?.instant()
             ?.takeIf { Duration.between(it, now).toMinutes() in -10..120 && current?.value("temperature") != null }
-        val hourlyNow = (0 until (hourly?.length() ?: 0)).mapNotNull { hourly?.optJSONObject(it) }
-            .firstOrNull { row -> row.optString("timestamp").instant()?.let {
-                Duration.between(it, now).toMinutes() in 0..59
-            } == true }
+        val hourlyRows = (0 until (hourly?.length() ?: 0)).mapNotNull { hourly?.optJSONObject(it) }
+        val hourlyNow = hourlyRows.firstOrNull { row ->
+            row.optString("timestamp").instant()?.let { Duration.between(it, now).toMinutes() in 0..59 } == true
+        }
+        val conditionForecast = hourlyNow ?: hourlyRows.firstOrNull { row ->
+            row.optString("timestamp").instant()?.let { Duration.between(now, it).toMinutes() in 0..90 } == true
+        }
         val predicted = if (observation == null) hourlyNow else null
         val temperature = if (observation != null) current?.value("temperature") else predicted?.value("temperature")
-        val condition = if (observation != null) current?.en("condition") else predicted?.en("condition")
-        val icon = if (observation != null) current?.weatherIcon() else predicted?.weatherIcon()
+        val sunrise = rise?.en("sunrise")?.instant()
+        val sunset = rise?.en("sunset")?.instant()
+        val observedCondition = if (observation != null) current?.en("condition")?.takeIf(String::isNotBlank) else null
+        val observedIcon = if (observation != null) current?.weatherIcon()?.takeIf(::weatherIconSupported) else null
+        val projectedCondition = conditionForecast?.en("condition")?.takeIf(String::isNotBlank)
+        val usingForecastArt = observedCondition == null && observedIcon == null
+        val condition = observedCondition ?: if (usingForecastArt) projectedCondition?.let { "$it forecast" } else null
+        val icon = if (usingForecastArt) weatherIllustration(projectedCondition, conditionForecast?.weatherIcon(), now, sunrise, sunset)
+            else weatherIllustration(observedCondition, observedIcon, now, sunrise, sunset)
         val dataTime = observation ?: predicted?.optString("timestamp")?.instant() ?: return@withContext null
         if (temperature == null) return@withContext null
-        DailyWeather(dataTime, temperature, condition?.ifBlank { null },
-            weatherIllustration(condition, icon, now, rise?.en("sunrise")?.instant(), rise?.en("sunset")?.instant()),
-            high, low,
-            hours.filter { it.time >= now }.take(4), rise?.en("sunrise")?.instant(), rise?.en("sunset")?.instant(),
+        DailyWeather(dataTime, temperature, condition, icon, high, low,
+            hours.filter { it.time >= now }.take(4), sunrise, sunset,
             if (observation != null) current?.value("humidex") ?: current?.value("windChill") else null,
             activeWeatherAlerts(w.optJSONArray("warnings"), now), forecastOnly = observation == null)
     }
