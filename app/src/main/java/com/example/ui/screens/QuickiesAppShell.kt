@@ -57,6 +57,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -121,11 +122,15 @@ fun QuickiesAppShell(
     var pickingRegion by remember { mutableStateOf(false) }
     var addingRegion by remember { mutableStateOf(false) }
     var pickingWeather by remember { mutableStateOf(false) }
-    if (pickingWeather && region?.country == "CA") {
-        val data = remember(context.applicationContext) { com.example.daily.DailyData(context.applicationContext) }
-        com.example.daily.DailyCityPicker(data.cities.filter { it.province == region?.key },
-            onSelect = { data.save(it); pickingWeather = false }, onDismiss = { pickingWeather = false })
-    }
+    val weatherData = remember(context.applicationContext) { com.example.daily.DailyData(context.applicationContext) }
+    var automaticWeather by remember { mutableStateOf(weatherData.automaticWeather()) }
+    var weatherRequest by remember { mutableIntStateOf(0) }
+    if (pickingWeather) com.example.daily.DailyWeatherPermission(automaticWeather, onChange = {
+        weatherData.setAutomaticWeather(it)
+        automaticWeather = it
+        weatherRequest++
+        pickingWeather = false
+    }, onDismiss = { pickingWeather = false })
     var refreshEntryRequest by remember { mutableStateOf(0) }
     if (pickingRegion || addingRegion) LocalRegionPicker(
         selectedRegion = region,
@@ -398,7 +403,9 @@ fun QuickiesAppShell(
                             com.example.daily.QuickiesDaily(darkCardTheme, visible, region, dailyHeadlines,
                                 dailyActive && playbackState.playing, dailyPreparing,
                                 onContinue = onContinue,
-                                onChooseRegion = { pickingRegion = true },
+                                automaticWeather = automaticWeather,
+                                weatherRequest = weatherRequest,
+                                onWeatherLocation = { pickingWeather = true },
                                 onBriefing = {
                                     if (dailyActive) RadioPlaybackController.togglePlayPause(context)
                                     else if (!dailyPreparing) {
@@ -436,7 +443,7 @@ fun QuickiesAppShell(
                         customPrompt = customPrompt,
                         masterPrompt = appConfig.masterPrompt,
                         regionLabel = region?.let { if (it.country == "CA") it.label + ", Canada" else it.label + ", United States" },
-                        onWeatherLocation = if (region?.country == "CA") ({ pickingWeather = true }) else null,
+                        onWeatherLocation = { pickingWeather = true },
                         newsPublishers = viewModel::newsPublishers,
                         openRefreshRequest = refreshEntryRequest,
                         onRefreshEntryOpened = { refreshEntryRequest = 0 },

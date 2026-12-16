@@ -20,19 +20,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.Duration
 import java.time.Instant
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlin.math.roundToInt
 
 @Composable
-internal fun DailyWeatherSection(weather: DailyWeather, place: String, primary: Color, secondary: Color, animate: Boolean) {
+internal fun DailyWeatherSection(weather: DailyWeather, place: String, regional: Boolean, primary: Color, secondary: Color, animate: Boolean) {
     val context = LocalContext.current
-    val zone = ZoneId.systemDefault()
+    val zone = weather.zone
     val clock = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withZone(zone)
     val hourLabel = DateTimeFormatter.ofPattern("ha").withZone(zone)
     val temperature = weather.temperature ?: return
     Text(place, color = primary, style = MaterialTheme.typography.bodyMedium)
+    if (regional) Text("Regional forecast", color = secondary, style = MaterialTheme.typography.labelSmall)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("${temperature.roundToInt()}°C", color = primary, fontSize = 48.sp, lineHeight = 52.sp)
@@ -48,7 +48,7 @@ internal fun DailyWeatherSection(weather: DailyWeather, place: String, primary: 
         horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         val cellWidth = if (scroll) Modifier.widthIn(min = 62.dp) else Modifier.weight(1f)
         val hourly = weather.hours.filter { it.time > Instant.now() }
-        ForecastCell("Now", weather.icon, temperature, null, primary, secondary, cellWidth)
+        ForecastCell(if (weather.forecastOnly) "Forecast" else "Now", weather.icon, temperature, null, primary, secondary, cellWidth)
         hourly.forEach { hour ->
             ForecastCell(hourLabel.format(hour.time), hour.icon, hour.temperature, hour.precipitation,
                 primary, secondary, cellWidth)
@@ -78,8 +78,8 @@ internal fun DailyWeatherSection(weather: DailyWeather, place: String, primary: 
             Text("›", color = amber)
         }
     }
-    if (Duration.between(weather.time, now).toHours() >= 3) {
-        Text("Cached · ${clock.format(weather.time)}", color = secondary, style = MaterialTheme.typography.labelSmall)
+    if (!weather.forecastOnly && Duration.between(weather.time, now).toMinutes() >= 45) {
+        Text("Observed ${clock.format(weather.time)}", color = secondary, style = MaterialTheme.typography.labelSmall)
     }
 }
 

@@ -77,3 +77,21 @@ private fun DrawScope.litSphere(center: Offset, radius: Float, light: Color, sha
     drawCircle(Brush.radialGradient(listOf(light, light, shade), center - Offset(radius * .32f, radius * .35f), radius * 1.43f),
         radius, center)
 }
+
+internal fun weatherIllustration(description: String?, fallback: Int?, now: java.time.Instant,
+    sunrise: java.time.Instant?, sunset: java.time.Instant?, daylight: Boolean? = null): Int? {
+    val night = daylight?.not() ?: (sunrise != null && sunset != null && (now < sunrise || now >= sunset))
+    val condition = description.orEmpty().lowercase(java.util.Locale.ROOT)
+    return when {
+        "thunder" in condition -> if (night) 39 else 19
+        "freezing" in condition && ("rain" in condition || "drizzle" in condition) -> 14
+        "drizzle" in condition -> 28
+        "rain" in condition || "shower" in condition && "snow" !in condition -> 12
+        "snow" in condition || "flurr" in condition || "sleet" in condition -> 16
+        "fog" in condition || "mist" in condition || "haze" in condition -> 24
+        "partly" in condition || "mainly clear" in condition -> if (night) 32 else 2
+        "cloud" in condition || "overcast" in condition -> 10
+        "sunny" in condition || "clear" in condition || "fair" in condition -> if (night) 30 else 0
+        else -> fallback
+    }
+}

@@ -157,7 +157,7 @@ fun StoryReadingCard(
                     }
                     ArticleReadButton(article, palette.meta)
                     if (enabledProviders.isNotEmpty()) Box {
-                        com.example.ui.glass.RecessedGlassEarthButton(visible = animateAi) { showProviders = !showProviders }
+                        com.example.ui.glass.AmoebaAiButton(visible = animateAi) { showProviders = !showProviders }
                         DropdownMenu(
                             expanded = showProviders,
                             onDismissRequest = { showProviders = false },

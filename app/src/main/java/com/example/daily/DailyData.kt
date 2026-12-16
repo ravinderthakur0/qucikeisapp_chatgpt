@@ -1,9 +1,6 @@
 package com.example.daily
 
 import android.content.Context
-import android.location.Location
-import com.example.model.NewsRegion
-import com.example.ui.screens.currentApproximateLocation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -28,7 +25,8 @@ internal data class WeatherAlert(val title: String, val url: String, val expires
 internal data class DailyWeather(
     val time: Instant, val temperature: Double?, val condition: String?, val icon: Int?,
     val high: Double?, val low: Double?, val hours: List<HourlyWeather>, val sunrise: Instant?, val sunset: Instant?,
-    val feelsLike: Double?, val alerts: List<WeatherAlert>
+    val feelsLike: Double?, val alerts: List<WeatherAlert>,
+    val forecastOnly: Boolean = false, val zone: ZoneId = ZoneId.systemDefault()
 )
 
 internal class DailyData(private val context: Context) {
@@ -37,6 +35,16 @@ internal class DailyData(private val context: Context) {
     private val content by lazy {
         runCatching { context.assets.open("daily.json").bufferedReader().use { JSONObject(it.readText()) } }.getOrDefault(JSONObject())
     }
+    private fun calendarAsset(name: String): Map<String, JSONObject> = runCatching {
+        val rows = context.assets.open(name).bufferedReader().use { JSONArray(it.readText()) }
+        (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }.associateBy { it.getString("date") }
+    }.getOrDefault(emptyMap())
+
+    private val facts by lazy { calendarAsset("daily_facts.json") }
+    private val words by lazy { calendarAsset("daily_words.json") }
+    private fun dayKey(day: LocalDate) = ReaderCore.dayKey(day.monthValue, day.dayOfMonth)
+    fun fact(day: LocalDate) = facts[dayKey(day)]?.optString("fact")?.takeIf(String::isNotBlank)
+    fun word(day: LocalDate) = words[dayKey(day)]
     val cities: List<ForecastCity> by lazy {
         runCatching { context.assets.open("weather-geomet-sites.json").bufferedReader().use {
             val rows = JSONArray(it.readText())
@@ -50,28 +58,28 @@ internal class DailyData(private val context: Context) {
     }
 
     fun content(day: LocalDate): JSONObject? = content.optJSONObject(ReaderCore.dayKey(day.monthValue, day.dayOfMonth))
-    fun city(region: String): ForecastCity? {
-        val selection = prefs.getString("city_$region", null) ?: return null
-        return cities.firstOrNull { it.province == region && it.siteId == selection }
-            ?: cities.firstOrNull { it.province == region &&
-                (selection == "$region/${it.name}" || selection.substringAfter('/') in it.aliases) }
+    fun enabled(section: String) = prefs.getBoolean(sectionPreference(section), true)
+    fun setEnabled(section: String, value: Boolean) = prefs.edit().putBoolean(sectionPreference(section), value).apply()
+    private fun sectionPreference(section: String) =
+        "section_" + if (section == "Did You Know") "Today in history" else section
+
+    fun automaticWeather() = prefs.getBoolean("automatic_weather", true)
+    fun setAutomaticWeather(enabled: Boolean) {
+        prefs.edit().putBoolean("automatic_weather", enabled).apply()
     }
 
-    fun save(city: ForecastCity) = prefs.edit().putString("city_${city.province}", city.siteId).apply()
-    fun enabled(section: String) = prefs.getBoolean("section_$section", true)
-    fun setEnabled(section: String, value: Boolean) = prefs.edit().putBoolean("section_$section", value).apply()
-
-    suspend fun resolveWeatherCity(region: NewsRegion?): ForecastCity? {
-        region?.let { city(it.key) }?.let { return it }
-        val position = currentApproximateLocation(context) ?: return null
-        val available = cities.filter { region == null || it.province == region.key }
-        return nearestWeatherCity(available, position)
+    suspend fun weatherFor(place: DailyPlace): DailyWeather? = when (place) {
+        is DailyPlace.Canada -> weather(place.city)
+        is DailyPlace.UnitedStates -> usWeather(place, ::cachedWeatherJson)
     }
+
+    private suspend fun cachedWeatherJson(key: String, url: String, ttl: Long): JSONObject? =
+        withContext(Dispatchers.IO) { cached(key, url, ttl) }
 
     suspend fun weather(city: ForecastCity): DailyWeather? = withContext(Dispatchers.IO) {
         val url = "https://api.weather.gc.ca/collections/citypageweather-realtime/items".toHttpUrl()
             .newBuilder().addPathSegment(city.siteId).build().toString()
-        val data = cached("weather_site_${city.siteId}", url, TimeUnit.MINUTES.toMillis(30)) ?: return@withContext null
+        val data = cached("weather_site_${city.siteId}", url, TimeUnit.MINUTES.toMillis(12)) ?: return@withContext null
         val w = data.optJSONObject("properties")?.takeIf { data.optString("id") == city.siteId }
             ?: return@withContext null
         val now = Instant.now()
@@ -82,7 +90,8 @@ internal class DailyData(private val context: Context) {
             val time = row.optString("timestamp").instant() ?: return@mapNotNull null
             val temperature = row.value("temperature") ?: return@mapNotNull null
             val precipitation = row.value("lop")?.takeIf { it in 0.0..100.0 }?.toInt()
-            HourlyWeather(time, temperature, precipitation, row.weatherIcon())
+            HourlyWeather(time, temperature, precipitation,
+                weatherIllustration(row.en("condition"), row.weatherIcon(), time, null, null, row.weatherIcon()?.let { it !in 30..42 }))
         }
         val timezone = ZoneId.systemDefault()
         val today = now.atZone(timezone).toLocalDate()
@@ -107,13 +116,24 @@ internal class DailyData(private val context: Context) {
         val high = temperatures.firstOrNull { it.en("class") == "high" }?.optJSONObject("value")?.optDouble("en")?.takeIf(Double::isFinite)
         val low = temperatures.firstOrNull { it.en("class") == "low" }?.optJSONObject("value")?.optDouble("en")?.takeIf(Double::isFinite)
         val rise = w.optJSONObject("riseSet")
-        val dataTime = current?.en("timestamp")?.instant() ?: w.optString("lastUpdated").instant() ?: return@withContext null
-        if (Duration.between(dataTime, now).toHours() >= 12 || current?.value("temperature") == null) return@withContext null
-        DailyWeather(dataTime, current?.value("temperature"), current?.en("condition")?.ifBlank { null },
-            current?.weatherIcon(),
+        val observation = current?.en("timestamp")?.instant()
+            ?.takeIf { Duration.between(it, now).toMinutes() in -10..120 && current?.value("temperature") != null }
+        val hourlyNow = (0 until (hourly?.length() ?: 0)).mapNotNull { hourly?.optJSONObject(it) }
+            .firstOrNull { row -> row.optString("timestamp").instant()?.let {
+                Duration.between(it, now).toMinutes() in 0..59
+            } == true }
+        val predicted = if (observation == null) hourlyNow else null
+        val temperature = if (observation != null) current?.value("temperature") else predicted?.value("temperature")
+        val condition = if (observation != null) current?.en("condition") else predicted?.en("condition")
+        val icon = if (observation != null) current?.weatherIcon() else predicted?.weatherIcon()
+        val dataTime = observation ?: predicted?.optString("timestamp")?.instant() ?: return@withContext null
+        if (temperature == null) return@withContext null
+        DailyWeather(dataTime, temperature, condition?.ifBlank { null },
+            weatherIllustration(condition, icon, now, rise?.en("sunrise")?.instant(), rise?.en("sunset")?.instant()),
             high, low,
             hours.filter { it.time >= now }.take(4), rise?.en("sunrise")?.instant(), rise?.en("sunset")?.instant(),
-            current?.value("humidex") ?: current?.value("windChill"), activeWeatherAlerts(w.optJSONArray("warnings"), now))
+            if (observation != null) current?.value("humidex") ?: current?.value("windChill") else null,
+            activeWeatherAlerts(w.optJSONArray("warnings"), now), forecastOnly = observation == null)
     }
 
     suspend fun cadUsd(): DailyRate? = withContext(Dispatchers.IO) {
@@ -139,7 +159,7 @@ internal class DailyData(private val context: Context) {
         if (now - prefs.getLong("${key}_attempt", 0L) < ttl) return fromDisk()
         prefs.edit().putLong("${key}_attempt", now).apply()
         return runCatching {
-            client.newCall(Request.Builder().url(url).header("User-Agent", "Quickies/2.1").build()).execute().use { response ->
+            client.newCall(Request.Builder().url(url).header("User-Agent", "Quickies/2.1 (+https://quickies.online)").build()).execute().use { response ->
                 if (!response.isSuccessful) return@use null
                 val source = response.body?.source() ?: return@use null
                 if (source.request(750_001)) return@use null
@@ -166,11 +186,3 @@ private fun JSONObject.en(key: String): String = optJSONObject(key)?.optString("
 private fun JSONObject.value(key: String): Double? =
     optJSONObject(key)?.optJSONObject("value")?.optDouble("en")?.takeIf(Double::isFinite)
 private fun String.instant(): Instant? = runCatching { Instant.parse(this) }.getOrNull()
-
-internal fun nearestWeatherCity(cities: List<ForecastCity>, location: Location): ForecastCity? {
-    val distance = FloatArray(1)
-    return cities.map { city ->
-        Location.distanceBetween(location.latitude, location.longitude, city.lat, city.lon, distance)
-        city to distance[0]
-    }.minByOrNull { it.second }?.takeIf { it.second <= 85_000f }?.first
-}

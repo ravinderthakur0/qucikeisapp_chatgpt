@@ -30,8 +30,6 @@ import com.example.ui.glass.glassMotionAllowed
 import com.example.ui.glass.rememberGlassTilt
 import kotlinx.coroutines.delay
 import quickies.core.ReaderCore
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import com.example.ui.theme.PlusJakartaSansFontFamily
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -40,13 +38,14 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 internal val dailySections = listOf("Weather", "Audio briefing", "Around you", "Market snapshot", "Public holiday",
-    "Today in history", "Word of the day", "Daily motivation")
+    "Did You Know", "Word of the day", "Daily motivation")
 
 @Composable
 internal fun QuickiesDaily(
     dark: Boolean, visible: Boolean, region: NewsRegion?, local: List<StoryCluster>,
     briefingPlaying: Boolean, briefingLoading: Boolean,
-    onContinue: (() -> Unit)?, onBriefing: () -> Unit, onChooseRegion: () -> Unit,
+    onContinue: (() -> Unit)?, onBriefing: () -> Unit,
+    automaticWeather: Boolean, weatherRequest: Int, onWeatherLocation: () -> Unit,
     onRead: (StoryCluster) -> Unit
 ) {
     val context = LocalContext.current
@@ -55,11 +54,18 @@ internal fun QuickiesDaily(
     val enabled = dailySections.filter(data::enabled)
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val motion = visible && lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && glassMotionAllowed()
-    val city by produceState<ForecastCity?>(null, region, visible, "Weather" in enabled) {
-        if (visible && "Weather" in enabled) value = data.resolveWeatherCity(region)
+    val permitted = hasWeatherPermission(context)
+    val weatherVisible = visible && lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && "Weather" in enabled
+    val place by produceState<DailyPlace?>(null, region, weatherVisible, automaticWeather, permitted, weatherRequest) {
+        if (weatherVisible) {
+            value = if (automaticWeather && permitted) locateDailyWeather(context, data.cities, region) else null
+        }
     }
-    val weather by produceState<DailyWeather?>(null, data, city, visible, now.hour, "Weather" in enabled) {
-        if (visible && "Weather" in enabled) value = city?.let { data.weather(it) }
+    val weather by produceState<Pair<DailyPlace, DailyWeather>?>(null, place, weatherVisible, now.minute / 12, weatherRequest) {
+        if (weatherVisible) {
+            val selection = place
+            value = selection?.let { data.weatherFor(it)?.let { forecast -> selection to forecast } }
+        }
     }
     LaunchedEffect(visible) {
         if (visible) while (true) {
@@ -101,26 +107,21 @@ internal fun QuickiesDaily(
                 style = MaterialTheme.typography.headlineMedium, fontFamily = PlusJakartaSansFontFamily,
                 fontWeight = FontWeight.Bold)
 
-            if ("Weather" in enabled) {
-                val forecast = weather
-                val selected = city
-                if (selected != null && forecast?.temperature != null) {
-                    val province = NewsRegion.localRegions.firstOrNull { it.key == selected.province }?.label
+            if ("Weather" in enabled && automaticWeather) {
+                val currentWeather = weather?.takeIf { it.first == place && permitted }
+                if (currentWeather != null) {
+                    val (selection, forecast) = currentWeather
                     DailyGlassPanel(dark, Color(0xFF58A6CE)) {
-                        DailyWeatherSection(forecast, listOfNotNull(selected.name, province).joinToString(", "),
-                            primary, secondary, motion)
+                        DailyWeatherSection(forecast, selection.label, selection.regional, primary, secondary, motion)
                     }
-                } else if (region == null && selected == null) {
-                    TextButton(onClick = onChooseRegion, contentPadding = PaddingValues(0.dp)) {
-                        Text("Choose your region", color = primary)
+                } else if (!permitted) {
+                    TextButton(onClick = onWeatherLocation, contentPadding = PaddingValues(0.dp)) {
+                        Text("Use my location for weather", color = primary)
                     }
                 } else {
-                    Text(if (selected == null && region?.country == "CA")
-                        "Choose a weather location in Preferences." else "Weather currently unavailable.",
-                        color = secondary, style = MaterialTheme.typography.bodySmall)
+                    Text("Local forecast unavailable right now.", color = secondary, style = MaterialTheme.typography.bodySmall)
                 }
             }
-
             if ("Audio briefing" in enabled) {
                 AudioBriefingCard(briefingPlaying, briefingLoading, motion, dark, primary, secondary, onBriefing)
                 DailyRule(secondary)
@@ -162,30 +163,21 @@ internal fun QuickiesDaily(
                 }
                 DailyRule(secondary)
             }
-            if ("Today in history" in enabled) entry?.optJSONObject("history")?.let { fact ->
-                val url = fact.optString("attribution")
-                Column(Modifier.fillMaxWidth().clickable(role = Role.Button,
-                    onClick = { com.example.ui.components.openExternalUrl(context, url) }).padding(vertical = 3.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Today in history", color = secondary, style = MaterialTheme.typography.labelLarge)
-                        Text("›", color = secondary)
-                    }
-                    Text("${fact.optInt("year")} — ${fact.optString("text")}", color = primary,
-                        maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    if (url.contains("wikipedia.org/"))
-                        Text("Wikipedia contributors · CC BY-SA", color = secondary, style = MaterialTheme.typography.labelSmall)
+            if ("Did You Know" in enabled) data.fact(day)?.let { fact ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Did You Know", color = secondary, style = MaterialTheme.typography.labelLarge)
+                    Text(fact, color = primary)
                 }
                 DailyRule(secondary)
             }
-            if ("Word of the day" in enabled) entry?.optJSONArray("word")?.let { word ->
+            if ("Word of the day" in enabled) data.word(day)?.let { word ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Word of the day", color = secondary, style = MaterialTheme.typography.labelLarge)
                     Text(androidx.compose.ui.text.buildAnnotatedString {
                         pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold))
-                        append(word.optString(0))
+                        append(word.optString("word"))
                         pop()
-                        append(" · " + word.optString(2))
+                        append(" · " + word.optString("meaning"))
                     }, color = primary)
                 }
                 DailyRule(secondary)

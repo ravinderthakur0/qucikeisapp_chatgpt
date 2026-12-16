@@ -1,0 +1,1832 @@
+[
+  {
+    "date": "01-01",
+    "category": "Space",
+    "fact": "On Titan, methane can fall as rain and collect in rivers, lakes and seas."
+  },
+  {
+    "date": "01-02",
+    "category": "Animals",
+    "fact": "The wood frog can survive winter with much of the water in its body frozen."
+  },
+  {
+    "date": "01-03",
+    "category": "Canada",
+    "fact": "The Joggins cliffs in Nova Scotia preserve fossils from ancient coal forests, including animals found inside fossilized tree trunks."
+  },
+  {
+    "date": "01-04",
+    "category": "Ocean",
+    "fact": "Underwater brine pools are so salty that their dense water can form a distinct lake-like layer on the seafloor."
+  },
+  {
+    "date": "01-05",
+    "category": "Earth Science",
+    "fact": "Lightning striking sand can fuse it into branching glass tubes called fulgurites."
+  },
+  {
+    "date": "01-06",
+    "category": "Technology",
+    "fact": "Early computer memory used tiny magnetic rings threaded with wires to store individual bits."
+  },
+  {
+    "date": "01-07",
+    "category": "Plants and Fungi",
+    "fact": "The parasitic plant Rafflesia produces enormous flowers but has no conventional leaves or roots."
+  },
+  {
+    "date": "01-08",
+    "category": "Physics and Chemistry",
+    "fact": "Gallium melts near body temperature, though its normal room-temperature form is solid."
+  },
+  {
+    "date": "01-09",
+    "category": "Human Biology",
+    "fact": "Tiny muscles attached to individual hair follicles create goosebumps, a vestige of a response that fluffs fur in other mammals."
+  },
+  {
+    "date": "01-10",
+    "category": "Inventions and Culture",
+    "fact": "The first mechanical clocks commonly used bells rather than clock faces to announce time."
+  },
+  {
+    "date": "01-11",
+    "category": "Geography",
+    "fact": "Lake Vostok lies beneath kilometres of Antarctic ice."
+  },
+  {
+    "date": "01-12",
+    "category": "Mathematics and Food",
+    "fact": "A Möbius strip has only one continuous side and one boundary."
+  },
+  {
+    "date": "01-13",
+    "category": "Space",
+    "fact": "Enceladus sends icy particles into space through geysers near its south pole."
+  },
+  {
+    "date": "01-14",
+    "category": "Animals",
+    "fact": "A mantis shrimp strikes so rapidly that collapsing bubbles can produce a second impact."
+  },
+  {
+    "date": "01-15",
+    "category": "Canada",
+    "fact": "The Burgess Shale in British Columbia preserves delicate soft-bodied creatures from more than 500 million years ago."
+  },
+  {
+    "date": "01-16",
+    "category": "Ocean",
+    "fact": "Tube worms at deep hydrothermal vents rely on bacteria that convert chemicals into food."
+  },
+  {
+    "date": "01-17",
+    "category": "Earth Science",
+    "fact": "Obsidian is natural glass formed when certain lava cools too rapidly to crystallize."
+  },
+  {
+    "date": "01-18",
+    "category": "Technology",
+    "fact": "A mechanical computer can perform calculations without electricity."
+  },
+  {
+    "date": "01-19",
+    "category": "Plants and Fungi",
+    "fact": "Welwitschia plants retain two main leaves that grow throughout their long lives."
+  },
+  {
+    "date": "01-20",
+    "category": "Physics and Chemistry",
+    "fact": "A superfluid can move through extremely narrow channels with unusual flow behaviour."
+  },
+  {
+    "date": "01-21",
+    "category": "Human Biology",
+    "fact": "The brain normally fills in missing visual information at the blind spot of each eye using surrounding patterns."
+  },
+  {
+    "date": "01-22",
+    "category": "Inventions and Culture",
+    "fact": "The Antikythera mechanism used bronze gears to model astronomical cycles more than two thousand years ago."
+  },
+  {
+    "date": "01-23",
+    "category": "Geography",
+    "fact": "Lake Natron in Tanzania contains highly alkaline water due partly to dissolved volcanic minerals."
+  },
+  {
+    "date": "01-24",
+    "category": "Mathematics and Food",
+    "fact": "A Klein bottle is a mathematical surface that cannot be embedded in ordinary three-dimensional space without intersecting itself."
+  },
+  {
+    "date": "01-25",
+    "category": "Space",
+    "fact": "Mercury has water ice inside permanently shadowed polar craters despite being close to the Sun."
+  },
+  {
+    "date": "01-26",
+    "category": "Animals",
+    "fact": "A pistol shrimp snaps its claw to create a fast jet of water and a collapsing bubble."
+  },
+  {
+    "date": "01-27",
+    "category": "Canada",
+    "fact": "The Pingualuit crater in northern Quebec holds a nearly circular lake filled largely by precipitation."
+  },
+  {
+    "date": "01-28",
+    "category": "Ocean",
+    "fact": "Sperm whales use powerful clicking sounds to navigate and locate prey in darkness."
+  },
+  {
+    "date": "01-29",
+    "category": "Earth Science",
+    "fact": "Some rocks contain zircon crystals older than most preserved continental crust."
+  },
+  {
+    "date": "01-30",
+    "category": "Technology",
+    "fact": "The Apollo guidance computer stored permanent instructions in hand-woven magnetic rope memory."
+  },
+  {
+    "date": "01-31",
+    "category": "Plants and Fungi",
+    "fact": "The corpse flower produces heat and a pungent smell that attracts pollinating insects."
+  },
+  {
+    "date": "02-01",
+    "category": "Physics and Chemistry",
+    "fact": "Some materials expel magnetic fields when cooled below their superconducting transition temperature."
+  },
+  {
+    "date": "02-02",
+    "category": "Human Biology",
+    "fact": "The stapes, the smallest bone in the human body, resembles a miniature riding stirrup."
+  },
+  {
+    "date": "02-03",
+    "category": "Inventions and Culture",
+    "fact": "A Chinese seismological instrument described in ancient texts used dragon-shaped mechanisms to indicate earthquake direction."
+  },
+  {
+    "date": "02-04",
+    "category": "Geography",
+    "fact": "The Danakil Depression in Ethiopia contains salt flats, geothermal springs and intensely colourful mineral deposits."
+  },
+  {
+    "date": "02-05",
+    "category": "Mathematics and Food",
+    "fact": "There are infinitely many prime numbers, as demonstrated by a proof known since ancient Greece."
+  },
+  {
+    "date": "02-06",
+    "category": "Space",
+    "fact": "Venus's upper atmosphere circles the planet far faster than its surface rotates."
+  },
+  {
+    "date": "02-07",
+    "category": "Animals",
+    "fact": "Some sea slugs steal functioning chloroplasts from algae and retain them in their tissues."
+  },
+  {
+    "date": "02-08",
+    "category": "Canada",
+    "fact": "Near Tuktoyaktuk, ice growing underground has raised hills called pingos."
+  },
+  {
+    "date": "02-09",
+    "category": "Ocean",
+    "fact": "Fish of the Antarctic icefish family have unusually pale blood because they lack functional haemoglobin."
+  },
+  {
+    "date": "02-10",
+    "category": "Earth Science",
+    "fact": "A paleomagnetic stripe pattern on the ocean floor records reversals of Earth's magnetic field."
+  },
+  {
+    "date": "02-11",
+    "category": "Technology",
+    "fact": "The first computer mouse had a wooden casing and two wheels."
+  },
+  {
+    "date": "02-12",
+    "category": "Plants and Fungi",
+    "fact": "Some orchids mimic the appearance and scent of female insects to attract male pollinators."
+  },
+  {
+    "date": "02-13",
+    "category": "Physics and Chemistry",
+    "fact": "Aerogel consists of a solid network filled mostly with air."
+  },
+  {
+    "date": "02-14",
+    "category": "Human Biology",
+    "fact": "The healthy inner ear can emit faint sounds, called otoacoustic emissions, that sensitive microphones can detect."
+  },
+  {
+    "date": "02-15",
+    "category": "Inventions and Culture",
+    "fact": "The abacus can perform complex arithmetic using only sliding beads."
+  },
+  {
+    "date": "02-16",
+    "category": "Geography",
+    "fact": "The Socotra archipelago is home to dragon's blood trees with distinctive umbrella-shaped crowns."
+  },
+  {
+    "date": "02-17",
+    "category": "Mathematics and Food",
+    "fact": "A perfect number equals the sum of its positive divisors excluding itself; six is the smallest example."
+  },
+  {
+    "date": "02-18",
+    "category": "Space",
+    "fact": "The asteroid Vesta has a giant impact basin with a central mountain much taller than Everest."
+  },
+  {
+    "date": "02-19",
+    "category": "Animals",
+    "fact": "The male superb lyrebird can imitate complex sounds, including calls of many other birds."
+  },
+  {
+    "date": "02-20",
+    "category": "Canada",
+    "fact": "The Athabasca Sand Dunes in Saskatchewan extend along the southern shore of Lake Athabasca."
+  },
+  {
+    "date": "02-21",
+    "category": "Ocean",
+    "fact": "Some deep-sea anglerfish males attach permanently to females and become integrated with their tissues."
+  },
+  {
+    "date": "02-22",
+    "category": "Earth Science",
+    "fact": "Pressure deep underground can transform graphite into diamond."
+  },
+  {
+    "date": "02-23",
+    "category": "Technology",
+    "fact": "Early touchscreen designs included infrared beams that detected interrupted light."
+  },
+  {
+    "date": "02-24",
+    "category": "Plants and Fungi",
+    "fact": "The sensitive plant folds its leaflets when touched, using rapid changes in internal water pressure."
+  },
+  {
+    "date": "02-25",
+    "category": "Physics and Chemistry",
+    "fact": "A non-Newtonian fluid can become more resistant to movement when struck or stirred rapidly."
+  },
+  {
+    "date": "02-26",
+    "category": "Human Biology",
+    "fact": "The semicircular canals of the inner ear detect rotations of the head."
+  },
+  {
+    "date": "02-27",
+    "category": "Inventions and Culture",
+    "fact": "The modern word algorithm is derived from the Latinized name of mathematician al-Khwarizmi."
+  },
+  {
+    "date": "02-28",
+    "category": "Geography",
+    "fact": "The Richat Structure in Mauritania is a huge circular geological feature visible from orbit."
+  },
+  {
+    "date": "02-29",
+    "category": "Mathematics and Food",
+    "fact": "The Fibonacci sequence appears in the arrangement of some plant leaves and seeds, although not universally."
+  },
+  {
+    "date": "03-01",
+    "category": "Space",
+    "fact": "Mars has dust devils that leave long dark tracks on its surface visible from orbit."
+  },
+  {
+    "date": "03-02",
+    "category": "Animals",
+    "fact": "The saiga antelope has an enlarged nose that filters dust and warms cold air."
+  },
+  {
+    "date": "03-03",
+    "category": "Canada",
+    "fact": "Manicouagan Reservoir in Quebec forms a conspicuous ring around a central island inside an ancient impact structure."
+  },
+  {
+    "date": "03-04",
+    "category": "Ocean",
+    "fact": "The giant larvacean filters food through a large, delicate house made of mucus."
+  },
+  {
+    "date": "03-05",
+    "category": "Earth Science",
+    "fact": "Pumice contains so many gas-filled cavities that some pieces float on water."
+  },
+  {
+    "date": "03-06",
+    "category": "Technology",
+    "fact": "E-paper displays can retain an image without continuously consuming power."
+  },
+  {
+    "date": "03-07",
+    "category": "Plants and Fungi",
+    "fact": "A Venus flytrap typically requires repeated trigger stimulation before closing its trap."
+  },
+  {
+    "date": "03-08",
+    "category": "Physics and Chemistry",
+    "fact": "A magnetic ferrofluid forms spikes when exposed to a sufficiently strong magnetic field."
+  },
+  {
+    "date": "03-09",
+    "category": "Human Biology",
+    "fact": "Tiny calcium carbonate crystals in the inner ear shift with gravity and help the body sense acceleration."
+  },
+  {
+    "date": "03-10",
+    "category": "Inventions and Culture",
+    "fact": "The term robot comes from a Czech play and is related to a word for forced labour."
+  },
+  {
+    "date": "03-11",
+    "category": "Geography",
+    "fact": "The Atacama Desert contains salt flats and extreme environments used to study conditions resembling Mars."
+  },
+  {
+    "date": "03-12",
+    "category": "Mathematics and Food",
+    "fact": "A sphere has the smallest surface area among shapes enclosing the same volume."
+  },
+  {
+    "date": "03-13",
+    "category": "Space",
+    "fact": "The Sun slowly orbits the centre of the Milky Way, taking roughly 230 million years for one circuit."
+  },
+  {
+    "date": "03-14",
+    "category": "Animals",
+    "fact": "A star-nosed mole uses 22 sensitive appendages around its nose to explore its surroundings."
+  },
+  {
+    "date": "03-15",
+    "category": "Canada",
+    "fact": "The Bay of Fundy's tides create a reversing current at the mouth of the Saint John River."
+  },
+  {
+    "date": "03-16",
+    "category": "Ocean",
+    "fact": "A sea cucumber can expel internal organs as a defence and later regenerate them."
+  },
+  {
+    "date": "03-17",
+    "category": "Earth Science",
+    "fact": "A sand dune can produce a low booming sound when its dry grains slide together."
+  },
+  {
+    "date": "03-18",
+    "category": "Technology",
+    "fact": "A digital camera's colour sensor often reconstructs full-colour images from a mosaic of single-colour filters."
+  },
+  {
+    "date": "03-19",
+    "category": "Plants and Fungi",
+    "fact": "Pitcher plants collect insects in liquid-filled modified leaves."
+  },
+  {
+    "date": "03-20",
+    "category": "Physics and Chemistry",
+    "fact": "Water can remain liquid below its usual freezing point if ice crystals do not begin forming."
+  },
+  {
+    "date": "03-21",
+    "category": "Human Biology",
+    "fact": "The human vocal folds can vibrate hundreds of times per second when producing high-pitched sounds."
+  },
+  {
+    "date": "03-22",
+    "category": "Inventions and Culture",
+    "fact": "The word quarantine derives from an Italian expression for forty days."
+  },
+  {
+    "date": "03-23",
+    "category": "Geography",
+    "fact": "The Salar de Uyuni salt flat can become an enormous mirror after a thin layer of rainwater collects on it."
+  },
+  {
+    "date": "03-24",
+    "category": "Mathematics and Food",
+    "fact": "A regular hexagon can tile a flat surface without gaps."
+  },
+  {
+    "date": "03-25",
+    "category": "Space",
+    "fact": "A neutron star can pack more mass than the Sun into a sphere about the size of a city."
+  },
+  {
+    "date": "03-26",
+    "category": "Animals",
+    "fact": "The platypus can detect the electrical signals produced by its prey's muscles."
+  },
+  {
+    "date": "03-27",
+    "category": "Canada",
+    "fact": "A buried salt deposit beneath Windsor, Ontario, supports extensive underground mining."
+  },
+  {
+    "date": "03-28",
+    "category": "Ocean",
+    "fact": "The vampire squid collects particles of drifting organic material rather than hunting large prey."
+  },
+  {
+    "date": "03-29",
+    "category": "Earth Science",
+    "fact": "A volcanic lake can become highly acidic through dissolved gases from underlying magma."
+  },
+  {
+    "date": "03-30",
+    "category": "Technology",
+    "fact": "A QR code can still be read with certain parts damaged because it includes error-correction information."
+  },
+  {
+    "date": "03-31",
+    "category": "Plants and Fungi",
+    "fact": "The giant water lily has reinforcing ribs beneath its broad floating leaves."
+  },
+  {
+    "date": "04-01",
+    "category": "Physics and Chemistry",
+    "fact": "Water can boil at room temperature when the surrounding pressure is low enough."
+  },
+  {
+    "date": "04-02",
+    "category": "Human Biology",
+    "fact": "The cornea accounts for roughly two-thirds of the eye's focusing power."
+  },
+  {
+    "date": "04-03",
+    "category": "Inventions and Culture",
+    "fact": "The word salary is historically related to the Latin word for salt."
+  },
+  {
+    "date": "04-04",
+    "category": "Geography",
+    "fact": "The Giant's Causeway in Northern Ireland consists of volcanic basalt columns formed by cooling lava."
+  },
+  {
+    "date": "04-05",
+    "category": "Mathematics and Food",
+    "fact": "A fractal can have a non-integer dimension describing its scaling behaviour."
+  },
+  {
+    "date": "04-06",
+    "category": "Space",
+    "fact": "A magnetar is a neutron star with an extraordinarily powerful magnetic field."
+  },
+  {
+    "date": "04-07",
+    "category": "Animals",
+    "fact": "The hoatzin, a South American bird, digests leaves by fermentation in its enlarged foregut."
+  },
+  {
+    "date": "04-08",
+    "category": "Canada",
+    "fact": "Nova Scotia's Sable Island has a population of free-roaming horses descended from animals introduced centuries ago."
+  },
+  {
+    "date": "04-09",
+    "category": "Ocean",
+    "fact": "The Greenland shark is among the longest-lived known vertebrates, potentially surviving for centuries."
+  },
+  {
+    "date": "04-10",
+    "category": "Earth Science",
+    "fact": "Snow can appear pink or red because of pigment-producing microscopic algae."
+  },
+  {
+    "date": "04-11",
+    "category": "Technology",
+    "fact": "Laser rangefinders can measure distance by timing reflected pulses of light."
+  },
+  {
+    "date": "04-12",
+    "category": "Plants and Fungi",
+    "fact": "The Panama hat palm-like plant belongs to a different plant family from true palms."
+  },
+  {
+    "date": "04-13",
+    "category": "Physics and Chemistry",
+    "fact": "A Leidenfrost droplet can skate across a very hot surface on a cushion of its own vapour."
+  },
+  {
+    "date": "04-14",
+    "category": "Human Biology",
+    "fact": "A newborn's skull has flexible gaps that close gradually as the bones grow."
+  },
+  {
+    "date": "04-15",
+    "category": "Inventions and Culture",
+    "fact": "The ampersand was once recited as a final character after Z in some English alphabet traditions."
+  },
+  {
+    "date": "04-16",
+    "category": "Geography",
+    "fact": "The Pamukkale terraces in Türkiye formed as mineral-rich spring water deposited calcium carbonate."
+  },
+  {
+    "date": "04-17",
+    "category": "Mathematics and Food",
+    "fact": "A triangle drawn on Earth's surface with one vertex at the North Pole and two on the equator can have three right angles."
+  },
+  {
+    "date": "04-18",
+    "category": "Space",
+    "fact": "Rogue planets travel through space without orbiting a star."
+  },
+  {
+    "date": "04-19",
+    "category": "Animals",
+    "fact": "Young hoatzins have claws on their wings that help them climb branches."
+  },
+  {
+    "date": "04-20",
+    "category": "Canada",
+    "fact": "The abandoned Viking settlement at L'Anse aux Meadows provides evidence that Norse explorers reached North America centuries before Columbus."
+  },
+  {
+    "date": "04-21",
+    "category": "Ocean",
+    "fact": "Some deep-sea fish have expandable stomachs that let them swallow prey larger than themselves."
+  },
+  {
+    "date": "04-22",
+    "category": "Earth Science",
+    "fact": "At some Antarctic glaciers, iron-rich brine reaching the surface creates rust-red streaks called Blood Falls."
+  },
+  {
+    "date": "04-23",
+    "category": "Technology",
+    "fact": "A gyroscope in a phone measures rotation rather than simple linear movement."
+  },
+  {
+    "date": "04-24",
+    "category": "Plants and Fungi",
+    "fact": "Strangler figs can grow around a host tree and eventually leave a hollow trunk-like structure."
+  },
+  {
+    "date": "04-25",
+    "category": "Physics and Chemistry",
+    "fact": "A soap bubble's changing colours arise from interference of light reflected by its thin film."
+  },
+  {
+    "date": "04-26",
+    "category": "Human Biology",
+    "fact": "The adult human cornea contains no blood vessels in its normal central region."
+  },
+  {
+    "date": "04-27",
+    "category": "Inventions and Culture",
+    "fact": "The ancient Egyptian writing system used hieroglyphs for both sounds and meanings."
+  },
+  {
+    "date": "04-28",
+    "category": "Geography",
+    "fact": "K'gari in Australia has freshwater lakes perched above the surrounding water table, held by layers of organic material."
+  },
+  {
+    "date": "04-29",
+    "category": "Mathematics and Food",
+    "fact": "On a saddle-shaped surface, a triangle can have angles adding to less than 180 degrees."
+  },
+  {
+    "date": "04-30",
+    "category": "Space",
+    "fact": "Jupiter's moon Io has hundreds of active volcanic centres powered by tidal flexing."
+  },
+  {
+    "date": "05-01",
+    "category": "Animals",
+    "fact": "The archerfish shoots jets of water to knock insects off vegetation above the surface."
+  },
+  {
+    "date": "05-02",
+    "category": "Canada",
+    "fact": "Canada's Diefenbunker near Ottawa was built as a Cold War emergency government headquarters."
+  },
+  {
+    "date": "05-03",
+    "category": "Ocean",
+    "fact": "The ocean's twilight zone hosts enormous daily migrations of animals toward and away from the surface."
+  },
+  {
+    "date": "05-04",
+    "category": "Earth Science",
+    "fact": "Permafrost can preserve ancient plants and animals for tens of thousands of years."
+  },
+  {
+    "date": "05-05",
+    "category": "Technology",
+    "fact": "Fibre-optic cables guide light through a core surrounded by material with a lower refractive index."
+  },
+  {
+    "date": "05-06",
+    "category": "Plants and Fungi",
+    "fact": "Some orchids depend on fungi for nutrients when their tiny seeds germinate."
+  },
+  {
+    "date": "05-07",
+    "category": "Physics and Chemistry",
+    "fact": "A prism separates white light because different wavelengths bend by different amounts."
+  },
+  {
+    "date": "05-08",
+    "category": "Human Biology",
+    "fact": "The retina contains specialized cells with light-sensitive molecules that help regulate the body clock."
+  },
+  {
+    "date": "05-09",
+    "category": "Inventions and Culture",
+    "fact": "The Rosetta Stone carried a decree in three scripts, helping scholars decipher Egyptian hieroglyphs."
+  },
+  {
+    "date": "05-10",
+    "category": "Geography",
+    "fact": "The Great Blue Hole in Belize is a submerged sinkhole that formed when sea levels were lower."
+  },
+  {
+    "date": "05-11",
+    "category": "Mathematics and Food",
+    "fact": "The number 121 is palindromic in base ten, while 7 is written as 111 in binary and is palindromic there too."
+  },
+  {
+    "date": "05-12",
+    "category": "Space",
+    "fact": "Europa's icy surface is thought to conceal a global ocean of liquid water."
+  },
+  {
+    "date": "05-13",
+    "category": "Animals",
+    "fact": "Some geckos cling to walls using millions of microscopic hairs on their toes."
+  },
+  {
+    "date": "05-14",
+    "category": "Canada",
+    "fact": "The Halifax Explosion in 1917 prompted Boston to send medical assistance, remembered through an annual Christmas tree gift from Nova Scotia."
+  },
+  {
+    "date": "05-15",
+    "category": "Ocean",
+    "fact": "A nautilus adjusts its buoyancy using gas and liquid inside its chambered shell."
+  },
+  {
+    "date": "05-16",
+    "category": "Earth Science",
+    "fact": "A glacier may develop deep blue ice where compression has removed most of the trapped air."
+  },
+  {
+    "date": "05-17",
+    "category": "Technology",
+    "fact": "Atomic clocks measure time through specific transitions between energy levels in atoms."
+  },
+  {
+    "date": "05-18",
+    "category": "Plants and Fungi",
+    "fact": "A banana plant has a trunk-like structure formed by overlapping leaf bases, not wood."
+  },
+  {
+    "date": "05-19",
+    "category": "Physics and Chemistry",
+    "fact": "A blue morpho butterfly's iridescence comes largely from nanoscale structures on its wing scales."
+  },
+  {
+    "date": "05-20",
+    "category": "Human Biology",
+    "fact": "The fovea is a small area of the retina specialized for fine visual detail."
+  },
+  {
+    "date": "05-21",
+    "category": "Inventions and Culture",
+    "fact": "The Inca used knotted cords called quipus to record information."
+  },
+  {
+    "date": "05-22",
+    "category": "Geography",
+    "fact": "The Lençóis Maranhenses landscape in Brazil contains seasonal freshwater lagoons between sand dunes."
+  },
+  {
+    "date": "05-23",
+    "category": "Mathematics and Food",
+    "fact": "Euler showed that crossing each of Königsberg's seven bridges exactly once in a single walk was impossible."
+  },
+  {
+    "date": "05-24",
+    "category": "Space",
+    "fact": "Saturn's rings are mostly water ice, with particles ranging from tiny grains to large chunks."
+  },
+  {
+    "date": "05-25",
+    "category": "Animals",
+    "fact": "The horned lizard can squirt blood from around its eyes as a defence."
+  },
+  {
+    "date": "05-26",
+    "category": "Canada",
+    "fact": "The Rideau Canal was constructed as a military supply route between Ottawa and Kingston."
+  },
+  {
+    "date": "05-27",
+    "category": "Ocean",
+    "fact": "The Portuguese man-of-war is a colony of specialized individuals functioning together."
+  },
+  {
+    "date": "05-28",
+    "category": "Earth Science",
+    "fact": "The underground movement of groundwater through limestone creates caves and sinkholes."
+  },
+  {
+    "date": "05-29",
+    "category": "Technology",
+    "fact": "A radio telescope can observe objects that are hidden from visible-light telescopes by dust."
+  },
+  {
+    "date": "05-30",
+    "category": "Plants and Fungi",
+    "fact": "Coconut seeds can float across seawater and germinate after reaching suitable land."
+  },
+  {
+    "date": "05-31",
+    "category": "Physics and Chemistry",
+    "fact": "A spinning gyroscope retains its orientation through conservation of angular momentum."
+  },
+  {
+    "date": "06-01",
+    "category": "Human Biology",
+    "fact": "The lens of the human eye changes shape to focus on nearby or distant objects."
+  },
+  {
+    "date": "06-02",
+    "category": "Inventions and Culture",
+    "fact": "In musical notation, a fermata instructs performers to hold a note or rest beyond its usual duration."
+  },
+  {
+    "date": "06-03",
+    "category": "Geography",
+    "fact": "The Okavango River forms an inland delta rather than flowing directly to the sea."
+  },
+  {
+    "date": "06-04",
+    "category": "Mathematics and Food",
+    "fact": "Zero factorial equals one by mathematical convention, keeping counting formulas consistent."
+  },
+  {
+    "date": "06-05",
+    "category": "Space",
+    "fact": "The dwarf planet Haumea spins so rapidly that it has an elongated shape."
+  },
+  {
+    "date": "06-06",
+    "category": "Animals",
+    "fact": "The bombardier beetle ejects a hot defensive chemical spray produced inside its body."
+  },
+  {
+    "date": "06-07",
+    "category": "Canada",
+    "fact": "The Head-Smashed-In Buffalo Jump in Alberta preserves evidence of Indigenous communal hunting techniques spanning millennia."
+  },
+  {
+    "date": "06-08",
+    "category": "Ocean",
+    "fact": "A hagfish produces defensive slime that rapidly expands when mixed with seawater."
+  },
+  {
+    "date": "06-09",
+    "category": "Earth Science",
+    "fact": "Some limestone caves contain hollow mineral spheres called cave pearls."
+  },
+  {
+    "date": "06-10",
+    "category": "Technology",
+    "fact": "Some spacecraft use ion propulsion, accelerating charged particles to generate thrust."
+  },
+  {
+    "date": "06-11",
+    "category": "Plants and Fungi",
+    "fact": "A tumbleweed disperses seeds as its dry above-ground body rolls in the wind."
+  },
+  {
+    "date": "06-12",
+    "category": "Physics and Chemistry",
+    "fact": "A Foucault pendulum reveals Earth's rotation as its swing plane changes relative to the floor."
+  },
+  {
+    "date": "06-13",
+    "category": "Human Biology",
+    "fact": "The brain combines visual information from both eyes to estimate depth."
+  },
+  {
+    "date": "06-14",
+    "category": "Inventions and Culture",
+    "fact": "Some traditional Japanese buildings use joinery that fits wooden components together without metal nails."
+  },
+  {
+    "date": "06-15",
+    "category": "Geography",
+    "fact": "The rock islands of Palau contain marine lakes that became isolated from surrounding ocean water."
+  },
+  {
+    "date": "06-16",
+    "category": "Mathematics and Food",
+    "fact": "The number 1729 is the smallest positive integer expressible as the sum of two positive cubes in two different ways."
+  },
+  {
+    "date": "06-17",
+    "category": "Space",
+    "fact": "Pluto has mountains made largely of water ice, which behaves like rock at its temperature."
+  },
+  {
+    "date": "06-18",
+    "category": "Animals",
+    "fact": "The glass frog has translucent skin through which some of its internal organs are visible."
+  },
+  {
+    "date": "06-19",
+    "category": "Canada",
+    "fact": "Medicine Hat, Alberta, is named after a translation of an Indigenous term associated with a headdress."
+  },
+  {
+    "date": "06-20",
+    "category": "Ocean",
+    "fact": "A mimic octopus can imitate the shapes and movements of several other marine animals."
+  },
+  {
+    "date": "06-21",
+    "category": "Earth Science",
+    "fact": "Snowflakes can grow as plates or columns depending on temperature and humidity."
+  },
+  {
+    "date": "06-22",
+    "category": "Technology",
+    "fact": "Solar sails are propelled by the tiny momentum transferred by photons."
+  },
+  {
+    "date": "06-23",
+    "category": "Plants and Fungi",
+    "fact": "Peat moss can hold many times its dry weight in water."
+  },
+  {
+    "date": "06-24",
+    "category": "Physics and Chemistry",
+    "fact": "A plasma is an ionized gas containing freely moving charged particles."
+  },
+  {
+    "date": "06-25",
+    "category": "Human Biology",
+    "fact": "The human body makes new red blood cells continuously in bone marrow."
+  },
+  {
+    "date": "06-26",
+    "category": "Inventions and Culture",
+    "fact": "The printing method of lithography relies on the tendency of oil and water to repel each other."
+  },
+  {
+    "date": "06-27",
+    "category": "Geography",
+    "fact": "The Škocjan Caves in Slovenia contain an immense underground canyon."
+  },
+  {
+    "date": "06-28",
+    "category": "Mathematics and Food",
+    "fact": "A standard deck of 52 cards has more possible orderings than the number of seconds since the Big Bang."
+  },
+  {
+    "date": "06-29",
+    "category": "Space",
+    "fact": "The Moon experiences earthquakes, including some triggered by Earth's gravitational pull."
+  },
+  {
+    "date": "06-30",
+    "category": "Animals",
+    "fact": "The leafy seadragon resembles drifting seaweed, helping it avoid predators."
+  },
+  {
+    "date": "07-01",
+    "category": "Canada",
+    "fact": "The town of Churchill, Manitoba, lies along a seasonal migration route for polar bears."
+  },
+  {
+    "date": "07-02",
+    "category": "Ocean",
+    "fact": "The chambered shell of a cuttlefish helps regulate buoyancy."
+  },
+  {
+    "date": "07-03",
+    "category": "Earth Science",
+    "fact": "A lenticular cloud can form when moist air flows over a mountain and creates standing waves."
+  },
+  {
+    "date": "07-04",
+    "category": "Technology",
+    "fact": "A thermoelectric generator can convert a temperature difference directly into electricity."
+  },
+  {
+    "date": "07-05",
+    "category": "Plants and Fungi",
+    "fact": "The sandbox tree produces dry fruits that burst apart and scatter their seeds."
+  },
+  {
+    "date": "07-06",
+    "category": "Physics and Chemistry",
+    "fact": "A candle flame in microgravity can form a nearly spherical shape."
+  },
+  {
+    "date": "07-07",
+    "category": "Human Biology",
+    "fact": "Mature red blood cells are shaped like discs with thinner centres, increasing their surface area."
+  },
+  {
+    "date": "07-08",
+    "category": "Inventions and Culture",
+    "fact": "Early photographs sometimes required subjects to remain still for long exposures."
+  },
+  {
+    "date": "07-09",
+    "category": "Geography",
+    "fact": "The Waitomo caves in New Zealand contain glowworms whose lights attract prey."
+  },
+  {
+    "date": "07-10",
+    "category": "Mathematics and Food",
+    "fact": "The edible spice sumac comes from the dried fruits of certain sumac plants."
+  },
+  {
+    "date": "07-11",
+    "category": "Space",
+    "fact": "A lunar eclipse can make the Moon look copper-red because Earth's atmosphere filters sunlight."
+  },
+  {
+    "date": "07-12",
+    "category": "Animals",
+    "fact": "A drongo can mimic other species' alarm calls to trick animals into dropping their food."
+  },
+  {
+    "date": "07-13",
+    "category": "Canada",
+    "fact": "The Nahanni region of the Northwest Territories contains canyons, hot springs and large waterfalls."
+  },
+  {
+    "date": "07-14",
+    "category": "Ocean",
+    "fact": "Some corals synchronize mass spawning with environmental cues such as moonlight and temperature."
+  },
+  {
+    "date": "07-15",
+    "category": "Earth Science",
+    "fact": "A fire whirl forms when rising heated air interacts with rotating winds."
+  },
+  {
+    "date": "07-16",
+    "category": "Technology",
+    "fact": "Piezoelectric crystals generate electrical charge when mechanically deformed."
+  },
+  {
+    "date": "07-17",
+    "category": "Plants and Fungi",
+    "fact": "Witch hazel can propel seeds away from its ripening capsules."
+  },
+  {
+    "date": "07-18",
+    "category": "Physics and Chemistry",
+    "fact": "The sound of a struck bell contains several vibration modes, not just one pure frequency."
+  },
+  {
+    "date": "07-19",
+    "category": "Human Biology",
+    "fact": "The enamel covering a tooth contains no living cells that can rebuild it after major damage."
+  },
+  {
+    "date": "07-20",
+    "category": "Inventions and Culture",
+    "fact": "The cyanotype printing process creates distinctive blue images through light-sensitive iron compounds."
+  },
+  {
+    "date": "07-21",
+    "category": "Geography",
+    "fact": "The Danube River flows through or along the borders of ten European countries."
+  },
+  {
+    "date": "07-22",
+    "category": "Mathematics and Food",
+    "fact": "Wasabi's pungency comes from compounds different from the capsaicin found in chilli peppers."
+  },
+  {
+    "date": "07-23",
+    "category": "Space",
+    "fact": "Mars has a blue-tinted sunset because fine dust scatters sunlight differently than Earth's atmosphere."
+  },
+  {
+    "date": "07-24",
+    "category": "Animals",
+    "fact": "The oilbird navigates dark caves using echolocation."
+  },
+  {
+    "date": "07-25",
+    "category": "Canada",
+    "fact": "Gros Morne National Park exposes rock from Earth's mantle at its Tablelands."
+  },
+  {
+    "date": "07-26",
+    "category": "Ocean",
+    "fact": "Underwater mountains can alter ocean currents and create productive feeding areas."
+  },
+  {
+    "date": "07-27",
+    "category": "Earth Science",
+    "fact": "Ball lightning is a reported luminous phenomenon whose physical explanation remains uncertain."
+  },
+  {
+    "date": "07-28",
+    "category": "Technology",
+    "fact": "Some barcode scanners use a rotating mirror to sweep a beam across the printed code."
+  },
+  {
+    "date": "07-29",
+    "category": "Plants and Fungi",
+    "fact": "The giant sequoia has thick bark that helps protect mature trees from fire."
+  },
+  {
+    "date": "07-30",
+    "category": "Physics and Chemistry",
+    "fact": "A musical note's octave corresponds to a doubling or halving of frequency."
+  },
+  {
+    "date": "07-31",
+    "category": "Human Biology",
+    "fact": "Human teeth are held in their sockets partly by a specialized periodontal ligament."
+  },
+  {
+    "date": "08-01",
+    "category": "Inventions and Culture",
+    "fact": "The original Braille writing system was inspired partly by a tactile military communication system."
+  },
+  {
+    "date": "08-02",
+    "category": "Geography",
+    "fact": "Lake Baikal contains roughly one-fifth of the world's unfrozen surface freshwater by volume."
+  },
+  {
+    "date": "08-03",
+    "category": "Mathematics and Food",
+    "fact": "The taste called umami is associated with glutamate and certain nucleotides."
+  },
+  {
+    "date": "08-04",
+    "category": "Space",
+    "fact": "The Moon's far side receives sunlight just like its near side."
+  },
+  {
+    "date": "08-05",
+    "category": "Animals",
+    "fact": "The kakapo is a flightless nocturnal parrot native to New Zealand."
+  },
+  {
+    "date": "08-06",
+    "category": "Canada",
+    "fact": "The Bruce Peninsula's limestone cliffs are part of the same geological escarpment as Niagara Falls."
+  },
+  {
+    "date": "08-07",
+    "category": "Ocean",
+    "fact": "Marine snow is a continuous fall of organic particles from upper waters into the deep ocean."
+  },
+  {
+    "date": "08-08",
+    "category": "Earth Science",
+    "fact": "Volcanic eruptions can generate lightning as ash particles accumulate electrical charge."
+  },
+  {
+    "date": "08-09",
+    "category": "Technology",
+    "fact": "An optical computer mouse estimates motion by comparing successive images of the surface beneath it."
+  },
+  {
+    "date": "08-10",
+    "category": "Plants and Fungi",
+    "fact": "Certain pine cones open after exposure to heat, releasing seeds after wildfires."
+  },
+  {
+    "date": "08-11",
+    "category": "Physics and Chemistry",
+    "fact": "Soap can help water surround oil droplets because its molecules have water-loving and oil-loving ends."
+  },
+  {
+    "date": "08-12",
+    "category": "Human Biology",
+    "fact": "The lymphatic system returns excess tissue fluid to the bloodstream."
+  },
+  {
+    "date": "08-13",
+    "category": "Inventions and Culture",
+    "fact": "The first postage stamp in Britain was known as the Penny Black."
+  },
+  {
+    "date": "08-14",
+    "category": "Geography",
+    "fact": "Lake Titicaca contains artificial floating islands traditionally built from layers of totora reeds."
+  },
+  {
+    "date": "08-15",
+    "category": "Mathematics and Food",
+    "fact": "Saffron consists of the dried stigmas of a particular crocus flower."
+  },
+  {
+    "date": "08-16",
+    "category": "Space",
+    "fact": "The edge of the solar system is so distant that Voyager probes crossed into interstellar space decades after launch."
+  },
+  {
+    "date": "08-17",
+    "category": "Animals",
+    "fact": "A male bowerbird builds and decorates a display structure to attract mates."
+  },
+  {
+    "date": "08-18",
+    "category": "Canada",
+    "fact": "The SS Klondike sternwheeler formerly carried cargo along the Yukon River."
+  },
+  {
+    "date": "08-19",
+    "category": "Ocean",
+    "fact": "The deep ocean contains flowing currents driven partly by changes in water density."
+  },
+  {
+    "date": "08-20",
+    "category": "Earth Science",
+    "fact": "A sun dog is produced when sunlight refracts through airborne ice crystals."
+  },
+  {
+    "date": "08-21",
+    "category": "Technology",
+    "fact": "A password hash is designed to be much easier to calculate than to reverse."
+  },
+  {
+    "date": "08-22",
+    "category": "Plants and Fungi",
+    "fact": "Ginkgo trees belong to an ancient lineage with no other living species."
+  },
+  {
+    "date": "08-23",
+    "category": "Physics and Chemistry",
+    "fact": "A diamond conducts heat extremely well despite being an electrical insulator in its pure form."
+  },
+  {
+    "date": "08-24",
+    "category": "Human Biology",
+    "fact": "The spleen helps remove old or damaged red blood cells from circulation."
+  },
+  {
+    "date": "08-25",
+    "category": "Inventions and Culture",
+    "fact": "The modern pneumatic bicycle tyre was popularized by John Boyd Dunlop."
+  },
+  {
+    "date": "08-26",
+    "category": "Geography",
+    "fact": "The Bungle Bungle Range in Australia has sandstone domes with alternating orange and dark bands."
+  },
+  {
+    "date": "08-27",
+    "category": "Mathematics and Food",
+    "fact": "Nutmeg and mace come from different parts of the same fruit."
+  },
+  {
+    "date": "08-28",
+    "category": "Space",
+    "fact": "Some asteroids have their own small moons."
+  },
+  {
+    "date": "08-29",
+    "category": "Animals",
+    "fact": "The pangolin's overlapping scales are largely made of keratin, like human fingernails."
+  },
+  {
+    "date": "08-30",
+    "category": "Canada",
+    "fact": "The Canadian invention of the Robertson screw gave builders a square-headed drive that reduces slipping."
+  },
+  {
+    "date": "08-31",
+    "category": "Ocean",
+    "fact": "Tiny coccolithophore algae build ornate external plates of calcium carbonate."
+  },
+  {
+    "date": "09-01",
+    "category": "Earth Science",
+    "fact": "A glory appears as coloured rings around the shadow of an observer on clouds or mist."
+  },
+  {
+    "date": "09-02",
+    "category": "Technology",
+    "fact": "A solid-state drive stores information without the moving read heads used by traditional hard disks."
+  },
+  {
+    "date": "09-03",
+    "category": "Plants and Fungi",
+    "fact": "The resurrection plant can curl up during drought and unfold again when rehydrated."
+  },
+  {
+    "date": "09-04",
+    "category": "Physics and Chemistry",
+    "fact": "A liquid crystal can change its optical behaviour when an electric field is applied."
+  },
+  {
+    "date": "09-05",
+    "category": "Human Biology",
+    "fact": "The muscles that move the eyes can make rapid movements several times per second during ordinary viewing."
+  },
+  {
+    "date": "09-06",
+    "category": "Inventions and Culture",
+    "fact": "The precursor of the modern metronome used an adjustable pendulum to mark musical tempo."
+  },
+  {
+    "date": "09-07",
+    "category": "Geography",
+    "fact": "The sandstone towers of Zhangjiajie in China formed through weathering and erosion."
+  },
+  {
+    "date": "09-08",
+    "category": "Mathematics and Food",
+    "fact": "Black pepper and white pepper come from the same plant, processed differently."
+  },
+  {
+    "date": "09-09",
+    "category": "Space",
+    "fact": "A comet's ion tail points roughly away from the Sun, even when the comet is moving toward it."
+  },
+  {
+    "date": "09-10",
+    "category": "Animals",
+    "fact": "The axolotl can regenerate limbs, parts of its spinal cord and other tissues."
+  },
+  {
+    "date": "09-11",
+    "category": "Canada",
+    "fact": "The first transatlantic wireless signal received by Marconi in Newfoundland was a Morse-code letter S."
+  },
+  {
+    "date": "09-12",
+    "category": "Ocean",
+    "fact": "Whale carcasses on the seabed can sustain specialized communities for decades."
+  },
+  {
+    "date": "09-13",
+    "category": "Earth Science",
+    "fact": "A waterspout is a rotating column of air over water."
+  },
+  {
+    "date": "09-14",
+    "category": "Technology",
+    "fact": "The earliest working transistor was a point-contact device made using germanium."
+  },
+  {
+    "date": "09-15",
+    "category": "Plants and Fungi",
+    "fact": "A mycorrhizal fungus can exchange soil nutrients for sugars made by a plant."
+  },
+  {
+    "date": "09-16",
+    "category": "Physics and Chemistry",
+    "fact": "The distinctive smell of metal on hands comes largely from reactions between metal and skin compounds."
+  },
+  {
+    "date": "09-17",
+    "category": "Human Biology",
+    "fact": "The hyoid bone in the neck is unusual because it does not directly articulate with another bone."
+  },
+  {
+    "date": "09-18",
+    "category": "Inventions and Culture",
+    "fact": "The rotating drum of a zoetrope creates the illusion of moving images through sequential pictures."
+  },
+  {
+    "date": "09-19",
+    "category": "Geography",
+    "fact": "The Tsingy formations of Madagascar consist of sharply eroded limestone pinnacles."
+  },
+  {
+    "date": "09-20",
+    "category": "Mathematics and Food",
+    "fact": "Green, black and oolong tea can all be made from leaves of Camellia sinensis."
+  },
+  {
+    "date": "09-21",
+    "category": "Space",
+    "fact": "The star Betelgeuse is so large that its surface would extend beyond Mars's orbit if placed where the Sun is."
+  },
+  {
+    "date": "09-22",
+    "category": "Animals",
+    "fact": "Some jumping spiders use ultraviolet colours in courtship displays."
+  },
+  {
+    "date": "09-23",
+    "category": "Canada",
+    "fact": "The Confederation Bridge spans a strait that can become covered in sea ice in winter."
+  },
+  {
+    "date": "09-24",
+    "category": "Ocean",
+    "fact": "Some deep-sea worms attach root-like structures to whale bones to obtain nutrients."
+  },
+  {
+    "date": "09-25",
+    "category": "Earth Science",
+    "fact": "The deepest continental boreholes reach only a small fraction of Earth's radius."
+  },
+  {
+    "date": "09-26",
+    "category": "Technology",
+    "fact": "Some microscopes use a small probe to map individual atoms rather than using visible light."
+  },
+  {
+    "date": "09-27",
+    "category": "Plants and Fungi",
+    "fact": "Some fungi produce their own greenish light through bioluminescent chemical reactions."
+  },
+  {
+    "date": "09-28",
+    "category": "Physics and Chemistry",
+    "fact": "The reddish colour of copper arises from how its electrons interact with visible light."
+  },
+  {
+    "date": "09-29",
+    "category": "Human Biology",
+    "fact": "In some capillaries, red blood cells must deform to squeeze through in single file."
+  },
+  {
+    "date": "09-30",
+    "category": "Inventions and Culture",
+    "fact": "Movable-type printing existed in East Asia centuries before Gutenberg's European printing press."
+  },
+  {
+    "date": "10-01",
+    "category": "Geography",
+    "fact": "The Skeleton Coast of Namibia is frequently enveloped by fog from the cold Benguela Current."
+  },
+  {
+    "date": "10-02",
+    "category": "Mathematics and Food",
+    "fact": "Vanilla beans are cured orchid seed pods rather than true beans."
+  },
+  {
+    "date": "10-03",
+    "category": "Space",
+    "fact": "Many white dwarfs contain crystallized carbon and oxygen in their interiors."
+  },
+  {
+    "date": "10-04",
+    "category": "Animals",
+    "fact": "A water shrew can use bubbles of air around its body while swimming."
+  },
+  {
+    "date": "10-05",
+    "category": "Canada",
+    "fact": "Prince Edward Island's red soil owes its colour largely to oxidized iron."
+  },
+  {
+    "date": "10-06",
+    "category": "Ocean",
+    "fact": "The giant siphonophore is a chain of specialized organisms that functions as one colony."
+  },
+  {
+    "date": "10-07",
+    "category": "Earth Science",
+    "fact": "Earth's liquid outer core generates most of the planet's magnetic field through moving conductive material."
+  },
+  {
+    "date": "10-08",
+    "category": "Technology",
+    "fact": "A hologram stores information about a light wave's interference pattern."
+  },
+  {
+    "date": "10-09",
+    "category": "Plants and Fungi",
+    "fact": "Certain fungi launch spores through tiny water droplets forming on the spore surface."
+  },
+  {
+    "date": "10-10",
+    "category": "Physics and Chemistry",
+    "fact": "Dry ice can make water appear foggy by cooling nearby humid air into tiny droplets."
+  },
+  {
+    "date": "10-11",
+    "category": "Human Biology",
+    "fact": "The phrenic nerve travels from the neck through the chest to control the diaphragm."
+  },
+  {
+    "date": "10-12",
+    "category": "Inventions and Culture",
+    "fact": "Traditional marbling creates paper patterns by floating pigments on liquid and transferring them to paper."
+  },
+  {
+    "date": "10-13",
+    "category": "Geography",
+    "fact": "Greenland's ice sheet depresses the bedrock underneath through its enormous weight."
+  },
+  {
+    "date": "10-14",
+    "category": "Mathematics and Food",
+    "fact": "Natural vanilla's aroma contains many compounds besides its better-known vanillin."
+  },
+  {
+    "date": "10-15",
+    "category": "Space",
+    "fact": "Gravitational lensing can make the same distant galaxy appear in multiple places in an image."
+  },
+  {
+    "date": "10-16",
+    "category": "Animals",
+    "fact": "Penguins have a gland above the eyes that removes excess salt from their blood."
+  },
+  {
+    "date": "10-17",
+    "category": "Canada",
+    "fact": "The Sudbury Basin owes its unusual geology to a gigantic ancient impact."
+  },
+  {
+    "date": "10-18",
+    "category": "Ocean",
+    "fact": "Sand dollars are flattened relatives of sea urchins, not shells from molluscs."
+  },
+  {
+    "date": "10-19",
+    "category": "Earth Science",
+    "fact": "Some earthquakes occur hundreds of kilometres below Earth's surface in descending tectonic plates."
+  },
+  {
+    "date": "10-20",
+    "category": "Technology",
+    "fact": "A vacuum fluorescent display uses electrons striking phosphor-coated segments to produce light."
+  },
+  {
+    "date": "10-21",
+    "category": "Plants and Fungi",
+    "fact": "Slime moulds can solve simple maze-like food-search problems without a nervous system."
+  },
+  {
+    "date": "10-22",
+    "category": "Physics and Chemistry",
+    "fact": "An incandescent filament emits a continuous spectrum of light because it is hot."
+  },
+  {
+    "date": "10-23",
+    "category": "Human Biology",
+    "fact": "Each kidney contains around a million filtering units on average, though the number varies considerably between individuals."
+  },
+  {
+    "date": "10-24",
+    "category": "Inventions and Culture",
+    "fact": "The early daguerreotype produced a unique photograph on a polished silver-coated copper plate."
+  },
+  {
+    "date": "10-25",
+    "category": "Geography",
+    "fact": "The island of Réunion contains deep amphitheatre-like valleys formed by erosion and collapse."
+  },
+  {
+    "date": "10-26",
+    "category": "Mathematics and Food",
+    "fact": "Tempeh is traditionally produced using fungi that bind cooked soybeans into a firm cake."
+  },
+  {
+    "date": "10-27",
+    "category": "Space",
+    "fact": "A pulsar emits beams that can sweep past Earth at extremely regular intervals."
+  },
+  {
+    "date": "10-28",
+    "category": "Animals",
+    "fact": "The African lungfish can survive dry seasons inside a mucus-lined underground chamber."
+  },
+  {
+    "date": "10-29",
+    "category": "Canada",
+    "fact": "Canada's national historic site at Fort Anne contains earthworks from successive French and British defences."
+  },
+  {
+    "date": "10-30",
+    "category": "Ocean",
+    "fact": "Sea stars move using hundreds of hydraulically operated tube feet."
+  },
+  {
+    "date": "10-31",
+    "category": "Earth Science",
+    "fact": "The mineral fluorite can glow under ultraviolet light."
+  },
+  {
+    "date": "11-01",
+    "category": "Technology",
+    "fact": "An absorption refrigerator can use heat, rather than a motor-driven compressor, to circulate refrigerant."
+  },
+  {
+    "date": "11-02",
+    "category": "Plants and Fungi",
+    "fact": "The edible part of a fig is an enclosed structure containing many tiny flowers."
+  },
+  {
+    "date": "11-03",
+    "category": "Physics and Chemistry",
+    "fact": "A spinning ice skater rotates faster by pulling their arms closer to their body."
+  },
+  {
+    "date": "11-04",
+    "category": "Human Biology",
+    "fact": "The adrenal medulla and the sympathetic nervous system develop from closely related embryonic cells."
+  },
+  {
+    "date": "11-05",
+    "category": "Inventions and Culture",
+    "fact": "The colour mauve became popular after William Perkin accidentally discovered a synthetic dye in 1856."
+  },
+  {
+    "date": "11-06",
+    "category": "Geography",
+    "fact": "The island of Surtsey emerged from the ocean during a volcanic eruption beginning in 1963."
+  },
+  {
+    "date": "11-07",
+    "category": "Mathematics and Food",
+    "fact": "The holes in Swiss-type cheeses can form from carbon dioxide released by bacteria."
+  },
+  {
+    "date": "11-08",
+    "category": "Space",
+    "fact": "Astronomers detect some exoplanets by measuring tiny changes in the colour of their host star's light."
+  },
+  {
+    "date": "11-09",
+    "category": "Animals",
+    "fact": "The common swift can spend many consecutive months in flight."
+  },
+  {
+    "date": "11-10",
+    "category": "Canada",
+    "fact": "The Inuit-developed kayak originally used a light frame covered with animal skins."
+  },
+  {
+    "date": "11-11",
+    "category": "Ocean",
+    "fact": "The blue glaucus sea slug can store stinging cells from its prey for its own defence."
+  },
+  {
+    "date": "11-12",
+    "category": "Earth Science",
+    "fact": "A geode forms when minerals grow inward along the walls of a hollow cavity in rock."
+  },
+  {
+    "date": "11-13",
+    "category": "Technology",
+    "fact": "A spacecraft's reaction wheel changes its orientation without expelling propellant."
+  },
+  {
+    "date": "11-14",
+    "category": "Plants and Fungi",
+    "fact": "The cashew apple is a swollen stalk attached to the fruit that contains the cashew seed."
+  },
+  {
+    "date": "11-15",
+    "category": "Physics and Chemistry",
+    "fact": "A dry salt crystal contains ions arranged in a regular lattice, yet its dissolved ions can carry electrical current."
+  },
+  {
+    "date": "11-16",
+    "category": "Human Biology",
+    "fact": "Microscopic structures called microvilli form a brush-like surface on absorptive cells in the small intestine."
+  },
+  {
+    "date": "11-17",
+    "category": "Inventions and Culture",
+    "fact": "A sextant measures angles between objects, allowing navigators to estimate their position."
+  },
+  {
+    "date": "11-18",
+    "category": "Geography",
+    "fact": "Mount Roraima is a flat-topped mountain with cliffs rising above the surrounding tropical landscape."
+  },
+  {
+    "date": "11-19",
+    "category": "Mathematics and Food",
+    "fact": "The brown crust of baked bread is created partly by reactions between sugars and amino acids."
+  },
+  {
+    "date": "11-20",
+    "category": "Space",
+    "fact": "The Moon has a very thin exosphere containing particles released from its surface."
+  },
+  {
+    "date": "11-21",
+    "category": "Animals",
+    "fact": "A vampire bat may share a blood meal with a hungry companion."
+  },
+  {
+    "date": "11-22",
+    "category": "Canada",
+    "fact": "Canada's Acasta Gneiss includes rocks approximately four billion years old."
+  },
+  {
+    "date": "11-23",
+    "category": "Ocean",
+    "fact": "Some fish produce antifreeze proteins that inhibit the formation of ice crystals in their tissues."
+  },
+  {
+    "date": "11-24",
+    "category": "Earth Science",
+    "fact": "The Earth's mantle can flow extremely slowly over geological time despite being largely solid."
+  },
+  {
+    "date": "11-25",
+    "category": "Technology",
+    "fact": "Computer-generated fractals can exhibit similar patterns across different magnifications."
+  },
+  {
+    "date": "11-26",
+    "category": "Plants and Fungi",
+    "fact": "Some trees manufacture red anthocyanin pigments in autumn leaves as green chlorophyll breaks down."
+  },
+  {
+    "date": "11-27",
+    "category": "Physics and Chemistry",
+    "fact": "A compass needle aligns with the local magnetic field rather than pointing exactly toward geographic north."
+  },
+  {
+    "date": "11-28",
+    "category": "Human Biology",
+    "fact": "The gut's enteric nervous system can organize many digestive movements without direct instructions from the brain."
+  },
+  {
+    "date": "11-29",
+    "category": "Inventions and Culture",
+    "fact": "The Roman concrete used in some ancient marine structures can develop durable minerals through contact with seawater."
+  },
+  {
+    "date": "11-30",
+    "category": "Geography",
+    "fact": "Lake Maracaibo in Venezuela is famous for exceptionally frequent lightning activity in its vicinity."
+  },
+  {
+    "date": "12-01",
+    "category": "Mathematics and Food",
+    "fact": "The distinctive aroma of roasted coffee develops through complex chemical reactions during roasting."
+  },
+  {
+    "date": "12-02",
+    "category": "Space",
+    "fact": "Uranus has dark and narrow rings, not just Saturn-like bright ones."
+  },
+  {
+    "date": "12-03",
+    "category": "Animals",
+    "fact": "Some stick insects can reproduce without fertilization through parthenogenesis."
+  },
+  {
+    "date": "12-04",
+    "category": "Ocean",
+    "fact": "The black smoker chimneys of hydrothermal vents form from minerals precipitating out of hot water."
+  },
+  {
+    "date": "12-05",
+    "category": "Earth Science",
+    "fact": "A salt glacier forms where masses of rock salt creep downhill over long periods."
+  },
+  {
+    "date": "12-06",
+    "category": "Technology",
+    "fact": "A direction-finding antenna can determine where a radio signal is coming from."
+  },
+  {
+    "date": "12-07",
+    "category": "Plants and Fungi",
+    "fact": "Some acacia species provide shelter and food to ants that defend the plants."
+  },
+  {
+    "date": "12-08",
+    "category": "Physics and Chemistry",
+    "fact": "A double rainbow has its outer bow's colour order reversed relative to the inner bow."
+  },
+  {
+    "date": "12-09",
+    "category": "Human Biology",
+    "fact": "The cerebellum contains more neurons than the rest of the human brain combined, despite its smaller volume."
+  },
+  {
+    "date": "12-10",
+    "category": "Inventions and Culture",
+    "fact": "The construction of ancient Persian windcatchers exploited airflow for passive cooling."
+  },
+  {
+    "date": "12-11",
+    "category": "Geography",
+    "fact": "The town of Longyearbyen in Svalbard experiences months without direct sunlight in winter."
+  },
+  {
+    "date": "12-12",
+    "category": "Mathematics and Food",
+    "fact": "A pineapple develops from many individual flowers that fuse into one fruit."
+  },
+  {
+    "date": "12-13",
+    "category": "Space",
+    "fact": "Neptune's moon Triton orbits backwards relative to Neptune's rotation."
+  },
+  {
+    "date": "12-14",
+    "category": "Animals",
+    "fact": "A crocodile's jaws have sensitive skin organs that detect tiny movements in water."
+  },
+  {
+    "date": "12-15",
+    "category": "Ocean",
+    "fact": "The Atlantic's Sargasso Sea contains extensive floating mats of brown seaweed."
+  },
+  {
+    "date": "12-16",
+    "category": "Earth Science",
+    "fact": "Mud volcanoes can release water, sediment and gas without molten rock."
+  },
+  {
+    "date": "12-17",
+    "category": "Technology",
+    "fact": "Ultrasonic cleaning uses tiny collapsing bubbles in liquid to dislodge contaminants."
+  },
+  {
+    "date": "12-18",
+    "category": "Plants and Fungi",
+    "fact": "Banyan trees send aerial roots downward that can become additional supporting trunks."
+  },
+  {
+    "date": "12-19",
+    "category": "Physics and Chemistry",
+    "fact": "Polarized sunglasses reduce much of the reflected glare from horizontal surfaces."
+  },
+  {
+    "date": "12-20",
+    "category": "Human Biology",
+    "fact": "The corpus callosum is a broad bundle of more than 100 million nerve fibres connecting the brain's hemispheres."
+  },
+  {
+    "date": "12-21",
+    "category": "Inventions and Culture",
+    "fact": "The first mechanical music boxes played tunes using pins that plucked tuned metal teeth."
+  },
+  {
+    "date": "12-22",
+    "category": "Mathematics and Food",
+    "fact": "The seeds visible on a strawberry's surface are actually individual dry fruits."
+  },
+  {
+    "date": "12-23",
+    "category": "Animals",
+    "fact": "The desert rain frog produces a squeaking call that sounds remarkably like a toy."
+  },
+  {
+    "date": "12-24",
+    "category": "Ocean",
+    "fact": "A sea butterfly is a small swimming marine snail that moves with wing-like structures."
+  },
+  {
+    "date": "12-25",
+    "category": "Earth Science",
+    "fact": "Natural nuclear fission reactors operated in uranium deposits at Oklo, Gabon, about two billion years ago."
+  },
+  {
+    "date": "12-26",
+    "category": "Technology",
+    "fact": "A quantum random-number generator can derive randomness from measured quantum phenomena."
+  },
+  {
+    "date": "12-27",
+    "category": "Plants and Fungi",
+    "fact": "Duckweed includes some of the world's smallest flowering plants."
+  },
+  {
+    "date": "12-28",
+    "category": "Physics and Chemistry",
+    "fact": "The blue flame of a properly burning gas stove contains light from excited molecular species."
+  },
+  {
+    "date": "12-29",
+    "category": "Human Biology",
+    "fact": "Odour molecules released while chewing can reach smell receptors through the back of the throat."
+  },
+  {
+    "date": "12-30",
+    "category": "Inventions and Culture",
+    "fact": "The word atlas became associated with collections of maps through Renaissance mapmaking."
+  },
+  {
+    "date": "12-31",
+    "category": "Mathematics and Food",
+    "fact": "Sourdough fermentation involves a community of yeasts and lactic acid bacteria."
+  }
+]

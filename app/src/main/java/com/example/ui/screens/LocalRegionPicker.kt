@@ -186,14 +186,28 @@ internal suspend fun currentApproximateLocation(context: Context): Location? {
     if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) return null
     val manager = context.getSystemService(LocationManager::class.java) ?: return null
     if (!LocationManagerCompat.isLocationEnabled(manager)) return null
-    val providers = listOf("fused", LocationManager.NETWORK_PROVIDER).filter { it in manager.getProviders(true) }
+    val providers = listOf("fused", LocationManager.NETWORK_PROVIDER).filter {
+        runCatching { manager.isProviderEnabled(it) }.getOrDefault(false)
+    }
     val now = SystemClock.elapsedRealtimeNanos()
     val cached = (providers + LocationManager.PASSIVE_PROVIDER)
         .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
         .filter { now - it.elapsedRealtimeNanos in 0..120_000_000_000L }
         .maxByOrNull { it.elapsedRealtimeNanos }
-    return cached ?: providers.firstNotNullOfOrNull { provider ->
-        withTimeoutOrNull(4_000) { currentRegionLocation(context, manager, provider) }
+    return cached ?: kotlinx.coroutines.coroutineScope {
+        val locations = kotlinx.coroutines.channels.Channel<Location?>(providers.size.coerceAtLeast(1))
+        val requests = providers.map { provider ->
+            launch { locations.send(withTimeoutOrNull(7_000) { currentRegionLocation(context, manager, provider) }) }
+        }
+        try {
+            repeat(requests.size) {
+                locations.receive()?.let { return@coroutineScope it }
+            }
+            null
+        } finally {
+            requests.forEach { it.cancel() }
+            locations.close()
+        }
     }
 }
 
@@ -214,7 +228,7 @@ private suspend fun currentRegionLocation(context: Context, manager: LocationMan
     }
 
 @Suppress("DEPRECATION")
-private suspend fun reverseGeocode(context: Context, location: Location): Address? =
+internal suspend fun reverseGeocode(context: Context, location: Location): Address? =
     suspendCancellableCoroutine { continuation ->
         val geocoder = Geocoder(context, Locale.CANADA)
         if (Build.VERSION.SDK_INT >= 33) {

@@ -675,8 +675,12 @@ private fun PackagedLicences() {
             com.example.ui.components.openExternalUrl(context, "https://eccc-msc.github.io/open-data/licence/readme_en/")
         }
         SettingsDivider()
-        ProfileEntry("Earth imagery · Natural Earth (public domain)", Icons.Outlined.Info, radius = 0) {
-            com.example.ui.components.openExternalUrl(context, "https://www.naturalearthdata.com/about/terms-of-use/")
+        ProfileEntry("U.S. weather · National Weather Service", Icons.Outlined.Info, radius = 0) {
+            com.example.ui.components.openExternalUrl(context, "https://www.weather.gov/documentation/services-web-api")
+        }
+        SettingsDivider()
+        ProfileEntry("U.S. sunrise and sunset · U.S. Naval Observatory", Icons.Outlined.Info, radius = 0) {
+            com.example.ui.components.openExternalUrl(context, "https://aa.usno.navy.mil/data/api")
         }
     }
     val entries = notices

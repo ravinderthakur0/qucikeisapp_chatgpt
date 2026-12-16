@@ -112,8 +112,8 @@ internal fun DailyHeadlineRow(
 internal fun DailyMarketLinks(dark: Boolean, primary: Color, secondary: Color) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val markets = listOf(
-        "🇨🇦 TSX" to "https://money.tmx.com/en/quote/%5ETSX",
-        "🇺🇸 S&P 500" to "https://www.spglobal.com/spdji/en/indices/equity/sp-500/"
+        "🇨🇦 TSX" to "https://finance.yahoo.com/quote/%5EGSPTSE/",
+        "🇺🇸 S&P 500" to "https://finance.yahoo.com/quote/%5EGSPC/"
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         markets.forEach { (title, url) ->
