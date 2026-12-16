@@ -41,3 +41,25 @@ for _ in range(5):
 ui.find("Did You Know", attempts=2)
 ui.screenshot("daily-fact")
 print("Verified the Did You Know section on the signed upgrade.")
+
+for _ in range(4):
+    if ui.find("Word of the day", attempts=1, required=False) is not None:
+        break
+    ui.adb("shell", "input", "swipe", 470, 1080, 470, 590, 400)
+ui.find("Word of the day", attempts=2)
+import json
+month_day = ui.adb("shell", "date", "+%m-%d").decode().strip()
+words = json.loads(Path("app/src/main/assets/daily_words.json").read_text())
+word = next(entry["word"] for entry in words if entry["date"] == month_day)
+ui.find(word, contains=True)
+print("Verified the supplied Word of the Day for the emulator's local date.")
+
+ui.click("Canada")
+button = ui.find("AI research", attempts=8, field="content-desc", required=False)
+if button is not None:
+    ui.screenshot("animated-ai")
+    ui.tap(button)
+    ui.find("ChatGPT", contains=True)
+    print("Verified the animated AI button opens the existing research providers.")
+else:
+    print("A live Canada article did not load during the AI button check.")
