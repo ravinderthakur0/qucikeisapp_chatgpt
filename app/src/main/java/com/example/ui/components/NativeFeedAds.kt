@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.LocalActivity
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.BuildConfig
 import com.example.data.rss.StoryCluster
@@ -64,7 +64,7 @@ private fun adEvent(message: String, requestId: String = "-") {
 
 @Composable
 fun rememberAdConsent(enabled: Boolean): State<Boolean> {
-    val activity = LocalContext.current as? Activity
+    val activity = LocalActivity.current
     val allowed = remember(activity, enabled) { mutableStateOf(false) }
     LaunchedEffect(activity, enabled) {
         if (activity == null || !enabled) {

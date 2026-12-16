@@ -17,8 +17,9 @@ struct QuickiesApp: App {
         WindowGroup {
             TabView {
                 NavigationStack {
-                    NewsScreen(reader: reader, region: region, briefingPlaying: player.isPlaying &&
-                               (player.track.map { dailyTracks.contains($0.id) } ?? false), playBriefing: playDaily)
+                    let briefing = player.track.flatMap { dailyTracks.contains($0.id) ? $0 : nil }
+                    NewsScreen(reader: reader, region: region, briefingPlaying: player.isPlaying && briefing != nil,
+                               briefingDuration: briefing?.durationSeconds, playBriefing: playDaily)
                 }.tabItem { Label("News", systemImage: "newspaper") }
                 NavigationStack {
                     AudioScreen(player: player)

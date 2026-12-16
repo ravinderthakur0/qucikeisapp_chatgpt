@@ -5,6 +5,7 @@ struct NewsScreen: View {
     @ObservedObject var reader: NewsReader
     let region: String
     let briefingPlaying: Bool
+    let briefingDuration: Int?
     let playBriefing: () -> Void
     @State private var category = "My Feed"
     @State private var selected: NewsStory?
@@ -30,7 +31,7 @@ struct NewsScreen: View {
                 LazyVStack(spacing: 8) {
                     if category == "My Feed" {
                         DailyCard(local: region.isEmpty ? [] : reader.stories.filter { $0.region == region },
-                                  region: region, playing: briefingPlaying, play: playBriefing,
+                                  region: region, playing: briefingPlaying, duration: briefingDuration, play: playBriefing,
                                   continueToNews: stories.first.map { first in
                                       { withAnimation(.easeInOut(duration: 0.2)) { current = first.id } }
                                   }, open: { selected = $0 }).id("daily")

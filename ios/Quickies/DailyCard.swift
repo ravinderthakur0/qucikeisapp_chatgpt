@@ -12,6 +12,7 @@ struct DailyCard: View {
     let local: [NewsStory]
     let region: String
     let playing: Bool
+    let duration: Int?
     let play: () -> Void
     let continueToNews: (() -> Void)?
     let open: (NewsStory) -> Void
@@ -42,7 +43,8 @@ struct DailyCard: View {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 7) {
                                 Text("Listen to today’s news").font(.headline)
-                                Text("Your daily audio briefing").font(.caption).foregroundStyle(.secondary)
+                                Text(duration.map { String(format: "Your daily audio briefing · %d:%02d", $0 / 60, $0 % 60) }
+                                     ?? "Your daily audio briefing").font(.caption).foregroundStyle(.secondary)
                                 DailyAudioWaveform(playing: playing)
                             }
                             Spacer(minLength: 0)
@@ -74,13 +76,24 @@ struct DailyCard: View {
                     }
                 }
                 if enabled("Market snapshot") { DailyMarketBlock().dailyGlass(accent: .green) }
-                if enabled("Public holiday"), !region.isEmpty, let holiday = DailyHoliday.shared.forYear(year: Int32(calendar.component(.year, from: date)),
-                    region: region).first(where: {
-                        calendar.date(from: .init(year: calendar.component(.year, from: date), month: Int($0.month), day: Int($0.day)))
-                            .map { $0 >= calendar.startOfDay(for: date) } ?? false
-                    }) {
-                    Divider()
-                    Text(holiday.title).font(.headline)
+                if enabled("Public holiday"), !region.isEmpty {
+                    let holidays = upcomingHolidays(date, calendar: calendar)
+                    if !holidays.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Upcoming holidays").font(.headline)
+                            ForEach(holidays, id: \.date) { holiday in
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(holiday.title).font(.subheadline.weight(.semibold))
+                                        Text(holiday.date.formatted(date: .abbreviated, time: .omitted))
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Text(holiday.days == 0 ? "Today" : "\(holiday.days) days").font(.subheadline)
+                                }
+                            }
+                        }.dailyGlass(accent: .blue)
+                    }
                 }
                 if let entry = Self.content[key] {
                     if enabled("Today in history") {
@@ -116,6 +129,24 @@ struct DailyCard: View {
                         in: RoundedRectangle(cornerRadius: 28))
             .padding(8)
         }
+    }
+    private struct UpcomingHoliday {
+        let date: Date
+        let title: String
+        let days: Int
+    }
+
+    private func upcomingHolidays(_ date: Date, calendar: Calendar) -> [UpcomingHoliday] {
+        let year = calendar.component(.year, from: date)
+        let start = calendar.startOfDay(for: date)
+        let dates = [year, year + 1].flatMap { year in
+            DailyHoliday.shared.forYear(year: Int32(year), region: region).compactMap { holiday -> UpcomingHoliday? in
+                guard let day = calendar.date(from: .init(year: year, month: Int(holiday.month), day: Int(holiday.day))),
+                      day >= start, let days = calendar.dateComponents([.day], from: start, to: day).day else { return nil }
+                return UpcomingHoliday(date: day, title: holiday.title, days: days)
+            }
+        }
+        return Array(dates.prefix(2))
     }
 }
 

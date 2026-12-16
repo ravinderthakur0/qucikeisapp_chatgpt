@@ -18,7 +18,7 @@ private final class EcbDecoder: NSObject, XMLParserDelegate {
 
     func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?,
                 qualifiedName: String?, attributes: [String : String]) {
-        guard name == "Cube", rows.count < 2 else { return }
+        guard name == "Cube", rows.count < 12 else { return }
         if let date = attributes["time"] { self.date = date; cad = 0; usd = 0 }
         else if let code = attributes["currency"], let rate = attributes["rate"].flatMap(Double.init) {
             if code == "CAD" { cad = rate }
@@ -35,27 +35,54 @@ struct DailyMarketBlock: View {
     @State private var rates: [MarketReading] = []
 
     var body: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Financial markets").font(.headline)
             if let current = rates.first {
-                Divider()
-                HStack {
-                    Text("CAD/USD").font(.headline)
-                    Text(current.rate.formatted(.number.precision(.fractionLength(4))))
-                    if rates.count > 1, let movement = DailyMarket.shared.change(current: current.rate, previous: rates[1].rate) {
-                        let change = movement.doubleValue
-                        Text(String(format: "%+.2f%%", change)).foregroundStyle(change >= 0 ? Color.green : Color.red)
-                    }
+                let change = rates.dropFirst().first.flatMap {
+                    DailyMarket.shared.change(current: current.rate, previous: $0.rate)?.doubleValue
                 }
-                Text(current.day + " · " + DailyMarket.shared.attribution).font(.caption).foregroundStyle(.secondary)
+                let trend: Color = (change ?? 0) == 0 ? .secondary : ((change ?? 0) > 0 ? .green : .red)
+                HStack {
+                    Text("CAD/USD").font(.subheadline.weight(.semibold))
+                    Text(current.rate.formatted(.number.precision(.fractionLength(4)))).monospacedDigit()
+                    if let change { Text(String(format: "%+.2f%%", change)).foregroundStyle(trend) }
+                    if rates.count > 1 { marketTrend(trend).frame(width: 54, height: 22).accessibilityHidden(true) }
+                }
+                Text("Daily reference rate · " + current.day + " · " + DailyMarket.shared.attribution)
+                    .font(.caption).foregroundStyle(.secondary)
             }
+            HStack(spacing: 14) {
+                Link("TSX index", destination: URL(string: "https://money.tmx.com/en/quote/%5ETSX")!)
+                Link("S&P 500", destination: URL(string: "https://fred.stlouisfed.org/series/SP500")!)
+            }.font(.caption)
         }.task { await refresh() }
+    }
+
+    private func marketTrend(_ color: Color) -> some View {
+        Canvas { context, size in
+            let points = rates.reversed().map(\.rate)
+            guard let low = points.min(), let high = points.max(), points.count > 1 else { return }
+            var line = Path()
+            for (index, point) in points.enumerated() {
+                let x = size.width * CGFloat(index) / CGFloat(points.count - 1)
+                let relative = high > low ? (point - low) / (high - low) : 0.5
+                let coordinate = CGPoint(x: x, y: size.height * CGFloat(0.9 - relative * 0.8))
+                if index == 0 { line.move(to: coordinate) } else { line.addLine(to: coordinate) }
+            }
+            context.stroke(line, with: .color(color.opacity(0.22)), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+            context.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+        }
     }
 
     private func refresh() async {
         let prefs = UserDefaults.standard
         let key = "quickies_market_ecb"
         let previous = prefs.data(forKey: key).flatMap { try? JSONDecoder().decode([MarketReading].self, from: $0) }
-        rates = previous ?? []
+        let formatter = ISO8601DateFormatter()
+        rates = (previous ?? []).filter { reading in
+            guard let date = formatter.date(from: reading.day + "T00:00:00Z") else { return false }
+            return Date().timeIntervalSince(date) < 864_000
+        }
         guard Date().timeIntervalSince1970 - prefs.double(forKey: key + "_attempt") > 28800,
               let url = URL(string: DailyMarket.shared.referenceUrl) else { return }
         prefs.set(Date().timeIntervalSince1970, forKey: key + "_attempt")

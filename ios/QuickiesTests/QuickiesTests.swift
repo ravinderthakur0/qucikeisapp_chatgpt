@@ -3,6 +3,13 @@ import XCTest
 @testable import Quickies
 
 final class QuickiesTests: XCTestCase {
+    func testBriefingDurationComesFromBoundedFeedMetadata() {
+        XCTAssertEqual(audioDurationSeconds("4:05"), 245)
+        XCTAssertEqual(audioDurationSeconds(" 300 "), 300)
+        XCTAssertNil(audioDurationSeconds("1:60"))
+        XCTAssertNil(audioDurationSeconds("999999999999999999999999"))
+    }
+
     func testSharedStoryRoundTripAndPublisherProtection() throws {
         let url = try XCTUnwrap(URL(string: "https://example.com/news?utm_source=reader&edition=local"))
         let story = NewsStory(id: "", title: "Example article", publisher: "Example",

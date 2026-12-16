@@ -24,9 +24,9 @@ struct PublicQuickiesConfig {
         async let general = fields("rss")
         async let local = region.isEmpty ? [:] : fields("local-" + region)
         let values = await (general, local)
-        return [("", values.0), (region, values.1)].flatMap { code, fields in
+        return [("", values.0), (region, values.1)].flatMap { code, fields -> [FeedSource] in
             let array = fields["sources"]?["arrayValue"] as? [String: [[String: Any]]]
-            return (array?["values"] ?? []).compactMap { row in
+            return (array?["values"] ?? []).compactMap { row -> FeedSource? in
                 guard let entry = row["mapValue"] as? [String: [String: [String: Any]]],
                     let fields = entry["fields"],
                     let text = fields["url"]?["stringValue"] as? String, let url = URL(string: text),

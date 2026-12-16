@@ -121,15 +121,26 @@ private final class EpisodeDecoder: NSObject, XMLParserDelegate {
         guard item, name == "item" else { return }
         item = false
         guard let url, !title.isEmpty, rows.count < 80, seen.insert(url).inserted else { return }
+        let seconds = audioDurationSeconds(duration)
         if brief {
-            let parts = duration.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ":")
-            let time = parts.reduce(0) { $0 * 60 + (Int($1) ?? 0) }
             let parser = DateFormatter()
             parser.locale = Locale(identifier: "en_US_POSIX")
             parser.dateFormat = "EEE, dd MMM yyyy HH:mm:ss Z"
-            guard time > 15, time <= 20 * 60, let published = parser.date(from: date.trimmingCharacters(in: .whitespacesAndNewlines)),
+            guard let seconds, (16...1200).contains(seconds), let published = parser.date(from: date.trimmingCharacters(in: .whitespacesAndNewlines)),
                   (-300...259200).contains(Date().timeIntervalSince(published)) else { return }
         }
-        rows.append(AudioTrack(title: title, publisher: publisher, url: url))
+        rows.append(AudioTrack(title: title, publisher: publisher, url: url, durationSeconds: seconds))
     }
+}
+
+func audioDurationSeconds(_ source: String) -> Int? {
+    let parts = source.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ":", omittingEmptySubsequences: false)
+    guard (1...3).contains(parts.count) else { return nil }
+    let values = parts.compactMap { part -> Int? in
+        guard part.utf8.count <= 5, let value = Int(part), value >= 0 else { return nil }
+        return value
+    }
+    guard values.count == parts.count, !values.dropFirst().contains(where: { $0 > 59 }) else { return nil }
+    let seconds = values.reduce(0) { $0 * 60 + $1 }
+    return (1...604_800).contains(seconds) ? seconds : nil
 }

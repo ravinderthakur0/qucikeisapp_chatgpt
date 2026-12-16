@@ -6,6 +6,7 @@ struct AudioTrack: Identifiable {
     let title: String
     let publisher: String
     let url: URL
+    var durationSeconds: Int? = nil
     var id: URL { url }
 }
 
