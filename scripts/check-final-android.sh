@@ -3,8 +3,12 @@ set -euo pipefail
 pkg=com.aistudio.quickiesnews.krxvpz
 apk=signed-candidate/Quickies.apk
 prior="$RUNNER_TEMP/quickies-previous.apk"
+baseline=quickies-admob-demo-10057
+if [[ "$GITHUB_REF" == refs/heads/codex/quickies-android-briefing ]]; then
+    baseline=quickies-final-test-10062
+fi
 curl --silent --show-error --fail --location --retry 2 \
-  'https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/download/quickies-admob-demo-10057/Quickies.apk' -o "$prior"
+  "https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/download/$baseline/Quickies.apk" -o "$prior"
 adb install "$prior"
 adb shell am start -n "$pkg/com.example.MainActivity"
 wait_for_text() {
@@ -21,6 +25,7 @@ adb shell am force-stop "$pkg"
 adb install -r "$apk"
 adb shell am start -n "$pkg/com.example.MainActivity"
 wait_for_text "Good "
+adb exec-out screencap -p > "$RUNNER_TEMP/quickies-daily-android.png"
 echo 'Upgrade installed and Quickies Daily appeared on the guest feed.'
 link=$(python3 - <<'PY'
 from base64 import urlsafe_b64encode

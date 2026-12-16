@@ -3,6 +3,7 @@ package com.example
 import android.net.Uri
 import com.example.daily.activeWeatherAlerts
 import com.example.daily.parseDailyRates
+import com.example.daily.weatherIconHasRain
 import org.json.JSONArray
 import java.time.Instant
 import com.example.model.Article
@@ -39,6 +40,12 @@ class DailyAndSharingTest {
         val active = activeWeatherAlerts(rows, Instant.parse("2026-12-15T18:00:00Z"))
         assertEquals(listOf("Rainfall warning"), active.map { it.title })
         assertTrue(activeWeatherAlerts(rows, Instant.parse("2026-12-16T12:00:00Z")).isEmpty())
+    }
+
+    @Test fun currentAndHourlyWeatherArtDistinguishClearSkiesFromDrizzle() {
+        assertFalse(weatherIconHasRain(0))
+        assertFalse(weatherIconHasRain(30))
+        assertTrue(weatherIconHasRain(28))
     }
 
     @Test fun currencyParserUsesOnlyValidPairedReferenceRates() {

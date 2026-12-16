@@ -442,7 +442,7 @@ fun NewsFeedScreen(
                                     val item = items.getOrNull(page) ?: return@VerticalPager
                                     if (item == NewsFeedItem.Daily) {
                                         val navigate: (() -> Unit)? = if (items.size > 1) {
-                                            { pagerScope.launch { verticalPagerState.animateScrollToPage(1) }; Unit }
+                                            { pagerScope.launch { verticalPagerState.animateScrollToPage(1) } }
                                         } else null
                                         daily?.invoke(
                                             topicPage == horizontalPagerState.settledPage && page == verticalPagerState.settledPage,

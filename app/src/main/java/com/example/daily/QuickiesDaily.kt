@@ -172,35 +172,42 @@ internal fun QuickiesDaily(
             }
 
             if ("Public holiday" in enabled && region != null) {
-                val next = remember(day, region) {
+                val upcoming = remember(day, region) {
                     sequenceOf(day.year, day.year + 1).flatMap { year ->
                         DailyHoliday.forYear(year, region.key).asSequence().map { holiday ->
                             java.time.LocalDate.of(year, holiday.month, holiday.day) to holiday.title
                         }
-                    }.firstOrNull { (date, _) -> date >= day }
+                    }.filter { (date, _) -> date >= day }.take(2).toList()
                 }
-                next?.let { (date, title) ->
-                    val days = ChronoUnit.DAYS.between(day, date)
-                    Text("◈  $title", color = primary, fontWeight = FontWeight.SemiBold)
-                    Text((if (days == 0L) "Today" else "$days days away") +
-                        " · " + date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)), color = secondary)
-                    SectionRule(secondary)
+                if (upcoming.isNotEmpty()) DailyGlassPanel(dark) {
+                    Text("Upcoming holidays", color = primary, style = MaterialTheme.typography.titleMedium)
+                    upcoming.forEach { (date, title) ->
+                        val days = ChronoUnit.DAYS.between(day, date)
+                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(title, color = primary, fontWeight = FontWeight.SemiBold)
+                                Text(date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)), color = secondary)
+                            }
+                            Text(if (days == 0L) "Today" else "$days days", color = primary)
+                        }
+                    }
                 }
             }
             if ("Today in history" in enabled) entry?.optJSONObject("history")?.let { fact ->
-                Text("Today in history", color = secondary, style = MaterialTheme.typography.labelLarge)
-                Text("${fact.optInt("year")} — ${fact.optString("text")}", color = primary)
-                TextButton({ com.example.ui.components.openExternalUrl(context, fact.optString("attribution")) }) {
-                    Text("Wikipedia contributors · CC BY-SA", color = secondary, style = MaterialTheme.typography.bodySmall)
+                DailyGlassPanel(dark) {
+                    Text("Today in history", color = secondary, style = MaterialTheme.typography.labelLarge)
+                    Text("${fact.optInt("year")} — ${fact.optString("text")}", color = primary)
+                    TextButton({ com.example.ui.components.openExternalUrl(context, fact.optString("attribution")) }) {
+                        Text("Wikipedia contributors · CC BY-SA", color = secondary, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
-                SectionRule(secondary)
             }
             if ("Word of the day" in enabled) entry?.optJSONArray("word")?.let { word ->
-                Text("Word of the day", color = secondary, style = MaterialTheme.typography.labelLarge)
-                Text("${word.optString(0)}  ·  ${word.optString(1)}", color = primary, style = MaterialTheme.typography.titleLarge)
-                Text(word.optString(2), color = primary)
-                Text(word.optString(3), color = secondary, fontStyle = FontStyle.Italic)
-                SectionRule(secondary)
+                DailyGlassPanel(dark) {
+                    Text("Word of the day", color = secondary, style = MaterialTheme.typography.labelLarge)
+                    Text(word.optString(0), color = primary, style = MaterialTheme.typography.titleLarge)
+                    Text(word.optString(2), color = primary)
+                }
             }
             if ("Daily motivation" in enabled) entry?.optString("motivation")?.takeIf(String::isNotBlank)?.let { line ->
                 Text(line, color = secondary, fontStyle = FontStyle.Italic, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
@@ -235,9 +242,6 @@ private fun SwipeUpFooterSection(textColor: Color, animate: Boolean, onContinue:
         Text("Swipe up or tap for news", color = textColor, style = MaterialTheme.typography.labelMedium)
     }
 }
-
-@Composable
-private fun SectionRule(color: Color) = HorizontalDivider(color = color.copy(alpha = .2f))
 
 @Composable
 private fun GlowingSparklineCanvas(samples: List<Double>, color: Color, modifier: Modifier) {

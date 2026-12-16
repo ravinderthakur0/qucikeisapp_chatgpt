@@ -19,7 +19,7 @@ internal data class ForecastCity(val name: String, val province: String, val lat
     val key get() = "$province/$name"
 }
 
-internal data class HourlyWeather(val time: Instant, val temperature: Double, val precipitation: Int?)
+internal data class HourlyWeather(val time: Instant, val temperature: Double, val precipitation: Int?, val icon: Int?)
 internal data class WeatherAlert(val title: String, val url: String, val expires: Instant)
 internal data class DailyWeather(
     val time: Instant, val temperature: Double?, val condition: String?, val icon: Int?,
@@ -65,7 +65,7 @@ internal class DailyData(private val context: Context) {
             val time = row.optString("timestamp").instant() ?: return@mapNotNull null
             val temperature = row.value("temperature") ?: return@mapNotNull null
             val precipitation = row.value("lop")?.takeIf { it in 0.0..100.0 }?.toInt()
-            HourlyWeather(time, temperature, precipitation)
+            HourlyWeather(time, temperature, precipitation, row.weatherIcon())
         }
         val timezone = ZoneId.systemDefault()
         val today = now.atZone(timezone).toLocalDate()
@@ -85,7 +85,7 @@ internal class DailyData(private val context: Context) {
         val dataTime = current?.en("timestamp")?.instant() ?: w.optString("lastUpdated").instant() ?: return@withContext null
         if (Duration.between(dataTime, now).toDays() > 2) return@withContext null
         DailyWeather(dataTime, current?.value("temperature"), current?.en("condition")?.ifBlank { null },
-            current?.optJSONObject("iconCode")?.optInt("value", -1)?.takeIf { it >= 0 },
+            current?.weatherIcon(),
             high, low,
             hours.filter { it.time >= now }.take(4), rise?.en("sunrise")?.instant(), rise?.en("sunset")?.instant(),
             current?.value("humidex") ?: current?.value("windChill"), activeWeatherAlerts(w.optJSONArray("warnings"), now))
@@ -132,6 +132,8 @@ internal fun activeWeatherAlerts(rows: JSONArray?, now: Instant): List<WeatherAl
         val expiry = alert.en("expiryTime").instant()?.takeIf { it > now } ?: return@mapNotNull null
         WeatherAlert(title, url, expiry)
     }.distinctBy(WeatherAlert::url)
+
+private fun JSONObject.weatherIcon(): Int? = optJSONObject("iconCode")?.optInt("value", -1)?.takeIf { it >= 0 }
 
 private fun JSONObject.en(key: String): String = optJSONObject(key)?.optString("en").orEmpty()
 private fun JSONObject.value(key: String): Double? =

@@ -9,24 +9,25 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
-internal fun WeatherGlassIcon(code: Int, animate: Boolean) {
+internal fun WeatherGlassIcon(code: Int, animate: Boolean, iconSize: Dp = 98.dp) {
     val sun = code in setOf(0, 1, 2, 3, 6, 7, 8)
     val night = code in setOf(30, 31, 32, 33, 36, 37, 38, 39)
-    val clouds = code in setOf(1, 2, 3, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 32, 33, 36, 37, 38, 39, 46, 47)
+    val clouds = code in setOf(1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 28, 32, 33, 36, 37, 38, 39, 46, 47)
     val snow = code in setOf(7, 8, 15, 16, 17, 18, 37, 38)
-    val rain = code in setOf(6, 7, 11, 12, 13, 14, 15, 19, 36, 37, 39, 46, 47)
+    val rain = weatherIconHasRain(code)
     if (!sun && !night && !clouds) return
     val phase = if (animate) {
         val weatherMotion = rememberInfiniteTransition(label = "weather motion")
         weatherMotion.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing)),
             label = "weather phase").value
     } else 0f
-    Canvas(Modifier.size(76.dp)) {
+    Canvas(Modifier.size(iconSize)) {
         val unit = size.minDimension
         val center = Offset(unit * .44f, unit * .42f)
         if (sun) {
@@ -56,6 +57,8 @@ internal fun WeatherGlassIcon(code: Int, animate: Boolean) {
         }
     }
 }
+
+internal fun weatherIconHasRain(code: Int): Boolean = code in setOf(6, 7, 9, 11, 12, 13, 14, 15, 19, 28, 36, 37, 39, 46, 47)
 
 private fun DrawScope.litSphere(center: Offset, radius: Float, light: Color, shade: Color) {
     drawCircle(Brush.radialGradient(listOf(light, light, shade), center - Offset(radius * .32f, radius * .35f), radius * 1.43f),
