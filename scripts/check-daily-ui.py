@@ -32,9 +32,10 @@ def bounds(node):
     return tuple(map(int, re.findall(r"\d+", node.attrib["bounds"])))
 
 
-def find(text, attempts=9, field="text", contains=False, required=True):
+def find(text, attempts=9, field="text", contains=False, required=True, last=False):
     for _ in range(attempts):
-        for node in tree():
+        nodes = tree()
+        for node in reversed(nodes) if last else nodes:
             label = node.get(field, "")
             if label == text or (contains and text in label):
                 return node
@@ -120,7 +121,7 @@ def verify():
     click("Choose manually")
     click("Search regions")
     adb("shell", "input", "text", "Nova%sScotia")
-    click("Nova Scotia")
+    click("Nova Scotia", last=True)
     tab("Profile")
     back = find("Back to profile", attempts=1, field="content-desc", required=False)
     if back is not None:
@@ -131,7 +132,7 @@ def verify():
     click("Weather location")
     click("Find a city")
     adb("shell", "input", "text", "Halifax")
-    click("Halifax")
+    click("Halifax", last=True)
     tab("My Feed")
     find("Halifax, Nova Scotia", attempts=12)
     find("°C", contains=True)
