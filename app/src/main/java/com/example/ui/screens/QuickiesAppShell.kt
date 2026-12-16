@@ -389,9 +389,11 @@ fun QuickiesAppShell(
                         onNearEnd = { viewModel.refreshPublicLiveRss(userTriggered = false) },
                         onToggleSave = { viewModel.toggleSave(it) },
                         onOpenDetails = { cluster, tab -> viewModel.openStoryDetails(cluster, tab) },
-                        dailyPage = { visible ->
+                        dailyPage = { visible, onContinue ->
                             com.example.daily.QuickiesDaily(darkCardTheme, visible, region, dailyHeadlines,
                                 dailyActive && playbackState.playing, dailyPreparing,
+                                briefingDurationMs = if (dailyActive) playbackState.durationMs else 0L,
+                                onContinue = onContinue,
                                 onBriefing = {
                                     if (dailyActive) RadioPlaybackController.togglePlayPause(context)
                                     else if (!dailyPreparing) {

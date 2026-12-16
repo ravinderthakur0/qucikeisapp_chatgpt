@@ -1,6 +1,8 @@
 package com.example.daily
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -19,7 +21,7 @@ import java.time.format.FormatStyle
 import kotlin.math.roundToInt
 
 @Composable
-internal fun DailyWeatherSection(weather: DailyWeather, primary: Color, secondary: Color) {
+internal fun DailyWeatherSection(weather: DailyWeather, primary: Color, secondary: Color, animate: Boolean) {
     val context = LocalContext.current
     val clock = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault())
     val temperature = weather.temperature
@@ -28,27 +30,36 @@ internal fun DailyWeatherSection(weather: DailyWeather, primary: Color, secondar
             if (temperature != null) Text("${temperature.roundToInt()}°C", color = primary, fontSize = 53.sp)
             weather.condition?.let { Text(it, color = primary, style = MaterialTheme.typography.titleMedium) }
         }
-        weather.icon?.let { WeatherGlassIcon(it) }
+        weather.icon?.let { WeatherGlassIcon(it, animate) }
     }
     val highLow = listOfNotNull(weather.high?.let { "H ${it.roundToInt()}°" }, weather.low?.let { "L ${it.roundToInt()}°" })
     if (highLow.isNotEmpty()) Text(highLow.joinToString("   "), color = secondary)
+    weather.feelsLike?.let { Text("Feels like ${it.roundToInt()}°C", color = secondary) }
     if (temperature != null || weather.hours.isNotEmpty()) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(15.dp)) {
             temperature?.let { Column { Text("Now", color = secondary); Text("${it.roundToInt()}°", color = primary) } }
             weather.hours.forEach { hour ->
                 Column {
                     Text(clock.format(hour.time), color = secondary, style = MaterialTheme.typography.labelSmall)
                     Text("${hour.temperature.roundToInt()}°", color = primary)
+                    hour.precipitation?.let { Text("$it% precip.", color = secondary, style = MaterialTheme.typography.labelSmall) }
                 }
             }
         }
     }
     val sun = listOfNotNull(weather.sunrise?.let { "Sunrise ${clock.format(it)}" }, weather.sunset?.let { "Sunset ${clock.format(it)}" })
     if (sun.isNotEmpty()) Text(sun.joinToString(" · "), color = secondary, style = MaterialTheme.typography.bodySmall)
-    val stale = Duration.between(weather.time, Instant.now()).toHours() >= 3
+    val now = Instant.now()
+    weather.alerts.filter { it.expires > now }.forEach { alert ->
+        TextButton({ com.example.ui.components.openExternalUrl(context, alert.url) }) {
+            Text(alert.title, color = MaterialTheme.colorScheme.error)
+        }
+    }
+    val stale = Duration.between(weather.time, now).toHours() >= 3
     TextButton({ com.example.ui.components.openExternalUrl(context, "https://eccc-msc.github.io/open-data/licence/readme_en/") },
         contentPadding = PaddingValues(0.dp)) {
-        Text((if (stale) "Stale · " else "") + "Environment and Climate Change Canada", color = secondary,
+        Text((if (stale) "Cached · " else "") + "${clock.format(weather.time)} · Environment and Climate Change Canada", color = secondary,
             style = MaterialTheme.typography.labelSmall)
     }
 }

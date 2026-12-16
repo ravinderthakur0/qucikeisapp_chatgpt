@@ -19,10 +19,12 @@ internal data class ForecastCity(val name: String, val province: String, val lat
     val key get() = "$province/$name"
 }
 
-internal data class HourlyWeather(val time: Instant, val temperature: Double)
+internal data class HourlyWeather(val time: Instant, val temperature: Double, val precipitation: Int?)
+internal data class WeatherAlert(val title: String, val url: String, val expires: Instant)
 internal data class DailyWeather(
     val time: Instant, val temperature: Double?, val condition: String?, val icon: Int?,
-    val high: Double?, val low: Double?, val hours: List<HourlyWeather>, val sunrise: Instant?, val sunset: Instant?
+    val high: Double?, val low: Double?, val hours: List<HourlyWeather>, val sunrise: Instant?, val sunset: Instant?,
+    val feelsLike: Double?, val alerts: List<WeatherAlert>
 )
 
 internal class DailyData(private val context: Context) {
@@ -62,7 +64,8 @@ internal class DailyData(private val context: Context) {
             val row = hourly?.optJSONObject(i) ?: return@mapNotNull null
             val time = row.optString("timestamp").instant() ?: return@mapNotNull null
             val temperature = row.value("temperature") ?: return@mapNotNull null
-            HourlyWeather(time, temperature)
+            val precipitation = row.value("lop")?.takeIf { it in 0.0..100.0 }?.toInt()
+            HourlyWeather(time, temperature, precipitation)
         }
         val timezone = ZoneId.systemDefault()
         val today = now.atZone(timezone).toLocalDate()
@@ -84,7 +87,8 @@ internal class DailyData(private val context: Context) {
         DailyWeather(dataTime, current?.value("temperature"), current?.en("condition")?.ifBlank { null },
             current?.optJSONObject("iconCode")?.optInt("value", -1)?.takeIf { it >= 0 },
             high, low,
-            hours.filter { it.time >= now }.take(4), rise?.en("sunrise")?.instant(), rise?.en("sunset")?.instant())
+            hours.filter { it.time >= now }.take(4), rise?.en("sunrise")?.instant(), rise?.en("sunset")?.instant(),
+            current?.value("humidex") ?: current?.value("windChill"), activeWeatherAlerts(w.optJSONArray("warnings"), now))
     }
 
     suspend fun cadUsd(): DailyRate? = withContext(Dispatchers.IO) {
@@ -97,7 +101,10 @@ internal class DailyData(private val context: Context) {
         if (age !in 0..10) return@withContext null
         val value = current.optDouble("value")
         val previous = quotes.optJSONObject(1)?.optDouble("value")
-        DailyRate(value, date, previous?.let { quickies.core.DailyMarket.change(value, it) })
+        val history = (0 until quotes.length()).mapNotNull { index ->
+            quotes.optJSONObject(index)?.optDouble("value")?.takeIf { it.isFinite() && it > 0 }
+        }.asReversed()
+        DailyRate(value, date, previous?.let { quickies.core.DailyMarket.change(value, it) }, history)
     }
 
     private fun cached(key: String, url: String, ttl: Long,
@@ -116,6 +123,15 @@ internal class DailyData(private val context: Context) {
         }.getOrNull() ?: fromDisk()
     }
 }
+
+internal fun activeWeatherAlerts(rows: JSONArray?, now: Instant): List<WeatherAlert> =
+    (0 until (rows?.length() ?: 0)).mapNotNull { index ->
+        val alert = rows?.optJSONObject(index) ?: return@mapNotNull null
+        val title = alert.en("description").trim().takeIf(String::isNotEmpty) ?: return@mapNotNull null
+        val url = alert.en("url").takeIf { it.startsWith("https://weather.gc.ca/") } ?: return@mapNotNull null
+        val expiry = alert.en("expiryTime").instant()?.takeIf { it > now } ?: return@mapNotNull null
+        WeatherAlert(title, url, expiry)
+    }.distinctBy(WeatherAlert::url)
 
 private fun JSONObject.en(key: String): String = optJSONObject(key)?.optString("en").orEmpty()
 private fun JSONObject.value(key: String): Double? =

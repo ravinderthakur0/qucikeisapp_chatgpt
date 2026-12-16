@@ -47,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
@@ -60,6 +61,7 @@ import com.example.ui.components.storyPhotoRequest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -106,7 +108,7 @@ fun NewsFeedScreen(
     onToggleSave: (Article) -> Unit,
     onOpenDetails: (StoryCluster, StoryDetailOption?) -> Unit,
     modifier: Modifier = Modifier,
-    dailyPage: (@Composable (Boolean) -> Unit)? = null
+    dailyPage: (@Composable (Boolean, (() -> Unit)?) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -228,7 +230,7 @@ fun NewsFeedScreen(
         ) {
             when (clustersByCategoryState) {
                 is UiState.Loading -> {
-                    if (selectedCategory == "My Feed" && dailyPage != null) dailyPage(true) else Column(
+                    if (selectedCategory == "My Feed" && dailyPage != null) dailyPage(true, null) else Column(
                         modifier = Modifier.fillMaxSize(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
@@ -242,7 +244,7 @@ fun NewsFeedScreen(
                     }
                 }
                 is UiState.Error -> {
-                    if (selectedCategory == "My Feed" && dailyPage != null) dailyPage(true) else Column(
+                    if (selectedCategory == "My Feed" && dailyPage != null) dailyPage(true, null) else Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(28.dp),
@@ -343,9 +345,9 @@ fun NewsFeedScreen(
                                 if (daily != null) add(NewsFeedItem.Daily)
                                 for (cluster in clusters) {
                                     add(NewsFeedItem.Editorial(cluster))
-                                    val sponsor = sponsoredSlots[cluster.clusterId]
+                                    val sponsor = sponsoredSlots[cluster.clusterId]?.takeUnless { adEnabled && cluster.clusterId in ads }
                                     if (sponsor != null) add(NewsFeedItem.Sponsored(cluster.clusterId, sponsor))
-                                    else if (adEnabled && cluster.clusterId in anchors) {
+                                    else if (adEnabled) {
                                         ads[cluster.clusterId]?.let { add(NewsFeedItem.Advertisement(cluster.clusterId, it)) }
                                     }
                                 }
@@ -416,6 +418,7 @@ fun NewsFeedScreen(
                                     }
                                 }
                             }
+                            val pagerScope = rememberCoroutineScope()
                             val snappyVerticalFling = PagerDefaults.flingBehavior(
                                 state = verticalPagerState,
                                 pagerSnapDistance = PagerSnapDistance.atMost(1),
@@ -438,7 +441,13 @@ fun NewsFeedScreen(
                                 ) { page ->
                                     val item = items.getOrNull(page) ?: return@VerticalPager
                                     if (item == NewsFeedItem.Daily) {
-                                        daily?.invoke(topicPage == horizontalPagerState.settledPage && page == verticalPagerState.settledPage)
+                                        val navigate: (() -> Unit)? = if (items.size > 1) {
+                                            { pagerScope.launch { verticalPagerState.animateScrollToPage(1) }; Unit }
+                                        } else null
+                                        daily?.invoke(
+                                            topicPage == horizontalPagerState.settledPage && page == verticalPagerState.settledPage,
+                                            navigate
+                                        )
                                         return@VerticalPager
                                     }
                                     if (item is NewsFeedItem.Advertisement) {

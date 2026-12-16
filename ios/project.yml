@@ -33,7 +33,11 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.aistudio.quickiesnews.ios
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         GENERATE_INFOPLIST_FILE: NO
-        FRAMEWORK_SEARCH_PATHS: "$(inherited) $(SRCROOT)/../shared/build/bin/iosSimulatorArm64/debugFramework"
+        "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]": "$(inherited) $(SRCROOT)/../shared/build/bin/iosSimulatorArm64/debugFramework"
+        "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]": "$(inherited) $(SRCROOT)/../shared/build/bin/iosArm64/releaseFramework"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        MARKETING_VERSION: "2.1"
+        CURRENT_PROJECT_VERSION: "1"
         OTHER_LDFLAGS: "$(inherited) -framework QuickiesCore"
     info:
       path: Generated-Info.plist
@@ -48,8 +52,13 @@ targets:
       - name: Compile shared Kotlin framework
         script: |
           cd "$SRCROOT/.."
-          if [ ! -d shared/build/bin/iosSimulatorArm64/debugFramework/QuickiesCore.framework ]; then
-            ./gradlew --no-daemon :shared:linkDebugFrameworkIosSimulatorArm64
+          case "$PLATFORM_NAME" in
+            iphoneos) target=IosArm64; mode=Release; output=iosArm64/releaseFramework ;;
+            iphonesimulator) target=IosSimulatorArm64; mode=Debug; output=iosSimulatorArm64/debugFramework ;;
+            *) exit 1 ;;
+          esac
+          if [ ! -d "shared/build/bin/$output/QuickiesCore.framework" ]; then
+            ./gradlew --no-daemon ":shared:link${mode}Framework${target}"
           fi
   QuickiesTests:
     type: bundle.unit-test

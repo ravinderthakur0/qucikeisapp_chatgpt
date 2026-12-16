@@ -219,6 +219,7 @@ fun NativeAdvertisementCard(ad: NativeAd, dark: Boolean, modifier: Modifier = Mo
             view.addView(layout, FrameLayout.LayoutParams(-1, -1))
             view
         },
+        onRelease = NativeAdView::destroy,
         update = { view ->
             view.getChildAt(0).setBackgroundColor(palette.surface.toArgb())
             (view.headlineView as TextView).setTextColor(palette.headline.toArgb())

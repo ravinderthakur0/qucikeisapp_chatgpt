@@ -1,7 +1,10 @@
 package com.example
 
 import android.net.Uri
+import com.example.daily.activeWeatherAlerts
 import com.example.daily.parseDailyRates
+import org.json.JSONArray
+import java.time.Instant
 import com.example.model.Article
 import com.example.sharing.quickiesArticleLink
 import com.example.sharing.readSharedArticle
@@ -23,6 +26,19 @@ class DailyAndSharingTest {
         assertEquals("https://example.com/news?edition=local", decoded?.originalUrl)
         assertNull(readSharedArticle(Uri.parse(link.toString().replace("edition%3Dlocal", "edition%3Dother"))))
         assertNull(quickiesArticleLink(Article(originalUrl = "http://127.0.0.1/private")))
+    }
+
+    @Test fun onlyActiveOfficialWeatherAlertsAppearFromCachedForecasts() {
+        val rows = JSONArray("""
+            [
+              {"description":{"en":"Rainfall warning"},"expiryTime":{"en":"2026-12-16T12:00:00Z"},"url":{"en":"https://weather.gc.ca/warnings/report_e.html?active"}},
+              {"description":{"en":"Expired warning"},"expiryTime":{"en":"2026-12-15T10:00:00Z"},"url":{"en":"https://weather.gc.ca/warnings/report_e.html?expired"}},
+              {"description":{"en":"Invalid link"},"expiryTime":{"en":"2026-12-16T12:00:00Z"},"url":{"en":"https://example.com/inactive"}}
+            ]
+        """)
+        val active = activeWeatherAlerts(rows, Instant.parse("2026-12-15T18:00:00Z"))
+        assertEquals(listOf("Rainfall warning"), active.map { it.title })
+        assertTrue(activeWeatherAlerts(rows, Instant.parse("2026-12-16T12:00:00Z")).isEmpty())
     }
 
     @Test fun currencyParserUsesOnlyValidPairedReferenceRates() {

@@ -28,7 +28,7 @@ expected_build="$(( 10000 + GITHUB_RUN_NUMBER ))"
 grep -Fq "versionCode='$expected_build'" release-output/application.txt
 
 case "$GITHUB_REF" in
-  refs/heads/main|refs/heads/quickies-production-upgrade)
+  refs/heads/main|refs/heads/quickies-production-upgrade|refs/heads/codex/quickies-android-briefing)
     "$sdk/build-tools/36.0.0/aapt2" dump resources release-output/Quickies.apk | grep -F -e "1:493413811669:android:4bd777fd72453c8d9fa95c" -e "ai-studio-android-quickies-bfc94563-431e-4789-b1a4-e04417eac82a" > release-input/verification/firebase.txt
     grep -Fq '1:493413811669:android:4bd777fd72453c8d9fa95c' release-input/verification/firebase.txt
     grep -Fq 'ai-studio-android-quickies-bfc94563-431e-4789-b1a4-e04417eac82a' release-input/verification/firebase.txt

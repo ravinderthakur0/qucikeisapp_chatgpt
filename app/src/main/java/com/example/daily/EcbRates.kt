@@ -6,7 +6,7 @@ import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 import quickies.core.DailyMarket
 
-internal data class DailyRate(val value: Double, val asOf: String, val percentChange: Double?)
+internal data class DailyRate(val value: Double, val asOf: String, val percentChange: Double?, val history: List<Double>)
 
 internal fun parseDailyRates(xml: String): JSONObject? {
     val parser = Xml.newPullParser()
@@ -17,7 +17,7 @@ internal fun parseDailyRates(xml: String): JSONObject? {
     var usd: Double? = null
     var cad: Double? = null
     var depth = 0
-    while (quotes.length() < 2 && parser.eventType != XmlPullParser.END_DOCUMENT) {
+    while (quotes.length() < 12 && parser.eventType != XmlPullParser.END_DOCUMENT) {
         if (parser.eventType == XmlPullParser.START_TAG && parser.name == "Cube") {
             val date = parser.getAttributeValue(null, "time")
             if (date != null) {

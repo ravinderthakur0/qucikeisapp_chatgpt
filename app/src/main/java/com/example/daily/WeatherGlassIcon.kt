@@ -1,5 +1,6 @@
 package com.example.daily
 
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -13,18 +14,23 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
-internal fun WeatherGlassIcon(code: Int) {
+internal fun WeatherGlassIcon(code: Int, animate: Boolean) {
     val sun = code in setOf(0, 1, 2, 3, 6, 7, 8)
     val night = code in setOf(30, 31, 32, 33, 36, 37, 38, 39)
     val clouds = code in setOf(1, 2, 3, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 32, 33, 36, 37, 38, 39, 46, 47)
     val snow = code in setOf(7, 8, 15, 16, 17, 18, 37, 38)
     val rain = code in setOf(6, 7, 11, 12, 13, 14, 15, 19, 36, 37, 39, 46, 47)
     if (!sun && !night && !clouds) return
+    val phase = if (animate) {
+        val weatherMotion = rememberInfiniteTransition(label = "weather motion")
+        weatherMotion.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing)),
+            label = "weather phase").value
+    } else 0f
     Canvas(Modifier.size(76.dp)) {
         val unit = size.minDimension
         val center = Offset(unit * .44f, unit * .42f)
         if (sun) {
-            drawCircle(Brush.radialGradient(listOf(Color(0x6DFFBC61), Color.Transparent), center, unit * .47f), unit * .47f, center)
+            drawCircle(Brush.radialGradient(listOf(Color(0x6DFFBC61), Color.Transparent), center, unit * .47f), unit * (.44f + .03f * cos(phase * 2f * Math.PI).toFloat()), center)
             repeat(8) { point ->
                 val angle = point * Math.PI / 4
                 val direction = Offset(cos(angle).toFloat(), sin(angle).toFloat())
@@ -35,16 +41,18 @@ internal fun WeatherGlassIcon(code: Int) {
         }
         if (night) litSphere(center, unit * .25f, Color(0xFFFBF2DB), Color(0xFF9BA6CE))
         if (clouds) {
-            val y = unit * .59f
+            val y = unit * (.59f + .015f * sin(phase * 2f * Math.PI).toFloat())
             litSphere(Offset(unit * .71f, y), unit * .18f, Color.White, Color(0xFF92A4CA))
             litSphere(Offset(unit * .53f, y - unit * .08f), unit * .23f, Color.White, Color(0xFF8D9EC1))
             litSphere(Offset(unit * .35f, y + unit * .025f), unit * .16f, Color(0xFFFBFCFF), Color(0xFF8FA8CB))
         }
         if (rain || snow) repeat(3) { dot ->
             val x = unit * (.37f + dot * .17f)
-            if (rain) drawLine(Color(0xFF4683B7), Offset(x, unit * .78f), Offset(x - unit * .05f, unit * .89f),
+            val fall = (phase + dot / 3f) % 1f
+            if (rain) drawLine(Color(0xFF4683B7).copy(alpha = 1f - .6f * fall),
+                Offset(x, unit * (.75f + .12f * fall)), Offset(x - unit * .05f, unit * (.84f + .12f * fall)),
                 unit * .023f, androidx.compose.ui.graphics.StrokeCap.Round)
-            if (snow) drawCircle(Color(0xFFB7D6EF), unit * .027f, Offset(x + unit * .055f, unit * .93f))
+            if (snow) drawCircle(Color(0xFFB7D6EF), unit * .027f, Offset(x + unit * .055f, unit * (.83f + .10f * fall)))
         }
     }
 }
