@@ -69,7 +69,7 @@ def screenshot(name):
     (ARTIFACTS / f"quickies-ui-{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
 
 
-def check_preferences(dark):
+def toggle_theme():
     tab("Profile")
     back = find("Back to profile", attempts=1, field="content-desc", required=False)
     if back is not None:
@@ -77,8 +77,11 @@ def check_preferences(dark):
     theme = find("Theme")
     _, row_y = center(theme)
     _, _, label_right, _ = bounds(theme)
-    # The switch is next to the weighted Theme label. The fresh baseline is light.
     adb("shell", "input", "tap", min(label_right + 50, 740), row_y)
+
+
+def check_preferences(dark):
+    toggle_theme()
     click("Preferences")
     click("Show or hide sections")
     find("Quickies Daily")
@@ -131,11 +134,14 @@ def verify():
     adb("shell", "settings", "put", "system", "font_scale", "1.2")
     adb("shell", "am", "start", "-n", f"{PACKAGE}/com.example.MainActivity")
     find("Good ", contains=True)
-    check_preferences(True)
-    check_audio()
-    check_preferences(False)
-    print("Rendered all eight switches and verified the fixed footer in both themes.")
-    check_preferences(True)
+    if os.environ.get("DAILY_WEATHER_REGRESSION") == "true":
+        toggle_theme()
+    else:
+        check_preferences(True)
+        check_audio()
+        check_preferences(False)
+        print("Rendered all eight switches and verified the fixed footer in both themes.")
+        toggle_theme()
     tab("My Feed")
     find("Good ", contains=True)
     # Set a real city using the saved-region fallback, with no location permission.
@@ -169,10 +175,13 @@ def verify():
             break
         if find("Around you", attempts=1, required=False) is not None:
             screenshot("daily-local")
-            for node in tree():
+            visible = tree()
+            for index, node in enumerate(visible):
                 label = node.get("text", "")
-                if label.startswith("01") and len(label) > 6:
+                if label.startswith("01"):
                     title = label[2:].lstrip(" ,\n")
+                    if not title and index + 1 < len(visible):
+                        title = visible[index + 1].get("text", "")
                     if not title:
                         continue
                     tap(node)

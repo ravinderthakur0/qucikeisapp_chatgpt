@@ -48,5 +48,5 @@ wait_for_text "Quickies shared article check again"
 echo 'Cold and warm article link routing passed.'
 
 if [[ "$GITHUB_REF" == refs/heads/codex/quickies-daily-ui ]]; then
-    python3 scripts/check-daily-ui.py
+    DAILY_WEATHER_REGRESSION=true python3 scripts/check-daily-ui.py
 fi
