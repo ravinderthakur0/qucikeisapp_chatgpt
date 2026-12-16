@@ -16,8 +16,16 @@ def adb(*args):
 
 
 def tree():
-    adb("shell", "uiautomator", "dump", "/sdcard/quickies-ui.xml")
-    return list(ElementTree.fromstring(adb("shell", "cat", "/sdcard/quickies-ui.xml")).iter("node"))
+    for _ in range(4):
+        result = adb("shell", "uiautomator", "dump", "/sdcard/quickies-ui.xml")
+        if b"dumped to" in result:
+            try:
+                return list(ElementTree.fromstring(adb("shell", "cat", "/sdcard/quickies-ui.xml")).iter("node"))
+            except (ElementTree.ParseError, subprocess.CalledProcessError):
+                pass
+        time.sleep(0.7)
+    screenshot("missing-window")
+    raise AssertionError("Android UI hierarchy unavailable after retrying")
 
 
 def bounds(node):
