@@ -86,6 +86,8 @@ def check_preferences(dark):
     if dark:
         return
     tab("My Feed")
+    if find("Good ", attempts=1, contains=True, required=False) is None:
+        click("My Feed")
     find("Good ", contains=True)
     screenshot("daily-light")
 
