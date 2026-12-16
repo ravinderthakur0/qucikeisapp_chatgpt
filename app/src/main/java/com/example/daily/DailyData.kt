@@ -1,6 +1,9 @@
 package com.example.daily
 
 import android.content.Context
+import android.location.Location
+import com.example.model.NewsRegion
+import com.example.ui.screens.currentApproximateLocation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -49,6 +52,13 @@ internal class DailyData(private val context: Context) {
     fun enabled(section: String) = prefs.getBoolean("section_$section", true)
     fun setEnabled(section: String, value: Boolean) = prefs.edit().putBoolean("section_$section", value).apply()
 
+    suspend fun resolveWeatherCity(region: NewsRegion?): ForecastCity? {
+        region?.let { city(it.key) }?.let { return it }
+        val position = currentApproximateLocation(context) ?: return null
+        val available = cities.filter { region == null || it.province == region.key }
+        return nearestWeatherCity(available, position)
+    }
+
     suspend fun weather(city: ForecastCity): DailyWeather? = withContext(Dispatchers.IO) {
         val point = listOf(city.lon - .022, city.lat - .022, city.lon + .022, city.lat + .022).joinToString(",")
         val url = "https://api.weather.gc.ca/collections/citypageweather-realtime/items".toHttpUrl().newBuilder()
@@ -72,18 +82,26 @@ internal class DailyData(private val context: Context) {
         val forecast = w.optJSONObject("forecastGroup")
         val forecastDay = forecast?.en("timestamp")?.instant()?.atZone(timezone)?.toLocalDate()
         val periods = forecast?.optJSONArray("forecasts")
-        val temperatures = if (forecastDay == today) (0 until (periods?.length() ?: 0)).flatMap { i ->
+        val temperatures = (0 until (periods?.length() ?: 0)).flatMap { i ->
             val row = periods?.optJSONObject(i)
-            val period = row?.optJSONObject("period")?.en("textForecastName")
+            val period = row?.optJSONObject("period")?.en("textForecastName").orEmpty()
+            val weekday = java.time.DayOfWeek.entries.firstOrNull {
+                period.substringBefore(' ').equals(it.name, ignoreCase = true)
+            }
+            val periodDay = when {
+                period in listOf("Today", "Tonight", "This evening", "This afternoon") -> forecastDay
+                weekday != null -> forecastDay?.with(java.time.temporal.TemporalAdjusters.nextOrSame(weekday))
+                else -> null
+            }
             val entries = row?.optJSONObject("temperatures")?.optJSONArray("temperature")
-            if (period !in setOf("Today", "Tonight")) emptyList()
+            if (periodDay != today) emptyList()
             else (0 until (entries?.length() ?: 0)).mapNotNull { index -> entries?.optJSONObject(index) }
-        } else emptyList()
+        }
         val high = temperatures.firstOrNull { it.en("class") == "high" }?.optJSONObject("value")?.optDouble("en")?.takeIf(Double::isFinite)
         val low = temperatures.firstOrNull { it.en("class") == "low" }?.optJSONObject("value")?.optDouble("en")?.takeIf(Double::isFinite)
         val rise = w.optJSONObject("riseSet")
         val dataTime = current?.en("timestamp")?.instant() ?: w.optString("lastUpdated").instant() ?: return@withContext null
-        if (Duration.between(dataTime, now).toDays() > 2) return@withContext null
+        if (Duration.between(dataTime, now).toHours() >= 12 || current?.value("temperature") == null) return@withContext null
         DailyWeather(dataTime, current?.value("temperature"), current?.en("condition")?.ifBlank { null },
             current?.weatherIcon(),
             high, low,
@@ -127,6 +145,8 @@ internal class DailyData(private val context: Context) {
 internal fun activeWeatherAlerts(rows: JSONArray?, now: Instant): List<WeatherAlert> =
     (0 until (rows?.length() ?: 0)).mapNotNull { index ->
         val alert = rows?.optJSONObject(index) ?: return@mapNotNull null
+        val issued = alert.en("eventIssue").instant()
+        if (issued != null && issued > now) return@mapNotNull null
         val title = alert.en("description").trim().takeIf(String::isNotEmpty) ?: return@mapNotNull null
         val url = alert.en("url").takeIf { it.startsWith("https://weather.gc.ca/") } ?: return@mapNotNull null
         val expiry = alert.en("expiryTime").instant()?.takeIf { it > now } ?: return@mapNotNull null
@@ -139,3 +159,11 @@ private fun JSONObject.en(key: String): String = optJSONObject(key)?.optString("
 private fun JSONObject.value(key: String): Double? =
     optJSONObject(key)?.optJSONObject("value")?.optDouble("en")?.takeIf(Double::isFinite)
 private fun String.instant(): Instant? = runCatching { Instant.parse(this) }.getOrNull()
+
+internal fun nearestWeatherCity(cities: List<ForecastCity>, location: Location): ForecastCity? {
+    val distance = FloatArray(1)
+    return cities.map { city ->
+        Location.distanceBetween(location.latitude, location.longitude, city.lat, city.lon, distance)
+        city to distance[0]
+    }.minByOrNull { it.second }?.takeIf { it.second <= 85_000f }?.first
+}

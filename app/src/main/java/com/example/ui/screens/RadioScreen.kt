@@ -31,7 +31,6 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Radio
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -193,9 +192,7 @@ internal fun RadioScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        OutlinedTextField(query, onQueryChange, Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("radio_search"),
-            placeholder = { Text("Station, city, country, language or genre") }, singleLine = true,
-            leadingIcon = { Icon(Icons.Outlined.Search, null) },
+        AudioDirectorySearch(query, onQueryChange, "Search radio", Modifier.testTag("radio_search"),
             trailingIcon = {
                 Row {
                     if (query.isNotBlank()) IconButton({ onQueryChange("") }) { Icon(Icons.Outlined.Close, "Clear search") }

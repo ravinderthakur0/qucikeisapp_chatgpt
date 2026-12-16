@@ -19,9 +19,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -32,16 +29,15 @@ import com.example.model.NewsRegion
 import com.example.ui.glass.glassMotionAllowed
 import com.example.ui.glass.rememberGlassTilt
 import kotlinx.coroutines.delay
-import quickies.core.DailyHoliday
 import quickies.core.ReaderCore
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.ui.theme.PlusJakartaSansFontFamily
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.time.temporal.ChronoUnit
-import java.util.Locale
 
 internal val dailySections = listOf("Weather", "Audio briefing", "Around you", "Market snapshot", "Public holiday",
     "Today in history", "Word of the day", "Daily motivation")
@@ -49,28 +45,21 @@ internal val dailySections = listOf("Weather", "Audio briefing", "Around you", "
 @Composable
 internal fun QuickiesDaily(
     dark: Boolean, visible: Boolean, region: NewsRegion?, local: List<StoryCluster>,
-    briefingPlaying: Boolean, briefingLoading: Boolean, briefingDurationMs: Long,
+    briefingPlaying: Boolean, briefingLoading: Boolean,
     onContinue: (() -> Unit)?, onBriefing: () -> Unit, onChooseRegion: () -> Unit,
     onRead: (StoryCluster) -> Unit
 ) {
     val context = LocalContext.current
     val data = remember(context.applicationContext) { DailyData(context.applicationContext) }
     var now by remember { mutableStateOf(LocalDateTime.now()) }
-    var city by remember(region) { mutableStateOf(region?.let { data.city(it.key) }) }
-    var choosingCity by remember { mutableStateOf(false) }
     val enabled = dailySections.filter(data::enabled)
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val motion = visible && lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && glassMotionAllowed()
-    val weather by produceState<DailyWeather?>(null, data, city, visible, now.hour, "Weather" in enabled) {
-        val selection = city
-        if (selection == null) value = null
-        else if (visible && "Weather" in enabled) {
-            value = null
-            value = data.weather(selection)
-        }
+    val city by produceState<ForecastCity?>(null, region, visible, "Weather" in enabled) {
+        if (visible && "Weather" in enabled) value = data.resolveWeatherCity(region)
     }
-    val rate by produceState<DailyRate?>(null, data, visible, now.toLocalDate(), "Market snapshot" in enabled) {
-        if (visible && "Market snapshot" in enabled) value = data.cadUsd()
+    val weather by produceState<DailyWeather?>(null, data, city, visible, now.hour, "Weather" in enabled) {
+        if (visible && "Weather" in enabled) value = city?.let { data.weather(it) }
     }
     LaunchedEffect(visible) {
         if (visible) while (true) {
@@ -104,126 +93,114 @@ internal fun QuickiesDaily(
                 Color(0x38DBA1CC)), Offset.Zero, Offset(size.width, size.height)))
             drawRect(Brush.horizontalGradient(listOf(Color.White.copy(alpha = .06f), Color.Transparent, Color.White.copy(alpha = .08f))))
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 23.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 15.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG)), color = secondary,
+                style = MaterialTheme.typography.bodyMedium)
             Text(ReaderCore.greeting(now.hour), color = primary,
-                style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Serif)
-            val selected = city
-            val place = selected?.let { "${it.name}, ${region?.label.orEmpty()}" } ?: region?.label
-            val date = day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL))
-            Text(listOfNotNull(date, place).joinToString(" · "), color = secondary,
-                style = MaterialTheme.typography.labelLarge)
+                style = MaterialTheme.typography.headlineMedium, fontFamily = PlusJakartaSansFontFamily,
+                fontWeight = FontWeight.Bold)
 
-            if (region == null) {
-                TextButton(onClick = onChooseRegion, contentPadding = PaddingValues(0.dp)) {
-                    Text("Choose your region", color = primary)
-                }
-            }
-
-            if ("Weather" in enabled && region != null) {
-                DailyGlassPanel(dark, Color(0xFF58A6CE)) {
-                    val forecast = weather
-                    if (forecast != null) DailyWeatherSection(forecast, primary, secondary, motion)
-                    if (selected == null && region.country != "CA") Text("Weather unavailable for this region", color = secondary)
-                    if (selected != null && forecast == null) Text("Weather unavailable", color = secondary)
-                    if (region.country == "CA") TextButton({ choosingCity = true }) {
-                        Text(if (selected == null) "Choose a weather city" else "Change weather city", color = primary)
+            if ("Weather" in enabled) {
+                val forecast = weather
+                val selected = city
+                if (selected != null && forecast?.temperature != null) {
+                    val province = NewsRegion.localRegions.firstOrNull { it.key == selected.province }?.label
+                    DailyGlassPanel(dark, Color(0xFF58A6CE)) {
+                        DailyWeatherSection(forecast, listOfNotNull(selected.name, province).joinToString(", "),
+                            primary, secondary, motion)
                     }
+                } else if (region == null && selected == null) {
+                    TextButton(onClick = onChooseRegion, contentPadding = PaddingValues(0.dp)) {
+                        Text("Choose your region", color = primary)
+                    }
+                } else {
+                    Text(if (selected == null && region?.country == "CA")
+                        "Choose a weather location in Preferences." else "Weather currently unavailable.",
+                        color = secondary, style = MaterialTheme.typography.bodySmall)
                 }
             }
 
             if ("Audio briefing" in enabled) {
-                val seconds = briefingDurationMs / 1000
-                val duration = if (briefingDurationMs > 0) String.format(Locale.getDefault(), "%d:%02d", seconds / 60, seconds % 60) else null
-                AudioBriefingCard(listOfNotNull("Your daily audio briefing", duration).joinToString(" · "),
-                    briefingPlaying, briefingLoading, motion, dark, primary, secondary, onBriefing)
+                AudioBriefingCard(briefingPlaying, briefingLoading, motion, dark, primary, secondary, onBriefing)
+                DailyRule(secondary)
             }
 
-            if ("Around you" in enabled) {
-                Text(listOfNotNull("Around you", region?.label).joinToString(" · "),
-                    color = primary, style = MaterialTheme.typography.titleLarge)
-                if (local.isEmpty()) Text("No local headlines available", color = secondary)
-                local.take(3).forEach { story ->
-                    HeadlineGlassRow(story.leadArticle.headline, story.leadArticle.publisher, dark, primary, secondary) { onRead(story) }
+            if ("Around you" in enabled && local.isNotEmpty()) {
+                Column {
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                        Text("Around you", color = primary, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        region?.let { Text(it.label, color = secondary, style = MaterialTheme.typography.bodySmall) }
+                    }
+                    local.take(3).forEachIndexed { index, story ->
+                        DailyHeadlineRow(index, story.leadArticle.headline, dark, primary, secondary) { onRead(story) }
+                    }
                 }
+                DailyRule(secondary)
             }
 
             if ("Market snapshot" in enabled) {
-                DailyGlassPanel(dark) {
-                    Text("Financial markets", color = primary, style = MaterialTheme.typography.titleMedium)
-                    rate?.let { (value, asOf, change, history) ->
-                        val trendColor = when {
-                            change == null || change == 0.0 -> secondary
-                            change > 0 -> if (dark) Color(0xFF9FE2B5) else Color(0xFF236B47)
-                            else -> if (dark) Color(0xFFFFA7AE) else Color(0xFFAC253E)
-                        }
-                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                            Text("CAD/USD  ${String.format(Locale.getDefault(), "%.4f", value)}", color = primary,
-                                fontWeight = FontWeight.SemiBold)
-                            change?.let { Text(String.format(Locale.getDefault(), "%+.2f%%", it), color = trendColor) }
-                            GlowingSparklineCanvas(history, trendColor, Modifier.weight(1f).height(26.dp))
-                        }
-                        Text("Daily reference rate · $asOf · ${quickies.core.DailyMarket.attribution}",
-                            color = secondary, style = MaterialTheme.typography.bodySmall)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton({ com.example.ui.components.openExternalUrl(context, "https://money.tmx.com/en/quote/%5ETSX") }) {
-                            Text("TSX index", color = primary)
-                        }
-                        TextButton({ com.example.ui.components.openExternalUrl(context, "https://fred.stlouisfed.org/series/SP500") }) {
-                            Text("S&P 500", color = primary)
-                        }
-                    }
-                }
+                DailyMarketLinks(dark, primary, secondary)
+                DailyRule(secondary)
             }
 
-            if ("Public holiday" in enabled && region != null) {
-                val upcoming = remember(day, region) {
-                    sequenceOf(day.year, day.year + 1).flatMap { year ->
-                        DailyHoliday.forYear(year, region.key).asSequence().map { holiday ->
-                            java.time.LocalDate.of(year, holiday.month, holiday.day) to holiday.title
-                        }
-                    }.filter { (date, _) -> date >= day }.take(2).toList()
-                }
-                if (upcoming.isNotEmpty()) DailyGlassPanel(dark) {
-                    Text("Upcoming holidays", color = primary, style = MaterialTheme.typography.titleMedium)
-                    upcoming.forEach { (date, title) ->
-                        val days = ChronoUnit.DAYS.between(day, date)
-                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            if ("Public holiday" in enabled) {
+                val upcoming = remember(day, region) { upcomingDailyEvents(day, region) }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    upcoming.forEach { event ->
+                        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                            Text(event.icon, style = MaterialTheme.typography.titleLarge)
                             Column(Modifier.weight(1f)) {
-                                Text(title, color = primary, fontWeight = FontWeight.SemiBold)
-                                Text(date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)), color = secondary)
+                                Text(event.name, color = primary, fontWeight = FontWeight.SemiBold)
+                                Text(event.date.format(DateTimeFormatter.ofPattern("MMM d")),
+                                    color = secondary, style = MaterialTheme.typography.bodySmall)
                             }
-                            Text(if (days == 0L) "Today" else "$days days", color = primary)
+                            Text(event.countdown(day), color = secondary, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
+                DailyRule(secondary)
             }
             if ("Today in history" in enabled) entry?.optJSONObject("history")?.let { fact ->
-                DailyGlassPanel(dark) {
-                    Text("Today in history", color = secondary, style = MaterialTheme.typography.labelLarge)
-                    Text("${fact.optInt("year")} — ${fact.optString("text")}", color = primary)
-                    TextButton({ com.example.ui.components.openExternalUrl(context, fact.optString("attribution")) }) {
-                        Text("Wikipedia contributors · CC BY-SA", color = secondary, style = MaterialTheme.typography.bodySmall)
+                val url = fact.optString("attribution")
+                Column(Modifier.fillMaxWidth().clickable(role = Role.Button,
+                    onClick = { com.example.ui.components.openExternalUrl(context, url) }).padding(vertical = 3.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Today in history", color = secondary, style = MaterialTheme.typography.labelLarge)
+                        Text("›", color = secondary)
                     }
+                    Text("${fact.optInt("year")} — ${fact.optString("text")}", color = primary,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    if (url.contains("wikipedia.org/"))
+                        Text("Wikipedia contributors · CC BY-SA", color = secondary, style = MaterialTheme.typography.labelSmall)
                 }
+                DailyRule(secondary)
             }
             if ("Word of the day" in enabled) entry?.optJSONArray("word")?.let { word ->
-                DailyGlassPanel(dark) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Word of the day", color = secondary, style = MaterialTheme.typography.labelLarge)
-                    Text(word.optString(0), color = primary, style = MaterialTheme.typography.titleLarge)
-                    Text(word.optString(2), color = primary)
+                    Text(androidx.compose.ui.text.buildAnnotatedString {
+                        pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold))
+                        append(word.optString(0))
+                        pop()
+                        append(" · " + word.optString(2))
+                    }, color = primary)
                 }
+                DailyRule(secondary)
             }
             if ("Daily motivation" in enabled) entry?.optString("motivation")?.takeIf(String::isNotBlank)?.let { line ->
-                Text(line, color = secondary, fontStyle = FontStyle.Italic, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                Text(line, color = secondary, fontStyle = FontStyle.Italic,
+                    modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
             }
             if (onContinue != null) SwipeUpFooterSection(secondary, motion, onContinue)
         }
     }
-    if (choosingCity && region != null) DailyCityPicker(data.cities.filter { it.province == region.key },
-        onSelect = { data.save(it); city = it; choosingCity = false }, onDismiss = { choosingCity = false })
 }
+
+@Composable
+private fun DailyRule(color: Color) = HorizontalDivider(color = color.copy(alpha = .23f))
 
 @Composable
 private fun SwipeUpFooterSection(textColor: Color, animate: Boolean, onContinue: () -> Unit) {
@@ -247,40 +224,4 @@ private fun SwipeUpFooterSection(textColor: Color, animate: Boolean, onContinue:
             modifier = Modifier.size(20.dp).offset(y = bounceY.dp))
         Text("Swipe up or tap for news", color = textColor, style = MaterialTheme.typography.labelMedium)
     }
-}
-
-@Composable
-private fun GlowingSparklineCanvas(samples: List<Double>, color: Color, modifier: Modifier) {
-    if (samples.size < 2) return
-    Canvas(modifier) {
-        val minimum = samples.min()
-        val range = samples.max() - minimum
-        val line = Path()
-        samples.forEachIndexed { index, value ->
-            val x = size.width * index / samples.lastIndex
-            val fraction = if (range > 0) ((value - minimum) / range).toFloat() else .5f
-            val y = size.height * (.9f - .8f * fraction)
-            if (index == 0) line.moveTo(x, y) else line.lineTo(x, y)
-        }
-        drawPath(line, color.copy(alpha = .18f), style = Stroke(5.dp.toPx(), cap = StrokeCap.Round))
-        drawPath(line, color, style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
-    }
-}
-
-@Composable
-internal fun DailySectionPreferences(onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val data = remember(context) { DailyData(context.applicationContext) }
-    val sections = remember { mutableStateMapOf<String, Boolean>().apply { dailySections.forEach { put(it, data.enabled(it)) } } }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Quickies Daily") },
-        text = {
-            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                dailySections.forEach { name ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(name, Modifier.weight(1f))
-                        Switch(sections.getValue(name), { sections[name] = it; data.setEnabled(name, it) })
-                    }
-                }
-            }
-        }, confirmButton = { TextButton(onDismiss) { Text("Done") } })
 }

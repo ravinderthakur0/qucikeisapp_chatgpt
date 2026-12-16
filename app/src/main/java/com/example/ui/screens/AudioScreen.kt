@@ -153,10 +153,8 @@ internal fun SpokenDirectoryScreen(
         loading = false
     }
     Column(Modifier.fillMaxSize().background(Color.Black)) {
-        OutlinedTextField(query, { query = it.take(100); page = 1 },
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp), singleLine = true,
-            placeholder = { Text(if (brief) "Search news briefings" else "Search podcasts, topics or hosts", maxLines = 1) },
-            leadingIcon = { Icon(Icons.Outlined.Search, null) })
+        AudioDirectorySearch(query, { query = it.take(100); page = 1 },
+            if (brief) "Search news briefings" else "Search podcasts, topics or hosts")
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             FilterChip(false, onFavorites, label = { Icon(Icons.Outlined.FavoriteBorder, "Favourites", Modifier.size(19.dp)) })
@@ -421,4 +419,19 @@ private fun dateLabel(date: Long): String =
 private fun audioClock(ms: Long): String {
     val seconds = ms / 1000
     return String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
+}
+
+@Composable
+internal fun AudioDirectorySearch(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    hint: String,
+    modifier: Modifier = Modifier,
+    trailingIcon: (@Composable () -> Unit)? = null
+) {
+    OutlinedTextField(query, onQueryChange, modifier.fillMaxWidth().padding(horizontal = 14.dp),
+        singleLine = true,
+        placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingIcon = { Icon(Icons.Outlined.Search, null) },
+        trailingIcon = trailingIcon)
 }

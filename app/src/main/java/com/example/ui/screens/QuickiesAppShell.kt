@@ -120,6 +120,12 @@ fun QuickiesAppShell(
     val region by viewModel.localRegion.collectAsStateWithLifecycle()
     var pickingRegion by remember { mutableStateOf(false) }
     var addingRegion by remember { mutableStateOf(false) }
+    var pickingWeather by remember { mutableStateOf(false) }
+    if (pickingWeather && region?.country == "CA") {
+        val data = remember(context.applicationContext) { com.example.daily.DailyData(context.applicationContext) }
+        com.example.daily.DailyCityPicker(data.cities.filter { it.province == region?.key },
+            onSelect = { data.save(it); pickingWeather = false }, onDismiss = { pickingWeather = false })
+    }
     var refreshEntryRequest by remember { mutableStateOf(0) }
     if (pickingRegion || addingRegion) LocalRegionPicker(
         selectedRegion = region,
@@ -217,10 +223,9 @@ fun QuickiesAppShell(
     val dailyActive = playbackState.spoken?.id?.let(dailyTrackIds::contains) == true
     val regionalStories = (clustersByCategoryState as? UiState.Success)?.data?.get("Local").orEmpty()
     val dailyHeadlines = remember(regionalStories, hidden) {
-        val cutoff = System.currentTimeMillis() - 72L * 60L * 60L * 1000L
-        regionalStories.filter { it.leadArticle.id !in hidden && it.leadArticle.publishedAtMs >= cutoff }
+        regionalStories.filter { it.leadArticle.id !in hidden }
             .sortedByDescending { it.leadArticle.publishedAtMs }
-            .distinctBy { it.leadArticle.publisher.lowercase(java.util.Locale.ROOT).trim() }
+            .distinctBy { it.clusterId }
             .take(3)
     }
 
@@ -389,10 +394,9 @@ fun QuickiesAppShell(
                         onNearEnd = { viewModel.refreshPublicLiveRss(userTriggered = false) },
                         onToggleSave = { viewModel.toggleSave(it) },
                         onOpenDetails = { cluster, tab -> viewModel.openStoryDetails(cluster, tab) },
-                        dailyPage = { visible, onContinue ->
+                        dailyPage = { visible, onContinue, onReadLocal ->
                             com.example.daily.QuickiesDaily(darkCardTheme, visible, region, dailyHeadlines,
                                 dailyActive && playbackState.playing, dailyPreparing,
-                                briefingDurationMs = if (dailyActive) playbackState.durationMs else 0L,
                                 onContinue = onContinue,
                                 onChooseRegion = { pickingRegion = true },
                                 onBriefing = {
@@ -421,7 +425,7 @@ fun QuickiesAppShell(
                                             } finally { dailyPreparing = false }
                                         }
                                     }
-                                }, onRead = { viewModel.openStoryDetails(it) })
+                                }, onRead = onReadLocal)
                         }
                     )
                 }
@@ -432,6 +436,7 @@ fun QuickiesAppShell(
                         customPrompt = customPrompt,
                         masterPrompt = appConfig.masterPrompt,
                         regionLabel = region?.let { if (it.country == "CA") it.label + ", Canada" else it.label + ", United States" },
+                        onWeatherLocation = if (region?.country == "CA") ({ pickingWeather = true }) else null,
                         newsPublishers = viewModel::newsPublishers,
                         openRefreshRequest = refreshEntryRequest,
                         onRefreshEntryOpened = { refreshEntryRequest = 0 },

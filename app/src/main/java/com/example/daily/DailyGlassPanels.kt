@@ -36,7 +36,7 @@ internal fun DailyGlassPanel(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
-        Modifier.fillMaxWidth().dailyGlass(dark, accent).padding(16.dp),
+        Modifier.fillMaxWidth().dailyGlass(dark, accent).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp),
         content = content
     )
@@ -56,7 +56,6 @@ private fun Modifier.dailyGlass(dark: Boolean, accent: Color): Modifier {
 
 @Composable
 internal fun AudioBriefingCard(
-    subtitle: String,
     isPlaying: Boolean,
     isLoading: Boolean,
     animate: Boolean,
@@ -66,60 +65,73 @@ internal fun AudioBriefingCard(
     onTogglePlay: () -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().dailyGlass(dark, Color(0xFFE66D76))
+        Modifier.fillMaxWidth().heightIn(min = 52.dp)
             .clickable(enabled = !isLoading, role = Role.Button, onClick = onTogglePlay)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Column(Modifier.weight(1f)) {
-            Text("Listen to today’s news", color = primary, fontWeight = FontWeight.Bold)
-            Text(subtitle, color = secondary, style = MaterialTheme.typography.bodySmall)
-            Spacer(Modifier.height(8.dp))
-            AnimatedEqualizerWaveform(isPlaying && animate, Modifier.fillMaxWidth().height(23.dp))
-        }
         Box(
-            Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                .background(Brush.linearGradient(listOf(Color(0xFFFF5252), MapleCrimson))),
+            Modifier.size(42.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(MapleCrimson),
             contentAlignment = Alignment.Center
         ) {
-            if (isLoading) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-            else Icon(
-                if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                if (isPlaying) "Pause briefing" else "Play briefing",
-                tint = Color.White
-            )
+            if (isLoading) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+            else Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                if (isPlaying) "Pause briefing" else "Play briefing", tint = Color.White)
         }
+        Column(Modifier.weight(1f)) {
+            Text("Listen to today’s news", color = primary, fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.bodyMedium)
+            Text("Your daily audio briefing", color = secondary, style = MaterialTheme.typography.bodySmall)
+        }
+        AnimatedEqualizerWaveform(isPlaying && animate, Modifier.width(34.dp).height(24.dp),
+            if (dark) Color(0xFFFF606A) else MapleCrimson)
     }
 }
 
 @Composable
-internal fun HeadlineGlassRow(
+internal fun DailyHeadlineRow(
+    index: Int,
     title: String,
-    publisher: String,
     dark: Boolean,
     primary: Color,
     secondary: Color,
     onClick: () -> Unit
 ) {
-    Row(
-        Modifier.fillMaxWidth().dailyGlass(dark, Color(0xFF8CA2B4)).clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, color = primary, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-            if (publisher.isNotBlank()) Text(publisher, color = secondary, style = MaterialTheme.typography.labelSmall)
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick),
+        horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("0${index + 1}", color = if (dark) Color(0xFFFF606A) else MapleCrimson, fontWeight = FontWeight.Bold)
+        Text(title, color = primary, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+            maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = secondary, modifier = Modifier.size(17.dp))
+    }
+}
+
+@Composable
+internal fun DailyMarketLinks(dark: Boolean, primary: Color, secondary: Color) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val markets = listOf(
+        "🇨🇦 TSX" to "https://money.tmx.com/en/quote/%5ETSX",
+        "🇺🇸 S&P 500" to "https://www.spglobal.com/spdji/en/indices/equity/sp-500/"
+    )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        markets.forEach { (title, url) ->
+            Column(Modifier.weight(1f).dailyGlass(dark, Color(0xFF7898B2))
+                .clickable(role = Role.Button, onClick = { com.example.ui.components.openExternalUrl(context, url) })
+                .padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, color = primary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                Text("View index ↗", color = secondary, style = MaterialTheme.typography.bodySmall)
+            }
         }
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = secondary)
     }
 }
 
 @Composable
 private fun AnimatedEqualizerWaveform(
     isPlaying: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier,
+    color: Color
 ) {
     val phase = if (isPlaying) {
         val transition = rememberInfiniteTransition(label = "audioWave")
@@ -156,7 +168,7 @@ private fun AnimatedEqualizerWaveform(
             val alpha = (0.35f + envelope * 0.65f).coerceIn(0.35f, 1f)
 
             drawRoundRect(
-                color = MapleCrimson.copy(alpha = alpha),
+                color = color.copy(alpha = alpha),
                 topLeft = Offset(x, centerY - barHeight / 2f),
                 size = Size(barWidth, barHeight),
                 cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)

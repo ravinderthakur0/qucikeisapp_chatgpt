@@ -2,7 +2,6 @@ package com.example.daily
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.location.Location
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -32,13 +31,7 @@ internal fun DailyCityPicker(cities: List<ForecastCity>, onSelect: (ForecastCity
         scope.launch {
             try {
                 val position = withTimeoutOrNull(10_000) { currentApproximateLocation(context) }
-                val nearest = position?.let { location ->
-                    cities.map { city ->
-                        val distance = FloatArray(1)
-                        Location.distanceBetween(location.latitude, location.longitude, city.lat, city.lon, distance)
-                        city to distance[0]
-                    }.minByOrNull { it.second }?.takeIf { it.second <= 85_000f }?.first
-                }
+                val nearest = position?.let { nearestWeatherCity(cities, it) }
                 if (nearest != null) onSelect(nearest)
                 else status = "A nearby weather city couldn’t be found. Choose one from the list."
             } finally { busy = false }

@@ -208,6 +208,7 @@ internal fun ProfileScreen(
     customPrompt: String,
     masterPrompt: String,
     regionLabel: String?,
+    onWeatherLocation: (() -> Unit)?,
     newsPublishers: () -> List<String>,
     openRefreshRequest: Int,
     onRefreshEntryOpened: () -> Unit,
@@ -234,7 +235,7 @@ internal fun ProfileScreen(
     var selectedArticle by remember { mutableStateOf<Article?>(null) }
 
     var showDailyPreferences by remember { mutableStateOf(false) }
-    if (showDailyPreferences) com.example.daily.DailySectionPreferences { showDailyPreferences = false }
+    if (showDailyPreferences) com.example.daily.DailySectionPreferences(darkCardTheme) { showDailyPreferences = false }
     var page by rememberSaveable(key = "profile_page_v3") { mutableStateOf(ProfilePage.HOME) }
     val listState = key(page) { rememberLazyListState() }
     var clearCacheConfirmation by rememberSaveable { mutableStateOf<Boolean?>(null) }
@@ -374,6 +375,10 @@ internal fun ProfileScreen(
                 item {
                     SettingsGroup("Quickies Daily") {
                         ProfileEntry("Show or hide sections", Icons.Outlined.Tune, radius = 0) { showDailyPreferences = true }
+                        if (onWeatherLocation != null) {
+                            SettingsDivider()
+                            ProfileEntry("Weather location", Icons.Outlined.LocationOn, radius = 0, onClick = onWeatherLocation)
+                        }
                     }
                     SettingsGroup("AI research") {
                         ProfileEntry("Research instructions", Icons.Outlined.AutoAwesome, "ChatGPT, Perplexity & Grok", radius = 0) { page = ProfilePage.PROMPTS }
@@ -662,6 +667,16 @@ private fun PackagedLicences() {
                     }.sortedBy { it.first }.toList()
                 }
             }.getOrDefault(emptyList())
+        }
+    }
+    val context = LocalContext.current
+    SettingsGroup("Quickies Daily sources") {
+        ProfileEntry("Weather · Environment and Climate Change Canada", Icons.Outlined.Info, radius = 0) {
+            com.example.ui.components.openExternalUrl(context, "https://eccc-msc.github.io/open-data/licence/readme_en/")
+        }
+        SettingsDivider()
+        ProfileEntry("Earth imagery · Natural Earth (public domain)", Icons.Outlined.Info, radius = 0) {
+            com.example.ui.components.openExternalUrl(context, "https://www.naturalearthdata.com/about/terms-of-use/")
         }
     }
     val entries = notices

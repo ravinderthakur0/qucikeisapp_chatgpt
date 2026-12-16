@@ -44,6 +44,7 @@ import com.example.ui.components.adInsertionAnchors
 import com.example.ui.components.loadNativeFeedAd
 import com.google.android.gms.ads.nativead.NativeAd
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -108,7 +109,7 @@ fun NewsFeedScreen(
     onToggleSave: (Article) -> Unit,
     onOpenDetails: (StoryCluster, StoryDetailOption?) -> Unit,
     modifier: Modifier = Modifier,
-    dailyPage: (@Composable (Boolean, (() -> Unit)?) -> Unit)? = null
+    dailyPage: (@Composable (Boolean, (() -> Unit)?, (StoryCluster) -> Unit) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -118,6 +119,7 @@ fun NewsFeedScreen(
         rememberPagerState(initialPage = initialTopicIndex, pageCount = { topics.size })
     }
     val categoryListState = rememberLazyListState()
+    var localArticleTarget by remember { mutableStateOf<StoryCluster?>(null) }
 
     // Sync HorizontalPager swipes -> selectedCategory & auto-scroll top category tab bar
     LaunchedEffect(horizontalPagerState, horizontalPagerState.settledPage) {
@@ -230,7 +232,7 @@ fun NewsFeedScreen(
         ) {
             when (clustersByCategoryState) {
                 is UiState.Loading -> {
-                    if (selectedCategory == "My Feed" && dailyPage != null) dailyPage(true, null) else Column(
+                    if (selectedCategory == "My Feed" && dailyPage != null) dailyPage(true, null) {} else Column(
                         modifier = Modifier.fillMaxSize(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
@@ -244,7 +246,7 @@ fun NewsFeedScreen(
                     }
                 }
                 is UiState.Error -> {
-                    if (selectedCategory == "My Feed" && dailyPage != null) dailyPage(true, null) else Column(
+                    if (selectedCategory == "My Feed" && dailyPage != null) dailyPage(true, null) {} else Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(28.dp),
@@ -353,6 +355,17 @@ fun NewsFeedScreen(
                                 }
                             }
                             val verticalPagerState = rememberPagerState(pageCount = { items.size })
+                            val target = if (topic == "Local") localArticleTarget else null
+                            val targetPage = if (target == null) -1 else items.indexOfFirst { item ->
+                                item is NewsFeedItem.Editorial && (item.story.clusterId == target.clusterId ||
+                                    item.story.allArticles.any { it.id == target.leadArticle.id })
+                            }
+                            LaunchedEffect(target, targetPage, horizontalPagerState.settledPage) {
+                                if (target != null && horizontalPagerState.settledPage == topicPage) {
+                                    if (targetPage >= 0) verticalPagerState.scrollToPage(targetPage)
+                                    localArticleTarget = null
+                                }
+                            }
                             val pageKey = when (val item = items.getOrNull(verticalPagerState.settledPage)) {
                                 is NewsFeedItem.Editorial -> item.story.clusterId
                                 is NewsFeedItem.Advertisement -> item.afterStory
@@ -446,7 +459,12 @@ fun NewsFeedScreen(
                                         } else null
                                         daily?.invoke(
                                             topicPage == horizontalPagerState.settledPage && page == verticalPagerState.settledPage,
-                                            navigate
+                                            navigate,
+                                            { story ->
+                                                localArticleTarget = story
+                                                horizontalPagerState.requestScrollToPage(topics.indexOf("Local"))
+                                                onSelectCategory("Local")
+                                            }
                                         )
                                         return@VerticalPager
                                     }

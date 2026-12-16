@@ -1,21 +1,22 @@
 package com.example.daily
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.Duration
 import java.time.Instant
@@ -25,50 +26,75 @@ import java.time.format.FormatStyle
 import kotlin.math.roundToInt
 
 @Composable
-internal fun DailyWeatherSection(weather: DailyWeather, primary: Color, secondary: Color, animate: Boolean) {
+internal fun DailyWeatherSection(weather: DailyWeather, place: String, primary: Color, secondary: Color, animate: Boolean) {
     val context = LocalContext.current
-    val clock = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault())
-    val temperature = weather.temperature
+    val zone = ZoneId.systemDefault()
+    val clock = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withZone(zone)
+    val hourLabel = DateTimeFormatter.ofPattern("ha").withZone(zone)
+    val temperature = weather.temperature ?: return
+    Text(place, color = primary, style = MaterialTheme.typography.bodyMedium)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            if (temperature != null) Text("${temperature.roundToInt()}°C", color = primary, fontSize = 54.sp, fontWeight = FontWeight.Bold)
-            weather.condition?.let { Text(it, color = primary, style = MaterialTheme.typography.titleMedium) }
+            Text("${temperature.roundToInt()}°C", color = primary, fontSize = 48.sp, lineHeight = 52.sp)
+            val condition = listOfNotNull(weather.condition, weather.feelsLike?.let { "Feels like ${it.roundToInt()}°" })
+            if (condition.isNotEmpty()) Text(condition.joinToString(" · "), color = primary, style = MaterialTheme.typography.bodyMedium)
+            val range = listOfNotNull(weather.high?.let { "↑ ${it.roundToInt()}°" }, weather.low?.let { "↓ ${it.roundToInt()}°" })
+            if (range.isNotEmpty()) Text(range.joinToString("   "), color = secondary, style = MaterialTheme.typography.bodySmall)
         }
-        weather.icon?.let { WeatherGlassIcon(it, animate) }
+        weather.icon?.let { WeatherGlassIcon(it, animate, iconSize = 71.dp) }
     }
-    val highLow = listOfNotNull(weather.high?.let { "H ${it.roundToInt()}°" }, weather.low?.let { "L ${it.roundToInt()}°" })
-    if (highLow.isNotEmpty()) Text(highLow.joinToString("   "), color = secondary)
-    weather.feelsLike?.let { Text("Feels like ${it.roundToInt()}°C", color = secondary) }
-    if (temperature != null || weather.hours.isNotEmpty()) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(15.dp)) {
-            temperature?.let { Column { Text("Now", color = secondary); Text("${it.roundToInt()}°", color = primary) } }
-            weather.hours.forEach { hour ->
-                Column {
-                    Text(clock.format(hour.time), color = secondary, style = MaterialTheme.typography.labelSmall)
-                    hour.icon?.let { WeatherGlassIcon(it, animate = false, iconSize = 25.dp) }
-                    Text("${hour.temperature.roundToInt()}°", color = primary)
-                    hour.precipitation?.let { Text("$it% precip.", color = secondary, style = MaterialTheme.typography.labelSmall) }
-                }
-            }
+    val scroll = LocalDensity.current.fontScale > 1.25f
+    Row(Modifier.fillMaxWidth().then(if (scroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        val cellWidth = if (scroll) Modifier.widthIn(min = 62.dp) else Modifier.weight(1f)
+        val hourly = weather.hours.filter { it.time > Instant.now() }
+        ForecastCell("Now", weather.icon, temperature, null, primary, secondary, cellWidth)
+        hourly.forEach { hour ->
+            ForecastCell(hourLabel.format(hour.time), hour.icon, hour.temperature, hour.precipitation,
+                primary, secondary, cellWidth)
         }
     }
-    val sun = listOfNotNull(weather.sunrise?.let { "Sunrise ${clock.format(it)}" }, weather.sunset?.let { "Sunset ${clock.format(it)}" })
-    if (sun.isNotEmpty()) Text(sun.joinToString(" · "), color = secondary, style = MaterialTheme.typography.bodySmall)
     val now = Instant.now()
+    val today = now.atZone(zone).toLocalDate()
+    val rise = weather.sunrise?.takeIf { it.atZone(zone).toLocalDate() == today }
+    val set = weather.sunset?.takeIf { it.atZone(zone).toLocalDate() == today }
+    if (rise != null || set != null) {
+        HorizontalDivider(color = secondary.copy(alpha = .26f))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            rise?.let { Text("Sunrise ${clock.format(it)}", Modifier.weight(1f), color = secondary,
+                style = MaterialTheme.typography.labelSmall) }
+            set?.let { Text("Sunset ${clock.format(it)}", Modifier.weight(1f), color = secondary,
+                textAlign = if (rise != null) TextAlign.End else TextAlign.Start, style = MaterialTheme.typography.labelSmall) }
+        }
+    }
     weather.alerts.filter { it.expires > now }.forEach { alert ->
         val amber = if (primary.red > .5f) Color(0xFFFFD486) else Color(0xFF765111)
-        Surface(onClick = { com.example.ui.components.openExternalUrl(context, alert.url) },
-            shape = CircleShape, color = amber.copy(alpha = .12f),
-            border = BorderStroke(1.dp, amber.copy(alpha = .45f))) {
-            Text(alert.title, modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button,
+            onClick = { com.example.ui.components.openExternalUrl(context, alert.url) }),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("⚠", color = amber)
+            Text(alert.title.lowercase().replaceFirstChar { it.titlecase() }, Modifier.weight(1f),
                 color = amber, style = MaterialTheme.typography.labelMedium)
+            Text("›", color = amber)
         }
     }
-    val stale = Duration.between(weather.time, now).toHours() >= 3
-    TextButton({ com.example.ui.components.openExternalUrl(context, "https://eccc-msc.github.io/open-data/licence/readme_en/") },
-        contentPadding = PaddingValues(0.dp)) {
-        Text((if (stale) "Cached · " else "") + "${clock.format(weather.time)} · Environment and Climate Change Canada", color = secondary,
-            style = MaterialTheme.typography.labelSmall)
+    if (Duration.between(weather.time, now).toHours() >= 3) {
+        Text("Cached · ${clock.format(weather.time)}", color = secondary, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun ForecastCell(label: String, icon: Int?, temperature: Double, chance: Int?,
+    primary: Color, secondary: Color, modifier: Modifier
+) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, color = secondary, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        if (icon != null) WeatherGlassIcon(icon, animate = false, iconSize = 22.dp)
+        else Spacer(Modifier.height(22.dp))
+        if (chance != null) Text("$chance%", color = secondary, style = MaterialTheme.typography.labelSmall)
+        else Spacer(Modifier.height(16.dp))
+        Text("${temperature.roundToInt()}°", color = primary, style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold)
     }
 }

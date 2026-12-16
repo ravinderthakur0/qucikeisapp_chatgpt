@@ -1,15 +1,9 @@
 package com.example.ui.glass
 
 import android.graphics.Bitmap
+import android.content.res.Resources
 import android.graphics.BitmapShader
-import android.graphics.Canvas as AndroidCanvas
-import android.graphics.ComposeShader
-import android.graphics.LinearGradient
-import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.PorterDuff
-import android.graphics.RadialGradient
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
@@ -22,7 +16,6 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,10 +39,12 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalContext
+import android.graphics.BitmapFactory
+import com.example.R
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -63,20 +58,11 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-/**
- * Exact Jetpack Compose Material 3 recreation of the Recessed Glass Earth AI Button:
- * - Seamless edge-to-edge recessed pit carved directly into the card surface (zero extra outer rings)
- * - Offline procedurally drawn Earth sphere with continent silhouettes,
- *   Sahara/Arabian desert gradients, lush forests, turquoise coastal shelves, and 3D spherical shading
- * - Counter-rotating thick crystal glass dome (-1.35x relative to Earth rotation)
- * - Bright Google AI prismatic lights (#4285F4, #9B72CB, #D96570, #00E5FF)
- * - Interactive drag/flick rotational inertia + tactile press depression into the socket
- */
 @Composable
 internal fun RecessedGlassEarthButton(
     visible: Boolean,
     modifier: Modifier = Modifier,
-    size: Dp = 52.dp,
+    size: Dp = 48.dp,
     contentDescriptionText: String = "AI research",
     onClick: () -> Unit
 ) {
@@ -86,15 +72,14 @@ internal fun RecessedGlassEarthButton(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val interaction = remember { MutableInteractionSource() }
     val isPressed by interaction.collectIsPressedAsState()
-    val earthBitmap = EarthTextureGenerator.bitmap
+    val resources = LocalContext.current.resources
+    val earthBitmap = remember(resources) { earthTexture(resources) }
+    val projection = remember(earthBitmap) { lazy { EarthSoftwareProjection(earthBitmap) } }
     val earthShader = remember(earthBitmap) {
         BitmapShader(earthBitmap, Shader.TileMode.REPEAT, Shader.TileMode.CLAMP)
     }
-    val shaderMatrix = remember { Matrix() }
-    val earthPaint = remember(earthShader) {
-        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            shader = earthShader
-        }
+    val earthPaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     }
 
     // Optional AGSL spherical lens + relief shader on Android 13+ (API 33+)
@@ -110,7 +95,7 @@ internal fun RecessedGlassEarthButton(
     }
 
     // Rotational physics state (degrees)
-    var earthYawDeg by remember { mutableFloatStateOf(-22f) }   // Starts centered on Atlantic / Africa / South America
+    var earthYawDeg by remember { mutableFloatStateOf(10f) }   // Starts centered on Atlantic / Africa / South America
     var glassAngleDeg by remember { mutableFloatStateOf(0f) }
     var angularVelocity by remember { mutableFloatStateOf(16f) } // Ambient degrees/sec
     var isDragging by remember { mutableStateOf(false) }
@@ -193,7 +178,7 @@ internal fun RecessedGlassEarthButton(
     ) {
         Canvas(
             modifier = Modifier
-                .fillMaxSize()
+                .size(size - 8.dp)
                 .graphicsLayer {
                     // Slight inward compression when pressed into the socket
                     val s = 1f - (0.045f * pressProgress)
@@ -221,14 +206,13 @@ internal fun RecessedGlassEarthButton(
             }
 
             clipPath(sphereClip) {
-                // 2. ROTATING PROCEDURAL EARTH GLOBE
+                // The sphere sits below the edge of the glass socket.
                 drawRotatingEarthSphere(
                     center = center,
-                    radius = radius,
+                    radius = radius * .92f,
                     yawDeg = earthYawDeg,
-                    earthBitmap = earthBitmap,
+                    projection = projection,
                     earthShader = earthShader,
-                    shaderMatrix = shaderMatrix,
                     earthPaint = earthPaint,
                     agslShader = agslGlobeShader,
                     agslPaint = agslPaint
@@ -302,9 +286,8 @@ private fun DrawScope.drawRotatingEarthSphere(
     center: Offset,
     radius: Float,
     yawDeg: Float,
-    earthBitmap: Bitmap,
+    projection: Lazy<EarthSoftwareProjection>,
     earthShader: BitmapShader,
-    shaderMatrix: Matrix,
     earthPaint: Paint,
     agslShader: RuntimeShader?,
     agslPaint: Paint?
@@ -326,7 +309,6 @@ private fun DrawScope.drawRotatingEarthSphere(
             agslShader.setFloatUniform("uResolution", diameter, diameter)
             agslShader.setFloatUniform("uYawRad", (yawDeg * PI / 180.0).toFloat())
             agslShader.setFloatUniform("uTiltRad", -0.18f)
-            earthShader.setLocalMatrix(null)
             agslShader.setInputShader("uEarthTex", earthShader)
             val saveCount = canvas.save()
             try {
@@ -340,19 +322,9 @@ private fun DrawScope.drawRotatingEarthSphere(
         false
     }
     if (!drewWithShader) {
-        // Compatible fallback for Android 12 and below using BitmapShader + spherical radial shading
-        val scaleY = diameter / earthBitmap.height.toFloat()
-        val scaledWidth = earthBitmap.width * scaleY
-        val normalizedYaw = ((yawDeg % 360f) + 360f) % 360f
-        val offsetX = -(normalizedYaw / 360f) * scaledWidth
-
-        shaderMatrix.reset()
-        shaderMatrix.setScale(scaleY, scaleY)
-        shaderMatrix.postTranslate(center.x - radius + offsetX, center.y - radius)
-        earthShader.setLocalMatrix(shaderMatrix)
-
-        drawContext.canvas.nativeCanvas.drawCircle(center.x, center.y, radius, earthPaint)
-
+        val globe = projection.value.frame(yawDeg)
+        canvas.drawBitmap(globe, null, android.graphics.RectF(center.x - radius, center.y - radius,
+            center.x + radius, center.y + radius), earthPaint)
         // 3D Spherical Limb Darkening & Sunlit Diffuse Shading
         drawCircle(
             brush = Brush.radialGradient(
@@ -545,271 +517,14 @@ private fun DrawScope.drawRecessedPitShadow(
 }
 
 /**
- * Generates an offline, high-contrast procedural equirectangular Earth texture
- * with approximate continent silhouettes, Sahara/Arabian desert tones, lush forests, and coastal shelves.
- */
-private object EarthTextureGenerator {
-    val bitmap by lazy { createEarthBitmap(1024, 512) }
-
-    private fun createEarthBitmap(width: Int, height: Int): Bitmap {
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = AndroidCanvas(bitmap)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-
-        // 1. Deep cobalt/navy ocean gradient
-        paint.shader = LinearGradient(
-            0f, 0f, 0f, height.toFloat(),
-            intArrayOf(
-                Color(0xFF103E78).toArgb(),
-                Color(0xFF0B2E5E).toArgb(),
-                Color(0xFF082247).toArgb(),
-                Color(0xFF0B2E5E).toArgb(),
-                Color(0xFF103E78).toArgb()
-            ),
-            floatArrayOf(0f, 0.25f, 0.5f, 0.75f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
-        paint.shader = null
-
-        fun lonToX(lon: Float): Float = ((lon + 180f) / 360f) * width
-        fun latToY(lat: Float): Float = ((90f - lat) / 180f) * height
-
-        fun buildContinentPath(coords: Array<FloatArray>): Path {
-            return Path().apply {
-                coords.forEachIndexed { idx, pt ->
-                    val x = lonToX(pt[0])
-                    val y = latToY(pt[1])
-                    if (idx == 0) moveTo(x, y) else lineTo(x, y)
-                }
-                close()
-            }
-        }
-
-        val continents = listOf(
-            // Africa
-            buildContinentPath(
-                arrayOf(
-                    floatArrayOf(-17f, 15f), floatArrayOf(-13f, 28f), floatArrayOf(-6f, 36f),
-                    floatArrayOf(10f, 37f), floatArrayOf(25f, 32f), floatArrayOf(33f, 31f),
-                    floatArrayOf(43f, 12f), floatArrayOf(51f, 11f), floatArrayOf(41f, -2f),
-                    floatArrayOf(40f, -15f), floatArrayOf(35f, -25f), floatArrayOf(28f, -33f),
-                    floatArrayOf(18f, -35f), floatArrayOf(14f, -22f), floatArrayOf(12f, -6f),
-                    floatArrayOf(9f, 4f), floatArrayOf(2f, 6f), floatArrayOf(-8f, 5f),
-                    floatArrayOf(-16f, 11f)
-                )
-            ),
-            // Madagascar
-            buildContinentPath(
-                arrayOf(
-                    floatArrayOf(49f, -12f), floatArrayOf(50f, -18f),
-                    floatArrayOf(47f, -25f), floatArrayOf(44f, -24f), floatArrayOf(46f, -15f)
-                )
-            ),
-            // Europe
-            buildContinentPath(
-                arrayOf(
-                    floatArrayOf(-9f, 37f), floatArrayOf(-9f, 43f), floatArrayOf(-2f, 48f),
-                    floatArrayOf(5f, 53f), floatArrayOf(10f, 58f), floatArrayOf(20f, 60f),
-                    floatArrayOf(30f, 65f), floatArrayOf(45f, 67f), floatArrayOf(55f, 55f),
-                    floatArrayOf(40f, 45f), floatArrayOf(28f, 41f), floatArrayOf(23f, 37f),
-                    floatArrayOf(15f, 38f), floatArrayOf(12f, 44f), floatArrayOf(3f, 43f),
-                    floatArrayOf(-5f, 36f)
-                )
-            ),
-            // UK & Ireland
-            buildContinentPath(
-                arrayOf(
-                    floatArrayOf(-6f, 50f), floatArrayOf(-5f, 58f),
-                    floatArrayOf(1f, 57f), floatArrayOf(1f, 51f)
-                )
-            ),
-            // Arabian Peninsula & Asia
-            buildContinentPath(
-                arrayOf(
-                    floatArrayOf(35f, 31f), floatArrayOf(38f, 21f), floatArrayOf(44f, 13f),
-                    floatArrayOf(55f, 17f), floatArrayOf(59f, 23f), floatArrayOf(50f, 29f),
-                    floatArrayOf(62f, 25f), floatArrayOf(72f, 21f), floatArrayOf(78f, 8f),
-                    floatArrayOf(88f, 22f), floatArrayOf(100f, 14f), floatArrayOf(104f, 2f),
-                    floatArrayOf(109f, 12f), floatArrayOf(121f, 25f), floatArrayOf(122f, 35f),
-                    floatArrayOf(132f, 43f), floatArrayOf(142f, 54f), floatArrayOf(165f, 62f),
-                    floatArrayOf(175f, 67f), floatArrayOf(130f, 72f), floatArrayOf(85f, 73f),
-                    floatArrayOf(55f, 68f), floatArrayOf(42f, 45f)
-                )
-            ),
-            // Australia
-            buildContinentPath(
-                arrayOf(
-                    floatArrayOf(114f, -22f), floatArrayOf(126f, -14f), floatArrayOf(136f, -12f),
-                    floatArrayOf(145f, -15f), floatArrayOf(153f, -28f), floatArrayOf(149f, -38f),
-                    floatArrayOf(137f, -35f), floatArrayOf(128f, -32f), floatArrayOf(115f, -34f)
-                )
-            ),
-            // North America
-            buildContinentPath(
-                arrayOf(
-                    floatArrayOf(-166f, 65f), floatArrayOf(-140f, 70f), floatArrayOf(-105f, 73f),
-                    floatArrayOf(-82f, 70f), floatArrayOf(-65f, 60f), floatArrayOf(-55f, 48f),
-                    floatArrayOf(-70f, 42f), floatArrayOf(-81f, 25f), floatArrayOf(-90f, 21f),
-                    floatArrayOf(-97f, 26f), floatArrayOf(-84f, 10f), floatArrayOf(-79f, 9f),
-                    floatArrayOf(-92f, 15f), floatArrayOf(-106f, 21f), floatArrayOf(-117f, 33f),
-                    floatArrayOf(-125f, 48f), floatArrayOf(-138f, 59f), floatArrayOf(-155f, 58f)
-                )
-            ),
-            // Greenland
-            buildContinentPath(
-                arrayOf(
-                    floatArrayOf(-52f, 60f), floatArrayOf(-58f, 75f), floatArrayOf(-35f, 83f),
-                    floatArrayOf(-18f, 77f), floatArrayOf(-24f, 66f), floatArrayOf(-43f, 60f)
-                )
-            ),
-            // South America
-            buildContinentPath(
-                arrayOf(
-                    floatArrayOf(-78f, 9f), floatArrayOf(-62f, 10f), floatArrayOf(-50f, 1f),
-                    floatArrayOf(-35f, -6f), floatArrayOf(-39f, -18f), floatArrayOf(-48f, -28f),
-                    floatArrayOf(-58f, -38f), floatArrayOf(-67f, -54f), floatArrayOf(-74f, -52f),
-                    floatArrayOf(-72f, -33f), floatArrayOf(-71f, -18f), floatArrayOf(-81f, -5f)
-                )
-            )
-        )
-
-        // 2. Shallow turquoise coastal shelf halo around all continents
-        val shelfPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = width * 0.011f
-            strokeJoin = Paint.Join.ROUND
-            color = Color(0xFF2882B8).copy(alpha = 0.55f).toArgb()
-        }
-        continents.forEach { canvas.drawPath(it, shelfPaint) }
-
-        // 3. Base lush forest green landmass fill
-        val landBasePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            shader = LinearGradient(
-                0f, 0f, 0f, height.toFloat(),
-                intArrayOf(
-                    Color(0xFF4B6E4E).toArgb(),
-                    Color(0xFF3A6B3F).toArgb(),
-                    Color(0xFF2B5932).toArgb(),
-                    Color(0xFF3E6B42).toArgb()
-                ),
-                floatArrayOf(0.15f, 0.35f, 0.55f, 0.85f),
-                Shader.TileMode.CLAMP
-            )
-        }
-        continents.forEach { canvas.drawPath(it, landBasePaint) }
-
-        // 4. Warm terracotta Sahara, Arabian, Kalahari & Australian desert belts clipped inside land
-        val combinedLand = Path().apply { continents.forEach { addPath(it) } }
-        canvas.save()
-        canvas.clipPath(combinedLand)
-
-        val desertPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        // Sahara + Arabian Desert belt
-        val saharaCenter = Offset(lonToX(22f), latToY(23f))
-        desertPaint.shader = RadialGradient(
-            saharaCenter.x, saharaCenter.y, width * 0.16f,
-            intArrayOf(
-                Color(0xFFD69A6B).toArgb(),
-                Color(0xFFC48354).toArgb(),
-                Color(0xFF9C724E).copy(alpha = 0.45f).toArgb(),
-                Color.Transparent.toArgb()
-            ),
-            floatArrayOf(0f, 0.48f, 0.78f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(saharaCenter.x, saharaCenter.y, width * 0.16f, desertPaint)
-
-        // Kalahari / Southern Africa arid tone
-        val kalahariCenter = Offset(lonToX(22f), latToY(-24f))
-        desertPaint.shader = RadialGradient(
-            kalahariCenter.x, kalahariCenter.y, width * 0.055f,
-            intArrayOf(
-                Color(0xFFC88D60).toArgb(),
-                Color(0xFFA87852).copy(alpha = 0.5f).toArgb(),
-                Color.Transparent.toArgb()
-            ),
-            floatArrayOf(0f, 0.55f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(kalahariCenter.x, kalahariCenter.y, width * 0.055f, desertPaint)
-
-        // Australian Outback terracotta
-        val outbackCenter = Offset(lonToX(133f), latToY(-24f))
-        desertPaint.shader = RadialGradient(
-            outbackCenter.x, outbackCenter.y, width * 0.065f,
-            intArrayOf(
-                Color(0xFFCE8B5A).toArgb(),
-                Color(0xFFAE764C).copy(alpha = 0.55f).toArgb(),
-                Color.Transparent.toArgb()
-            ),
-            floatArrayOf(0f, 0.6f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(outbackCenter.x, outbackCenter.y, width * 0.065f, desertPaint)
-
-        // Subtle mountain & terrain relief speckles
-        val reliefPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color(0xFF1D3B22).copy(alpha = 0.22f).toArgb()
-        }
-        for (i in 0 until 450) {
-            val rx = ((i * 73) % width).toFloat()
-            val ry = ((i * 137) % height).toFloat()
-            val rr = (width * 0.004f) + ((i % 5) * width * 0.0018f)
-            canvas.drawCircle(rx, ry, rr, reliefPaint)
-        }
-
-        canvas.restore()
-
-        // 5. Crisp coastline definition stroke
-        val coastStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = width * 0.0022f
-            color = Color(0xFF72C3F0).copy(alpha = 0.45f).toArgb()
-        }
-        continents.forEach { canvas.drawPath(it, coastStroke) }
-
-        // 6. Polar snow caps (Antarctica & Arctic ice)
-        val icePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color(0xFFE6F0FA).copy(alpha = 0.88f).toArgb()
-        }
-        canvas.drawRect(0f, height * 0.91f, width.toFloat(), height.toFloat(), icePaint)
-        canvas.drawRect(0f, 0f, width.toFloat(), height * 0.045f, icePaint)
-
-        // 7. Wispy semi-transparent satellite cloud swirls (kept light so continents stay crisp)
-        val cloudPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-            color = Color.White.copy(alpha = 0.24f).toArgb()
-        }
-        val swirlCenters = listOf(
-            Offset(width * 0.44f, height * 0.26f),
-            Offset(width * 0.34f, height * 0.54f),
-            Offset(width * 0.62f, height * 0.64f),
-            Offset(width * 0.20f, height * 0.36f),
-            Offset(width * 0.78f, height * 0.32f)
-        )
-        swirlCenters.forEach { sc ->
-            for (ring in 1..4) {
-                cloudPaint.strokeWidth = width * (0.006f - ring * 0.0008f)
-                val r = width * (0.014f * ring)
-                canvas.drawArc(
-                    sc.x - r * 1.4f, sc.y - r * 0.8f,
-                    sc.x + r * 1.4f, sc.y + r * 0.8f,
-                    (ring * 45f), 195f, false, cloudPaint
-                )
-            }
-        }
-
-        return bitmap
-    }
-}
-
-/**
  * Android 13+ (API 33+) AGSL RuntimeShader for true spherical curvature projection,
  * bump-lit continent relief, and directional sunlight shading.
  */
+private var cachedEarth: Bitmap? = null
+
+private fun earthTexture(resources: Resources): Bitmap =
+    cachedEarth ?: BitmapFactory.decodeResource(resources, R.drawable.quickies_earth).also { cachedEarth = it }
+
 private const val SPHERICAL_EARTH_AGSL = """
     uniform float2 uResolution;
     uniform float uYawRad;
@@ -841,14 +556,14 @@ private const val SPHERICAL_EARTH_AGSL = """
         float u = fract(lon / (2.0 * PI) + 0.5);
         float v = 0.5 - (lat / PI);
 
-        // Sample equirectangular procedural Earth texture (1024x512)
+        // Sample the equirectangular Natural Earth texture (1024x512)
         half4 texColor = uEarthTex.eval(float2(u * 1024.0, v * 512.0));
 
         // Directional studio sunlight from upper-left front
         float3 lightDir = normalize(float3(-0.55, 0.58, 0.72));
         float diffuse = max(dot(n, lightDir), 0.0);
-        float ambient = 0.42;
-        float shade = ambient + diffuse * 0.78;
+        float ambient = 0.59;
+        float shade = ambient + diffuse * 0.68;
 
         // Ocean specular sun glint (stronger where blue > green/red)
         float3 viewDir = float3(0.0, 0.0, 1.0);

@@ -343,7 +343,7 @@ jobs:
 
   demo-ad:
     name: Verify Google demo ad on Android
-    if: ${{ (inputs.test_google_demo_ads && (github.ref == 'refs/heads/codex/play-release-preparation' || github.ref == 'refs/heads/codex/admob-demo-test' || github.ref == 'refs/heads/codex/quickies-final-upgrade' || github.ref == 'refs/heads/codex/quickies-android-briefing')) || (inputs.test_final_android_run && (github.ref == 'refs/heads/codex/quickies-final-upgrade' || github.ref == 'refs/heads/codex/quickies-android-briefing')) }}
+    if: ${{ (inputs.test_google_demo_ads && (github.ref == 'refs/heads/codex/play-release-preparation' || github.ref == 'refs/heads/codex/admob-demo-test' || github.ref == 'refs/heads/codex/quickies-final-upgrade' || github.ref == 'refs/heads/codex/quickies-daily-ui' || github.ref == 'refs/heads/codex/quickies-android-briefing')) || (inputs.test_final_android_run && (github.ref == 'refs/heads/codex/quickies-final-upgrade' || github.ref == 'refs/heads/codex/quickies-daily-ui' || github.ref == 'refs/heads/codex/quickies-android-briefing')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 22
     permissions:
@@ -438,7 +438,7 @@ jobs:
     needs: build
     if: >-
       github.ref == 'refs/heads/main' || github.ref == 'refs/heads/quickies-production-upgrade' ||
-      (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/codex/quickies-android-briefing' || (inputs.build_google_demo_apk && (github.ref == 'refs/heads/codex/admob-demo-test' || github.ref == 'refs/heads/codex/quickies-final-upgrade')) || github.ref == 'refs/heads/quickies-intelligence-diagnostics' || github.ref == 'refs/heads/quickies-rollback-build' || github.ref == 'refs/heads/quickies-local-intelligence' || (github.ref == 'refs/heads/quickies-profile-feed-radio' || github.ref == 'refs/heads/codex/audio-catalogue-expansion-2026-12-14')))
+      (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/codex/quickies-android-briefing' || (inputs.build_google_demo_apk && (github.ref == 'refs/heads/codex/admob-demo-test' || github.ref == 'refs/heads/codex/quickies-final-upgrade' || github.ref == 'refs/heads/codex/quickies-daily-ui')) || github.ref == 'refs/heads/quickies-intelligence-diagnostics' || github.ref == 'refs/heads/quickies-rollback-build' || github.ref == 'refs/heads/quickies-local-intelligence' || (github.ref == 'refs/heads/quickies-profile-feed-radio' || github.ref == 'refs/heads/codex/audio-catalogue-expansion-2026-12-14')))
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
