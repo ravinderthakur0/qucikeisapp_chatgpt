@@ -7,7 +7,7 @@ baseline=quickies-admob-demo-10057
 if [[ "$GITHUB_REF" == refs/heads/codex/quickies-android-briefing ]]; then
     baseline=quickies-final-test-10062
 elif [[ "$GITHUB_REF" == refs/heads/codex/quickies-daily-ui ]]; then
-    baseline=quickies-android-test-10076
+    baseline=quickies-daily-test-10088
 fi
 curl --silent --show-error --fail --location --retry 2 \
   "https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/download/$baseline/Quickies.apk" -o "$prior"
@@ -48,5 +48,5 @@ wait_for_text "Quickies shared article check again"
 echo 'Cold and warm article link routing passed.'
 
 if [[ "$GITHUB_REF" == refs/heads/codex/quickies-daily-ui ]]; then
-    DAILY_WEATHER_REGRESSION=reader python3 scripts/check-daily-ui.py
+    python3 scripts/check-automatic-weather.py
 fi
