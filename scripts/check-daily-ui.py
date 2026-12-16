@@ -32,7 +32,10 @@ def find(text, attempts=9, field="text", contains=False, required=True):
                 return node
         time.sleep(0.7)
     if required:
-        raise AssertionError(f"Missing visible {field} {text}")
+        current = tree()
+        visible = [n.get("text") or n.get("content-desc") or n.get("class") for n in current]
+        screenshot("failure")
+        raise AssertionError(f"Missing visible {field} {text!r}. Visible nodes: {visible}")
 
 
 def center(node):
