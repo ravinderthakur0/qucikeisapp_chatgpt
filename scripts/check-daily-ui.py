@@ -106,6 +106,24 @@ def check_preferences(dark):
     screenshot("daily-light")
 
 
+def check_audio():
+    tab("Live Radio")
+    radio = find("Search radio")
+    radio_field = find("android.widget.EditText", field="class")
+    find("Add station", field="content-desc")
+    screenshot("radio")
+    click("News Briefs")
+    find("Search news briefings")
+    brief_field = find("android.widget.EditText", field="class")
+    click("Podcasts")
+    find("Search podcasts, topics or hosts", contains=True)
+    podcast_field = find("android.widget.EditText", field="class")
+    assert bounds(radio_field) == bounds(brief_field) == bounds(podcast_field), "Search field bounds differ"
+    assert bounds(radio)[3] - bounds(radio)[1] < bounds(radio_field)[3] - bounds(radio_field)[1]
+    print("Radio, News Briefs and Podcasts render identical search field bounds. Radio retains the add button.")
+
+
+
 def verify():
     adb("shell", "am", "force-stop", PACKAGE)
     adb("shell", "wm", "size", "800x1360")
@@ -114,6 +132,10 @@ def verify():
     adb("shell", "am", "start", "-n", f"{PACKAGE}/com.example.MainActivity")
     find("Good ", contains=True)
     check_preferences(True)
+    check_audio()
+    check_preferences(False)
+    print("Rendered all eight switches and verified the fixed footer in both themes.")
+    check_preferences(True)
     tab("My Feed")
     find("Good ", contains=True)
     # Set a real city using the saved-region fallback, with no location permission.
@@ -121,6 +143,8 @@ def verify():
     click("Choose manually")
     click("Search regions")
     adb("shell", "input", "text", "Nova%sScotia")
+    adb("shell", "input", "keyevent", 4)
+    time.sleep(0.7)
     click("Nova Scotia", last=True)
     tab("Profile")
     back = find("Back to profile", attempts=1, field="content-desc", required=False)
@@ -132,6 +156,8 @@ def verify():
     click("Weather location")
     click("Find a city")
     adb("shell", "input", "text", "Halifax")
+    adb("shell", "input", "keyevent", 4)
+    time.sleep(0.7)
     click("Halifax", last=True)
     tab("My Feed")
     find("Halifax, Nova Scotia", attempts=12)
@@ -170,22 +196,6 @@ def verify():
     if not found_article:
         print("No selectable live headline was available to automate the Local article check.")
     print("Rendered Daily and live Halifax weather on a narrow dark screen.")
-    check_preferences(False)
-    print("Rendered all eight switches and verified the fixed footer in both themes.")
-    tab("Live Radio")
-    radio = find("Search radio")
-    radio_field = find("android.widget.EditText", field="class")
-    find("Add station", field="content-desc")
-    screenshot("radio")
-    click("News Briefs")
-    find("Search news briefings")
-    brief_field = find("android.widget.EditText", field="class")
-    click("Podcasts")
-    find("Search podcasts, topics or hosts", contains=True)
-    podcast_field = find("android.widget.EditText", field="class")
-    assert bounds(radio_field) == bounds(brief_field) == bounds(podcast_field), "Search field bounds differ"
-    assert bounds(radio)[3] - bounds(radio)[1] < bounds(radio_field)[3] - bounds(radio_field)[1]
-    print("Radio, News Briefs and Podcasts render identical search field bounds. Radio retains the add button.")
 
 
 if __name__ == "__main__":
