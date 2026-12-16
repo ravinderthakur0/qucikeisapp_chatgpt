@@ -138,14 +138,14 @@ jobs:
         env:
           JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
           QUICKIES_VERSION_CODE: ${{ github.run_number }}
-          QUICKIES_DEVELOPER_DIAGNOSTICS: ${{ github.ref != 'refs/heads/codex/quickies-android-briefing' }}
+          QUICKIES_DEVELOPER_DIAGNOSTICS: ${{ github.ref != 'refs/heads/codex/quickies-android-briefing' && github.ref != 'refs/heads/codex/quickies-daily-ui' }}
           QUICKIES_GOOGLE_DEMO_ADS: ${{ inputs.build_google_demo_apk }}
           FOCUSED_ANDROID_TEST: ${{ inputs.focused_android_test && (github.ref == 'refs/heads/quickies-profile-feed-radio' || github.ref == 'refs/heads/codex/audio-catalogue-expansion-2026-12-14') }}
         run: |
           tests=()
           if [[ "$QUICKIES_GOOGLE_DEMO_ADS" == true ]]; then
             tests=(--tests com.example.BetaPoliciesTest --tests com.example.FeedRefreshTest --tests com.example.AudioDirectoryTest)
-            if [[ "$GITHUB_REF" == refs/heads/codex/quickies-final-upgrade ]]; then
+            if [[ "$GITHUB_REF" == refs/heads/codex/quickies-final-upgrade || "$GITHUB_REF" == refs/heads/codex/quickies-daily-ui ]]; then
               tests+=(--tests com.example.DailyAndSharingTest)
               ./gradlew --no-daemon --console=plain :shared:jvmTest
             fi

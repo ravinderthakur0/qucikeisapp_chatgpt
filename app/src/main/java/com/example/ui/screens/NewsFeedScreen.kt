@@ -44,6 +44,7 @@ import com.example.ui.components.adInsertionAnchors
 import com.example.ui.components.loadNativeFeedAd
 import com.google.android.gms.ads.nativead.NativeAd
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
