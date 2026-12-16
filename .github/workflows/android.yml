@@ -268,12 +268,13 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
           cd ios
           xcodegen generate
-      - name: Compile and test the unsigned simulator app
+      - name: Compile the unsigned simulator app and tests
         run: |
           device=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if ".iOS-" in k for x in d[k] if x["name"].startswith("iPhone") and x["isAvailable"]))')
+          printf "QUICKIES_SIMULATOR=%s\n" "$device" >> "$GITHUB_ENV"
           xcodebuild -project ios/Quickies.xcodeproj -scheme Quickies -configuration Debug \
             -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/quickies-ios" \
-            CODE_SIGNING_ALLOWED=NO -parallel-testing-enabled NO test
+            CODE_SIGNING_ALLOWED=NO -parallel-testing-enabled NO build-for-testing
 
       - name: Package Quickies for the iOS Simulator
         run: |
@@ -287,6 +288,12 @@ jobs:
           path: ${{ runner.temp }}/Quickies-iOS-Simulator.zip
           if-no-files-found: error
           retention-days: 14
+
+      - name: Run Quickies on the iOS Simulator
+        run: |
+          xcodebuild -project ios/Quickies.xcodeproj -scheme Quickies -configuration Debug \
+            -destination "id=$QUICKIES_SIMULATOR" -derivedDataPath "$RUNNER_TEMP/quickies-ios" \
+            CODE_SIGNING_ALLOWED=NO -parallel-testing-enabled NO test-without-building
 
   play-signing:
     name: Verify Play upload key and sign the validated bundle

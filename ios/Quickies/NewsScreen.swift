@@ -12,50 +12,78 @@ struct NewsScreen: View {
     @State private var current: String?
     @StateObject private var demo = DemoAdLoader()
 
+    private let categories = Array(ReaderCore.shared.categories.prefix(1)) + ["Local"] +
+        Array(ReaderCore.shared.categories.dropFirst())
+
+    private var visibleStories: [NewsStory] {
+        reader.stories.filter { story in
+            if category == "Local" { return !region.isEmpty && story.region == region }
+            if category == "My Feed" { return story.region.isEmpty || story.region == region }
+            return story.category == category && story.region.isEmpty
+        }
+    }
+
     var body: some View {
         VStack(spacing: 4) {
-            ScrollView(.horizontal) {
-                HStack {
-                    ForEach(Array(ReaderCore.shared.categories.prefix(1)) + ["Local"] + Array(ReaderCore.shared.categories.dropFirst()), id: \.self) { title in
-                        Button(title) { category = title; current = nil }
-                            .buttonStyle(.bordered).tint(title == category ? .red : .secondary)
-                    }
-                }.padding(.horizontal)
-            }.scrollIndicators(.hidden)
-            let stories = reader.stories.filter { story in
-                if category == "Local" { return !region.isEmpty && story.region == region }
-                return category == "My Feed" ? (story.region.isEmpty || story.region == region)
-                    : story.category == category && story.region.isEmpty
-            }
-            ScrollView(.vertical) {
-                LazyVStack(spacing: 8) {
-                    if category == "My Feed" {
-                        DailyCard(local: region.isEmpty ? [] : reader.stories.filter { $0.region == region },
-                                  region: region, playing: briefingPlaying, duration: briefingDuration, play: playBriefing,
-                                  continueToNews: stories.first.map { first in
-                                      { withAnimation(.easeInOut(duration: 0.2)) { current = first.id } }
-                                  }, open: { selected = $0 }).id("daily")
-                    }
-                    if stories.isEmpty && category != "My Feed" {
-                        if reader.loading { ProgressView().padding() }
-                        else { ContentUnavailableView("No stories yet", systemImage: "newspaper") }
-                    }
-                    ForEach(Array(stories.enumerated()), id: \.element.id) { index, story in
-                        StoryCard(story: story, reader: reader, visible: current == story.id)
-                            .containerRelativeFrame(.vertical).id(story.id)
-                        if reader.adsEnabled, index + 1 == reader.adFrequency,
-                           index + 1 < stories.count, let ad = demo.ad {
-                            DemoNativeAdCard(ad: ad).containerRelativeFrame(.vertical).id("demo-native-ad")
-                        }
-                    }
-                }.scrollTargetLayout()
-            }.scrollTargetBehavior(.viewAligned).scrollPosition(id: $current)
-             .refreshable { await reader.refresh(region: region, force: true) }
+            categoryBar
+            feed(visibleStories)
         }
         .navigationTitle("Quickies")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: reader.adsEnabled) { if reader.adsEnabled { demo.load() } }
-        .sheet(item: $selected) { StoryCard(story: $0, reader: reader, visible: true).padding() }
+        .sheet(item: $selected) { story in
+            StoryCard(story: story, reader: reader, visible: true).padding()
+        }
+    }
+
+    private var categoryBar: some View {
+        ScrollView(.horizontal) {
+            HStack {
+                ForEach(categories, id: \.self) { title in
+                    Button(title) {
+                        category = title
+                        current = nil
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(title == category ? Color.red : Color.secondary)
+                }
+            }.padding(.horizontal)
+        }.scrollIndicators(.hidden)
+    }
+
+    private func feed(_ stories: [NewsStory]) -> some View {
+        ScrollView(.vertical) {
+            LazyVStack(spacing: 8) {
+                if category == "My Feed" { dailyCard(firstStoryID: stories.first?.id).id("daily") }
+                if stories.isEmpty && category != "My Feed" {
+                    if reader.loading { ProgressView().padding() }
+                    else { ContentUnavailableView("No stories yet", systemImage: "newspaper") }
+                }
+                ForEach(Array(stories.enumerated()), id: \.element.id) { index, story in
+                    StoryCard(story: story, reader: reader, visible: current == story.id)
+                        .containerRelativeFrame(.vertical).id(story.id)
+                    if reader.adsEnabled, index + 1 == reader.adFrequency,
+                       index + 1 < stories.count, let ad = demo.ad {
+                        DemoNativeAdCard(ad: ad).containerRelativeFrame(.vertical).id("demo-native-ad")
+                    }
+                }
+            }.scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.viewAligned)
+        .scrollPosition(id: $current)
+        .refreshable { await reader.refresh(region: region, force: true) }
+    }
+
+    private func dailyCard(firstStoryID: String?) -> some View {
+        let local = region.isEmpty ? [] : reader.stories.filter { $0.region == region }
+        let advance: (() -> Void)?
+        if let firstStoryID {
+            advance = { withAnimation(.easeInOut(duration: 0.2)) { current = firstStoryID } }
+        } else {
+            advance = nil
+        }
+        return DailyCard(local: local, region: region, playing: briefingPlaying, duration: briefingDuration,
+                         play: playBriefing, continueToNews: advance, open: { selected = $0 })
     }
 }
 
