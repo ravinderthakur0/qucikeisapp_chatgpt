@@ -21,7 +21,8 @@ internal fun WeatherGlassIcon(code: Int, animate: Boolean, iconSize: Dp = 98.dp)
     val clouds = code in setOf(1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 28, 32, 33, 36, 37, 38, 39, 46, 47)
     val snow = code in setOf(7, 8, 15, 16, 17, 18, 37, 38)
     val rain = weatherIconHasRain(code)
-    if (!sun && !night && !clouds) return
+    val fog = code == 24
+    if (!sun && !night && !clouds && !fog) return
     val phase = if (animate) {
         val weatherMotion = rememberInfiniteTransition(label = "weather motion")
         weatherMotion.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing)),
@@ -46,6 +47,18 @@ internal fun WeatherGlassIcon(code: Int, animate: Boolean, iconSize: Dp = 98.dp)
             litSphere(Offset(unit * .71f, y), unit * .18f, Color.White, Color(0xFF92A4CA))
             litSphere(Offset(unit * .53f, y - unit * .08f), unit * .23f, Color.White, Color(0xFF8D9EC1))
             litSphere(Offset(unit * .35f, y + unit * .025f), unit * .16f, Color(0xFFFBFCFF), Color(0xFF8FA8CB))
+        }
+        if (fog) {
+            drawCircle(Brush.radialGradient(listOf(Color(0xBECAE3F5), Color.Transparent), center, unit * .47f),
+                radius = unit * .47f, center = center)
+            repeat(4) { band ->
+                val drift = unit * .10f * sin(phase * 2f * Math.PI + band * .9f).toFloat()
+                val y = unit * (.29f + .12f * band)
+                val start = Offset(unit * (.12f + .08f * (band % 2)) + drift, y)
+                val end = start + Offset(unit * (.59f - .07f * (band % 2)), 0f)
+                drawLine(Brush.linearGradient(listOf(Color(0x54A6C4DB), Color(0xFFE6F3FA), Color(0x70839FB8)), start, end),
+                    start, end, strokeWidth = unit * .065f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            }
         }
         if (rain || snow) repeat(3) { dot ->
             val x = unit * (.37f + dot * .17f)
