@@ -187,6 +187,7 @@ def verify():
                     tap(node)
                     find(title[:36], contains=True)
                     assert find("Story Coverage & Details", attempts=1, required=False) is None
+                    assert find("Good ", attempts=1, contains=True, required=False) is None, "The Daily intro stayed open"
                     globe = find("AI research", field="content-desc", required=False)
                     if globe is not None:
                         screenshot("globe")
