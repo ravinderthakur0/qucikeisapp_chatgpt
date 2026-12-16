@@ -425,12 +425,14 @@ jobs:
             | grep 'NativeFeedAds' || true
           grep -F 'OK (1 test)' "$RUNNER_TEMP/quickies-ad-test.txt"
 
-      - name: Retain the signed Android smoke test screenshot
-        if: ${{ inputs.test_final_android_run }}
+      - name: Retain the signed Android smoke test screenshots
+        if: ${{ always() && inputs.test_final_android_run }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Quickies-Android-smoke
-          path: ${{ runner.temp }}/quickies-daily-android.png
+          path: |
+            ${{ runner.temp }}/quickies-daily-android.png
+            ${{ runner.temp }}/quickies-ui-*.png
           if-no-files-found: ignore
 
   sign:

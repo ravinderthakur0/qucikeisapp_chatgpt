@@ -6,6 +6,8 @@ prior="$RUNNER_TEMP/quickies-previous.apk"
 baseline=quickies-admob-demo-10057
 if [[ "$GITHUB_REF" == refs/heads/codex/quickies-android-briefing ]]; then
     baseline=quickies-final-test-10062
+elif [[ "$GITHUB_REF" == refs/heads/codex/quickies-daily-ui ]]; then
+    baseline=quickies-android-test-10076
 fi
 curl --silent --show-error --fail --location --retry 2 \
   "https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/download/$baseline/Quickies.apk" -o "$prior"
@@ -44,3 +46,7 @@ link=${link/article+check/article+check+again}
 adb shell am start -W -a android.intent.action.VIEW -d "'$link'" -n "$pkg/com.example.MainActivity"
 wait_for_text "Quickies shared article check again"
 echo 'Cold and warm article link routing passed.'
+
+if [[ "$GITHUB_REF" == refs/heads/codex/quickies-daily-ui ]]; then
+    python3 scripts/check-daily-ui.py
+fi

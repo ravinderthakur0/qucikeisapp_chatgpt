@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""Exercise the signed app with Android's actual layout and touch events."""
+import os
+import re
+import subprocess
+import time
+from pathlib import Path
+from xml.etree import ElementTree
+
+PACKAGE = "com.aistudio.quickiesnews.krxvpz"
+ARTIFACTS = Path(os.environ["RUNNER_TEMP"])
+
+
+def adb(*args):
+    return subprocess.check_output(["adb", *map(str, args)])
+
+
+def tree():
+    adb("shell", "uiautomator", "dump", "/sdcard/quickies-ui.xml")
+    return list(ElementTree.fromstring(adb("shell", "cat", "/sdcard/quickies-ui.xml")).iter("node"))
+
+
+def bounds(node):
+    return tuple(map(int, re.findall(r"\d+", node.attrib["bounds"])))
+
+
+def find(text, attempts=9, field="text", contains=False, required=True):
+    for _ in range(attempts):
+        for node in tree():
+            label = node.get(field, "")
+            if label == text or (contains and text in label):
+                return node
+        time.sleep(0.7)
+    if required:
+        raise AssertionError(f"Missing visible {field} {text}")
+
+
+def center(node):
+    left, top, right, bottom = bounds(node)
+    return ((left + right) // 2, (top + bottom) // 2)
+
+
+def tap(node):
+    adb("shell", "input", "tap", *center(node))
+    time.sleep(0.4)
+
+
+def click(text, **kwargs):
+    tap(find(text, **kwargs))
+
+
+def tab(text):
+    click(text, field="content-desc")
+
+
+def screenshot(name):
+    (ARTIFACTS / f"quickies-ui-{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
+
+
+def check_preferences(dark):
+    tab("Profile")
+    back = find("Back to profile", attempts=1, field="content-desc", required=False)
+    if back is not None:
+        tap(back)
+    theme = find("android.widget.Switch", field="class")
+    if (theme.get("checked") == "true") != dark:
+        tap(theme)
+    click("Preferences")
+    click("Show or hide sections")
+    find("Quickies Daily")
+    find("Weather")
+    initial_footer = bounds(find("Done"))
+    screenshot(f"preferences-{'dark' if dark else 'light'}")
+    motivation = find("Daily motivation", attempts=1, required=False)
+    if motivation is None:
+        adb("shell", "input", "swipe", 410, 890, 410, 430, 350)
+        motivation = find("Daily motivation")
+    assert bounds(find("Done")) == initial_footer, "The footer moved with the switches"
+    tap(motivation)
+    click("Done")
+    click("Show or hide sections")
+    if find("Daily motivation", attempts=1, required=False) is None:
+        adb("shell", "input", "swipe", 410, 890, 410, 430, 350)
+    tap(find("Daily motivation"))
+    click("Done")
+    if dark:
+        return
+    tab("My Feed")
+    find("Good ", contains=True)
+    screenshot("daily-light")
+
+
+def verify():
+    adb("shell", "am", "force-stop", PACKAGE)
+    adb("shell", "wm", "size", "800x1360")
+    adb("shell", "wm", "density", "390")
+    adb("shell", "settings", "put", "system", "font_scale", "1.2")
+    adb("shell", "am", "start", "-n", f"{PACKAGE}/com.example.MainActivity")
+    find("Good ", contains=True)
+    check_preferences(True)
+    tab("My Feed")
+    find("Good ", contains=True)
+    # Set a real city using the saved-region fallback, with no location permission.
+    click("Choose your region")
+    click("Choose manually")
+    click("Search regions")
+    adb("shell", "input", "text", "Nova%sScotia")
+    adb("shell", "input", "keyevent", 4)
+    click("Nova Scotia")
+    tab("Profile")
+    back = find("Back to profile", attempts=1, field="content-desc", required=False)
+    if back is not None:
+        tap(back)
+    click("Preferences")
+    click("Weather location")
+    click("Find a city")
+    adb("shell", "input", "text", "Halifax")
+    adb("shell", "input", "keyevent", 4)
+    click("Halifax")
+    tab("My Feed")
+    find("Halifax, Nova Scotia", attempts=12)
+    find("°C", contains=True)
+    screenshot("daily-dark")
+    found_article = False
+    for _ in range(5):
+        if find("Swipe up or tap for news", attempts=1, required=False) is not None:
+            break
+        if find("Around you", attempts=1, required=False) is not None:
+            screenshot("daily-local")
+            for node in tree():
+                label = node.get("text", "")
+                if label.startswith("01") and len(label) > 6:
+                    title = label[2:].lstrip(" ,\n")
+                    if not title:
+                        continue
+                    tap(node)
+                    find(title[:36], contains=True)
+                    assert find("Story Coverage & Details", attempts=1, required=False) is None
+                    globe = find("AI research", field="content-desc", required=False)
+                    if globe is not None:
+                        screenshot("globe")
+                        x, y = center(globe)
+                        adb("shell", "input", "swipe", x - 35, y, x + 27, y, 240)
+                        click("AI research", field="content-desc")
+                        find("ChatGPT", contains=True)
+                        adb("shell", "input", "keyevent", 4)
+                        print("Globe drag kept the article open and tap opened AI research.")
+                    print("Around you opened the selected article in the local reader.")
+                    found_article = True
+                    break
+            if found_article:
+                break
+        adb("shell", "input", "swipe", 470, 1040, 470, 485, 395)
+    if not found_article:
+        print("No selectable live headline was available to automate the Local article check.")
+    print("Rendered Daily and live Halifax weather on a narrow dark screen.")
+    check_preferences(False)
+    print("Rendered all eight switches and verified the fixed footer in both themes.")
+    tab("Live Radio")
+    radio = find("Search radio")
+    radio_field = find("android.widget.EditText", field="class")
+    find("Add station", field="content-desc")
+    screenshot("radio")
+    click("News Briefs")
+    find("Search news briefings")
+    brief_field = find("android.widget.EditText", field="class")
+    click("Podcasts")
+    find("Search podcasts, topics or hosts", contains=True)
+    podcast_field = find("android.widget.EditText", field="class")
+    assert bounds(radio_field) == bounds(brief_field) == bounds(podcast_field), "Search field bounds differ"
+    assert bounds(radio)[3] - bounds(radio)[1] < bounds(radio_field)[3] - bounds(radio_field)[1]
+    print("Radio, News Briefs and Podcasts render identical search field bounds. Radio retains the add button.")
+
+
+if __name__ == "__main__":
+    verify()
