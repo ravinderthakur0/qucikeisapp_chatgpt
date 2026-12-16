@@ -43,7 +43,7 @@ class NativeFeedAdSmokeTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun googleDemoAdRendersBetweenEditorialCardsInBothThemes() {
+    fun googleDemoAdRendersWhenFilledAndSkipsTheSlotWhenUnavailable() {
         assertTrue("Use only Google's demo app and native ad unit", BuildConfig.GOOGLE_DEMO_ADS)
         val photo = File(compose.activity.cacheDir, "demo-feed-test-photo.png")
         val bitmap = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888)
@@ -74,8 +74,21 @@ class NativeFeedAdSmokeTest {
         val pager = compose.onNodeWithTag("news_vertical_pager")
         // Leave the first story settled while Google's ad loads. A result arriving after the
         // reader reaches the anchor must never insert a page in place of the visible card.
+        fun adEvents() = runBlocking { Diagnostics.read(DiagnosticChannel.APP) }
         compose.waitUntil(timeoutMillis = 52_000) {
-            runBlocking { Diagnostics.read(DiagnosticChannel.APP).contains("NativeFeedAds Ad loaded") }
+            val events = adEvents()
+            events.contains("NativeFeedAds Ad loaded") ||
+                events.lineSequence().count {
+                    it.contains("NativeFeedAds Ad load failed") || it.contains("NativeFeedAds Request canceled")
+                } >= 2
+        }
+        if (!adEvents().contains("NativeFeedAds Ad loaded")) {
+            pager.performScrollToIndex(2)
+            compose.onNodeWithText("Editorial story 3").assertIsDisplayed()
+            pager.performScrollToIndex(3)
+            compose.onNodeWithText("Editorial story 4").assertIsDisplayed()
+            compose.onNodeWithTag("news_native_ad").assertDoesNotExist()
+            return
         }
         pager.performScrollToIndex(2)
         compose.waitUntil(timeoutMillis = 5_000) {
