@@ -10,8 +10,11 @@ import '../domain/article_links.dart';
 import '../domain/story_cluster.dart';
 import 'news_controller.dart';
 import 'story_reading_card.dart';
+import 'report_article_dialog.dart';
 
-typedef DailyIntroBuilder = Widget Function(BuildContext context, VoidCallback continueToNews);
+typedef DailyIntroBuilder = Widget Function(
+  BuildContext context, VoidCallback continueToNews, ValueChanged<NewsArticle> openLocal,
+);
 typedef ResearchButtonBuilder = Widget Function(BuildContext context, StoryCluster story, bool visible);
 
 class NewsScreen extends StatefulWidget {
@@ -23,6 +26,7 @@ class NewsScreen extends StatefulWidget {
     this.dailyIntro,
     this.researchButton,
     this.categories = CatalogueCategories.baseline,
+    this.onHide,
     super.key,
   });
 
@@ -33,6 +37,7 @@ class NewsScreen extends StatefulWidget {
   final DailyIntroBuilder? dailyIntro;
   final ResearchButtonBuilder? researchButton;
   final List<String> categories;
+  final ValueChanged<NewsArticle>? onHide;
 
   @override
   State<NewsScreen> createState() => _NewsScreenState();
@@ -149,7 +154,7 @@ class _NewsScreenState extends State<NewsScreen> {
                 if (stories.isNotEmpty && page.hasClients) {
                   page.animateToPage(1, duration: const Duration(milliseconds: 190), curve: Curves.easeOut);
                 }
-              }),
+              }, _openLocal),
             );
           }
           final StoryCluster story = stories[slot - (intro ? 1 : 0)];
@@ -180,6 +185,7 @@ class _NewsScreenState extends State<NewsScreen> {
         _attempt(() => widget.platform.openLink(story.lead.url));
       case StoryAction.hide:
         widget.controller.hide(story.lead);
+        widget.onHide?.call(story.lead);
       case StoryAction.coverage:
         showModalBottomSheet<void>(
           context: context,
@@ -196,11 +202,24 @@ class _NewsScreenState extends State<NewsScreen> {
           ),
         );
       case StoryAction.report:
-        final Uri message = Uri(scheme: 'mailto', path: 'support@quickies.online', queryParameters: <String, String>{
-          'subject': 'Quickies article report', 'body': story.lead.url.toString(),
-        });
-        _attempt(() => widget.platform.openLink(message));
+        _attempt(() => reportArticle(context, story.lead, widget.platform, widget.controller.repository.store));
+
     }
+  }
+
+  void _openLocal(NewsArticle article) {
+    final int tab = widget.categories.indexOf('Local');
+    if (tab < 0) return;
+    final int index = widget.controller.section('Local').indexWhere((StoryCluster story) =>
+      story.lead.id == article.id || story.related.any((NewsArticle item) => item.id == article.id),
+    );
+    if (index < 0) return;
+    final PageController page = _pages.putIfAbsent('Local', () => PageController(initialPage: index));
+    _categories.jumpToPage(tab);
+    setState(() => _positions['Local'] = index);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && page.hasClients) page.jumpToPage(index);
+    });
   }
 
   void _attempt(Future<void> Function() operation) {

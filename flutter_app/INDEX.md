@@ -110,3 +110,11 @@ The reader fixture caught Dart's HTTP-date exception on numeric time-zone offset
 - Cloud prompt configuration and exact pixel/motion comparison are still open. No model inference or credential was added.
 
 Audio checkpoint: the Flutter 3.50 analyzer identified a nullable cursor entry and the superseded reorder callback. Both were updated to the selected SDK API. Production feed integration remains untouched while these checks run.
+
+### Phase 9 — application wiring and Daily/preferences
+
+- `lib/app/quickies_runtime.dart` opens the SQLite-backed app, wires the migration slices, and manages foreground refresh lifecycle. `lib/main.dart` now starts the real runtime.
+- `lib/features/settings/data/reader_settings.dart` persists theme, region, categories, hidden articles, daily switches and research preferences. `presentation/profile_screen.dart` adds profile, category order, preferences, saved articles, attribution and manual/GPS region selection. Additional regions and advanced personalization remain open.
+- `assets/daily/` copies the dated facts, words, motivation and weather site IDs. `lib/features/daily/data/{daily_repository,daily_calendar}.dart` handles local content, forecasts and baseline holiday rules. `presentation/daily_card.dart` uses the shared glass treatment and audio engine, with publisher index links and direct local-reader routing.
+- `lib/features/news/presentation/report_article_dialog.dart` saves a bounded local report and opens the share sheet. Nothing is submitted to a server.
+- The detailed Canadian/US forecast and holiday implementations, animated weather, exact Daily layout and background news refresh still need parity testing. A build under the migration package ID cannot replace or import the installed production app.

@@ -22,6 +22,7 @@ abstract final class Buckets {
   static const String preferences = 'preferences';
   static const String weather = 'weather';
   static const String providerCache = 'provider-cache';
+  static const String reports = 'article-reports';
   static const String importMarkers = 'import-markers';
 }
 

@@ -32,6 +32,7 @@ flutter:
     - assets/news/
     - assets/audio/
     - assets/research/
+    - assets/daily/
   fonts:
     - family: Plus Jakarta Sans
       fonts:

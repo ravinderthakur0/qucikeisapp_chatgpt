@@ -48,7 +48,7 @@ class _ResearchButtonState extends State<ResearchButton>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _motion = !MediaQuery.disableAnimationsOf(context) && TickerMode.of(context);
+    _motion = !MediaQuery.disableAnimationsOf(context) && TickerMode.valuesOf(context).enabled;
     _updateMotion();
   }
 
