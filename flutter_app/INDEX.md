@@ -71,7 +71,7 @@ Platform projects are generated using the pinned Flutter SDK. The shell takes in
 - `lib/core/platform/platform_services.dart` defines the allowed foreground location, open/share/copy, narration and legacy import calls. Device implementations are planned in Phase 10.
 - `test/store_test.dart` checks cache isolation, replace and canonical IDs. The Flutter database is separate from Room and UserDefaults pending the read-only compatibility import.
 
-The generated `android/` and `ios/` trees come from Flutter 3.50.3 and use the separate migration application identity. The first Phase 2 analyzer run flagged the SDK's deprecation of its Material entry point. The checkpoint now uses the Flutter team's standalone Material package and retains the same widgets. A full platform build remains pending.
+The generated `android/` and `ios/` trees come from Flutter 3.50.3 and use the separate migration application identity. The first Phase 2 analyzer run flagged the SDK's deprecation of its Material entry point. The checkpoint now uses the Flutter team's standalone Material package and retains the same widgets. Both platform builds subsequently passed in Phase 11–12 checkpoints.
 
 ### Phase 4 — news data
 
@@ -101,20 +101,20 @@ The reader fixture caught Dart's HTTP-date exception on numeric time-zone offset
 - `assets/audio/catalogue-v1.json` and `popular-podcasts.json` preserve bundled show/feed IDs and the curated ranking hints.
 - `lib/features/audio/domain/spoken_show.dart`, `data/spoken_directory.dart` implement show identity, bundled/Apple search, episode RSS, cache and saved shows. `presentation/spoken_screen.dart` adds browsing and the latest news queue.
 - `lib/features/audio/presentation/audio_shell.dart` composes all three audio sections and attaches the shared mini-player, playback position/rate, queue reorder and sleep controls.
-- Still open: server-configured audio overrides and exact search/episode/briefing parity, especially played-briefing suppression, unified audio favorites, IETF feed pagination and locale defaults.
+- Later checkpoints completed published audio overrides and unified favorites. Episode-feed pagination beyond the first retrieved document, richer provider metadata and played-briefing suppression remain open.
 
 ### Phase 8 — external research
 
 - `assets/research/` contains the exact bundled reference instructions. `lib/features/research/data/research_prompt.dart` binds article context, chooses provider-specific instructions, handles the legacy/default/structured prompt and opens the original provider URLs, with long-prompt and Grok clipboard behavior.
 - `lib/features/research/presentation/research_button.dart` provides the animated, accessible research menu. Its ticker stops off-screen, while backgrounded, and when reduced motion is requested.
-- Cloud prompt configuration and exact pixel/motion comparison are still open. No model inference or credential was added.
+- Phase 12 connects public editorial prompt configuration. Exact pixel/motion comparison remains open. No model inference or credential was added.
 
 Audio checkpoint: the Flutter 3.50 analyzer identified a nullable cursor entry and the superseded reorder callback. Both were updated to the selected SDK API. Production feed integration remains untouched while these checks run.
 
 ### Phase 9 — application wiring and Daily/preferences
 
 - `lib/app/quickies_runtime.dart` opens the SQLite-backed app, wires the migration slices, and manages foreground refresh lifecycle. `lib/main.dart` now starts the real runtime.
-- `lib/features/settings/data/reader_settings.dart` persists theme, region, categories, hidden articles, daily switches and research preferences. `presentation/profile_screen.dart` adds profile, category order, preferences, saved articles, attribution and manual/GPS region selection. Additional regions and advanced personalization remain open.
+- `lib/features/settings/data/reader_settings.dart` persists theme, region, categories, hidden articles, daily switches and research preferences. `presentation/profile_screen.dart` adds profile, category order, preferences, saved articles, attribution and manual/GPS region selection. Additional regions were completed in Phase 12. Advanced personalization remains open.
 - `assets/daily/` copies the dated facts, words, motivation and weather site IDs. `lib/features/daily/data/{daily_repository,daily_calendar}.dart` handles local content, forecasts and baseline holiday rules. `presentation/daily_card.dart` uses the shared glass treatment and audio engine, with publisher index links and direct local-reader routing.
 - `lib/features/news/presentation/report_article_dialog.dart` saves a bounded local report and opens the share sheet. Nothing is submitted to a server.
 - The detailed Canadian/US forecast and holiday implementations, animated weather, exact Daily layout and background news refresh still need parity testing. A build under the migration package ID cannot replace or import the installed production app.
@@ -145,3 +145,11 @@ The Phase 10 check found a geocoding API change and a reader lint. The Android l
 - `lib/features/audio/domain/spoken_search.dart` ports exact phrase, prefix and one-edit/transposition relevance. Podcasts use known feed metadata after discovery. Quickies Daily and the briefing queue share the same country/language-aware recommendation policy.
 - Daily weather uses nearby NWS observations when fresh and shows NWS active alerts alongside the forecast. The Daily card reuses existing weather permission on load without triggering a new prompt, adds feels-like and condition-specific icons, and keeps the forecast label when live observations are unavailable.
 - `lib/features/news/data/published_reader.dart` reads published articles, active announcements and editorial research strings from the existing public contracts. Announcements dismiss locally. Production sponsorship cadence and authenticated engagement remain separate parity items.
+
+### Phase 13 — branch and verification record
+
+- The migration branch starts at the audited native reference commit. The original app and its release workflows stay at their original paths.
+- Checkpoint [49965264832](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/actions/runs/49965264832) passed analysis, five focused tests, Android Debug compilation and an unsigned iPhone device build. The latest source is checked independently. Superseded branch runs cancel automatically so only useful build reports accumulate.
+- `test/spoken_search_test.dart` checks the basic podcast relevance order, aliases and adjacent-letter spelling mistakes.
+- The app uses migration package IDs. An in-place update requires the original platform identities and signing, verification against actual user databases and device checks for background and lock-screen playback, deep-link association, location, motion, rendering and ads.
+- Remaining native parity includes OS-scheduled RSS refresh, authenticated account and engagement behavior, remote sponsorship placement, some provider/filter and podcast paging behaviors, and exact weather, Daily and news-card visuals and gestures. The branch is an independently buildable migration, and production cutover is gated on parity verification.
