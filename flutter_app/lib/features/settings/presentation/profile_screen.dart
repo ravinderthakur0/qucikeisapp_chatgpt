@@ -179,7 +179,7 @@ class ProfileScreen extends StatelessWidget {
 
 Future<void> showRegionPicker(
   BuildContext context, List<NewsRegion> regions, ReaderSettings settings,
-  NewsController news, PlatformServices platform, {bool addRegion = false},
+  NewsController news, PlatformServices platform, {bool addRegion = false}
 ) async {
   String query = '';
   final Iterable<NewsRegion> choices = addRegion
