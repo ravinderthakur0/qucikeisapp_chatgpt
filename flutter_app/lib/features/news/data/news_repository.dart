@@ -39,7 +39,7 @@ class NewsRepository {
     bool force = false,
     void Function(int completed, int total)? onProgress,
   }) async {
-    final List<NewsSource> entries = await sources.all(regions);
+    final List<NewsSource> entries = await sources.all(regions, force: force);
     final DateTime now = DateTime.now();
     final List<NewsArticle> previous = await cached();
     final Set<String> knownIds = previous.map((NewsArticle article) => article.id).toSet();

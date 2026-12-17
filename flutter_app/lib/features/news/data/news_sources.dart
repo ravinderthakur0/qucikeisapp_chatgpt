@@ -3,36 +3,37 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 
 import '../../../core/data/bounded_http.dart';
+import '../../../core/data/quickies_store.dart';
 import '../../../core/models/catalogue.dart';
 import '../../../core/models/news_article.dart';
 
 class NewsSources {
-  NewsSources(this.http, this.bundle);
+  NewsSources(this.http, this.bundle, this.store);
 
   final BoundedHttp http;
   final AssetBundle bundle;
+  final DocumentStore store;
+  Future<List<NewsSource>>? _bundledFeeds;
 
   static const String firestoreRoot =
       'https://firestore.googleapis.com/v1/projects/quickiesnewsapp/databases/'
       'ai-studio-android-quickies-bfc94563-431e-4789-b1a4-e04417eac82a/documents/public_config';
 
-  Future<List<NewsSource>> all(Iterable<String> regions) async {
-    final Set<String> active = <String>{...regions, 'US'};
-    final List<NewsSource> bundled = await _bundled();
-    final List<List<NewsSource>> remote = await Future.wait(<Future<List<NewsSource>>>[
-      _remote('rss', null),
-      for (final String region in active) _remote('local-$region', region),
+  Future<List<NewsSource>> all(Iterable<String> regions, {bool force = false}) async {
+    final List<NewsSource> bundled = await (_bundledFeeds ??= _bundled());
+    final Set<String?> active = <String?>{null, ...regions, 'US'};
+    final List<List<NewsSource>> groups = await Future.wait(<Future<List<NewsSource>>>[
+      for (final String? region in active)
+        _remote(region == null ? 'rss' : 'local-$region', region, force: force).then(
+          (List<NewsSource>? sources) => sources ?? bundled.where((NewsSource item) => item.region == region).toList(),
+        ),
     ]);
-    final Map<Uri, NewsSource> merged = <Uri, NewsSource>{
-      for (final List<NewsSource> group in remote)
-        for (final NewsSource item in group) item.url: item,
-    };
-    for (final NewsSource item in bundled) {
-      if (item.region == null || active.contains(item.region)) {
-        merged.putIfAbsent(item.url, () => item);
-      }
-    }
-    return merged.values.toList(growable: false);
+    final Map<Uri, Set<String?>> scopesByUrl = <Uri, Set<String?>>{};
+    return <NewsSource>[
+      for (final List<NewsSource> group in groups)
+        for (final NewsSource item in group)
+          if (scopesByUrl.putIfAbsent(item.url, () => <String?>{}).add(item.region)) item,
+    ];
   }
 
   Future<List<NewsSource>> _bundled() async {
@@ -50,24 +51,37 @@ class NewsSources {
         }).whereType<NewsSource>().toList(growable: false);
   }
 
-  Future<List<NewsSource>> _remote(String key, String? region) async {
-    try {
-      final Object? body = await http.json(Uri.parse('$firestoreRoot/$key'));
-      final Map<String, Object?> fields = firestoreFields(asMap(body)['fields']);
-      final Object? entries = fields['sources'];
-      if (entries is! List<Object?>) return <NewsSource>[];
-      return entries.whereType<Map<String, Object?>>().map((Map<String, Object?> row) {
-        final Uri? uri = parseWebUri(row['url']);
-        if (uri == null || row['enabled'] == false) return null;
-        return NewsSource(
-          id: row['id'] as String? ?? uri.toString(),
-          publisher: row['publisher'] as String? ?? uri.host,
-          url: uri, category: row['category'] as String? ?? 'World', region: region,
-        );
-      }).whereType<NewsSource>().toList(growable: false);
-    } on Exception {
-      return <NewsSource>[];
+  Future<List<NewsSource>?> _remote(String key, String? region, {required bool force}) async {
+    final String cacheKey = 'published-news:$key';
+    final DateTime now = DateTime.now();
+    final StoredDocument? cached = await store.get(Buckets.providerCache, cacheKey);
+    Object? entries = cached?.payload['sources'];
+    if (force || cached == null || now.difference(cached.updatedAt) >= const Duration(minutes: 15)) {
+      try {
+        final Object? body = await http.json(Uri.parse('$firestoreRoot/$key'), limit: 1024 * 1024);
+        final Object? fresh = firestoreFields(asMap(body)['fields'])['sources'];
+        if (fresh is List<Object?> && fresh.length <= 400 && fresh.every((Object? row) => row is Map<String, Object?>)) {
+          entries = fresh;
+          await store.put(Buckets.providerCache, StoredDocument(cacheKey, <String, Object?>{'sources': fresh}, now));
+        }
+      } on Exception {
+        // A transient provider failure leaves the last valid configuration in use.
+      }
     }
+    if (entries is! List<Object?>) return null;
+    final List<Map<String, Object?>> rows = entries.whereType<Map<String, Object?>>().toList()
+      ..sort((Map<String, Object?> a, Map<String, Object?> b) =>
+        ((a['priority'] as num?) ?? 50).compareTo((b['priority'] as num?) ?? 50));
+    return rows.map((Map<String, Object?> row) {
+      final Uri? uri = parseWebUri(row['url']);
+      if (uri == null || row['enabled'] == false) return null;
+      final String id = row['id'] as String? ?? uri.toString();
+      return NewsSource(
+        id: region == null ? id : '$region:$id',
+        publisher: row['publisher'] as String? ?? uri.host,
+        url: uri, category: row['category'] as String? ?? 'World', region: region,
+      );
+    }).whereType<NewsSource>().toList();
   }
 }
 

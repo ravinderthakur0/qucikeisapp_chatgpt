@@ -114,7 +114,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingOb
     }
     final ReaderSettings settings = ReaderSettings(store);
     await settings.load();
-    final NewsController news = NewsController(NewsRepository(store, network, NewsSources(network, rootBundle)));
+    final NewsController news = NewsController(NewsRepository(store, network, NewsSources(network, rootBundle, store)));
     final List<NewsRegion> regions = await NewsRegion.all(rootBundle);
     news.region = settings.region;
     news.regionLabel = settings.regionLabel ??
