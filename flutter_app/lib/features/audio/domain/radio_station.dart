@@ -45,9 +45,10 @@ class RadioStation {
 }
 
 class RadioFilter {
-  const RadioFilter({this.query = '', this.category = '', this.language = '', this.country = ''});
+  const RadioFilter({this.query = '', this.category = '', this.language = '', this.country = '', this.languageCode = ''});
 
   final String query;
+  final String languageCode;
   final String category;
   final String language;
   final String country;
@@ -57,7 +58,8 @@ class RadioFilter {
     final String words = radioSearchKey(query);
     return (words.isEmpty || words.split(' ').every(all.contains)) &&
         (category.isEmpty || radioSearchKey(station.genre).contains(radioSearchKey(category))) &&
-        (language.isEmpty || radioSearchKey(station.language).contains(radioSearchKey(language))) &&
+        (language.isEmpty || radioSearchKey(station.language).contains(radioSearchKey(language)) ||
+          (languageCode.isNotEmpty && station.language.toLowerCase().split(RegExp(r'[,; /-]+')).contains(languageCode))) &&
         (country.isEmpty || station.country.toUpperCase() == country.toUpperCase());
   }
 }

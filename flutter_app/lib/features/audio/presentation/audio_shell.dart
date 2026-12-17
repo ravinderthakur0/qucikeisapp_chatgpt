@@ -3,16 +3,18 @@ import 'package:material_ui/material_ui.dart';
 import '../data/quickies_audio_handler.dart';
 import '../data/radio_directory.dart';
 import '../data/spoken_directory.dart';
+import '../domain/audio_filter_options.dart';
 import 'audio_favorites.dart';
 import 'radio_screen.dart';
 import 'spoken_screen.dart';
 
 class QuickiesAudioScreen extends StatelessWidget {
-  const QuickiesAudioScreen({required this.radio, required this.spoken, required this.player, super.key});
+  const QuickiesAudioScreen({required this.radio, required this.spoken, required this.player, required this.filters, super.key});
 
   final RadioDirectory radio;
   final SpokenDirectory spoken;
   final QuickiesAudioHandler player;
+  final AudioFilterOptions filters;
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
@@ -25,9 +27,9 @@ class QuickiesAudioScreen extends StatelessWidget {
           Tab(icon: Icon(Icons.podcasts), text: 'Podcasts'),
         ]),
         Expanded(child: TabBarView(children: <Widget>[
-          RadioScreen(directory: radio, player: player, favoriteList: _favorites()),
-          SpokenScreen(briefings: true, directory: spoken, player: player, favoriteList: _favorites()),
-          SpokenScreen(briefings: false, directory: spoken, player: player, favoriteList: _favorites()),
+          RadioScreen(directory: radio, player: player, favoriteList: _favorites(), filters: filters),
+          SpokenScreen(briefings: true, directory: spoken, player: player, favoriteList: _favorites(), filters: filters),
+          SpokenScreen(briefings: false, directory: spoken, player: player, favoriteList: _favorites(), filters: filters),
         ])),
       ],
     ),

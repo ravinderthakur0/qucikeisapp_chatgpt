@@ -10,13 +10,16 @@ import '../../../core/widgets/cached_artwork.dart';
 import '../data/quickies_audio_handler.dart';
 import '../data/radio_directory.dart';
 import '../domain/radio_station.dart';
+import '../domain/audio_filter_options.dart';
+import 'audio_filter_menu.dart';
 
 class RadioScreen extends StatefulWidget {
-  const RadioScreen({required this.directory, required this.player, required this.favoriteList, super.key});
+  const RadioScreen({required this.directory, required this.player, required this.favoriteList, required this.filters, super.key});
 
   final RadioDirectory directory;
   final QuickiesAudioHandler player;
   final Widget favoriteList;
+  final AudioFilterOptions filters;
 
   @override
   State<RadioScreen> createState() => _RadioScreenState();
@@ -62,7 +65,10 @@ class _RadioScreenState extends State<RadioScreen> {
     _debounce = Timer(const Duration(milliseconds: 300), () => unawaited(_load(generation)));
   }
 
-  RadioFilter get _filter => RadioFilter(query: _query, category: _category, language: _language, country: _country);
+  RadioFilter get _filter => RadioFilter(
+    query: _query, category: _category, language: widget.filters.languageLabel(_language),
+    languageCode: _language, country: _country,
+  );
 
   Future<void> _load(int generation, {bool append = false}) async {
     if (!mounted) return;
@@ -122,15 +128,16 @@ class _RadioScreenState extends State<RadioScreen> {
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: Row(children: <Widget>[
-            _dropdown('Language', _language, <String, String>{
-              '': 'Language', 'English': 'English', 'French': 'French', 'Hindi': 'Hindi',
-              'Punjabi': 'Punjabi', 'Spanish': 'Spanish', 'Mandarin': 'Mandarin',
-            }, (String value) { setState(() => _language = value); _schedule(); }),
+            AudioFilterMenu(
+              title: 'Language', selected: _language, groups: widget.filters.languages,
+              shortcuts: const <AudioChoice>[AudioChoice('en', 'English'), AudioChoice('fr', 'French')],
+              onChanged: (String value) { setState(() => _language = value); _schedule(); },
+            ),
             const SizedBox(width: 8),
-            _dropdown('Country', _country, <String, String>{
-              '': 'Country', 'CA': 'Canada', 'US': 'United States', 'GB': 'United Kingdom',
-              'IN': 'India', 'FR': 'France', 'AU': 'Australia',
-            }, (String value) { setState(() => _country = value); _schedule(); }),
+            AudioFilterMenu(
+              title: 'Country', selected: _country, groups: widget.filters.countries,
+              onChanged: (String value) { setState(() => _country = value); _schedule(); },
+            ),
           ]),
         ),
         if (_loading) const LinearProgressIndicator(minHeight: 2),
@@ -154,14 +161,6 @@ class _RadioScreenState extends State<RadioScreen> {
       ],
     );
   }
-
-  Widget _dropdown(String title, String selected, Map<String, String> values, ValueChanged<String> change) =>
-      DropdownButton<String>(
-        value: selected, hint: Text(title),
-        items: values.entries.map((MapEntry<String, String> item) =>
-          DropdownMenuItem<String>(value: item.key, child: Text(item.value))).toList(),
-        onChanged: (String? value) { if (value != null) change(value); },
-      );
 
   Widget _station(RadioStation row) {
     final bool saved = _saved.any((RadioStation item) => item.item.id == row.item.id);

@@ -17,6 +17,7 @@ import '../features/audio/data/quickies_audio_handler.dart';
 import '../features/audio/data/radio_directory.dart';
 import '../features/audio/data/spoken_directory.dart';
 import '../features/audio/presentation/audio_shell.dart';
+import '../features/audio/domain/audio_filter_options.dart';
 import '../features/daily/data/daily_repository.dart';
 import '../features/daily/presentation/daily_card.dart';
 import '../features/news/data/news_repository.dart';
@@ -133,7 +134,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingOb
     final QuickiesSession session = QuickiesSession(
       store, settings, news, player, RadioDirectory(network, store, rootBundle, audioConfig),
       SpokenDirectory(network, store, rootBundle, audioConfig), DailyRepository(network, store, rootBundle),
-      await ResearchInstructions.load(rootBundle), regions,
+      await ResearchInstructions.load(rootBundle), regions, await AudioFilterOptions.load(rootBundle),
     );
     _loaded = session;
     news.addListener(_maybeShowAnnouncement);
@@ -230,7 +231,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingOb
 }
 
 class QuickiesSession {
-  const QuickiesSession(this.store, this.settings, this.news, this.player, this.radio, this.spoken, this.daily, this.research, this.regions);
+  const QuickiesSession(this.store, this.settings, this.news, this.player, this.radio, this.spoken, this.daily, this.research, this.regions, this.audioFilters);
 
   final QuickiesStore store;
   final ReaderSettings settings;
@@ -241,6 +242,7 @@ class QuickiesSession {
   final DailyRepository daily;
   final ResearchInstructions research;
   final List<NewsRegion> regions;
+  final AudioFilterOptions audioFilters;
 }
 
 class _Reader extends StatelessWidget {
@@ -275,7 +277,7 @@ class _Reader extends StatelessWidget {
             custom: settings.research, remoteMaster: session.news.remoteResearch,
           ),
         )),
-        audio: QuickiesAudioScreen(radio: session.radio, spoken: session.spoken, player: session.player),
+        audio: QuickiesAudioScreen(radio: session.radio, spoken: session.spoken, player: session.player, filters: session.audioFilters),
         profile: ProfileScreen(settings: settings, news: session.news, regions: session.regions, platform: platform),
         miniPlayer: QuickiesMiniPlayer(player: session.player),
       ),

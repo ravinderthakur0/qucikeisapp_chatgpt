@@ -7,14 +7,17 @@ import '../../../core/widgets/cached_artwork.dart';
 import '../data/quickies_audio_handler.dart';
 import '../data/spoken_directory.dart';
 import '../domain/spoken_show.dart';
+import '../domain/audio_filter_options.dart';
+import 'audio_filter_menu.dart';
 
 class SpokenScreen extends StatefulWidget {
-  const SpokenScreen({required this.briefings, required this.directory, required this.player, required this.favoriteList, super.key});
+  const SpokenScreen({required this.briefings, required this.directory, required this.player, required this.favoriteList, required this.filters, super.key});
 
   final bool briefings;
   final SpokenDirectory directory;
   final QuickiesAudioHandler player;
   final Widget favoriteList;
+  final AudioFilterOptions filters;
 
   @override
   State<SpokenScreen> createState() => _SpokenScreenState();
@@ -110,14 +113,21 @@ class _SpokenScreenState extends State<SpokenScreen> {
             ],
           ),
         ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: <Widget>[
-            _filter(_language, <String, String>{'':'Language','en':'English','fr':'French','hi':'Hindi','es':'Spanish'},
-              (String value) { _language = value; _schedule(); }),
-            _filter(_country, <String, String>{'':'Country','CA':'Canada','US':'United States','IN':'India','GB':'United Kingdom'},
-              (String value) { _country = value; _schedule(); }),
-          ],
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Row(children: <Widget>[
+            AudioFilterMenu(
+              title: 'Language', selected: _language, groups: widget.filters.languages,
+              shortcuts: const <AudioChoice>[AudioChoice('en', 'English'), AudioChoice('fr', 'French')],
+              onChanged: (String value) { setState(() => _language = value); _schedule(); },
+            ),
+            const SizedBox(width: 8),
+            AudioFilterMenu(
+              title: 'Country', selected: _country, groups: widget.filters.countries,
+              onChanged: (String value) { setState(() => _country = value); _schedule(); },
+            ),
+          ]),
         ),
         if (_loading) const LinearProgressIndicator(minHeight: 2),
         Expanded(
@@ -147,14 +157,6 @@ class _SpokenScreenState extends State<SpokenScreen> {
       ],
     );
   }
-
-  Widget _filter(String selected, Map<String, String> options, ValueChanged<String> change) =>
-      DropdownButton<String>(
-        value: selected,
-        items: options.entries.map((MapEntry<String, String> option) =>
-          DropdownMenuItem<String>(value: option.key, child: Text(option.value))).toList(),
-        onChanged: (String? value) { if (value != null) change(value); },
-      );
 
   Future<void> _episodes(SpokenShow show) => openPodcastEpisodes(context, show, widget.directory, widget.player);
 
