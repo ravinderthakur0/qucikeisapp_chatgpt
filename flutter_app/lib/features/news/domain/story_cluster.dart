@@ -75,7 +75,9 @@ bool _nearMatch(NewsArticle a, NewsArticle b, Set<String> tokens) {
   final int overlap = tokens.intersection(other).length;
   if (overlap < 5) return false;
   if (overlap / tokens.union(other).length < .70 ||
-      overlap / (tokens.length < other.length ? tokens.length : other.length) < .76) return false;
+      overlap / (tokens.length < other.length ? tokens.length : other.length) < .76) {
+    return false;
+  }
   final Set<String> different = <String>{...tokens.difference(other), ...other.difference(tokens)};
   return different.intersection(_developments).isEmpty &&
       _tokens(a.summary.split(' ').take(18).join(' '))

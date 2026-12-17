@@ -6,7 +6,9 @@ Uri? _publisher(Uri original) {
   if (parseWebUri(original.toString()) == null || original.hasPort || !original.host.contains('.')) return null;
   final String suffix = original.host.split('.').last;
   if (!RegExp(r'^[a-z]{2,}$', caseSensitive: false).hasMatch(suffix) ||
-      <String>{'local', 'internal', 'localhost'}.contains(suffix.toLowerCase())) return null;
+      <String>{'local', 'internal', 'localhost'}.contains(suffix.toLowerCase())) {
+    return null;
+  }
   const Set<String> sensitive = <String>{
     'token', 'access_token', 'auth', 'authorization', 'signature', 'key',
     'api_key', 'api-key', 'password', 'session', 'sessionid',
@@ -14,7 +16,9 @@ Uri? _publisher(Uri original) {
   if (original.queryParameters.keys.any((String name) {
     final String key = name.toLowerCase();
     return sensitive.contains(key) || key.startsWith('x-amz-') || key.startsWith('x-goog-');
-  })) return null;
+  })) {
+    return null;
+  }
   final Uri canonical = canonicalArticleUri(original);
   return canonical.toString().length <= 1600 ? canonical : null;
 }
@@ -32,7 +36,9 @@ Uri? shareArticleUri(NewsArticle article) {
 NewsArticle? readArticleUri(Uri link) {
   if (link.scheme != 'https' || link.host != quickiesHost || link.userInfo.isNotEmpty ||
       link.hasPort || link.toString().length > 6000 || link.pathSegments.length != 2 ||
-      link.pathSegments.first != 'article') return null;
+      link.pathSegments.first != 'article') {
+    return null;
+  }
   final Uri? original = parseWebUri(link.queryParameters['url']);
   final Uri? publisher = original != null ? _publisher(original) : null;
   final String id = link.pathSegments.last;

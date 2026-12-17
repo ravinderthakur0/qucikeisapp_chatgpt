@@ -85,3 +85,5 @@ The generated `android/` and `ios/` trees come from Flutter 3.50.3 and use the s
 - `lib/features/news/domain/article_links.dart` validates and constructs the existing article-link contract without adding backend writes.
 - `lib/features/news/presentation/news_screen.dart` adds category and story swiping, per-category pager state, pull-independent refresh responses, saved/share/narration/actions, coverage and research/Daily slots.
 - `lib/features/news/presentation/story_reading_card.dart` implements the reading card, 41% image region, compact action seam and footer. Gesture handoff between a long summary and the pager, ad anchors, edge refresh, report delivery and screenshot parity still require focused work and testing.
+
+Checkpoint for Phases 2–5: the Phase 3 analyzer and SQLite/widget tests passed on Linux. The Phase 4–5 analyzer found only multiline-style findings, corrected in the following checkpoint. `test/rss_reader_test.dart` verifies RSS dates, images, related coverage and article-share identity.
