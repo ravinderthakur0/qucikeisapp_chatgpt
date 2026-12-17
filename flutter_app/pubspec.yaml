@@ -9,6 +9,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  audio_service: ^0.18.19
+  audio_session: ^0.2.4
+  just_audio: ^0.10.6
   crypto: ^3.0.6
   html: ^0.15.6
   http: ^1.5.0
@@ -27,6 +30,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/news/
+    - assets/audio/
   fonts:
     - family: Plus Jakarta Sans
       fonts:

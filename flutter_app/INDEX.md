@@ -87,3 +87,9 @@ The generated `android/` and `ios/` trees come from Flutter 3.50.3 and use the s
 - `lib/features/news/presentation/story_reading_card.dart` implements the reading card, 41% image region, compact action seam and footer. Gesture handoff between a long summary and the pager, ad anchors, edge refresh, report delivery and screenshot parity still require focused work and testing.
 
 Checkpoint for Phases 2–5: the Phase 3 analyzer and SQLite/widget tests passed on Linux. The Phase 4–5 analyzer found only multiline-style findings, corrected in the following checkpoint. `test/rss_reader_test.dart` verifies RSS dates, images, related coverage and article-share identity.
+
+### Phase 6 — radio and shared audio engine
+
+- `assets/audio/curated-radio.json` carries the verified Android curated streams. `lib/features/audio/domain/radio_station.dart` owns station data, filters and stable merge keys. `data/radio_directory.dart` combines curated/Radio Browser/Online Radios/Icecast/Radio Paradise with a bounded provider cache and local favorites/manual items.
+- `lib/features/audio/data/quickies_audio_handler.dart` connects audio_service and just_audio for one queue, stream fallback, native-session metadata, progress, speed and sleep timer. Native manifests and two-target verification follow in Phase 10–11.
+- `lib/features/audio/presentation/radio_screen.dart` adds radio search, playback entry, favorites, recently played and manual station actions. The nearest device behavior checks and full locale/filter option parity remain open.

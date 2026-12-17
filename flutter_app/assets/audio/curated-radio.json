@@ -1,0 +1,122 @@
+[
+  {
+    "id": "curated_cbc_halifax",
+    "title": "CBC Radio One Halifax",
+    "streams": [
+      "https://cbcradiolive.akamaized.net/hls/live/2040987/ES_R1AHF/master.m3u8"
+    ],
+    "live": true,
+    "city": "Halifax",
+    "state": "Nova Scotia",
+    "genre": "News",
+    "language": "English",
+    "site": "https://www.cbc.ca/listen/live/radio1/halifax",
+    "country": "CA",
+    "publisher": "CBC Radio One Halifax"
+  },
+  {
+    "id": "curated_ckul",
+    "title": "96.5 The Breeze · CKUL-FM",
+    "streams": [
+      "https://newcap.leanstream.co/CKULFM"
+    ],
+    "live": true,
+    "city": "Halifax",
+    "state": "Nova Scotia",
+    "genre": "Music",
+    "language": "English",
+    "site": "https://965thebreeze.com/",
+    "country": "CA",
+    "publisher": "96.5 The Breeze · CKUL-FM"
+  },
+  {
+    "id": "curated_cioo",
+    "title": "MOVE 100.1 Halifax · CIOO-FM",
+    "streams": [
+      "https://playerservices.streamtheworld.com/api/livestream-redirect/CIOOFMAAC_SC"
+    ],
+    "live": true,
+    "city": "Halifax",
+    "state": "Nova Scotia",
+    "genre": "Music",
+    "language": "English",
+    "site": "https://www.iheartradio.ca/move/halifax",
+    "country": "CA",
+    "publisher": "MOVE 100.1 Halifax · CIOO-FM"
+  },
+  {
+    "id": "curated_cfrq",
+    "title": "Q104 Halifax · CFRQ-FM",
+    "streams": [
+      "https://newcap.leanstream.co/CFRQFM"
+    ],
+    "live": true,
+    "city": "Halifax",
+    "state": "Nova Scotia",
+    "genre": "Music",
+    "language": "English",
+    "site": "https://www.q104.ca/",
+    "country": "CA",
+    "publisher": "Q104 Halifax · CFRQ-FM"
+  },
+  {
+    "id": "curated_ckyr",
+    "title": "RED FM Calgary 106.7 · CKYR-FM",
+    "streams": [
+      "https://ice10.securenetsystems.net/CKYR"
+    ],
+    "live": true,
+    "city": "Calgary",
+    "state": "Alberta",
+    "genre": "Music",
+    "language": "Punjabi",
+    "site": "https://redfm.ca/",
+    "country": "CA",
+    "publisher": "RED FM Calgary 106.7 · CKYR-FM"
+  },
+  {
+    "id": "curated_cirv",
+    "title": "RED FM Toronto 88.9 · CIRV-FM",
+    "streams": [
+      "https://ice9.securenetsystems.net/CIRVFM"
+    ],
+    "live": true,
+    "city": "Toronto",
+    "state": "Ontario",
+    "genre": "Music",
+    "language": "Punjabi",
+    "site": "https://redfm.ca/",
+    "country": "CA",
+    "publisher": "RED FM Toronto 88.9 · CIRV-FM"
+  },
+  {
+    "id": "curated_ckye",
+    "title": "RED FM Vancouver 93.1 · CKYE-FM",
+    "streams": [
+      "https://ice24.securenetsystems.net/CKYE"
+    ],
+    "live": true,
+    "city": "Surrey",
+    "state": "British Columbia",
+    "genre": "Music",
+    "language": "Punjabi",
+    "site": "https://redfm.ca/",
+    "country": "CA",
+    "publisher": "RED FM Vancouver 93.1 · CKYE-FM"
+  },
+  {
+    "id": "curated_abc_rn",
+    "title": "ABC Radio National",
+    "streams": [
+      "https://abc.streamguys1.com/live/rnnsw/icecast.audio"
+    ],
+    "live": true,
+    "city": "Sydney",
+    "state": "New South Wales",
+    "genre": "Talk",
+    "language": "English",
+    "site": "https://www.abc.net.au/radionational/",
+    "country": "AU",
+    "publisher": "ABC Radio National"
+  }
+]
