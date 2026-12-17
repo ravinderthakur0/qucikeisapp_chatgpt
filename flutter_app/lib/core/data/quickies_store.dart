@@ -1,0 +1,119 @@
+import 'dart:convert';
+
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
+
+class StoredDocument {
+  const StoredDocument(this.id, this.payload, this.updatedAt);
+
+  final String id;
+  final Map<String, Object?> payload;
+  final DateTime updatedAt;
+}
+
+abstract final class Buckets {
+  static const String articles = 'articles';
+  static const String bookmarks = 'bookmarks';
+  static const String stations = 'station-favorites';
+  static const String manualStations = 'manual-stations';
+  static const String recentStations = 'recent-stations';
+  static const String showFavorites = 'show-favorites';
+  static const String playbackPositions = 'playback-positions';
+  static const String preferences = 'preferences';
+  static const String weather = 'weather';
+  static const String providerCache = 'provider-cache';
+  static const String importMarkers = 'import-markers';
+}
+
+abstract interface class DocumentStore {
+  Future<List<StoredDocument>> read(String bucket, {int? limit});
+  Future<StoredDocument?> get(String bucket, String id);
+  Future<void> put(String bucket, StoredDocument document);
+  Future<void> putMany(String bucket, Iterable<StoredDocument> documents);
+  Future<void> delete(String bucket, String id);
+  Future<void> prune(String bucket, {required int maxEntries, required DateTime before});
+}
+
+class QuickiesStore implements DocumentStore {
+  QuickiesStore._(this.database);
+
+  final Database database;
+
+  static Future<QuickiesStore> open({DatabaseFactory? factory, String? filename}) async {
+    final DatabaseFactory backend = factory ?? databaseFactory;
+    final String path = filename ?? p.join(await backend.getDatabasesPath(), 'quickies_flutter.db');
+    final Database database = await backend.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 1,
+        onCreate: (Database db, int version) async {
+          await db.execute('''
+            CREATE TABLE documents (
+              bucket TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL,
+              updated_at INTEGER NOT NULL, PRIMARY KEY(bucket, id)
+            )
+          ''');
+          await db.execute('CREATE INDEX documents_by_time ON documents(bucket, updated_at DESC)');
+        },
+      ),
+    );
+    return QuickiesStore._(database);
+  }
+
+  @override
+  Future<List<StoredDocument>> read(String bucket, {int? limit}) async {
+    final List<Map<String, Object?>> rows = await database.query(
+      'documents', where: 'bucket = ?', whereArgs: <Object?>[bucket],
+      orderBy: 'updated_at DESC, id', limit: limit,
+    );
+    return rows.map(_decode).toList(growable: false);
+  }
+
+  @override
+  Future<StoredDocument?> get(String bucket, String id) async {
+    final List<Map<String, Object?>> rows = await database.query(
+      'documents', where: 'bucket = ? AND id = ?', whereArgs: <Object?>[bucket, id], limit: 1,
+    );
+    return rows.isEmpty ? null : _decode(rows.single);
+  }
+
+  @override
+  Future<void> put(String bucket, StoredDocument document) => putMany(bucket, <StoredDocument>[document]);
+
+  @override
+  Future<void> putMany(String bucket, Iterable<StoredDocument> documents) async {
+    final Batch batch = database.batch();
+    for (final StoredDocument document in documents) {
+      batch.insert('documents', <String, Object?>{
+        'bucket': bucket, 'id': document.id, 'payload': jsonEncode(document.payload),
+        'updated_at': document.updatedAt.millisecondsSinceEpoch,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+    await batch.commit(noResult: true);
+  }
+
+  @override
+  Future<void> delete(String bucket, String id) async {
+    await database.delete('documents', where: 'bucket = ? AND id = ?', whereArgs: <Object?>[bucket, id]);
+  }
+
+  @override
+  Future<void> prune(String bucket, {required int maxEntries, required DateTime before}) async {
+    await database.transaction((Transaction txn) async {
+      await txn.delete('documents', where: 'bucket = ? AND updated_at < ?',
+        whereArgs: <Object?>[bucket, before.millisecondsSinceEpoch]);
+      await txn.rawDelete('''
+        DELETE FROM documents WHERE bucket = ? AND id IN (
+          SELECT id FROM documents WHERE bucket = ?
+          ORDER BY updated_at DESC, id LIMIT -1 OFFSET ?
+        )
+      ''', <Object?>[bucket, bucket, maxEntries]);
+    });
+  }
+
+  static StoredDocument _decode(Map<String, Object?> row) => StoredDocument(
+    row['id']! as String,
+    (jsonDecode(row['payload']! as String) as Map<String, Object?>),
+    DateTime.fromMillisecondsSinceEpoch(row['updated_at']! as int, isUtc: true),
+  );
+}

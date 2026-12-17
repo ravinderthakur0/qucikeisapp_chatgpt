@@ -62,3 +62,13 @@ Compare old and new on the same devices and data. Capture the reader/daily/audio
 | `test/navigation_test.dart` | Feed entry and Audio/Profile routing smoke test |
 
 Platform projects are generated using the pinned Flutter SDK. The shell takes injected screens while each slice is brought over. At this stage the shell has no network or playback behavior.
+
+### Phase 3 — data contracts and storage
+
+- `lib/core/models/news_article.dart` and `catalogue.dart` define article, news source and playback records and URL/ID helpers. The native canonical fixture audit is still pending.
+- `lib/core/state/load_state.dart` models loading/data/failure with a previous value for stale-while-refresh.
+- `lib/core/data/bounded_http.dart` owns HTTP timeouts and response limits. `quickies_store.dart` owns the new SQLite database, a versioned document table, transactional writes, and cache-only pruning.
+- `lib/core/platform/platform_services.dart` defines the allowed foreground location, open/share/copy, narration and legacy import calls. Device implementations are planned in Phase 10.
+- `test/store_test.dart` checks cache isolation, replace and canonical IDs. The Flutter database is separate from Room and UserDefaults pending the read-only compatibility import.
+
+The generated `android/` and `ios/` trees come from Flutter 3.50.3 and use the separate migration application identity. The first Phase 2 analyzer run flagged the SDK's deprecation of its Material entry point. The checkpoint now uses the Flutter team's standalone Material package and retains the same widgets. A full platform build remains pending.
