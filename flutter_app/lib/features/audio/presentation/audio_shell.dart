@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/quickies_audio_handler.dart';
 import '../data/radio_directory.dart';
 import '../data/spoken_directory.dart';
+import 'audio_favorites.dart';
 import 'radio_screen.dart';
 import 'spoken_screen.dart';
 
@@ -24,13 +25,15 @@ class QuickiesAudioScreen extends StatelessWidget {
           Tab(icon: Icon(Icons.podcasts), text: 'Podcasts'),
         ]),
         Expanded(child: TabBarView(children: <Widget>[
-          RadioScreen(directory: radio, player: player),
-          SpokenScreen(briefings: true, directory: spoken, player: player),
-          SpokenScreen(briefings: false, directory: spoken, player: player),
+          RadioScreen(directory: radio, player: player, favoriteList: _favorites()),
+          SpokenScreen(briefings: true, directory: spoken, player: player, favoriteList: _favorites()),
+          SpokenScreen(briefings: false, directory: spoken, player: player, favoriteList: _favorites()),
         ])),
       ],
     ),
   );
+
+  Widget _favorites() => AudioFavorites(radio: radio, spoken: spoken, player: player);
 }
 
 class QuickiesMiniPlayer extends StatelessWidget {

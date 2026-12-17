@@ -8,11 +8,12 @@ import '../data/spoken_directory.dart';
 import '../domain/spoken_show.dart';
 
 class SpokenScreen extends StatefulWidget {
-  const SpokenScreen({required this.briefings, required this.directory, required this.player, super.key});
+  const SpokenScreen({required this.briefings, required this.directory, required this.player, required this.favoriteList, super.key});
 
   final bool briefings;
   final SpokenDirectory directory;
   final QuickiesAudioHandler player;
+  final Widget favoriteList;
 
   @override
   State<SpokenScreen> createState() => _SpokenScreenState();
@@ -116,7 +117,7 @@ class _SpokenScreenState extends State<SpokenScreen> {
         ),
         if (_loading) const LinearProgressIndicator(minHeight: 2),
         Expanded(
-          child: filtered.isEmpty && !_loading
+          child: _favoritesOnly ? widget.favoriteList : filtered.isEmpty && !_loading
               ? const Center(child: Text('No matching shows'))
               : ListView(
                   children: <Widget>[
@@ -151,12 +152,11 @@ class _SpokenScreenState extends State<SpokenScreen> {
         onChanged: (String? value) { if (value != null) change(value); },
       );
 
-  Future<void> _episodes(SpokenShow show) => Navigator.of(context).push<void>(
-    MaterialPageRoute<void>(builder: (_) => _EpisodeScreen(show: show, directory: widget.directory, player: widget.player)),
-  );
+  Future<void> _episodes(SpokenShow show) => openPodcastEpisodes(context, show, widget.directory, widget.player);
 
   Future<void> _latest(List<SpokenShow> shows) async {
-    final List<SpokenShow> selected = _favorites.where((SpokenShow show) => shows.contains(show)).toList();
+    final Set<String> ids = shows.map((SpokenShow show) => show.id).toSet();
+    final List<SpokenShow> selected = _favorites.where((SpokenShow show) => ids.contains(show.id)).toList();
     final List<AudioItem> tracks = await widget.directory.latest(selected.isEmpty ? shows : selected);
     if (!mounted) return;
     if (tracks.isEmpty) {
@@ -166,6 +166,12 @@ class _SpokenScreenState extends State<SpokenScreen> {
     }
   }
 }
+
+Future<void> openPodcastEpisodes(
+  BuildContext context, SpokenShow show, SpokenDirectory directory, QuickiesAudioHandler player,
+) => Navigator.of(context).push<void>(
+  MaterialPageRoute<void>(builder: (_) => _EpisodeScreen(show: show, directory: directory, player: player)),
+);
 
 class _EpisodeScreen extends StatefulWidget {
   const _EpisodeScreen({required this.show, required this.directory, required this.player});

@@ -130,3 +130,7 @@ Audio checkpoint: the Flutter 3.50 analyzer identified a nullable cursor entry a
 - `.github/workflows/flutter-migration.yml` verifies the pinned SDK with static analysis and tests on Linux and builds separate Android and iOS verification artifacts. These use migration app identities and are never sent to an app store.
 
 The Phase 10 check found a geocoding API change and a reader lint. The Android legacy importer now also checks saved podcast and briefing feeds and tolerates malformed optional radio lists.
+
+### Phase 12 — parity fixes
+
+- `lib/features/audio/presentation/audio_favorites.dart` is the same in-tab favorites list opened from Radio, News Briefs and Podcasts. It reads each existing favorite bucket, plays radio or the latest bulletin, and routes podcasts to the existing episode screen.

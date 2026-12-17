@@ -11,10 +11,11 @@ import '../data/radio_directory.dart';
 import '../domain/radio_station.dart';
 
 class RadioScreen extends StatefulWidget {
-  const RadioScreen({required this.directory, required this.player, super.key});
+  const RadioScreen({required this.directory, required this.player, required this.favoriteList, super.key});
 
   final RadioDirectory directory;
   final QuickiesAudioHandler player;
+  final Widget favoriteList;
 
   @override
   State<RadioScreen> createState() => _RadioScreenState();
@@ -81,7 +82,7 @@ class _RadioScreenState extends State<RadioScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final List<RadioStation> stations = _favorites ? _saved.where(_filter.matches).toList() : _stations;
+    final List<RadioStation> stations = _stations;
     return Column(
       children: <Widget>[
         Padding(
@@ -100,7 +101,10 @@ class _RadioScreenState extends State<RadioScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: Row(children: <Widget>[
             FilterChip(label: const Icon(Icons.favorite_border, semanticLabel: 'Favorites'),
-              selected: _favorites, onSelected: (bool value) => setState(() => _favorites = value)),
+              selected: _favorites, onSelected: (bool value) {
+                setState(() => _favorites = value);
+                if (!value) unawaited(_readLocal());
+              }),
             for (final String value in <String>['', 'News', 'Music', 'Talk'])
               Padding(
                 padding: const EdgeInsets.only(left: 6),
@@ -128,8 +132,8 @@ class _RadioScreenState extends State<RadioScreen> {
         ),
         if (_loading) const LinearProgressIndicator(minHeight: 2),
         Expanded(
-          child: stations.isEmpty && !_loading
-              ? Center(child: Text(_favorites ? 'No saved stations yet' : 'No matching stations'))
+          child: _favorites ? widget.favoriteList : stations.isEmpty && !_loading
+              ? const Center(child: Text('No matching stations'))
               : ListView(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   children: <Widget>[
