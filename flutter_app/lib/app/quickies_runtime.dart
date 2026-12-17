@@ -163,7 +163,10 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingOb
     if (session != null) {
       session.news.dispose();
       session.settings.dispose();
-      unawaited(session.player.close().whenComplete(session.store.database.close));
+      unawaited(session.player.close().whenComplete(() async {
+        await session.news.ranking.flush();
+        await session.store.database.close();
+      }));
     }
     super.dispose();
   }

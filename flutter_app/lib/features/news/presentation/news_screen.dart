@@ -8,6 +8,7 @@ import '../../../core/platform/platform_services.dart';
 import '../../../core/theme/quickies_theme.dart';
 import '../ads/demo_feed_ad.dart';
 import '../domain/article_links.dart';
+import '../domain/reader_ranking.dart';
 import '../domain/story_cluster.dart';
 import 'news_controller.dart';
 import 'story_reading_card.dart';
@@ -159,10 +160,17 @@ class _NewsScreenState extends State<NewsScreen> {
         scrollDirection: Axis.vertical,
         controller: page,
         itemCount: stories.length + introCount + (insertAd ? 1 : 0),
-        onPageChanged: (int story) => setState(() {
-          _positions[category] = story;
-          if (myFeed && !insertAd && story >= adSlot - 1) _adSlotClosed = true;
-        }),
+        onPageChanged: (int slot) {
+          setState(() {
+            _positions[category] = slot;
+            if (myFeed && !insertAd && slot >= adSlot - 1) _adSlotClosed = true;
+          });
+          if (insertAd && slot == adSlot) return;
+          final int index = slot - introCount - (insertAd && slot > adSlot ? 1 : 0);
+          if (index >= 0 && index < stories.length) {
+            unawaited(widget.controller.ranking.record(stories[index].lead, ReaderSignal.view));
+          }
+        },
         findChildIndexCallback: (Key key) {
           if (key == const ValueKey<String>('daily')) return intro ? 0 : null;
           if (key == _adKey) return insertAd ? adSlot : null;
@@ -191,10 +199,16 @@ class _NewsScreenState extends State<NewsScreen> {
             story: story,
             saved: widget.controller.saved.any((NewsArticle item) => item.id == article.id),
             onBookmark: () => unawaited(widget.controller.toggleBookmark(article)),
-            onOriginal: () => _attempt(() => widget.platform.openLink(article.url)),
-            onShare: () => _attempt(() => widget.platform.share(
-              <String>[article.headline, article.publisher, (shareArticleUri(article) ?? article.url).toString()].join('\n'),
-            )),
+            onOriginal: () => _attempt(() async {
+              await widget.platform.openLink(article.url);
+              await widget.controller.ranking.record(article, ReaderSignal.original);
+            }),
+            onShare: () => _attempt(() async {
+              await widget.platform.share(
+                <String>[article.headline, article.publisher, (shareArticleUri(article) ?? article.url).toString()].join('\n'),
+              );
+              await widget.controller.ranking.record(article, ReaderSignal.share);
+            }),
             onNarrate: () => _attempt(() async {
               await widget.beforeNarration?.call();
               await widget.platform.readAloud('${article.headline}. ${article.summary}');
@@ -215,6 +229,7 @@ class _NewsScreenState extends State<NewsScreen> {
         _attempt(() => widget.platform.openLink(story.lead.url));
       case StoryAction.hide:
         widget.controller.hide(story.lead);
+        unawaited(widget.controller.ranking.record(story.lead, ReaderSignal.hide));
         widget.onHide?.call(story.lead);
       case StoryAction.coverage:
         showModalBottomSheet<void>(
