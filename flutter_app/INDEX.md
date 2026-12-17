@@ -95,3 +95,10 @@ Checkpoint for Phases 2–5: the Phase 3 analyzer and SQLite/widget tests passed
 - `lib/features/audio/presentation/radio_screen.dart` adds radio search, playback entry, favorites, recently played and manual station actions. The nearest device behavior checks and full locale/filter option parity remain open.
 
 The reader fixture caught Dart's HTTP-date exception on numeric time-zone offsets. The decoder now accepts that exception and explicitly applies the publisher offset.
+
+### Phase 7 — podcasts and news briefings
+
+- `assets/audio/catalogue-v1.json` and `popular-podcasts.json` preserve bundled show/feed IDs and the curated ranking hints.
+- `lib/features/audio/domain/spoken_show.dart`, `data/spoken_directory.dart` implement show identity, bundled/Apple search, episode RSS, cache and saved shows. `presentation/spoken_screen.dart` adds browsing and the latest news queue.
+- `lib/features/audio/presentation/audio_shell.dart` composes all three audio sections and attaches the shared mini-player, playback position/rate, queue reorder and sleep controls.
+- Still open: server-configured audio overrides and exact search/episode/briefing parity, especially played-briefing suppression, unified audio favorites, IETF feed pagination and locale defaults.

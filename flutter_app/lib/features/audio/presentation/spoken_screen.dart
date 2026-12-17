@@ -1,0 +1,216 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/models/catalogue.dart';
+import '../data/quickies_audio_handler.dart';
+import '../data/spoken_directory.dart';
+import '../domain/spoken_show.dart';
+
+class SpokenScreen extends StatefulWidget {
+  const SpokenScreen({required this.briefings, required this.directory, required this.player, super.key});
+
+  final bool briefings;
+  final SpokenDirectory directory;
+  final QuickiesAudioHandler player;
+
+  @override
+  State<SpokenScreen> createState() => _SpokenScreenState();
+}
+
+class _SpokenScreenState extends State<SpokenScreen> {
+  Timer? _debounce;
+  String _query = '';
+  String _category = '';
+  String _country = '';
+  String _language = '';
+  bool _favoritesOnly = false;
+  bool _loading = true;
+  List<SpokenShow> _shows = <SpokenShow>[];
+  List<SpokenShow> _favorites = <SpokenShow>[];
+  int _revision = 0;
+  int _limit = 30;
+
+  @override
+  void initState() {
+    super.initState();
+    _schedule();
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  void _schedule() {
+    final int revision = ++_revision;
+    _debounce?.cancel();
+    _limit = 30;
+    _debounce = Timer(const Duration(milliseconds: 300), () => unawaited(_load(revision)));
+  }
+
+  Future<void> _load(int revision) async {
+    if (mounted) setState(() => _loading = true);
+    try {
+      final List<SpokenShow> favorites = await widget.directory.favorites();
+      final List<SpokenShow> found = await widget.directory.search(
+        _query, briefings: widget.briefings, country: _country, language: _language,
+      );
+      if (!mounted || _revision != revision) return;
+      setState(() { _shows = found; _favorites = favorites; });
+    } finally {
+      if (mounted && _revision == revision) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final List<SpokenShow> filtered = (_favoritesOnly ? _favorites : _shows)
+        .where((SpokenShow show) => show.briefing == widget.briefings &&
+          (_category.isEmpty || show.category.toLowerCase().contains(_category.toLowerCase()))).toList();
+    return Column(
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: TextField(
+            maxLines: 1,
+            onChanged: (String value) { _query = value; _schedule(); },
+            decoration: InputDecoration(
+              hintText: widget.briefings ? 'Search news briefings' : 'Search podcasts, topics or hosts',
+              border: const OutlineInputBorder(), prefixIcon: const Icon(Icons.search),
+            ),
+          ),
+        ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Row(
+            children: <Widget>[
+              FilterChip(
+                label: const Icon(Icons.favorite_border, semanticLabel: 'Favorites'),
+                selected: _favoritesOnly,
+                onSelected: (bool value) => setState(() => _favoritesOnly = value),
+              ),
+              if (widget.briefings)
+                TextButton(onPressed: () => _latest(filtered), child: const Text('Play latest news'))
+              else
+                for (final String label in <String>['', 'News', 'Comedy', 'Culture', 'Business', 'Sports',
+                  'Education', 'Technology', 'True Crime', 'Health'])
+                  Padding(
+                    padding: const EdgeInsets.only(left: 7),
+                    child: FilterChip(label: Text(label.isEmpty ? 'All' : label),
+                      selected: _category == label, onSelected: (_) => setState(() => _category = label)),
+                  ),
+            ],
+          ),
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: <Widget>[
+            _filter(_language, <String, String>{'':'Language','en':'English','fr':'French','hi':'Hindi','es':'Spanish'},
+              (String value) { _language = value; _schedule(); }),
+            _filter(_country, <String, String>{'':'Country','CA':'Canada','US':'United States','IN':'India','GB':'United Kingdom'},
+              (String value) { _country = value; _schedule(); }),
+          ],
+        ),
+        if (_loading) const LinearProgressIndicator(minHeight: 2),
+        Expanded(
+          child: filtered.isEmpty && !_loading
+              ? const Center(child: Text('No matching shows'))
+              : ListView(
+                  children: <Widget>[
+                    for (final SpokenShow show in filtered.take(_limit)) ListTile(
+                      leading: _artwork(show.artwork),
+                      title: Text(show.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      subtitle: Text(show.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      trailing: IconButton(
+                        tooltip: 'Toggle favorite',
+                        icon: Icon(_favorites.any((SpokenShow item) => item.id == show.id) ? Icons.favorite : Icons.favorite_border),
+                        onPressed: () async {
+                          await widget.directory.toggleFavorite(show);
+                          await _load(_revision);
+                        },
+                      ),
+                      onTap: () => widget.briefings ? _latest(<SpokenShow>[show]) : _episodes(show),
+                    ),
+                    if (filtered.length > _limit)
+                      TextButton(onPressed: () => setState(() => _limit += 30), child: const Text('More shows')),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _filter(String selected, Map<String, String> options, ValueChanged<String> change) =>
+      DropdownButton<String>(
+        value: selected,
+        items: options.entries.map((MapEntry<String, String> option) =>
+          DropdownMenuItem<String>(value: option.key, child: Text(option.value))).toList(),
+        onChanged: (String? value) { if (value != null) change(value); },
+      );
+
+  Future<void> _episodes(SpokenShow show) => Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(builder: (_) => _EpisodeScreen(show: show, directory: widget.directory, player: widget.player)),
+  );
+
+  Future<void> _latest(List<SpokenShow> shows) async {
+    final List<SpokenShow> selected = _favorites.where((SpokenShow show) => shows.contains(show)).toList();
+    final List<AudioItem> tracks = await widget.directory.latest(selected.isEmpty ? shows : selected);
+    if (!mounted) return;
+    if (tracks.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No recent briefings available')));
+    } else {
+      await widget.player.open(tracks);
+    }
+  }
+}
+
+class _EpisodeScreen extends StatefulWidget {
+  const _EpisodeScreen({required this.show, required this.directory, required this.player});
+
+  final SpokenShow show;
+  final SpokenDirectory directory;
+  final QuickiesAudioHandler player;
+
+  @override
+  State<_EpisodeScreen> createState() => _EpisodeScreenState();
+}
+
+class _EpisodeScreenState extends State<_EpisodeScreen> {
+  late final Future<List<SpokenEpisode>> _episodes = widget.directory.episodes(widget.show);
+  int _limit = 30;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(widget.show.title)),
+    body: FutureBuilder<List<SpokenEpisode>>(
+      future: _episodes,
+      builder: (BuildContext context, AsyncSnapshot<List<SpokenEpisode>> state) {
+        if (state.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+        final List<SpokenEpisode> episodes = state.data ?? <SpokenEpisode>[];
+        if (episodes.isEmpty) return const Center(child: Text('Episodes are unavailable'));
+        final List<AudioItem> queue = episodes.map((SpokenEpisode e) => e.item).toList();
+        return ListView(
+          children: <Widget>[
+            for (final (int index, SpokenEpisode episode) in episodes.take(_limit).indexed)
+              ListTile(
+                leading: const Icon(Icons.play_circle_outline), title: Text(episode.item.title),
+                subtitle: Text(episode.summary, maxLines: 2, overflow: TextOverflow.ellipsis),
+                onTap: () => widget.player.open(queue, index: index),
+              ),
+            if (episodes.length > _limit)
+              TextButton(onPressed: () => setState(() => _limit += 30), child: const Text('More episodes')),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+Widget _artwork(Uri? url) => SizedBox.square(
+  dimension: 44,
+  child: url == null ? const Icon(Icons.podcasts) : Image.network(url.toString(),
+    errorBuilder: (_, _, _) => const Icon(Icons.podcasts)),
+);
