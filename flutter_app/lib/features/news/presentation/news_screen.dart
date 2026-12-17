@@ -28,6 +28,7 @@ class NewsScreen extends StatefulWidget {
     this.researchButton,
     this.categories = CatalogueCategories.baseline,
     this.onHide,
+    this.beforeNarration,
     super.key,
   });
 
@@ -39,6 +40,7 @@ class NewsScreen extends StatefulWidget {
   final ResearchButtonBuilder? researchButton;
   final List<String> categories;
   final ValueChanged<NewsArticle>? onHide;
+  final Future<void> Function()? beforeNarration;
 
   @override
   State<NewsScreen> createState() => _NewsScreenState();
@@ -194,7 +196,10 @@ class _NewsScreenState extends State<NewsScreen> {
             onShare: () => _attempt(() => widget.platform.share(
               <String>[article.headline, article.publisher, (shareArticleUri(article) ?? article.url).toString()].join('\n'),
             )),
-            onNarrate: () => _attempt(() => widget.platform.readAloud('${article.headline}. ${article.summary}')),
+            onNarrate: () => _attempt(() async {
+              await widget.beforeNarration?.call();
+              await widget.platform.readAloud('${article.headline}. ${article.summary}');
+            }),
             onAction: (StoryAction action) => _action(action, story),
             researchButton: widget.researchButton?.call(
               context, story, _activeCategory == index && (_positions[category] ?? 0) == slot,

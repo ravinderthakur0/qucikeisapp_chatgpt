@@ -26,7 +26,7 @@ class AudioSnapshot {
 }
 
 class QuickiesAudioHandler extends BaseAudioHandler {
-  QuickiesAudioHandler(this.store) {
+  QuickiesAudioHandler(this.store, {this.beforePlay}) {
     _events = _player.playerStateStream.listen((PlayerState state) {
       _broadcast();
       if (state.processingState == ProcessingState.completed && _current?.live == false) {
@@ -47,6 +47,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   }
 
   final DocumentStore store;
+  final Future<void> Function()? beforePlay;
   final AudioPlayer _player = AudioPlayer();
   final ValueNotifier<AudioSnapshot> snapshot = ValueNotifier<AudioSnapshot>(const AudioSnapshot());
   late final StreamSubscription<PlayerState> _events;
@@ -59,6 +60,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   int _stream = 0;
   int _generation = 0;
   bool _loading = false;
+  bool _canAutoPlay = false;
   bool _complete = false;
   String? _error;
   Timer? _sleep;
@@ -67,11 +69,11 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   AudioItem? get _current => _items.isEmpty ? null : _items[_index];
   List<AudioItem> get items => List<AudioItem>.unmodifiable(_items);
 
-  static Future<QuickiesAudioHandler> start(DocumentStore store) async {
+  static Future<QuickiesAudioHandler> start(DocumentStore store, {Future<void> Function()? beforePlay}) async {
     final AudioSession session = await AudioSession.instance;
     await session.configure(const AudioSessionConfiguration.music());
     final QuickiesAudioHandler handler = await AudioService.init<QuickiesAudioHandler>(
-      builder: () => QuickiesAudioHandler(store),
+      builder: () => QuickiesAudioHandler(store, beforePlay: beforePlay),
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'online.quickies.migration.audio',
         androidNotificationChannelName: 'Quickies audio',
@@ -84,8 +86,11 @@ class QuickiesAudioHandler extends BaseAudioHandler {
 
   Future<void> open(List<AudioItem> items, {int index = 0}) async {
     if (items.isEmpty || index < 0 || index >= items.length) return;
+    final int intent = ++_generation;
+    _canAutoPlay = true;
     final AudioItem? prior = _current;
     if (prior != null && !prior.live) await _savePosition(prior, _player.position);
+    if (intent != _generation) return;
     _items = List<AudioItem>.of(items);
     _index = index;
     queue.add(_items.map(_metadata).toList());
@@ -121,6 +126,9 @@ class QuickiesAudioHandler extends BaseAudioHandler {
         _loading = false;
         _stream = i;
         _broadcast();
+        if (!_canAutoPlay) return;
+        await _preparePlayback();
+        if (generation != _generation || !_canAutoPlay) return;
         unawaited(_player.play().onError<Object>((Object error, StackTrace stack) async {
           if (generation == _generation && !_loading) await _recover();
         }));
@@ -138,7 +146,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
 
   Future<void> _recover() async {
     final AudioItem? item = _current;
-    if (item == null || _loading) return;
+    if (item == null || _loading || !_canAutoPlay) return;
     if (_stream + 1 < item.streams.length) {
       await _load(item, from: _stream + 1);
     } else if (!item.live && _index + 1 < _items.length) {
@@ -150,11 +158,12 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   }
 
   Future<void> _finish() async {
-    if (_complete || _loading) return;
+    if (_complete || _loading || !_canAutoPlay) return;
+    final int intent = _generation;
     _complete = true;
     final AudioItem? item = _current;
     if (item != null) await store.delete(Buckets.playbackPositions, item.id);
-    if (_index + 1 < _items.length) {
+    if (intent == _generation && _canAutoPlay && _index + 1 < _items.length) {
       _index++;
       await _openCurrent();
     }
@@ -210,7 +219,10 @@ class QuickiesAudioHandler extends BaseAudioHandler {
 
   @override
   Future<void> play() async {
-    if (_current == null || _loading) return;
+    if (_current == null) return;
+    _canAutoPlay = true;
+    if (_loading) return;
+    final int intent = _generation;
     if (_error != null) {
       await _openCurrent();
       return;
@@ -219,11 +231,23 @@ class QuickiesAudioHandler extends BaseAudioHandler {
       _complete = false;
       await _player.seek(Duration.zero);
     }
-    unawaited(_player.play());
+    await _preparePlayback();
+    if (intent == _generation && _canAutoPlay) {
+      unawaited(_player.play().onError<Object>((_, _) => _recover()));
+    }
+  }
+
+  Future<void> _preparePlayback() async {
+    try {
+      await beforePlay?.call();
+    } on Exception {
+      // Narration can be unavailable independently of media playback.
+    }
   }
 
   @override
   Future<void> pause() async {
+    _canAutoPlay = false;
     await _player.pause();
     final AudioItem? item = _current;
     if (item != null) await _savePosition(item, _player.position);
@@ -243,8 +267,11 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   @override
   Future<void> skipToQueueItem(int index) async {
     if (index < 0 || index >= _items.length) return;
+    final int intent = ++_generation;
+    _canAutoPlay = true;
     final AudioItem? item = _current;
     if (item != null) await _savePosition(item, _player.position);
+    if (intent != _generation) return;
     _index = index;
     await _openCurrent();
   }
@@ -271,15 +298,18 @@ class QuickiesAudioHandler extends BaseAudioHandler {
 
   @override
   Future<void> stop() async {
-    _generation++;
+    final int intent = ++_generation;
+    _canAutoPlay = false;
     _sleep?.cancel();
     _loading = false;
     final AudioItem? item = _current;
     if (item != null) await _savePosition(item, _player.position);
+    if (intent != _generation) return;
     _items = <AudioItem>[];
     _index = 0;
     _error = null;
     await _player.stop();
+    if (intent != _generation) return;
     queue.add(<MediaItem>[]);
     mediaItem.add(null);
     _broadcast();

@@ -119,7 +119,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingOb
     news.regionLabel = settings.regionLabel;
     news.hidden = settings.hiddenArticles.toSet();
     await news.load();
-    final QuickiesAudioHandler player = await QuickiesAudioHandler.start(store);
+    final QuickiesAudioHandler player = await QuickiesAudioHandler.start(store, beforePlay: _platform.stopReading);
     final QuickiesSession session = QuickiesSession(
       store, settings, news, player, RadioDirectory(network, store, rootBundle),
       SpokenDirectory(network, store, rootBundle), DailyRepository(network, store, rootBundle),
@@ -218,6 +218,7 @@ class _Reader extends StatelessWidget {
           controller: session.news,
           platform: platform,
           readingDark: settings.darkReading,
+          beforeNarration: session.player.pause,
           categories: settings.categories,
           onChooseRegion: () => showRegionPicker(context, session.regions, settings, session.news, platform),
           onHide: (article) => unawaited(settings.hideArticle(article.id)),
