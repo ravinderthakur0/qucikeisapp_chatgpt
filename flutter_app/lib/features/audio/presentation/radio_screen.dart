@@ -68,7 +68,9 @@ class _RadioScreenState extends State<RadioScreen> {
     setState(() => _loading = true);
     final int page = append ? _page + 1 : 0;
     try {
-      final StationPage result = await widget.directory.search(_filter, page);
+      final StationPage result = await widget.directory.search(_filter, page, onBundled: (List<RadioStation> items) {
+        if (mounted && generation == _generation) setState(() => _stations = items);
+      });
       if (!mounted || generation != _generation) return;
       setState(() {
         _stations = append ? deduplicateStations(<RadioStation>[..._stations, ...result.stations]) : result.stations;

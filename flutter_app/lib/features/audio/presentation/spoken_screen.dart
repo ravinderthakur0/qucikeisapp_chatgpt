@@ -57,6 +57,9 @@ class _SpokenScreenState extends State<SpokenScreen> {
       final List<SpokenShow> favorites = await widget.directory.favorites();
       final List<SpokenShow> found = await widget.directory.search(
         _query, briefings: widget.briefings, country: _country, language: _language,
+        onBundled: (List<SpokenShow> local) {
+          if (mounted && _revision == revision) setState(() { _shows = local; _favorites = favorites; });
+        },
       );
       if (!mounted || _revision != revision) return;
       setState(() { _shows = found; _favorites = favorites; });

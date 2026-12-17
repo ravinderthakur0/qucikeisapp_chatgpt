@@ -28,7 +28,7 @@ class RadioDirectory {
   static const int _pageSize = 40;
   final Map<String, String> _icecastCursors = <String, String>{};
 
-  Future<StationPage> search(RadioFilter filter, int page) async {
+  Future<StationPage> search(RadioFilter filter, int page, {void Function(List<RadioStation>)? onBundled}) async {
     final Object? bundled = jsonDecode(await assets.loadString('assets/audio/curated-radio.json'));
     final List<RadioStation> first = <RadioStation>[
       ..._rows(bundled).map(RadioStation.fromJson),
@@ -39,6 +39,7 @@ class RadioDirectory {
           streams: <Uri>[Uri.https('stream.radioparadise.com', '/$mix.m3u')], live: true,
         ), country: 'US', genre: 'Music', language: 'English'),
     ];
+    if (page == 0) onBundled?.call(deduplicateStations(first.where(filter.matches).toList()));
     final Map<String, Object?> providers = await published.providers();
     final int offset = page * _pageSize;
     final List<StationPage> others = await Future.wait(<Future<StationPage>>[

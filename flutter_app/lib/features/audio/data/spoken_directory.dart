@@ -53,7 +53,7 @@ class SpokenDirectory {
     return result;
   }
 
-  Future<List<SpokenShow>> search(String text, {required bool briefings, String country = '', String language = ''}) async {
+  Future<List<SpokenShow>> search(String text, {required bool briefings, String country = '', String language = '', void Function(List<SpokenShow>)? onBundled}) async {
     final List<SpokenShow> bundled = await catalogue();
     List<SpokenShow> matching(Iterable<SpokenShow> shows) => shows.where((SpokenShow show) =>
       show.briefing == briefings &&
@@ -61,6 +61,10 @@ class SpokenDirectory {
       (language.isEmpty || show.language.split('-').first.toLowerCase() == language.toLowerCase()) &&
       _matchesShow(show, text)
     ).toList();
+    if (onBundled != null) {
+      final Set<String> knownBlocks = published.blocked(await published.cachedProviders());
+      onBundled(matching(bundled.where((SpokenShow show) => !published.isBlocked(show, knownBlocks))));
+    }
     final Future<Map<String, Object?>> settings = published.providers();
     final List<SpokenShow> configured = await published.sources();
     final Map<String, Object?> providers = await settings;

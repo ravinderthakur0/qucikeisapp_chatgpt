@@ -27,6 +27,9 @@ class PublishedAudio {
     return fields;
   });
 
+  Future<Map<String, Object?>> cachedProviders() async =>
+      (await store.get(Buckets.providerCache, 'published-audio:providers'))?.payload ?? <String, Object?>{};
+
   Future<List<SpokenShow>> sources() async {
     final Map<String, Object?> body = await _cached('sources', _fetchSources);
     final Object? rows = body['sources'];
@@ -88,7 +91,9 @@ class PublishedAudio {
   bool isBlocked(SpokenShow show, Set<String> blocked) => blocked.contains(articleId(show.feed));
 
   Future<Map<String, Object?>> _cached(String id, Future<Map<String, Object?>> Function() fetch) =>
-      _pending.putIfAbsent(id, () => _read(id, fetch).whenComplete(() => _pending.remove(id)));
+      _pending.putIfAbsent(id, () => _read(id, fetch).whenComplete(() {
+        _pending.remove(id);
+      }));
 
   Future<Map<String, Object?>> _read(String id, Future<Map<String, Object?>> Function() fetch) async {
     final String key = 'published-audio:$id';
