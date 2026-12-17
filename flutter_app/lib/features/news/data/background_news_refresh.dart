@@ -1,0 +1,53 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import 'package:workmanager/workmanager.dart';
+
+import '../../../core/data/bounded_http.dart';
+import '../../../core/data/quickies_store.dart';
+import '../../settings/data/reader_settings.dart';
+import 'news_repository.dart';
+import 'news_sources.dart';
+
+const String _refreshJob = 'quickies-news-refresh';
+
+Future<void> scheduleBackgroundNewsRefresh() async {
+  if (defaultTargetPlatform != TargetPlatform.android) return;
+  try {
+    await Workmanager().initialize(quickiesBackgroundNews);
+    await Workmanager().registerPeriodicTask(
+      _refreshJob,
+      _refreshJob,
+      frequency: const Duration(hours: 1),
+      existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+      constraints: Constraints(networkType: NetworkType.connected, requiresBatteryNotLow: true),
+    );
+  } on Exception catch (error) {
+    debugPrint('Quickies background refresh: ${error.runtimeType}');
+  }
+}
+
+@pragma('vm:entry-point')
+void quickiesBackgroundNews() {
+  Workmanager().executeTask((String task, Map<String, dynamic>? _) async {
+    if (task != _refreshJob) return true;
+    final http.Client client = http.Client();
+    QuickiesStore? store;
+    ReaderSettings? settings;
+    try {
+      store = await QuickiesStore.open();
+      settings = ReaderSettings(store);
+      await settings.load();
+      final BoundedHttp http = BoundedHttp(client);
+      final NewsRepository repository = NewsRepository(store, http, NewsSources(http, rootBundle, store));
+      final RefreshReport result = await repository.refresh(<String>[?settings.region, ...settings.additionalRegions]);
+      return result.failures == 0 || result.completed > result.failures;
+    } on Exception {
+      return false;
+    } finally {
+      settings?.dispose();
+      client.close();
+      await store?.database.close();
+    }
+  });
+}

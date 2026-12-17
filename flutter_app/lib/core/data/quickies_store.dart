@@ -26,6 +26,7 @@ abstract final class Buckets {
   static const String readerInterests = 'reader-interests';
   static const String reports = 'article-reports';
   static const String importMarkers = 'import-markers';
+  static const String backgroundWork = 'background-work';
 }
 
 abstract interface class DocumentStore {
@@ -35,6 +36,8 @@ abstract interface class DocumentStore {
   Future<void> putMany(String bucket, Iterable<StoredDocument> documents);
   Future<void> delete(String bucket, String id);
   Future<void> prune(String bucket, {required int maxEntries, required DateTime before});
+  Future<bool> beginWork(String name, String owner, Duration expiresAfter);
+  Future<void> finishWork(String name, String owner);
 }
 
 class QuickiesStore implements DocumentStore {
@@ -61,6 +64,29 @@ class QuickiesStore implements DocumentStore {
       ),
     );
     return QuickiesStore._(database);
+  }
+
+  @override
+  Future<bool> beginWork(String name, String owner, Duration expiresAfter) => database.transaction(
+    (Transaction transaction) async {
+      final DateTime now = DateTime.now();
+      await transaction.delete(
+        'documents', where: 'bucket = ? AND id = ? AND updated_at < ?',
+        whereArgs: <Object?>[Buckets.backgroundWork, name, now.subtract(expiresAfter).millisecondsSinceEpoch],
+      );
+      final int row = await transaction.insert('documents', <String, Object?>{
+        'bucket': Buckets.backgroundWork, 'id': name, 'payload': owner, 'updated_at': now.millisecondsSinceEpoch,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      return row != 0;
+    },
+  );
+
+  @override
+  Future<void> finishWork(String name, String owner) async {
+    await database.delete(
+      'documents', where: 'bucket = ? AND id = ? AND payload = ?',
+      whereArgs: <Object?>[Buckets.backgroundWork, name, owner],
+    );
   }
 
   @override

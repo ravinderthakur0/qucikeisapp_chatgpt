@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import '../../../core/data/bounded_http.dart';
@@ -37,6 +38,23 @@ class NewsRepository {
   Future<RefreshReport> refresh(
     Iterable<String> regions, {
     bool force = false,
+    void Function(int completed, int total)? onProgress,
+  }) async {
+    const String work = 'rss-refresh';
+    final String owner = '${DateTime.now().microsecondsSinceEpoch}-${math.Random.secure().nextInt(1 << 31)}';
+    if (!await store.beginWork(work, owner, const Duration(minutes: 20))) {
+      return const RefreshReport(0, 0, 0);
+    }
+    try {
+      return await _refresh(regions, force: force, onProgress: onProgress);
+    } finally {
+      await store.finishWork(work, owner);
+    }
+  }
+
+  Future<RefreshReport> _refresh(
+    Iterable<String> regions, {
+    required bool force,
     void Function(int completed, int total)? onProgress,
   }) async {
     final List<NewsSource> entries = await sources.all(regions, force: force);

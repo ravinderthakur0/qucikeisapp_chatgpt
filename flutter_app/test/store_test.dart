@@ -22,6 +22,19 @@ void main() {
     expect((await store.read(Buckets.bookmarks)).single.id, 'a');
   });
 
+  test('a background task cannot overlap or release a foreground refresh', () async {
+    sqfliteFfiInit();
+    final QuickiesStore store = await QuickiesStore.open(factory: databaseFactoryFfi, filename: inMemoryDatabasePath);
+    addTearDown(store.database.close);
+    const Duration timeout = Duration(minutes: 5);
+    expect(await store.beginWork('rss', 'foreground', timeout), isTrue);
+    expect(await store.beginWork('rss', 'background', timeout), isFalse);
+    await store.finishWork('rss', 'background');
+    expect(await store.beginWork('rss', 'background', timeout), isFalse);
+    await store.finishWork('rss', 'foreground');
+    expect(await store.beginWork('rss', 'background', timeout), isTrue);
+  });
+
   test('canonical links retain editorial parameters and discard tracking', () {
     final Uri first = Uri.parse('https://example.com/story?edition=us&utm_medium=share');
     final Uri second = Uri.parse('https://example.com/story?edition=us');
