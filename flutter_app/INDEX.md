@@ -124,3 +124,7 @@ Audio checkpoint: the Flutter 3.50 analyzer identified a nullable cursor entry a
 - `lib/core/platform/mobile_services.dart` uses the Android/iOS foreground location, geocoding, TTS, native share sheet and external URL plugins. The article link contract is validated before displaying a saved or shared article.
 - `lib/core/data/legacy_import.dart` and the platform entry points copy recognized same-sandbox data into SQLite. The native files stay intact, and completed imports record a local marker.
 - `android/app/src/main/AndroidManifest.xml` and `ios/Runner/Info.plist` declare the applicable foreground permission, audio playback and link settings. Verified OS link association and in-place upgrade testing require the original identities and signing environment.
+
+### Phase 11 — build and regression checks
+
+- `.github/workflows/flutter-migration.yml` verifies the pinned SDK with static analysis and tests on Linux and builds separate Android and iOS verification artifacts. These use migration app identities and are never sent to an app store.
