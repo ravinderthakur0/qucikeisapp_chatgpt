@@ -10,6 +10,14 @@ class HttpFailure implements Exception {
   final int status;
 }
 
+class HttpPayload {
+  const HttpPayload(this.bytes, this.headers, this.status);
+
+  final Uint8List bytes;
+  final Map<String, String> headers;
+  final int status;
+}
+
 class BoundedHttp {
   BoundedHttp(this.client, {this.timeout = const Duration(seconds: 12)});
 
@@ -20,6 +28,13 @@ class BoundedHttp {
     Uri url, {
     int limit = 2 * 1024 * 1024,
     Map<String, String> headers = const <String, String>{},
+  }) async => (await get(url, limit: limit, headers: headers)).bytes;
+
+  Future<HttpPayload> get(
+    Uri url, {
+    int limit = 2 * 1024 * 1024,
+    Map<String, String> headers = const <String, String>{},
+    bool prefixOnly = false,
   }) async {
     if (url.host.isEmpty || url.userInfo.isNotEmpty ||
         (url.scheme != 'https' && url.scheme != 'http')) {
@@ -31,27 +46,33 @@ class BoundedHttp {
       ...headers,
     });
     final http.StreamedResponse response = await client.send(request).timeout(timeout);
+    if (response.statusCode == 304) {
+      await response.stream.listen(null).cancel();
+      return HttpPayload(Uint8List(0), response.headers, 304);
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       await response.stream.listen(null).cancel();
       throw HttpFailure(response.statusCode);
     }
-    if ((response.contentLength ?? 0) > limit) {
+    if (!prefixOnly && (response.contentLength ?? 0) > limit) {
       await response.stream.listen(null).cancel();
       throw const FormatException('Response exceeds the download limit');
     }
     final BytesBuilder result = BytesBuilder(copy: false);
     await for (final List<int> chunk in response.stream.timeout(timeout)) {
       if (result.length + chunk.length > limit) {
-        throw const FormatException('Response exceeds the download limit');
+        if (!prefixOnly) throw const FormatException('Response exceeds the download limit');
+        result.add(chunk.take(limit - result.length).toList());
+        break;
       }
       result.add(chunk);
     }
-    return result.takeBytes();
+    return HttpPayload(result.takeBytes(), response.headers, response.statusCode);
   }
 
   Future<String> text(Uri url, {int limit = 2 * 1024 * 1024}) async =>
       utf8.decode(await bytes(url, limit: limit), allowMalformed: true);
 
   Future<Object?> json(Uri url, {int limit = 2 * 1024 * 1024}) async =>
-      jsonDecode(await text(url, limit: limit)) as Object?;
+      jsonDecode(await text(url, limit: limit));
 }

@@ -72,3 +72,10 @@ Platform projects are generated using the pinned Flutter SDK. The shell takes in
 - `test/store_test.dart` checks cache isolation, replace and canonical IDs. The Flutter database is separate from Room and UserDefaults pending the read-only compatibility import.
 
 The generated `android/` and `ios/` trees come from Flutter 3.50.3 and use the separate migration application identity. The first Phase 2 analyzer run flagged the SDK's deprecation of its Material entry point. The checkpoint now uses the Flutter team's standalone Material package and retains the same widgets. A full platform build remains pending.
+
+### Phase 4 — news data
+
+- `assets/news/default-feeds.json` and `regions.json` are snapshots of the reference catalogues.
+- `lib/features/news/data/rss_decoder.dart` decodes RSS/Atom fields, dates and image candidates. `news_sources.dart` combines bundled sources with published Firestore sources. `news_repository.dart` manages bounded refresh, conditional requests, image eligibility, cache and bookmarks.
+- `lib/features/news/domain/story_cluster.dart` groups matching coverage through bounded candidate indexing. `lib/features/news/presentation/news_controller.dart` exposes cached/news state, refresh progress, selection and bookmarks.
+- Per-device background scheduling, exact ranking, priorities, exclusions, Android's private-host DNS filtering and writable cloud profile parity are still open. This slice reads public Firestore configuration and does not deploy anything.
