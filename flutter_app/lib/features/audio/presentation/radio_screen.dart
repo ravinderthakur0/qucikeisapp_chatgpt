@@ -6,6 +6,7 @@ import '../../../core/data/quickies_store.dart';
 import '../../../core/models/catalogue.dart';
 import '../../../core/models/news_article.dart';
 import '../../../core/theme/quickies_theme.dart';
+import '../../../core/widgets/cached_artwork.dart';
 import '../data/quickies_audio_handler.dart';
 import '../data/radio_directory.dart';
 import '../domain/radio_station.dart';
@@ -173,9 +174,10 @@ class _RadioScreenState extends State<RadioScreen> {
           const SizedBox(width: 8),
           SizedBox.square(
             dimension: 40,
-            child: row.item.artwork == null
-                ? const Icon(Icons.radio_outlined)
-                : Image.network(row.item.artwork.toString(), errorBuilder: (_, _, _) => const Icon(Icons.radio_outlined)),
+            child: CachedArtwork(
+              url: row.item.artwork, logo: true, fit: BoxFit.contain,
+              fallback: const Icon(Icons.radio_outlined),
+            ),
           ),
         ],
       ),

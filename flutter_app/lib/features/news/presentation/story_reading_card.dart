@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/models/news_article.dart';
+import '../../../core/widgets/cached_artwork.dart';
 import '../domain/story_cluster.dart';
 
 enum StoryAction { coverage, original, hide, report }
@@ -47,13 +48,10 @@ class StoryReadingCard extends StatelessWidget {
                   children: <Widget>[
                     Positioned.fill(
                       bottom: 16,
-                      child: article.imageUrl == null
-                          ? ColoredBox(color: colors.surfaceContainer)
-                          : Image.network(
-                              article.imageUrl.toString(), fit: BoxFit.cover, gaplessPlayback: true,
-                              errorBuilder: (BuildContext c, Object e, StackTrace? s) =>
-                                  ColoredBox(color: colors.surfaceContainer),
-                            ),
+                      child: CachedArtwork(
+                        url: article.imageUrl,
+                        fallback: ColoredBox(color: colors.surfaceContainer),
+                      ),
                     ),
                     Positioned(
                       top: 8, right: 8,

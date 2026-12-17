@@ -74,10 +74,10 @@ class QuickiesStore implements DocumentStore {
         'documents', where: 'bucket = ? AND id = ? AND updated_at < ?',
         whereArgs: <Object?>[Buckets.backgroundWork, name, now.subtract(expiresAfter).millisecondsSinceEpoch],
       );
-      final int row = await transaction.insert('documents', <String, Object?>{
+      await transaction.insert('documents', <String, Object?>{
         'bucket': Buckets.backgroundWork, 'id': name, 'payload': owner, 'updated_at': now.millisecondsSinceEpoch,
       }, conflictAlgorithm: ConflictAlgorithm.ignore);
-      return row != 0;
+      return Sqflite.firstIntValue(await transaction.rawQuery('SELECT changes()')) == 1;
     },
   );
 

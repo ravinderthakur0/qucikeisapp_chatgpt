@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/models/catalogue.dart';
+import '../../../core/widgets/cached_artwork.dart';
 import '../data/quickies_audio_handler.dart';
 import '../data/spoken_directory.dart';
 import '../domain/spoken_show.dart';
@@ -229,6 +230,5 @@ class _EpisodeScreenState extends State<_EpisodeScreen> {
 
 Widget _artwork(Uri? url) => SizedBox.square(
   dimension: 44,
-  child: url == null ? const Icon(Icons.podcasts) : Image.network(url.toString(),
-    errorBuilder: (_, _, _) => const Icon(Icons.podcasts)),
+  child: CachedArtwork(url: url, logo: true, fallback: const Icon(Icons.podcasts)),
 );

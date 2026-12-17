@@ -10,6 +10,7 @@ import '../core/data/quickies_store.dart';
 import '../core/data/legacy_import.dart';
 import '../core/models/news_article.dart';
 import '../core/platform/mobile_services.dart';
+import '../core/widgets/cached_artwork.dart';
 import '../core/platform/platform_services.dart';
 import '../features/audio/data/published_audio.dart';
 import '../features/audio/data/quickies_audio_handler.dart';
@@ -81,8 +82,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingOb
           padding: const EdgeInsets.all(16),
           children: <Widget>[
             if (article.imageUrl case final Uri image)
-              Image.network(image.toString(), fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const SizedBox.shrink()),
+              CachedArtwork(url: image, fallback: const SizedBox.shrink()),
             Text(article.headline, style: Theme.of(context).textTheme.headlineSmall),
             if (article.summary.isNotEmpty) Text(article.summary),
             ListTile(
