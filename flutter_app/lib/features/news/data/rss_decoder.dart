@@ -81,7 +81,7 @@ class RssDecoder {
     if (value == null || value.trim().isEmpty) return null;
     try {
       return parseWebUri(base.resolve(value.trim()).toString());
-    } on FormatException {
+    } on Exception {
       return null;
     }
   }
@@ -103,14 +103,14 @@ DateTime? feedDate(String raw) {
   if (iso != null) return iso.toUtc();
   try {
     return HttpDate.parse(raw).toUtc();
-  } on FormatException {
+  } on Exception {
     final RegExpMatch? zone = RegExp(r'([+-])(\d{2})(\d{2})$').firstMatch(raw.trim());
     if (zone == null) return null;
     try {
       final DateTime base = HttpDate.parse('${raw.substring(0, zone.start).trim()} GMT');
       final int offset = int.parse(zone.group(2)!) * 60 + int.parse(zone.group(3)!);
       return base.subtract(Duration(minutes: zone.group(1) == '-' ? -offset : offset));
-    } on FormatException {
+    } on Exception {
       return null;
     }
   }
