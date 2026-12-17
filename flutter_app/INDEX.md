@@ -55,7 +55,7 @@ Compare old and new on the same devices and data. Capture the reader/daily/audio
 
 | Path | Responsibility |
 | --- | --- |
-| `pubspec.yaml`, `analysis_options.yaml`, `.gitignore` | Flutter package, pinned SDK workflow, analyzer, generated artifacts policy |
+| `pubspec.yaml`, `pubspec.lock`, `analysis_options.yaml`, `.gitignore` | Flutter package, pinned SDK workflow, analyzer, generated artifacts policy |
 | `lib/main.dart`, `lib/app/quickies_app.dart` | Flutter root and app composition |
 | `lib/app/tab_shell.dart` | Retained tab bodies, bottom chrome and optional audio player slot |
 | `lib/core/theme/quickies_theme.dart`, `lib/core/widgets/glass_surface.dart`, `assets/fonts/` | Shared visual tokens and original font files |
@@ -117,7 +117,7 @@ Audio checkpoint: the Flutter 3.50 analyzer identified a nullable cursor entry a
 - `lib/features/settings/data/reader_settings.dart` persists theme, region, categories, hidden articles, daily switches and research preferences. `presentation/profile_screen.dart` adds profile, category order, preferences, saved articles, attribution and manual/GPS region selection. Additional regions were completed in Phase 12. Advanced personalization remains open.
 - `assets/daily/` copies the dated facts, words, motivation and weather site IDs. `lib/features/daily/data/{daily_repository,daily_calendar}.dart` handles local content, forecasts and baseline holiday rules. `presentation/daily_card.dart` uses the shared glass treatment and audio engine, with publisher index links and direct local-reader routing.
 - `lib/features/news/presentation/report_article_dialog.dart` saves a bounded local report and opens the share sheet. Nothing is submitted to a server.
-- The detailed Canadian/US forecast and holiday implementations, animated weather, exact Daily layout and background news refresh still need parity testing. A build under the migration package ID cannot replace or import the installed production app.
+- Detailed forecast and holiday behavior, animated weather and the exact Daily layout still require parity testing. A build under the migration package ID cannot replace or import the installed production app.
 
 ### Phase 10 — mobile platform bridges
 
@@ -152,7 +152,7 @@ The Phase 10 check found a geocoding API change and a reader lint. The Android l
 - Checkpoint [49965264832](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/actions/runs/49965264832) passed analysis, five focused tests, Android Debug compilation and an unsigned iPhone device build. The latest source is checked independently. Superseded branch runs cancel automatically so only useful build reports accumulate.
 - `test/spoken_search_test.dart` checks the basic podcast relevance order, aliases and adjacent-letter spelling mistakes.
 - The app uses migration package IDs. An in-place update requires the original platform identities and signing, verification against actual user databases and device checks for background and lock-screen playback, deep-link association, location, motion, rendering and ads.
-- Remaining native parity includes OS-scheduled RSS refresh, authenticated account and engagement behavior, remote sponsorship placement, some provider/filter and podcast paging behaviors, and exact weather, Daily and news-card visuals and gestures. The branch is an independently buildable migration, and production cutover is gated on parity verification.
+- Remaining native parity includes authenticated account and engagement behavior, remote sponsorship placement, some provider and podcast paging behavior, and exact weather, Daily and news-card visuals and gestures. Android background refresh is implemented and still requires device verification. The branch is an independently buildable migration, and production cutover is gated on parity verification.
 
 - `lib/features/news/data/background_news_refresh.dart` restores Android's hourly, connectivity- and battery-constrained background refresh. The shared SQLite work guard prevents it from overlapping a refresh in the foreground. iOS continues the native reference's foreground-refresh behavior. Device execution and OS scheduling policy still require testing.
 - `lib/core/widgets/cached_artwork.dart` restores persistent, bounded-by-entry artwork caching for radio, podcasts and news. List logos decode at thumbnail size, while broken artwork uses the existing fallback and suppresses repeated requests for a short window.
