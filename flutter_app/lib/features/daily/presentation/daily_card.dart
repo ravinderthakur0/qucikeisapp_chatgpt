@@ -8,7 +8,6 @@ import '../../../core/theme/quickies_theme.dart';
 import '../../../core/widgets/glass_surface.dart';
 import '../../audio/data/quickies_audio_handler.dart';
 import '../../audio/data/spoken_directory.dart';
-import '../../audio/domain/spoken_show.dart';
 import '../../news/domain/story_cluster.dart';
 import '../../settings/data/reader_settings.dart';
 import '../data/daily_calendar.dart';
@@ -91,16 +90,10 @@ class _DailyCardState extends State<DailyCard> {
     if (_briefingLoading) return;
     setState(() => _briefingLoading = true);
     try {
-      final Locale locale = Localizations.localeOf(context);
+      final Locale locale = View.of(context).platformDispatcher.locale;
       final String? region = widget.settings.region;
       final String country = region == null ? locale.countryCode ?? '' : (region.startsWith('US') ? 'US' : 'CA');
-      final List<SpokenShow> favorite = await widget.briefings.favorites();
-      final List<SpokenShow> directory = await widget.briefings.catalogue();
-      bool matches(SpokenShow show) => show.briefing && show.language.startsWith(locale.languageCode) &&
-          (country.isEmpty || show.country == country);
-      final List<SpokenShow> chosen = favorite.where(matches).toList();
-      final tracks = await widget.briefings.latest(chosen.isEmpty
-          ? directory.where((SpokenShow show) => show.featured && matches(show)).toList() : chosen);
+      final tracks = await widget.briefings.latestForLocale(country: country, language: locale.languageCode);
       if (!mounted) return;
       if (tracks.isEmpty) {
         _message('No recent local-language briefing is available.');

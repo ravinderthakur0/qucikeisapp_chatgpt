@@ -5,7 +5,7 @@ class SpokenShow {
   const SpokenShow({
     required this.feed, required this.title, this.publisher = '', this.language = '',
     this.country = '', this.category = '', this.artwork, this.briefing = false,
-    this.featured = false, this.priority = 50, this.keywords = '',
+    this.featured = false, this.priority = 50, this.keywords = '', this.description = '',
   });
 
   static SpokenShow? fromJson(Map<String, Object?> row, {String keywords = ''}) {
@@ -17,7 +17,8 @@ class SpokenShow {
       language: row['language'] as String? ?? '', country: row['country'] as String? ?? '',
       category: row['category'] as String? ?? '', artwork: parseWebUri(row['artwork']),
       briefing: row['briefing'] == true, featured: row['featured'] == true,
-      priority: row['priority'] as int? ?? 50, keywords: keywords,
+      priority: row['priority'] as int? ?? 50, keywords: keywords.isEmpty ? row['keywords'] as String? ?? '' : keywords,
+      description: row['description'] as String? ?? '',
     );
   }
 
@@ -32,6 +33,7 @@ class SpokenShow {
   final bool featured;
   final int priority;
   final String keywords;
+  final String description;
 
   String get id => '${briefing ? 'brief' : 'podcast'}:${articleId(feed)}';
   String get subtitle => <String>[publisher, category, language, country]
@@ -41,6 +43,7 @@ class SpokenShow {
     'feed': feed.toString(), 'title': title, 'publisher': publisher, 'language': language,
     'country': country, 'category': category, 'artwork': artwork?.toString(),
     'briefing': briefing, 'featured': featured, 'priority': priority,
+    'keywords': keywords, 'description': description,
   };
 }
 

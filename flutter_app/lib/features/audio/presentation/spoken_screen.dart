@@ -97,7 +97,7 @@ class _SpokenScreenState extends State<SpokenScreen> {
                 onSelected: (bool value) => setState(() => _favoritesOnly = value),
               ),
               if (widget.briefings)
-                TextButton(onPressed: () => _latest(filtered), child: const Text('Play latest news'))
+                TextButton(onPressed: _recommended, child: const Text('Play latest news'))
               else
                 for (final String label in <String>['', 'News', 'Comedy', 'Culture', 'Business', 'Sports',
                   'Education', 'Technology', 'True Crime', 'Health'])
@@ -157,10 +157,18 @@ class _SpokenScreenState extends State<SpokenScreen> {
 
   Future<void> _episodes(SpokenShow show) => openPodcastEpisodes(context, show, widget.directory, widget.player);
 
-  Future<void> _latest(List<SpokenShow> shows) async {
-    final Set<String> ids = shows.map((SpokenShow show) => show.id).toSet();
-    final List<SpokenShow> selected = _favorites.where((SpokenShow show) => ids.contains(show.id)).toList();
-    final List<AudioItem> tracks = await widget.directory.latest(selected.isEmpty ? shows : selected);
+  Future<void> _recommended() {
+    final Locale locale = View.of(context).platformDispatcher.locale;
+    return _play(awaiting: widget.directory.latestForLocale(
+      country: _country.isNotEmpty ? _country : locale.countryCode ?? '',
+      language: _language.isNotEmpty ? _language : locale.languageCode,
+    ));
+  }
+
+  Future<void> _latest(List<SpokenShow> shows) => _play(awaiting: widget.directory.latest(shows));
+
+  Future<void> _play({required Future<List<AudioItem>> awaiting}) async {
+    final List<AudioItem> tracks = await awaiting;
     if (!mounted) return;
     if (tracks.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No recent briefings available')));
@@ -168,6 +176,7 @@ class _SpokenScreenState extends State<SpokenScreen> {
       await widget.player.open(tracks);
     }
   }
+
 }
 
 Future<void> openPodcastEpisodes(

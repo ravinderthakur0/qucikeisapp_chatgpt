@@ -9,7 +9,7 @@ import '../../../core/models/catalogue.dart';
 import '../../../core/models/news_article.dart';
 import '../../news/data/news_sources.dart';
 import '../../news/data/rss_decoder.dart';
-import '../domain/radio_station.dart';
+import '../domain/spoken_search.dart';
 import '../domain/spoken_show.dart';
 import 'published_audio.dart';
 
@@ -55,12 +55,23 @@ class SpokenDirectory {
 
   Future<List<SpokenShow>> search(String text, {required bool briefings, String country = '', String language = '', void Function(List<SpokenShow>)? onBundled}) async {
     final List<SpokenShow> bundled = await catalogue();
-    List<SpokenShow> matching(Iterable<SpokenShow> shows) => shows.where((SpokenShow show) =>
-      show.briefing == briefings &&
-      (country.isEmpty || show.country.toUpperCase() == country.toUpperCase()) &&
-      (language.isEmpty || show.language.split('-').first.toLowerCase() == language.toLowerCase()) &&
-      _matchesShow(show, text)
-    ).toList();
+    final SpokenSearch search = SpokenSearch(text);
+    List<SpokenShow> matching(Iterable<SpokenShow> shows) {
+      final List<(SpokenShow, int)> found = <(SpokenShow, int)>[];
+      for (final SpokenShow show in shows) {
+        if (!matchesSpokenFilter(show, briefings: briefings, country: country, language: language)) continue;
+        final int score = search.relevance(show);
+        if (score > 0) found.add((show, score));
+      }
+      found.sort(((SpokenShow, int) a, (SpokenShow, int) b) {
+        final int relevance = b.$2.compareTo(a.$2);
+        if (relevance != 0) return relevance;
+        if (a.$1.featured != b.$1.featured) return a.$1.featured ? -1 : 1;
+        final int priority = a.$1.priority.compareTo(b.$1.priority);
+        return priority != 0 ? priority : a.$1.title.compareTo(b.$1.title);
+      });
+      return found.map(((SpokenShow, int) row) => row.$1).toList();
+    }
     if (onBundled != null) {
       final Set<String> knownBlocks = published.blocked(await published.cachedProviders());
       onBundled(matching(bundled.where((SpokenShow show) => !published.isBlocked(show, knownBlocks))));
@@ -75,18 +86,21 @@ class SpokenDirectory {
     }.values.where((SpokenShow show) => !published.isBlocked(show, blocked)));
     if (briefings || text.trim().length < 2 || providers['apple'] == false) return local;
     final List<SpokenShow> remote = await _apple(text, country.isNotEmpty ? country : 'US');
-    return <String, SpokenShow>{
+    final Map<String, SpokenShow> known = <String, SpokenShow>{
+      for (final SpokenShow show in <SpokenShow>[...bundled, ...configured]) show.id: show,
+    };
+    return matching(<String, SpokenShow>{
+      for (final SpokenShow show in remote) show.id: known[show.id] ?? show,
       for (final SpokenShow show in local) show.id: show,
-      for (final SpokenShow show in matching(remote))
-        if (!published.isBlocked(show, blocked) && !local.any((SpokenShow item) => item.id == show.id)) show.id: show,
-    }.values.toList();
+    }.values.where((SpokenShow show) => !published.isBlocked(show, blocked)));
   }
 
-  bool _matchesShow(SpokenShow show, String text) {
-    final String key = radioSearchKey(text);
-    if (key.isEmpty) return true;
-    final String candidate = radioSearchKey('${show.title} ${show.publisher} ${show.keywords} ${show.category}');
-    return key.split(' ').every(candidate.contains);
+  Future<List<AudioItem>> latestForLocale({required String country, required String language}) async {
+    if (language.isEmpty) return <AudioItem>[];
+    final List<SpokenShow> all = await search('', briefings: true, country: country, language: language);
+    final Map<String, SpokenShow> eligible = <String, SpokenShow>{for (final SpokenShow item in all) item.id: item};
+    final List<SpokenShow> chosen = (await favorites()).where((SpokenShow item) => eligible.containsKey(item.id)).toList();
+    return latest(chosen.isNotEmpty ? chosen : all.where((SpokenShow item) => item.featured).toList());
   }
 
   Future<List<SpokenShow>> _apple(String text, String country) async {
@@ -215,3 +229,7 @@ class SpokenDirectory {
     return Duration(seconds: seconds);
   }
 }
+
+bool matchesSpokenFilter(SpokenShow show, {required bool briefings, String country = '', String language = ''}) =>
+    show.briefing == briefings && (country.isEmpty || show.country.toUpperCase() == country.toUpperCase()) &&
+    (language.isEmpty || show.language.split('-').first.toLowerCase() == language.split('-').first.toLowerCase());
