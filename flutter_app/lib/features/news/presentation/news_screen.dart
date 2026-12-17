@@ -6,6 +6,7 @@ import '../../../core/models/catalogue.dart';
 import '../../../core/models/news_article.dart';
 import '../../../core/platform/platform_services.dart';
 import '../../../core/theme/quickies_theme.dart';
+import '../ads/demo_feed_ad.dart';
 import '../domain/article_links.dart';
 import '../domain/story_cluster.dart';
 import 'news_controller.dart';
@@ -48,6 +49,17 @@ class _NewsScreenState extends State<NewsScreen> {
   final Map<String, PageController> _pages = <String, PageController>{};
   final Map<String, int> _positions = <String, int>{};
   int _activeCategory = 0;
+  final DemoFeedAd _ad = DemoFeedAd();
+  bool _adSlotClosed = false;
+  static const Key _adKey = ValueKey<String>('loaded-demo-ad');
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_ad.preload());
+    });
+  }
 
   @override
   void didUpdateWidget(NewsScreen oldWidget) {
@@ -62,6 +74,7 @@ class _NewsScreenState extends State<NewsScreen> {
 
   @override
   void dispose() {
+    _ad.dispose();
     _categories.dispose();
     for (final PageController pager in _pages.values) {
       pager.dispose();
@@ -71,7 +84,7 @@ class _NewsScreenState extends State<NewsScreen> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.controller,
+    listenable: Listenable.merge(<Listenable>[widget.controller, _ad]),
     builder: (BuildContext context, Widget? child) => Column(
       children: <Widget>[
         SizedBox(
@@ -115,7 +128,12 @@ class _NewsScreenState extends State<NewsScreen> {
 
   Widget _feed(BuildContext context, String category, int index) {
     final List<StoryCluster> stories = widget.controller.section(category);
-    final bool intro = category == 'My Feed' && widget.dailyIntro != null;
+    final bool myFeed = category == 'My Feed';
+    final bool intro = myFeed && widget.dailyIntro != null;
+    final int introCount = intro ? 1 : 0;
+    final int adSlot = DemoFeedAd.articleInterval + introCount;
+    final bool insertAd = myFeed && !_adSlotClosed && _ad.ready &&
+        stories.length > DemoFeedAd.articleInterval;
     if (stories.isEmpty && !intro) {
       final String status = widget.controller.refreshing
           ? 'Refreshing news…' : 'No articles in this category yet.';
@@ -139,12 +157,17 @@ class _NewsScreenState extends State<NewsScreen> {
         key: PageStorageKey<String>('reader:$category'),
         scrollDirection: Axis.vertical,
         controller: page,
-        itemCount: stories.length + (intro ? 1 : 0),
-        onPageChanged: (int story) => setState(() => _positions[category] = story),
+        itemCount: stories.length + introCount + (insertAd ? 1 : 0),
+        onPageChanged: (int story) => setState(() {
+          _positions[category] = story;
+          if (myFeed && !insertAd && story >= adSlot - 1) _adSlotClosed = true;
+        }),
         findChildIndexCallback: (Key key) {
           if (key == const ValueKey<String>('daily')) return intro ? 0 : null;
+          if (key == _adKey) return insertAd ? adSlot : null;
           final int found = stories.indexWhere((StoryCluster story) => ValueKey<String>(story.id) == key);
-          return found < 0 ? null : found + (intro ? 1 : 0);
+          if (found < 0) return null;
+          return found + introCount + (insertAd && found >= DemoFeedAd.articleInterval ? 1 : 0);
         },
         itemBuilder: (BuildContext context, int slot) {
           if (intro && slot == 0) {
@@ -157,7 +180,10 @@ class _NewsScreenState extends State<NewsScreen> {
               }, _openLocal),
             );
           }
-          final StoryCluster story = stories[slot - (intro ? 1 : 0)];
+          if (insertAd && slot == adSlot) {
+            return KeyedSubtree(key: _adKey, child: _ad.buildAd());
+          }
+          final StoryCluster story = stories[slot - introCount - (insertAd && slot > adSlot ? 1 : 0)];
           final NewsArticle article = story.lead;
           return StoryReadingCard(
             key: ValueKey<String>(story.id),

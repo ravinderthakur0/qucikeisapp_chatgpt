@@ -134,3 +134,4 @@ The Phase 10 check found a geocoding API change and a reader lint. The Android l
 ### Phase 12 — parity fixes
 
 - `lib/features/audio/presentation/audio_favorites.dart` is the same in-tab favorites list opened from Radio, News Briefs and Podcasts. It reads each existing favorite bucket, plays radio or the latest bulletin, and routes podcasts to the existing episode screen.
+- `lib/features/news/ads/demo_feed_ad.dart` has an opt-in Google native test placement (`--dart-define=QUICKIES_DEMO_ADS=true`). It uses UMP and only inserts the first candidate slot if ready before the reader reaches it. Full feed cadence, creative presentation and on-device verification remain open.
