@@ -11,13 +11,15 @@ import '../../news/data/news_sources.dart';
 import '../../news/data/rss_decoder.dart';
 import '../domain/radio_station.dart';
 import '../domain/spoken_show.dart';
+import 'published_audio.dart';
 
 class SpokenDirectory {
-  SpokenDirectory(this.http, this.store, this.assets);
+  SpokenDirectory(this.http, this.store, this.assets, this.published);
 
   final BoundedHttp http;
   final DocumentStore store;
   final AssetBundle assets;
+  final PublishedAudio published;
   Future<List<SpokenShow>>? _catalogue;
   DateTime? _lastAppleRequest;
   DateTime? _appleBackoff;
@@ -59,12 +61,20 @@ class SpokenDirectory {
       (language.isEmpty || show.language.split('-').first.toLowerCase() == language.toLowerCase()) &&
       _matchesShow(show, text)
     ).toList();
-    final List<SpokenShow> local = matching(bundled);
-    if (briefings || text.trim().length < 2) return local;
+    final Future<Map<String, Object?>> settings = published.providers();
+    final List<SpokenShow> configured = await published.sources();
+    final Map<String, Object?> providers = await settings;
+    final Set<String> blocked = published.blocked(providers);
+    final List<SpokenShow> local = matching(<String, SpokenShow>{
+      for (final SpokenShow show in bundled) show.id: show,
+      for (final SpokenShow show in configured) show.id: show,
+    }.values.where((SpokenShow show) => !published.isBlocked(show, blocked)));
+    if (briefings || text.trim().length < 2 || providers['apple'] == false) return local;
     final List<SpokenShow> remote = await _apple(text, country.isNotEmpty ? country : 'US');
     return <String, SpokenShow>{
-      for (final SpokenShow show in matching(remote)) show.id: show,
       for (final SpokenShow show in local) show.id: show,
+      for (final SpokenShow show in matching(remote))
+        if (!published.isBlocked(show, blocked) && !local.any((SpokenShow item) => item.id == show.id)) show.id: show,
     }.values.toList();
   }
 
@@ -150,8 +160,9 @@ class SpokenDirectory {
     final DateTime cutoff = DateTime.now().subtract(const Duration(hours: 72));
     final List<AudioItem> result = <AudioItem>[];
     final Set<Uri> seen = <Uri>{};
+    final Set<String> blocked = published.blocked(await published.providers());
     for (final SpokenShow show in sources.take(8)) {
-      if (!show.briefing) continue;
+      if (!show.briefing || published.isBlocked(show, blocked)) continue;
       try {
         final List<SpokenEpisode> items = await episodes(show);
         final SpokenEpisode? latest = items.where((SpokenEpisode item) => item.published?.isAfter(cutoff) == true).firstOrNull;

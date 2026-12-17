@@ -17,7 +17,7 @@ class NewsSources {
 
   static const String firestoreRoot =
       'https://firestore.googleapis.com/v1/projects/quickiesnewsapp/databases/'
-      'ai-studio-android-quickies-bfc94563-431e-4789-b1a4-e04417eac82a/documents/public_config';
+      'ai-studio-android-quickies-bfc94563-431e-4789-b1a4-e04417eac82a/documents';
 
   Future<List<NewsSource>> all(Iterable<String> regions, {bool force = false}) async {
     final List<NewsSource> bundled = await (_bundledFeeds ??= _bundled());
@@ -58,7 +58,7 @@ class NewsSources {
     Object? entries = cached?.payload['sources'];
     if (force || cached == null || now.difference(cached.updatedAt) >= const Duration(minutes: 15)) {
       try {
-        final Object? body = await http.json(Uri.parse('$firestoreRoot/$key'), limit: 1024 * 1024);
+        final Object? body = await http.json(Uri.parse('$firestoreRoot/public_config/$key'), limit: 1024 * 1024);
         final Object? fresh = firestoreFields(asMap(body)['fields'])['sources'];
         if (fresh is List<Object?> && fresh.length <= 400 && fresh.every((Object? row) => row is Map<String, Object?>)) {
           entries = fresh;

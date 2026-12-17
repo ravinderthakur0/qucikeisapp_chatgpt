@@ -11,6 +11,7 @@ import '../core/data/legacy_import.dart';
 import '../core/models/news_article.dart';
 import '../core/platform/mobile_services.dart';
 import '../core/platform/platform_services.dart';
+import '../features/audio/data/published_audio.dart';
 import '../features/audio/data/quickies_audio_handler.dart';
 import '../features/audio/data/radio_directory.dart';
 import '../features/audio/data/spoken_directory.dart';
@@ -123,9 +124,10 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingOb
     news.hidden = settings.hiddenArticles.toSet();
     await news.load();
     final QuickiesAudioHandler player = await QuickiesAudioHandler.start(store, beforePlay: _platform.stopReading);
+    final PublishedAudio audioConfig = PublishedAudio(network, store);
     final QuickiesSession session = QuickiesSession(
-      store, settings, news, player, RadioDirectory(network, store, rootBundle),
-      SpokenDirectory(network, store, rootBundle), DailyRepository(network, store, rootBundle),
+      store, settings, news, player, RadioDirectory(network, store, rootBundle, audioConfig),
+      SpokenDirectory(network, store, rootBundle, audioConfig), DailyRepository(network, store, rootBundle),
       await ResearchInstructions.load(rootBundle), regions,
     );
     _loaded = session;

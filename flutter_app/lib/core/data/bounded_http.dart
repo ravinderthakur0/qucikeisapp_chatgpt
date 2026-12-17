@@ -35,16 +35,21 @@ class BoundedHttp {
     int limit = 2 * 1024 * 1024,
     Map<String, String> headers = const <String, String>{},
     bool prefixOnly = false,
+    Map<String, Object?>? jsonQuery,
   }) async {
     if (url.host.isEmpty || url.userInfo.isNotEmpty ||
         (url.scheme != 'https' && url.scheme != 'http')) {
       throw const FormatException('Only HTTP or HTTPS URLs are supported');
     }
-    final http.Request request = http.Request('GET', url);
+    final http.Request request = http.Request(jsonQuery == null ? 'GET' : 'POST', url);
     request.headers.addAll(<String, String>{
       'User-Agent': 'Quickies/2.1 (+https://quickies.online)',
       ...headers,
     });
+    if (jsonQuery != null) {
+      request.headers['Content-Type'] = 'application/json';
+      request.body = jsonEncode(jsonQuery);
+    }
     final http.StreamedResponse response = await client.send(request).timeout(timeout);
     if (response.statusCode == 304) {
       await response.stream.listen(null).cancel();

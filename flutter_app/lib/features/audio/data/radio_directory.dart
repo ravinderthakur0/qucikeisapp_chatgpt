@@ -9,6 +9,7 @@ import '../../../core/models/catalogue.dart';
 import '../../../core/models/news_article.dart';
 import '../../news/data/news_sources.dart';
 import '../domain/radio_station.dart';
+import 'published_audio.dart';
 
 class StationPage {
   const StationPage(this.stations, {this.hasMore = false});
@@ -18,11 +19,12 @@ class StationPage {
 }
 
 class RadioDirectory {
-  RadioDirectory(this.http, this.store, this.assets);
+  RadioDirectory(this.http, this.store, this.assets, this.published);
 
   final BoundedHttp http;
   final DocumentStore store;
   final AssetBundle assets;
+  final PublishedAudio published;
   static const int _pageSize = 40;
   final Map<String, String> _icecastCursors = <String, String>{};
 
@@ -37,11 +39,13 @@ class RadioDirectory {
           streams: <Uri>[Uri.https('stream.radioparadise.com', '/$mix.m3u')], live: true,
         ), country: 'US', genre: 'Music', language: 'English'),
     ];
+    final Map<String, Object?> providers = await published.providers();
     final int offset = page * _pageSize;
     final List<StationPage> others = await Future.wait(<Future<StationPage>>[
-      _safe(() => _browser(filter, offset)),
-      _safe(() => _online(filter, offset)),
-      if (filter.query.isNotEmpty || filter.category.isNotEmpty) _safe(() => _icecast(filter, page)),
+      if (providers['radioBrowser'] != false) _safe(() => _browser(filter, offset)),
+      if (providers['onlineRadios'] != false) _safe(() => _online(filter, offset)),
+      if (providers['icecast'] != false && (filter.query.isNotEmpty || filter.category.isNotEmpty))
+        _safe(() => _icecast(filter, page)),
     ]);
     return StationPage(
       deduplicateStations(<RadioStation>[
