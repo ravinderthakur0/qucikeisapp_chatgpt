@@ -27,7 +27,7 @@ class ProfileScreen extends StatelessWidget {
         ListTile(leading: const Icon(Icons.bookmark_outline), title: const Text('Saved Articles'),
           subtitle: Text('${news.saved.length} saved'), onTap: () => _bookmarks(context)),
         ListTile(leading: const Icon(Icons.settings_outlined), title: const Text('Preferences'),
-          onTap: () => Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => _preferences(context)))),
+          onTap: () => Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => _preferences()))),
         ListTile(
           leading: const Icon(Icons.refresh),
           title: Text(news.refreshing ? 'Refreshing feeds…' : 'Refresh feeds'),

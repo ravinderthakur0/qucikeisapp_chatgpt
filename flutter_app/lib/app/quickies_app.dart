@@ -9,6 +9,7 @@ class QuickiesApp extends StatelessWidget {
     this.news = const MigrationScreen(label: 'My Feed'),
     this.profile = const MigrationScreen(label: 'Profile'),
     this.miniPlayer,
+    this.navigatorKey,
     this.theme = ThemeMode.dark,
     super.key,
   });
@@ -17,11 +18,13 @@ class QuickiesApp extends StatelessWidget {
   final Widget news;
   final Widget profile;
   final Widget? miniPlayer;
+  final GlobalKey<NavigatorState>? navigatorKey;
   final ThemeMode theme;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Quickies',
+    navigatorKey: navigatorKey,
     debugShowCheckedModeBanner: false,
     theme: quickiesTheme(Brightness.light),
     darkTheme: quickiesTheme(Brightness.dark),

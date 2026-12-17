@@ -1,11 +1,15 @@
 import 'dart:async';
 
+import 'package:app_links/app_links.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/data/bounded_http.dart';
 import '../core/data/quickies_store.dart';
+import '../core/data/legacy_import.dart';
+import '../core/models/news_article.dart';
+import '../core/platform/mobile_services.dart';
 import '../core/platform/platform_services.dart';
 import '../features/audio/data/quickies_audio_handler.dart';
 import '../features/audio/data/radio_directory.dart';
@@ -15,6 +19,7 @@ import '../features/daily/data/daily_repository.dart';
 import '../features/daily/presentation/daily_card.dart';
 import '../features/news/data/news_repository.dart';
 import '../features/news/data/news_sources.dart';
+import '../features/news/domain/article_links.dart';
 import '../features/news/presentation/news_controller.dart';
 import '../features/news/presentation/news_screen.dart';
 import '../features/research/data/research_prompt.dart';
@@ -32,7 +37,12 @@ class QuickiesRuntime extends StatefulWidget {
 
 class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingObserver {
   final http.Client _client = http.Client();
+  final AppLinks _links = AppLinks();
+  final GlobalKey<NavigatorState> _navigator = GlobalKey<NavigatorState>();
+  final MobilePlatformServices _platform = MobilePlatformServices();
   late Future<QuickiesSession> _future = _open();
+  StreamSubscription<Uri>? _linkSubscription;
+  NewsArticle? _pendingLink;
   QuickiesSession? _loaded;
   Timer? _refresh;
 
@@ -40,11 +50,66 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingOb
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _linkSubscription = _links.uriLinkStream.listen(_receiveLink, onError: (Object _) {});
+    unawaited(_links.getInitialLink().then((Uri? uri) {
+      if (uri != null && _pendingLink == null) _receiveLink(uri);
+    }, onError: (Object _) {}));
+  }
+
+  void _receiveLink(Uri uri) {
+    final NewsArticle? article = readArticleUri(uri);
+    if (!mounted || article == null) return;
+    _pendingLink = article;
+    _showPendingArticle();
+  }
+
+  void _showPendingArticle() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final NavigatorState? navigator = _navigator.currentState;
+      final NewsArticle? link = _pendingLink;
+      final QuickiesSession? session = _loaded;
+      if (!mounted || navigator == null || link == null || session == null) return;
+      _pendingLink = null;
+      final NewsArticle article = (session.news.state.value ?? <NewsArticle>[])
+          .where((NewsArticle item) => item.id == link.id).firstOrNull ?? link;
+      unawaited(navigator.push<void>(MaterialPageRoute<void>(builder: (BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Shared article')),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: <Widget>[
+            if (article.imageUrl case final Uri image)
+              Image.network(image.toString(), fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const SizedBox.shrink()),
+            Text(article.headline, style: Theme.of(context).textTheme.headlineSmall),
+            if (article.summary.isNotEmpty) Text(article.summary),
+            ListTile(
+              title: Text(article.publisher),
+              trailing: const Icon(Icons.open_in_new),
+              onTap: () async {
+                try {
+                  await _platform.openLink(article.url);
+                } on Exception {
+                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Could not open the original article.')),
+                  );
+                }
+              },
+            ),
+          ],
+        ),
+      ))));
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   Future<QuickiesSession> _open() async {
     final QuickiesStore store = await QuickiesStore.open();
     final BoundedHttp network = BoundedHttp(_client);
+    try {
+      await LegacyImport(store, _platform).copyExistingData();
+    } on Exception catch (error) {
+      debugPrint('Legacy import deferred: ${error.runtimeType}');
+    }
     final ReaderSettings settings = ReaderSettings(store);
     await settings.load();
     final NewsController news = NewsController(NewsRepository(store, network, NewsSources(network, rootBundle)));
@@ -59,6 +124,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingOb
       await ResearchInstructions.load(rootBundle), await NewsRegion.all(rootBundle),
     );
     _loaded = session;
+    _showPendingArticle();
     unawaited(news.refresh());
     _schedule();
     return session;
@@ -85,6 +151,8 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingOb
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _refresh?.cancel();
+    unawaited(_linkSubscription?.cancel());
+    unawaited(_platform.stopReading().onError<Object>((_, _) {}));
     _client.close();
     final QuickiesSession? session = _loaded;
     if (session != null) {
@@ -100,7 +168,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingOb
     future: _future,
     builder: (BuildContext context, AsyncSnapshot<QuickiesSession> snapshot) {
       final QuickiesSession? session = snapshot.data;
-      if (session != null) return _Reader(session: session);
+      if (session != null) return _Reader(session: session, platform: _platform, navigator: _navigator);
       return MaterialApp(
         debugShowCheckedModeBanner: false,
         home: Scaffold(body: Center(
@@ -131,17 +199,19 @@ class QuickiesSession {
 }
 
 class _Reader extends StatelessWidget {
-  const _Reader({required this.session});
+  const _Reader({required this.session, required this.platform, required this.navigator});
 
   final QuickiesSession session;
+  final PlatformServices platform;
+  final GlobalKey<NavigatorState> navigator;
 
   @override
   Widget build(BuildContext context) {
-    const PlatformServices platform = MethodChannelPlatformServices();
     final ReaderSettings settings = session.settings;
     return ListenableBuilder(
       listenable: settings,
       builder: (BuildContext context, Widget? _) => QuickiesApp(
+        navigatorKey: navigator,
         news: Builder(builder: (BuildContext context) => NewsScreen(
           controller: session.news,
           platform: platform,

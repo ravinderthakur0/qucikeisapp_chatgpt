@@ -118,3 +118,9 @@ Audio checkpoint: the Flutter 3.50 analyzer identified a nullable cursor entry a
 - `assets/daily/` copies the dated facts, words, motivation and weather site IDs. `lib/features/daily/data/{daily_repository,daily_calendar}.dart` handles local content, forecasts and baseline holiday rules. `presentation/daily_card.dart` uses the shared glass treatment and audio engine, with publisher index links and direct local-reader routing.
 - `lib/features/news/presentation/report_article_dialog.dart` saves a bounded local report and opens the share sheet. Nothing is submitted to a server.
 - The detailed Canadian/US forecast and holiday implementations, animated weather, exact Daily layout and background news refresh still need parity testing. A build under the migration package ID cannot replace or import the installed production app.
+
+### Phase 10 — mobile platform bridges
+
+- `lib/core/platform/mobile_services.dart` uses the Android/iOS foreground location, geocoding, TTS, native share sheet and external URL plugins. The article link contract is validated before displaying a saved or shared article.
+- `lib/core/data/legacy_import.dart` and the platform entry points copy recognized same-sandbox data into SQLite. The native files stay intact, and completed imports record a local marker.
+- `android/app/src/main/AndroidManifest.xml` and `ios/Runner/Info.plist` declare the applicable foreground permission, audio playback and link settings. Verified OS link association and in-place upgrade testing require the original identities and signing environment.
