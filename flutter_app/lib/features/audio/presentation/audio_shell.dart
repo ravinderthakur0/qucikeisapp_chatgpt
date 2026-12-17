@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/theme/quickies_theme.dart';
 import '../data/quickies_audio_handler.dart';
 import '../data/radio_directory.dart';
 import '../data/spoken_directory.dart';
@@ -8,7 +9,7 @@ import 'audio_favorites.dart';
 import 'radio_screen.dart';
 import 'spoken_screen.dart';
 
-class QuickiesAudioScreen extends StatelessWidget {
+class QuickiesAudioScreen extends StatefulWidget {
   const QuickiesAudioScreen({required this.radio, required this.spoken, required this.player, required this.filters, super.key});
 
   final RadioDirectory radio;
@@ -17,25 +18,80 @@ class QuickiesAudioScreen extends StatelessWidget {
   final AudioFilterOptions filters;
 
   @override
-  Widget build(BuildContext context) => DefaultTabController(
-    length: 3,
-    child: Column(
-      children: <Widget>[
-        const TabBar(tabs: <Widget>[
-          Tab(icon: Icon(Icons.radio_outlined), text: 'Radio'),
-          Tab(icon: Icon(Icons.headphones_outlined), text: 'News Briefs'),
-          Tab(icon: Icon(Icons.podcasts), text: 'Podcasts'),
-        ]),
-        Expanded(child: TabBarView(children: <Widget>[
-          RadioScreen(directory: radio, player: player, favoriteList: _favorites(), filters: filters),
-          SpokenScreen(briefings: true, directory: spoken, player: player, favoriteList: _favorites(), filters: filters),
-          SpokenScreen(briefings: false, directory: spoken, player: player, favoriteList: _favorites(), filters: filters),
-        ])),
-      ],
-    ),
+  State<QuickiesAudioScreen> createState() => _QuickiesAudioScreenState();
+}
+
+class _QuickiesAudioScreenState extends State<QuickiesAudioScreen> {
+  int _tab = 0;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: <Widget>[
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+        child: Row(
+          children: <Widget>[
+            _tabButton(0, Icons.radio_outlined, 'Radio'),
+            const SizedBox(width: 6),
+            _tabButton(1, Icons.headphones_outlined, 'News Briefs'),
+            const SizedBox(width: 6),
+            _tabButton(2, Icons.podcasts_outlined, 'Podcasts'),
+          ],
+        ),
+      ),
+      Expanded(
+        child: IndexedStack(
+          index: _tab,
+          children: <Widget>[
+            RadioScreen(directory: widget.radio, player: widget.player, favoriteList: _favorites(), filters: widget.filters),
+            SpokenScreen(briefings: true, directory: widget.spoken, player: widget.player, favoriteList: _favorites(), filters: widget.filters),
+            SpokenScreen(briefings: false, directory: widget.spoken, player: widget.player, favoriteList: _favorites(), filters: widget.filters),
+          ],
+        ),
+      ),
+    ],
   );
 
-  Widget _favorites() => AudioFavorites(radio: radio, spoken: spoken, player: player);
+  Widget _tabButton(int index, IconData icon, String label) {
+    final bool active = _tab == index;
+    return Expanded(
+      child: Material(
+        color: active ? const Color(0xFF1F1213) : const Color(0xFF151515),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(color: active ? QuickiesColors.red : const Color(0xFF343434)),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => setState(() => _tab = index),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 62),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+            alignment: Alignment.center,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(icon, size: 22, color: active ? QuickiesColors.red : QuickiesColors.muted),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                    color: active ? QuickiesColors.red : QuickiesColors.muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _favorites() => AudioFavorites(radio: widget.radio, spoken: widget.spoken, player: widget.player);
 }
 
 class QuickiesMiniPlayer extends StatelessWidget {

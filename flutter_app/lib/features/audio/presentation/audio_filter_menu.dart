@@ -22,9 +22,17 @@ class AudioFilterMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final Iterable<AudioChoice> options = <AudioChoice>[...shortcuts, for (final List<AudioChoice> group in groups.values) ...group];
     final String label = options.where((AudioChoice option) => option.code == selected).firstOrNull?.label ?? title;
-    return OutlinedButton.icon(
-      label: Text(label, overflow: TextOverflow.ellipsis),
-      icon: const Icon(Icons.expand_more, size: 16),
+    final bool active = selected.isNotEmpty;
+    return OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: Colors.white,
+        backgroundColor: active ? const Color(0xFF222222) : const Color(0xFF101012),
+        side: BorderSide(color: active ? const Color(0xFFB80000) : const Color(0xFF343434)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        minimumSize: const Size(0, 34),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
       onPressed: () async {
         final String? result = await showModalBottomSheet<String>(
           context: context,
@@ -49,6 +57,14 @@ class AudioFilterMenu extends StatelessWidget {
         );
         if (result != null && context.mounted) onChanged(result);
       },
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Text(label, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+          const SizedBox(width: 4),
+          const Icon(Icons.arrow_drop_down, size: 18),
+        ],
+      ),
     );
   }
 

@@ -27,23 +27,34 @@ class CachedArtwork extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Uri? source = url;
-    if (source == null) return fallback;
-    final DateTime? failedAt = _recentFailures[source];
-    if (failedAt != null && DateTime.now().difference(failedAt) < const Duration(minutes: 4)) return fallback;
-    return CachedNetworkImage(
-      imageUrl: source.toString(),
-      cacheManager: logo ? _logos : _articles,
-      memCacheWidth: logo ? 96 : 1080,
-      maxWidthDiskCache: logo ? 128 : 1200,
-      fadeInDuration: Duration.zero,
-      fadeOutDuration: Duration.zero,
-      fit: fit,
-      placeholder: (BuildContext context, String url) => fallback,
-      errorWidget: (BuildContext context, String url, Object error) {
-        _recentFailures[source] = DateTime.now();
-        if (_recentFailures.length > 400) _recentFailures.remove(_recentFailures.keys.first);
-        return fallback;
-      },
+    final Widget content;
+    final DateTime? failedAt = source == null ? null : _recentFailures[source];
+    if (source == null || (failedAt != null && DateTime.now().difference(failedAt) < const Duration(minutes: 4))) {
+      content = fallback;
+    } else {
+      content = CachedNetworkImage(
+        imageUrl: source.toString(),
+        cacheManager: logo ? _logos : _articles,
+        memCacheWidth: logo ? 96 : 1080,
+        maxWidthDiskCache: logo ? 128 : 1200,
+        fadeInDuration: Duration.zero,
+        fadeOutDuration: Duration.zero,
+        fit: fit,
+        placeholder: (BuildContext context, String url) => fallback,
+        errorWidget: (BuildContext context, String url, Object error) {
+          _recentFailures[source] = DateTime.now();
+          if (_recentFailures.length > 400) _recentFailures.remove(_recentFailures.keys.first);
+          return fallback;
+        },
+      );
+    }
+    if (!logo) return content;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(7),
+      child: ColoredBox(
+        color: const Color(0xFF151515),
+        child: content,
+      ),
     );
   }
 }

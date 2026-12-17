@@ -8,7 +8,10 @@ import '../../../core/data/quickies_store.dart';
 import '../../../core/models/catalogue.dart';
 import '../../../core/models/news_article.dart';
 import '../../news/data/news_sources.dart';
+import '../domain/audio_filter_options.dart';
+import '../domain/audio_normalization.dart';
 import '../domain/radio_station.dart';
+import 'audio_catalogue_db.dart';
 import 'published_audio.dart';
 
 class StationPage {
@@ -19,27 +22,89 @@ class StationPage {
 }
 
 class RadioDirectory {
-  RadioDirectory(this.http, this.store, this.assets, this.published);
+  RadioDirectory(this.http, this.store, this.assets, this.published, {this.catalogueDb, this.filters});
 
   final BoundedHttp http;
   final DocumentStore store;
   final AssetBundle assets;
   final PublishedAudio published;
+  final AudioCatalogueDb? catalogueDb;
+  final AudioFilterOptions? filters;
   static const int _pageSize = 40;
   final Map<String, String> _icecastCursors = <String, String>{};
+  Future<List<RadioStation>>? _bundled;
 
-  Future<StationPage> search(RadioFilter filter, int page, {void Function(List<RadioStation>)? onBundled}) async {
+  Future<List<RadioStation>> _loadBundled() => _bundled ??= () async {
     final Object? bundled = jsonDecode(await assets.loadString('assets/audio/curated-radio.json'));
-    final List<RadioStation> first = <RadioStation>[
+    return <RadioStation>[
       ..._rows(bundled).map(RadioStation.fromJson),
-      ...await local(Buckets.manualStations),
       for (final String mix in <String>['aac-128', 'rock-128', 'mellow-128', 'global-128', 'serenity'])
         RadioStation(AudioItem(
           id: 'rp_$mix', title: 'Radio Paradise · $mix', publisher: 'Radio Paradise',
           streams: <Uri>[Uri.https('stream.radioparadise.com', '/$mix.m3u')], live: true,
         ), country: 'US', genre: 'Music', language: 'English'),
     ];
-    if (page == 0) onBundled?.call(deduplicateStations(first.where(filter.matches).toList()));
+  }();
+
+  Future<List<RadioStation>> bundled(RadioFilter filter) async {
+    final List<RadioStation> base = await _loadBundled();
+    final List<RadioStation> manual = await local(Buckets.manualStations);
+    final List<RadioStation> curated = deduplicateStations(<RadioStation>[...manual, ...base].where(filter.matches));
+    if (catalogueDb == null) return curated;
+    final List<RadioStation> dbRows = await catalogueDb!.searchRadio(
+      filters: filters ?? const AudioFilterOptions(<String, List<AudioChoice>>{}, <String, List<AudioChoice>>{}),
+      query: filter.query,
+      category: filter.category,
+      language: filter.languageCode.isNotEmpty ? filter.languageCode : filter.language,
+      country: filter.country,
+      limit: _pageSize,
+      offset: 0,
+    );
+    return deduplicateStations(<RadioStation>[...curated, ...dbRows]);
+  }
+
+  Future<AudioFilterOptions> filterOptions(AudioFilterOptions base) async {
+    final Set<String> countries = <String>{};
+    final Set<String> languages = <String>{};
+    for (final RadioStation station in await _loadBundled()) {
+      if (station.country.isNotEmpty) countries.add(station.country.toUpperCase());
+      languages.addAll(splitLanguageCodes(station.language));
+    }
+    if (catalogueDb != null) {
+      final ({Set<String> countries, Set<String> languages}) dbFilters = await catalogueDb!.availableFilters('radio');
+      countries.addAll(dbFilters.countries);
+      languages.addAll(dbFilters.languages);
+    }
+    return base.filtered(allowedCountries: countries, allowedLanguages: languages);
+  }
+
+  Future<StationPage> search(RadioFilter filter, int page, {void Function(List<RadioStation>)? onBundled}) async {
+    final List<RadioStation> first = page == 0
+        ? <RadioStation>[
+            ...await local(Buckets.manualStations),
+            ...await _loadBundled(),
+          ].where(filter.matches).toList()
+        : const <RadioStation>[];
+    final List<RadioStation> dbRows = catalogueDb != null
+        ? await catalogueDb!.searchRadio(
+            filters: filters ?? const AudioFilterOptions(<String, List<AudioChoice>>{}, <String, List<AudioChoice>>{}),
+            query: filter.query,
+            category: filter.category,
+            language: filter.languageCode.isNotEmpty ? filter.languageCode : filter.language,
+            country: filter.country,
+            limit: _pageSize,
+            offset: page * _pageSize,
+          )
+        : const <RadioStation>[];
+    final List<RadioStation> localPage = deduplicateStations(<RadioStation>[...first, ...dbRows]);
+    final bool dbHasMore = dbRows.length >= _pageSize;
+    if (page == 0) onBundled?.call(localPage);
+
+    final bool needOnlineFallback = catalogueDb == null || localPage.length < 15;
+    if (!needOnlineFallback) {
+      return StationPage(localPage, hasMore: dbHasMore);
+    }
+
     final Map<String, Object?> providers = await published.providers();
     final int offset = page * _pageSize;
     final List<StationPage> others = await Future.wait(<Future<StationPage>>[
@@ -50,10 +115,10 @@ class RadioDirectory {
     ]);
     return StationPage(
       deduplicateStations(<RadioStation>[
-        if (page == 0) ...first.where(filter.matches),
+        ...localPage,
         for (final StationPage other in others) ...other.stations.where(filter.matches),
       ]),
-      hasMore: others.any((StationPage other) => other.hasMore),
+      hasMore: dbHasMore || others.any((StationPage other) => other.hasMore),
     );
   }
 
@@ -75,13 +140,22 @@ class RadioDirectory {
 
   Future<Object?> _fetch(Uri uri) async {
     final String key = 'radio:$uri';
-    final StoredDocument? cached = await store.get(Buckets.providerCache, key);
+    StoredDocument? cached;
+    try {
+      cached = await store.get(Buckets.providerCache, key);
+    } on Object {
+      cached = null;
+    }
     if (cached != null && DateTime.now().difference(cached.updatedAt) < const Duration(minutes: 8)) {
       return cached.payload['body'];
     }
     try {
       final Object? value = await http.json(uri, limit: 512000);
-      await store.put(Buckets.providerCache, StoredDocument(key, <String, Object?>{'body': value}, DateTime.now()));
+      try {
+        await store.put(Buckets.providerCache, StoredDocument(key, <String, Object?>{'body': value}, DateTime.now()));
+      } on Object {
+        // Ignore cache write errors.
+      }
       return value;
     } on Exception {
       if (cached != null) return cached.payload['body'];

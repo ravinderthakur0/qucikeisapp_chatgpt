@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
+import 'audio_normalization.dart';
+
 class AudioChoice {
   const AudioChoice(this.code, this.label);
 
@@ -33,19 +35,52 @@ class AudioFilterOptions {
     return AudioFilterOptions(groups('countries'), groups('languages'));
   }
 
-  String languageLabel(String code) => switch (code) {
-    '' => '',
-    'en' => 'English',
-    'fr' => 'French',
-    _ => _label(languages, code),
-  };
+  AudioFilterOptions filtered({
+    required Set<String> allowedCountries,
+    required Set<String> allowedLanguages,
+  }) {
+    Map<String, List<AudioChoice>> prune(
+      Map<String, List<AudioChoice>> source,
+      Set<String> allowed, {
+      required bool upper,
+    }) {
+      if (allowed.isEmpty) return const <String, List<AudioChoice>>{};
+      final Map<String, List<AudioChoice>> out = <String, List<AudioChoice>>{};
+      for (final MapEntry<String, List<AudioChoice>> entry in source.entries) {
+        final List<AudioChoice> kept = entry.value.where((AudioChoice item) {
+          final String key = upper ? item.code.toUpperCase() : normalizeLanguageCode(item.code);
+          return allowed.contains(key);
+        }).toList();
+        if (kept.isNotEmpty) out[entry.key] = kept;
+      }
+      return out;
+    }
 
-  String countryLabel(String code) => _label(countries, code);
+    return AudioFilterOptions(
+      prune(countries, allowedCountries.map((String c) => c.toUpperCase()).toSet(), upper: true),
+      prune(languages, allowedLanguages.map(normalizeLanguageCode).toSet(), upper: false),
+    );
+  }
+
+  String languageLabel(String code) {
+    final String normalized = normalizeLanguageCode(code);
+    return switch (normalized) {
+      '' => '',
+      'en' => 'English',
+      'fr' => 'French',
+      _ => _label(languages, normalized).isNotEmpty ? _label(languages, normalized) : code,
+    };
+  }
+
+  String countryLabel(String code) {
+    final String upper = code.trim().toUpperCase();
+    return upper.isEmpty ? '' : _label(countries, upper);
+  }
 
   String _label(Map<String, List<AudioChoice>> groups, String code) {
     for (final List<AudioChoice> group in groups.values) {
       for (final AudioChoice item in group) {
-        if (item.code == code) return item.label;
+        if (item.code.toUpperCase() == code.toUpperCase()) return item.label;
       }
     }
     return code;

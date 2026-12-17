@@ -112,14 +112,24 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     _loading = true;
     _broadcast();
     await _player.stop();
-    final StoredDocument? resume = item.live ? null : await store.get(Buckets.playbackPositions, item.id);
-    final Duration? initial = resume?.payload['ms'] is int
-        ? Duration(milliseconds: resume!.payload['ms']! as int) : null;
+    Duration? initial;
+    if (!item.live) {
+      try {
+        final StoredDocument? resume = await store.get(Buckets.playbackPositions, item.id);
+        initial = resume?.payload['ms'] is int ? Duration(milliseconds: resume!.payload['ms']! as int) : null;
+      } on Object {
+        initial = null;
+      }
+    }
     for (int i = from; i < item.streams.length; i++) {
       if (generation != _generation) return;
       try {
         await _player.setAudioSource(
-          AudioSource.uri(item.streams[i], tag: _metadata(item)),
+          AudioSource.uri(
+            item.streams[i],
+            headers: const <String, String>{'User-Agent': 'Quickies/2.1 (+https://quickies.online)'},
+            tag: _metadata(item),
+          ),
           initialPosition: initial,
         ).timeout(const Duration(seconds: 15));
         if (generation != _generation) return;
@@ -133,7 +143,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
           if (generation == _generation && !_loading) await _recover();
         }));
         return;
-      } on Exception {
+      } on Object {
         continue;
       }
     }
@@ -171,9 +181,13 @@ class QuickiesAudioHandler extends BaseAudioHandler {
 
   Future<void> _savePosition(AudioItem item, Duration position) async {
     if (item.live || position.inSeconds == 0 || _complete) return;
-    await store.put(Buckets.playbackPositions, StoredDocument(
-      item.id, <String, Object?>{'ms': position.inMilliseconds}, DateTime.now(),
-    ));
+    try {
+      await store.put(Buckets.playbackPositions, StoredDocument(
+        item.id, <String, Object?>{'ms': position.inMilliseconds}, DateTime.now(),
+      ));
+    } on Object {
+      // Ignore storage errors so playback continues uninterrupted.
+    }
   }
 
   MediaItem _metadata(AudioItem item) => MediaItem(

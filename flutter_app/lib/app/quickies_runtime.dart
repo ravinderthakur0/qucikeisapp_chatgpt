@@ -12,6 +12,7 @@ import '../core/models/news_article.dart';
 import '../core/platform/mobile_services.dart';
 import '../core/widgets/cached_artwork.dart';
 import '../core/platform/platform_services.dart';
+import '../features/audio/data/audio_catalogue_db.dart';
 import '../features/audio/data/published_audio.dart';
 import '../features/audio/data/quickies_audio_handler.dart';
 import '../features/audio/data/radio_directory.dart';
@@ -131,10 +132,14 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingOb
     await news.load();
     final QuickiesAudioHandler player = await QuickiesAudioHandler.start(store, beforePlay: _platform.stopReading);
     final PublishedAudio audioConfig = PublishedAudio(network, store);
+    final AudioFilterOptions audioFilters = await AudioFilterOptions.load(rootBundle);
+    final AudioCatalogueDb? audioDb = await AudioCatalogueDb.openBundled(rootBundle);
     final QuickiesSession session = QuickiesSession(
-      store, settings, news, player, RadioDirectory(network, store, rootBundle, audioConfig),
-      SpokenDirectory(network, store, rootBundle, audioConfig), DailyRepository(network, store, rootBundle),
-      await ResearchInstructions.load(rootBundle), regions, await AudioFilterOptions.load(rootBundle),
+      store, settings, news, player,
+      RadioDirectory(network, store, rootBundle, audioConfig, catalogueDb: audioDb, filters: audioFilters),
+      SpokenDirectory(network, store, rootBundle, audioConfig, catalogueDb: audioDb, filters: audioFilters),
+      DailyRepository(network, store, rootBundle),
+      await ResearchInstructions.load(rootBundle), regions, audioFilters,
     );
     _loaded = session;
     news.addListener(_maybeShowAnnouncement);
