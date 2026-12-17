@@ -46,6 +46,11 @@ class _DailyCardState extends State<DailyCard> {
   void initState() {
     super.initState();
     _content = widget.repository.read(_now);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.settings.automaticWeather && widget.settings.dailyEnabled('Weather')) {
+        unawaited(_location(requestPermission: false));
+      }
+    });
     _clock = Timer.periodic(const Duration(minutes: 1), (_) {
       final DateTime now = DateTime.now();
       setState(() {
@@ -61,13 +66,13 @@ class _DailyCardState extends State<DailyCard> {
     super.dispose();
   }
 
-  Future<void> _location() async {
+  Future<void> _location({bool requestPermission = true}) async {
     if (_locating) return;
     setState(() => _locating = true);
     try {
-      final LocationReading? position = await widget.platform.foregroundLocation();
+      final LocationReading? position = await widget.platform.foregroundLocation(requestPermission: requestPermission);
       if (position == null) return;
-      await widget.settings.setAutomaticWeather(true);
+      if (requestPermission) await widget.settings.setAutomaticWeather(true);
       final DailyForecast? forecast = await widget.repository.weather(position);
       if (mounted) setState(() => _weather = forecast);
     } on Exception {
@@ -132,7 +137,7 @@ class _DailyCardState extends State<DailyCard> {
                     _WeatherCard(forecast: weather)
                   else
                     TextButton(
-                      onPressed: _locating ? null : _location,
+                      onPressed: _locating ? null : () => _location(),
                       child: Text(_locating ? 'Finding a nearby forecast…' : 'Use my location for weather'),
                     ),
                 ],
@@ -231,9 +236,7 @@ class _WeatherCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final MaterialLocalizations local = MaterialLocalizations.of(context);
     final String condition = forecast.condition.toLowerCase();
-    final IconData icon = condition.contains('rain') || condition.contains('shower')
-        ? Icons.water_drop_outlined : condition.contains('snow') ? Icons.ac_unit
-        : condition.contains('fog') || condition.contains('cloud') ? Icons.cloud_outlined : Icons.sunny;
+    final String icon = _conditionIcon(condition, forecast.isDaytime);
     return GlassSurface(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
         Text(forecast.label, style: Theme.of(context).textTheme.titleMedium),
@@ -242,11 +245,14 @@ class _WeatherCard extends StatelessWidget {
           children: <Widget>[
             Text('${forecast.temperature.round()}°C', style: Theme.of(context).textTheme.displayLarge),
             const Spacer(),
-            if (condition.isNotEmpty) Icon(icon, size: 50),
+            if (condition.isNotEmpty) Text(icon, style: const TextStyle(fontSize: 44), semanticsLabel: forecast.condition),
           ],
         ),
-        if (forecast.condition.isNotEmpty)
-          Text(forecast.predicted ? '${forecast.condition} forecast' : forecast.condition),
+        if (forecast.condition.isNotEmpty || forecast.feelsLike != null)
+          Text(<String>[
+            if (forecast.condition.isNotEmpty) forecast.predicted ? '${forecast.condition} forecast' : forecast.condition,
+            if (forecast.feelsLike case final double value) 'Feels like ${value.round()}°',
+          ].join(' · ')),
         Text(<String>[
           if (forecast.high case final double high) '↑${high.round()}°',
           if (forecast.low case final double low) '↓${low.round()}°',
@@ -257,6 +263,8 @@ class _WeatherCard extends StatelessWidget {
             for (final WeatherHour hour in forecast.hourly)
               Flexible(child: Column(children: <Widget>[
                 Text(local.formatTimeOfDay(TimeOfDay.fromDateTime(hour.time.toLocal())), maxLines: 1),
+                if (hour.condition.isNotEmpty)
+                  Text(_conditionIcon(hour.condition, hour.isDaytime), semanticsLabel: hour.condition),
                 if (hour.precipitation case final int chance) Text('$chance%'),
                 Text('${hour.temperature.round()}°'),
               ])),
@@ -270,4 +278,16 @@ class _WeatherCard extends StatelessWidget {
       ]),
     );
   }
+}
+
+String _conditionIcon(String description, bool? daylight) {
+  final String status = description.toLowerCase();
+  if (status.contains('thunder')) return '⛈️';
+  if (status.contains('snow') || status.contains('flurr')) return '🌨️';
+  if (status.contains('rain') || status.contains('shower') || status.contains('drizzle')) return '🌧️';
+  if (status.contains('fog') || status.contains('mist')) return '🌫️';
+  if (status.contains('partly') || status.contains('few clouds')) return daylight == false ? '☁️' : '⛅';
+  if (status.contains('cloud') || status.contains('overcast')) return '☁️';
+  if (status.contains('sun') || status.contains('clear')) return daylight == false ? '🌙' : '☀️';
+  return '🌡️';
 }

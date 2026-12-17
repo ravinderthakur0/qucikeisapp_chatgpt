@@ -17,7 +17,7 @@ class LocationReading {
 }
 
 abstract interface class PlatformServices {
-  Future<LocationReading?> foregroundLocation();
+  Future<LocationReading?> foregroundLocation({bool requestPermission = true});
   Future<void> openLink(Uri url);
   Future<void> share(String text);
   Future<void> copyText(String text);
@@ -32,7 +32,7 @@ class MethodChannelPlatformServices implements PlatformServices {
   static const MethodChannel _channel = MethodChannel('online.quickies/platform');
 
   @override
-  Future<LocationReading?> foregroundLocation() async {
+  Future<LocationReading?> foregroundLocation({bool requestPermission = true}) async {
     final Map<String, Object?>? reading =
         await _channel.invokeMapMethod<String, Object?>('foregroundLocation');
     final Object? latitude = reading?['latitude'];

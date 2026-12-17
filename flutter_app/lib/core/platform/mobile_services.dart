@@ -15,11 +15,13 @@ class MobilePlatformServices extends MethodChannelPlatformServices {
   String? _spokenText;
 
   @override
-  Future<LocationReading?> foregroundLocation() async {
-    if (!await Geolocator.isLocationServiceEnabled()) return null;
+  Future<LocationReading?> foregroundLocation({bool requestPermission = true}) async {
     LocationPermission permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
+    if (requestPermission && permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
     if (permission != LocationPermission.whileInUse && permission != LocationPermission.always) return null;
+    if (!await Geolocator.isLocationServiceEnabled()) return null;
 
     Position? position;
     try {

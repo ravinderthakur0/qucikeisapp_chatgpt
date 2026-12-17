@@ -21,7 +21,7 @@ class DailyForecast {
   const DailyForecast({
     required this.label, required this.temperature, required this.condition,
     required this.hourly, this.regional = false, this.sunrise, this.sunset,
-    this.high, this.low, this.alerts = const <String>[], this.predicted = false,
+    this.high, this.low, this.feelsLike, this.isDaytime, this.alerts = const <String>[], this.predicted = false,
   });
 
   final String label;
@@ -33,17 +33,20 @@ class DailyForecast {
   final DateTime? sunset;
   final double? high;
   final double? low;
+  final double? feelsLike;
+  final bool? isDaytime;
   final List<String> alerts;
   final bool predicted;
 }
 
 class WeatherHour {
-  const WeatherHour(this.time, this.temperature, this.condition, this.precipitation);
+  const WeatherHour(this.time, this.temperature, this.condition, this.precipitation, {this.isDaytime});
 
   final DateTime time;
   final double temperature;
   final String condition;
   final int? precipitation;
+  final bool? isDaytime;
 }
 
 class DailyRepository {
@@ -118,11 +121,15 @@ class DailyRepository {
     final String predicted = current?.condition ?? future.firstOrNull?.condition ?? '';
     final Map<String, Object?> solar = asMap(fields['riseSet']);
     final List<double> daily = _dailyTemperatures(hourly, now);
+    final DateTime? rise = _time(_english(solar['sunrise']));
+    final DateTime? set = _time(_english(solar['sunset']));
     return DailyForecast(
       label: exact != null ? <String?>[point.city, point.region].whereType<String>().join(', ') : point.region ?? 'Canada',
       temperature: temperature, regional: exact == null, predicted: observed.isEmpty,
       condition: observed.isNotEmpty ? observed : predicted, hourly: future,
-      sunrise: _time(_english(solar['sunrise'])), sunset: _time(_english(solar['sunset'])),
+      sunrise: rise, sunset: set,
+      isDaytime: rise == null || set == null ? null : !now.isBefore(rise) && now.isBefore(set),
+      feelsLike: fresh ? _canadianMeasure(observation['humidex']) ?? _canadianMeasure(observation['windChill']) : null,
       high: daily.isEmpty ? null : daily.reduce(math.max), low: daily.isEmpty ? null : daily.reduce(math.min),
       alerts: _objects(fields['warnings']).where((Map<String, Object?> row) =>
         _time(_english(row['expiryTime']))?.isAfter(now) == true)
@@ -140,6 +147,8 @@ class DailyRepository {
     final Map<String, Object?> forecast = asMap(asMap(await _cached('us-hour:$location',
       uri, const Duration(minutes: 18)))['properties']);
     final DateTime now = DateTime.now();
+    final Future<Map<String, Object?>?> observation = _usObservation(location, grid, now);
+    final Future<List<String>> alerts = _usAlerts(location, now);
     final List<WeatherHour> rows = <WeatherHour>[];
     WeatherHour? current;
     for (final Map<String, Object?> row in _objects(forecast['periods'])) {
@@ -149,19 +158,50 @@ class DailyRepository {
       if (start == null || temperature == null) continue;
       final double degrees = row['temperatureUnit'] == 'F' ? (temperature - 32) * 5 / 9 : temperature;
       final WeatherHour hour = WeatherHour(start, degrees, _text(row['shortForecast']),
-        _number(asMap(row['probabilityOfPrecipitation'])['value'])?.round());
+        _number(asMap(row['probabilityOfPrecipitation'])['value'])?.round(), isDaytime: row['isDaytime'] as bool?);
       if (!start.isAfter(now) && end?.isAfter(now) == true) current = hour;
       if (start.isAfter(now)) rows.add(hour);
     }
-    if (current == null) return null;
-    final List<double> daily = _dailyTemperatures(<WeatherHour>[current, ...rows], now);
+    final Map<String, Object?>? actual = await observation;
+    final double? temperature = _measure(actual?['temperature']) ?? current?.temperature;
+    if (temperature == null) return null;
+    final List<double> daily = _dailyTemperatures(<WeatherHour>[?current, ...rows], now);
+    final String observed = _text(actual?['textDescription']);
     return DailyForecast(
       label: <String?>[point.city, point.region].whereType<String>().join(', ').ifEmpty('United States'),
-      temperature: current.temperature, condition: current.condition, predicted: true,
-      regional: point.city == null, hourly: rows.take(4).toList(),
+      temperature: temperature, condition: observed.ifEmpty(current?.condition ?? ''), predicted: actual == null,
+      regional: point.city == null, hourly: rows.take(4).toList(), isDaytime: current?.isDaytime,
       high: daily.isEmpty ? null : daily.reduce(math.max), low: daily.isEmpty ? null : daily.reduce(math.min),
+      feelsLike: _measure(actual?['heatIndex']) ?? _measure(actual?['windChill']), alerts: await alerts,
     );
   }
+
+  Future<Map<String, Object?>?> _usObservation(String point, Map<String, Object?> grid, DateTime now) async {
+    final Uri? uri = Uri.tryParse(_text(grid['observationStations']));
+    if (uri == null || uri.scheme != 'https' || uri.host != 'api.weather.gov') return null;
+    final Map<String, Object?> list = asMap(await _cached('us-stations:$point', uri, const Duration(days: 1)));
+    for (final Map<String, Object?> feature in _objects(list['features']).take(2)) {
+      final String id = _text(asMap(feature['properties'])['stationIdentifier']);
+      if (!RegExp(r'^[A-Z0-9]{3,12}$').hasMatch(id)) continue;
+      final Map<String, Object?> observed = asMap(asMap(await _cached('us-observation:$id',
+        Uri.https('api.weather.gov', '/stations/$id/observations/latest'), const Duration(minutes: 12)))['properties']);
+      final DateTime? time = _time(observed['timestamp']);
+      if (time == null || _measure(observed['temperature']) == null) continue;
+      final int age = now.difference(time).inMinutes;
+      if (age >= -10 && age <= 120) return observed;
+    }
+    return null;
+  }
+
+  Future<List<String>> _usAlerts(String point, DateTime now) async {
+    final Map<String, Object?> response = asMap(await _cached('us-alerts:$point',
+      Uri.https('api.weather.gov', '/alerts/active', <String, String>{'point': point}), const Duration(minutes: 15)));
+    return _objects(response['features']).map((Map<String, Object?> row) => asMap(row['properties']))
+        .where((Map<String, Object?> row) => _time(row['expires'])?.isAfter(now) == true)
+        .map((Map<String, Object?> row) => _text(row['event'])).where((String title) => title.isNotEmpty).toSet().toList();
+  }
+
+  double? _measure(Object? value) => _number(asMap(value)['value']);
 
   Future<Object?> _cached(String key, Uri uri, Duration ttl) async {
     final StoredDocument? previous = await store.get(Buckets.weather, key);
