@@ -16,18 +16,19 @@ class NewsSources {
       'https://firestore.googleapis.com/v1/projects/quickiesnewsapp/databases/'
       'ai-studio-android-quickies-bfc94563-431e-4789-b1a4-e04417eac82a/documents/public_config';
 
-  Future<List<NewsSource>> all(String? region) async {
+  Future<List<NewsSource>> all(Iterable<String> regions) async {
+    final Set<String> active = <String>{...regions, 'US'};
     final List<NewsSource> bundled = await _bundled();
     final List<List<NewsSource>> remote = await Future.wait(<Future<List<NewsSource>>>[
       _remote('rss', null),
-      if (region != null) _remote('local-$region', region),
+      for (final String region in active) _remote('local-$region', region),
     ]);
     final Map<Uri, NewsSource> merged = <Uri, NewsSource>{
       for (final List<NewsSource> group in remote)
         for (final NewsSource item in group) item.url: item,
     };
     for (final NewsSource item in bundled) {
-      if (item.region == null || item.region == region || item.region == 'US') {
+      if (item.region == null || active.contains(item.region)) {
         merged.putIfAbsent(item.url, () => item);
       }
     }

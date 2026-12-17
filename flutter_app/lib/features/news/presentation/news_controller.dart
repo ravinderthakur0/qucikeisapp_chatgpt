@@ -14,6 +14,8 @@ class NewsController extends ChangeNotifier {
   Set<String> hidden = <String>{};
   String? region;
   String? regionLabel;
+  Map<String, String> additionalRegions = <String, String>{};
+  bool _regionRefreshPending = false;
   bool refreshing = false;
   RefreshReport? report;
   int completed = 0;
@@ -24,7 +26,9 @@ class NewsController extends ChangeNotifier {
     final Iterable<NewsArticle> all = (state.value ?? <NewsArticle>[]).where(
       (NewsArticle item) => !hidden.contains(item.id),
     );
+    final String? additional = category.startsWith('Local:') ? category.substring(6) : null;
     return clusterStories(all.where((NewsArticle item) => switch (category) {
+      _ when additional != null => item.region == additional,
       'Local' => region != null && item.region == region,
       'My Feed' => item.region == null || item.region == region,
       'US' => item.region == 'US' || item.category == 'US',
@@ -48,7 +52,7 @@ class NewsController extends ChangeNotifier {
     state = Loading<List<NewsArticle>>(latest);
     _notify();
     try {
-      report = await repository.refresh(region, force: force, onProgress: (int current, int count) {
+      report = await repository.refresh(<String>[?region, ...additionalRegions.keys], force: force, onProgress: (int current, int count) {
         completed = current;
         total = count;
         _notify();
@@ -62,15 +66,34 @@ class NewsController extends ChangeNotifier {
     } finally {
       refreshing = false;
       _notify();
+      if (_regionRefreshPending && !_disposed) {
+        _regionRefreshPending = false;
+        await refresh();
+      }
     }
   }
 
   Future<void> chooseRegion(String? value, {String? label}) async {
     region = value;
     regionLabel = label;
-    _notify();
-    await refresh();
+    await updateAdditionalRegions(additionalRegions);
   }
+
+  Future<void> updateAdditionalRegions(Map<String, String> value) async {
+    additionalRegions = <String, String>{...value}..remove(region);
+    _notify();
+    if (refreshing) {
+      _regionRefreshPending = true;
+    } else {
+      await refresh();
+    }
+  }
+
+  String categoryLabel(String name) => switch (name) {
+    'Local' => regionLabel ?? name,
+    _ when name.startsWith('Local:') => additionalRegions[name.substring(6)] ?? name.substring(6),
+    _ => name,
+  };
 
   Future<void> toggleBookmark(NewsArticle article) async {
     if (saved.any((NewsArticle item) => item.id == article.id)) {

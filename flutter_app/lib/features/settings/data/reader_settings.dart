@@ -38,6 +38,7 @@ class ReaderSettings extends ChangeNotifier {
   bool get darkReading => _data['darkReading'] == true;
   String? get region => _data['region'] as String?;
   String? get regionLabel => _data['regionLabel'] as String?;
+  List<String> get additionalRegions => _strings('additionalRegions').where((String code) => code != region).toList();
   String get research => _data['research'] as String? ?? '';
   bool get automaticWeather => _data['automaticWeather'] == true;
   List<String> get hiddenCategories => _strings('hiddenCategories');
@@ -45,8 +46,10 @@ class ReaderSettings extends ChangeNotifier {
     (String item) => !hiddenCategories.contains(item)),
   ];
   List<String> get orderedCategories => <String>{
-    ..._strings('categoryOrder').where((String key) => !<String>{'My Feed', 'Local'}.contains(key)),
+    ..._strings('categoryOrder').where((String key) => key.startsWith('Local:')
+        ? additionalRegions.contains(key.substring(6)) : !<String>{'My Feed', 'Local'}.contains(key)),
     ...CatalogueCategories.baseline.skip(2),
+    for (final String code in additionalRegions) 'Local:$code',
   }.toList();
   List<String> get hiddenArticles => _strings('hiddenArticles');
   bool dailyEnabled(String label) => !_strings('dailyDisabled').contains(label);
@@ -58,6 +61,12 @@ class ReaderSettings extends ChangeNotifier {
     _data['region'] = place?.code;
     await _change('regionLabel', place?.label);
   }
+
+  Future<void> addRegion(String code) =>
+      _change('additionalRegions', <String>{...additionalRegions, if (code != region) code}.toList());
+
+  Future<void> removeRegion(String code) =>
+      _change('additionalRegions', additionalRegions.where((String value) => value != code).toList());
 
   Future<void> hideArticle(String id) => _change('hiddenArticles', <String>{...hiddenArticles, id}.toList());
 

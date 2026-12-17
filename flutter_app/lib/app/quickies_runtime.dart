@@ -115,15 +115,18 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingOb
     final ReaderSettings settings = ReaderSettings(store);
     await settings.load();
     final NewsController news = NewsController(NewsRepository(store, network, NewsSources(network, rootBundle)));
+    final List<NewsRegion> regions = await NewsRegion.all(rootBundle);
     news.region = settings.region;
-    news.regionLabel = settings.regionLabel;
+    news.regionLabel = settings.regionLabel ??
+        regions.where((NewsRegion place) => place.code == settings.region).firstOrNull?.label;
+    news.additionalRegions = selectedRegionalLabels(settings, regions);
     news.hidden = settings.hiddenArticles.toSet();
     await news.load();
     final QuickiesAudioHandler player = await QuickiesAudioHandler.start(store, beforePlay: _platform.stopReading);
     final QuickiesSession session = QuickiesSession(
       store, settings, news, player, RadioDirectory(network, store, rootBundle),
       SpokenDirectory(network, store, rootBundle), DailyRepository(network, store, rootBundle),
-      await ResearchInstructions.load(rootBundle), await NewsRegion.all(rootBundle),
+      await ResearchInstructions.load(rootBundle), regions,
     );
     _loaded = session;
     _showPendingArticle();

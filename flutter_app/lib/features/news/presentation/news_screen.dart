@@ -96,8 +96,7 @@ class _NewsScreenState extends State<NewsScreen> {
             itemCount: widget.categories.length,
             itemBuilder: (BuildContext context, int index) {
               final String name = widget.categories[index];
-              final String label = name == 'Local' && widget.controller.region != null
-                  ? widget.controller.regionLabel ?? name : name;
+              final String label = widget.controller.categoryLabel(name);
               return InkWell(
                 onTap: () {
                   _categories.animateToPage(index, duration: const Duration(milliseconds: 190), curve: Curves.easeOut);

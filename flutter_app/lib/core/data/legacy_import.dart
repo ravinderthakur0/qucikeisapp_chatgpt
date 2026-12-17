@@ -59,6 +59,8 @@ class LegacyImport {
         'region': reader['local_region'] ?? reader['quickies_region'],
         'darkReading': reader['dark_reading'] ?? reader['quickies_dark_theme'],
         'research': reader['custom_ai_prompt'],
+        if (reader['additional_news_regions'] case final List<Object?> regions)
+          'additionalRegions': regions.whereType<String>().toList(),
         if (reader['feed_category_order'] case final String order) 'categoryOrder': order.split('|'),
         'hiddenCategories': switch (reader['feed_category_hidden']) {
           final String encoded => encoded.split('|'),

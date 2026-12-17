@@ -99,10 +99,25 @@ class ProfileScreen extends StatelessWidget {
         builder: (BuildContext context, Widget? child) =>
             ReorderableListView(
               onReorderItem: settings.reorder,
+              header: ListTile(
+                leading: const Icon(Icons.add_location_alt_outlined),
+                title: const Text('Add local news region'),
+                onTap: () => showRegionPicker(context, regions, settings, news, platform, addRegion: true),
+              ),
               children: <Widget>[
                 for (final String name in settings.orderedCategories)
                   SwitchListTile(
-                    key: ValueKey<String>(name), title: Text(name), value: !settings.hiddenCategories.contains(name),
+                    key: ValueKey<String>(name),
+                    title: Text(news.categoryLabel(name)),
+                    value: !settings.hiddenCategories.contains(name),
+                    secondary: name.startsWith('Local:') ? IconButton(
+                      icon: const Icon(Icons.delete_outline),
+                      tooltip: 'Remove region',
+                      onPressed: () async {
+                        await settings.removeRegion(name.substring(6));
+                        await news.updateAdditionalRegions(selectedRegionalLabels(settings, regions));
+                      },
+                    ) : null,
                     onChanged: (bool visible) => settings.setVisible(name, visible),
                   ),
               ],
@@ -164,9 +179,13 @@ class ProfileScreen extends StatelessWidget {
 
 Future<void> showRegionPicker(
   BuildContext context, List<NewsRegion> regions, ReaderSettings settings,
-  NewsController news, PlatformServices platform,
+  NewsController news, PlatformServices platform, {bool addRegion = false},
 ) async {
   String query = '';
+  final Iterable<NewsRegion> choices = addRegion
+      ? regions.where((NewsRegion region) => region.code != settings.region &&
+          !settings.additionalRegions.contains(region.code))
+      : regions;
   final NewsRegion? picked = await showModalBottomSheet<NewsRegion>(
     context: context,
     isScrollControlled: true,
@@ -174,8 +193,8 @@ Future<void> showRegionPicker(
       child: SizedBox(height: MediaQuery.sizeOf(context).height * .70,
         child: StatefulBuilder(builder: (BuildContext context, StateSetter change) => Column(
           children: <Widget>[
-            const ListTile(title: Text('Choose your region')),
-            TextButton(
+            ListTile(title: Text(addRegion ? 'Add local news region' : 'Choose your region')),
+            if (!addRegion) TextButton(
               onPressed: () async {
                 final LocationReading? location = await platform.foregroundLocation();
                 if (!context.mounted || location == null) return;
@@ -193,7 +212,7 @@ Future<void> showRegionPicker(
                 onChanged: (String text) => change(() => query = text.toLowerCase())),
             ),
             Expanded(child: ListView(children: <Widget>[
-              for (final NewsRegion region in regions.where((NewsRegion item) =>
+              for (final NewsRegion region in choices.where((NewsRegion item) =>
                 item.label.toLowerCase().contains(query) || item.code.toLowerCase().contains(query)))
                 ListTile(title: Text(region.label), subtitle: Text(region.country),
                   trailing: region.code == settings.region ? const Icon(Icons.check) : null,
@@ -205,7 +224,16 @@ Future<void> showRegionPicker(
     ),
   );
   if (picked != null) {
-    await settings.chooseRegion(picked);
-    await news.chooseRegion(picked.code, label: picked.label);
+    if (addRegion) {
+      await settings.addRegion(picked.code);
+      await news.updateAdditionalRegions(selectedRegionalLabels(settings, regions));
+    } else {
+      await settings.chooseRegion(picked);
+      await news.chooseRegion(picked.code, label: picked.label);
+    }
   }
 }
+
+Map<String, String> selectedRegionalLabels(ReaderSettings settings, List<NewsRegion> regions) =>
+    <String, String>{for (final NewsRegion region in regions)
+      if (settings.additionalRegions.contains(region.code)) region.code: region.label};
