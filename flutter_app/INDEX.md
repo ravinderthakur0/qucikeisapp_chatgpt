@@ -50,3 +50,15 @@ Compare old and new on the same devices and data. Capture the reader/daily/audio
 - [INDEX.md](INDEX.md) maps all known native slices and records their Flutter counterparts.
 - `.github/workflows/flutter-migration.yml` (repository root) is the migration-only scaffold/check pipeline.
 - Phase 1 complete at the branch boundary. No Flutter behaviors have been claimed at this checkpoint.
+
+### Phase 2 — Flutter composition
+
+| Path | Responsibility |
+| --- | --- |
+| `pubspec.yaml`, `analysis_options.yaml`, `.gitignore` | Flutter package, pinned SDK workflow, analyzer, generated artifacts policy |
+| `lib/main.dart`, `lib/app/quickies_app.dart` | Flutter root and app composition |
+| `lib/app/tab_shell.dart` | Retained tab bodies, bottom chrome and optional audio player slot |
+| `lib/core/theme/quickies_theme.dart`, `lib/core/widgets/glass_surface.dart`, `assets/fonts/` | Shared visual tokens and original font files |
+| `test/navigation_test.dart` | Feed entry and Audio/Profile routing smoke test |
+
+Platform projects are generated using the pinned Flutter SDK. The shell takes injected screens while each slice is brought over. At this stage the shell has no network or playback behavior.

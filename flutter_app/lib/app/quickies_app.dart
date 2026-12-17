@@ -1,0 +1,31 @@
+import 'package:flutter/material.dart';
+
+import '../core/theme/quickies_theme.dart';
+import 'tab_shell.dart';
+
+class QuickiesApp extends StatelessWidget {
+  const QuickiesApp({
+    this.audio = const MigrationScreen(label: 'Audio'),
+    this.news = const MigrationScreen(label: 'My Feed'),
+    this.profile = const MigrationScreen(label: 'Profile'),
+    this.miniPlayer,
+    this.theme = ThemeMode.dark,
+    super.key,
+  });
+
+  final Widget audio;
+  final Widget news;
+  final Widget profile;
+  final Widget? miniPlayer;
+  final ThemeMode theme;
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Quickies',
+    debugShowCheckedModeBanner: false,
+    theme: quickiesTheme(Brightness.light),
+    darkTheme: quickiesTheme(Brightness.dark),
+    themeMode: theme,
+    home: TabShell(audio: audio, news: news, profile: profile, miniPlayer: miniPlayer),
+  );
+}

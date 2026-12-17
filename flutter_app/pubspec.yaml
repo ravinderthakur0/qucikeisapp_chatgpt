@@ -1,0 +1,26 @@
+name: quickies
+description: Quickies Flutter migration for Android and iOS.
+publish_to: none
+version: 2.1.0+1
+
+environment:
+  sdk: '>=3.10.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Plus Jakarta Sans
+      fonts:
+        - asset: assets/fonts/plus_jakarta_sans.ttf
+    - family: Fraunces
+      fonts:
+        - asset: assets/fonts/fraunces.ttf
