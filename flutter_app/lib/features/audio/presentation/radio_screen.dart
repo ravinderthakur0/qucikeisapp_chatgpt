@@ -52,53 +52,64 @@ class _RadioScreenState extends State<RadioScreen> {
   bool _more = false;
   bool _favorites = false;
   int _page = 0;
+  int _visibleCount = 10;
+  final ScrollController _scroll = ScrollController();
+  bool _inFlight = false;
+  int? _queued;
   String _query = '';
   String _category = '';
   String _language = '';
-  String _country = '';
   List<RadioStation> _stations = <RadioStation>[];
   List<RadioStation> _saved = <RadioStation>[];
   List<RadioStation> _recent = <RadioStation>[];
-  late AudioFilterOptions _sectionFilters = widget.filters;
 
   @override
   void initState() {
     super.initState();
+    _scroll.addListener(() {
+      if (_scroll.position.extentAfter < 190) _showMore();
+    });
     unawaited(_initLoad());
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
+    _scroll.dispose();
     super.dispose();
   }
 
   Future<void> _initLoad() async {
-    unawaited(widget.directory.filterOptions(widget.filters).then((AudioFilterOptions opts) {
-      if (mounted) setState(() => _sectionFilters = opts);
-    }));
-    await _readLocal();
-    if (!mounted) return;
-    final List<RadioStation> initial = await widget.directory.bundled(_filter);
-    if (mounted && _stations.isEmpty) {
-      setState(() => _stations = initial);
-    }
+    unawaited(_readLocal());
     await _load(++_generation);
   }
 
   Future<void> _readLocal() async {
-    final List<RadioStation> saved = await widget.directory.local(Buckets.stations);
-    final List<RadioStation> recent = await widget.directory.local(Buckets.recentStations);
-    if (mounted) setState(() { _saved = saved; _recent = recent.take(8).toList(); });
+    final List<RadioStation> saved = await widget.directory.local(
+      Buckets.stations,
+    );
+    final List<RadioStation> recent = await widget.directory.local(
+      Buckets.recentStations,
+    );
+    if (mounted) {
+      setState(() {
+        _saved = saved;
+        _recent = recent.take(8).toList();
+      });
+    }
   }
 
   void _schedule({bool immediate = false}) {
     _debounce?.cancel();
     final int generation = ++_generation;
+    _resetPage();
     if (immediate) {
       unawaited(_load(generation));
     } else {
-      _debounce = Timer(const Duration(milliseconds: 280), () => unawaited(_load(generation)));
+      _debounce = Timer(
+        const Duration(milliseconds: 280),
+        () => unawaited(_load(generation)),
+      );
     }
   }
 
@@ -107,11 +118,15 @@ class _RadioScreenState extends State<RadioScreen> {
     category: _category,
     language: widget.filters.languageLabel(_language),
     languageCode: _language,
-    country: _country,
   );
 
   Future<void> _load(int generation, {bool append = false}) async {
-    if (!mounted) return;
+    if (!mounted || generation != _generation) return;
+    if (_inFlight) {
+      if (!append) _queued = generation;
+      return;
+    }
+    _inFlight = true;
     setState(() => _refreshing = true);
     final int page = append ? _page + 1 : 0;
     try {
@@ -126,19 +141,35 @@ class _RadioScreenState extends State<RadioScreen> {
       );
       if (!mounted || generation != _generation) return;
       setState(() {
-        _stations = append ? deduplicateStations(<RadioStation>[..._stations, ...result.stations]) : result.stations;
+        _stations = append
+            ? deduplicateStations(<RadioStation>[
+                ..._stations,
+                ...result.stations,
+              ])
+            : result.stations;
         _more = result.hasMore;
         _page = page;
       });
+    } on Exception {
+      // Retain local results if a directory query fails.
     } finally {
-      if (mounted && generation == _generation) setState(() => _refreshing = false);
+      _inFlight = false;
+      final int? queued = _queued;
+      _queued = null;
+      if (mounted && generation == _generation) {
+        setState(() => _refreshing = false);
+      }
+      if (queued != null && queued == _generation && mounted) {
+        unawaited(_load(queued));
+      }
     }
   }
 
   List<_RadioRow> _buildRows() {
     final List<_RadioRow> rows = <_RadioRow>[];
     final Set<String> seenIds = <String>{};
-    final List<RadioStation> recent = (_query.isEmpty && _category.isEmpty && _language.isEmpty && _country.isEmpty)
+    final List<RadioStation> recent =
+        (_query.isEmpty && _category.isEmpty && _language.isEmpty)
         ? _recent.where(_filter.matches).toList()
         : <RadioStation>[];
     if (recent.isNotEmpty) {
@@ -147,20 +178,64 @@ class _RadioScreenState extends State<RadioScreen> {
         if (seenIds.add(station.item.id)) rows.add(_RadioStationRow(station));
       }
     }
-    final List<RadioStation> mainList = _stations.where((RadioStation s) => seenIds.add(s.item.id)).toList();
+    final List<RadioStation> mainList = _stations
+        .where((RadioStation s) => seenIds.add(s.item.id))
+        .take((_visibleCount - recent.length).clamp(0, _visibleCount))
+        .toList();
     if (mainList.isNotEmpty) {
-      rows.add(_RadioHeader(_query.isNotEmpty ? 'Search results' : (_category.isEmpty ? 'Popular' : _category)));
+      rows.add(
+        _RadioHeader(
+          _query.isNotEmpty
+              ? 'Search results'
+              : (_category.isEmpty ? 'Popular' : _category),
+        ),
+      );
       for (final RadioStation station in mainList) {
         rows.add(_RadioStationRow(station));
       }
     }
-    if (_more) rows.add(_RadioMoreRow());
+    if (_more ||
+        _stations.length >
+            mainList.length +
+                _stations
+                    .where(
+                      (RadioStation station) => recent.any(
+                        (RadioStation previous) =>
+                            previous.item.id == station.item.id,
+                      ),
+                    )
+                    .length) {
+      rows.add(_RadioMoreRow());
+    }
     return rows;
+  }
+
+  void _resetPage() {
+    _page = 0;
+    _visibleCount = 10;
+    _more = false;
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  void _showMore() {
+    final int count = _query.isEmpty && _category.isEmpty && _language.isEmpty
+        ? deduplicateStations(<RadioStation>[..._recent, ..._stations]).length
+        : _stations.length;
+    if (_refreshing || _inFlight || (!_more && count <= _visibleCount)) return;
+    setState(
+      () => _visibleCount =
+          ((_visibleCount < count ? _visibleCount : count) ~/ 10 + 1) * 10,
+    );
+    if (_more && count < _visibleCount) {
+      unawaited(_load(_generation, append: true));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final List<_RadioRow> rows = _favorites ? const <_RadioRow>[] : _buildRows();
+    final List<_RadioRow> rows = _favorites
+        ? const <_RadioRow>[]
+        : _buildRows();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -173,87 +248,117 @@ class _RadioScreenState extends State<RadioScreen> {
               isDense: true,
               contentPadding: const EdgeInsets.symmetric(vertical: 10),
               prefixIcon: const Icon(Icons.search, size: 20),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
                 borderSide: const BorderSide(color: Color(0xFF343434)),
               ),
-              suffixIcon: IconButton(tooltip: 'Add station', onPressed: _manual, icon: const Icon(Icons.add)),
+              suffixIcon: IconButton(
+                tooltip: 'Add station',
+                onPressed: _manual,
+                icon: const Icon(Icons.add),
+              ),
             ),
-            onChanged: (String text) { _query = text; _schedule(); },
+            onChanged: (String text) {
+              _query = text;
+              _schedule();
+            },
           ),
         ),
         const SizedBox(height: 8),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Row(children: <Widget>[
-            _heartChip(_favorites, () {
-              setState(() => _favorites = !_favorites);
-              if (!_favorites) unawaited(_readLocal());
-            }),
-            for (final String value in <String>['', 'News', 'Music', 'Talk'])
-              Padding(
-                padding: const EdgeInsets.only(left: 6),
-                child: _filterChip(
-                  label: value.isEmpty ? 'All' : value,
-                  selected: !_favorites && _category == value,
-                  onTap: () {
-                    setState(() { _favorites = false; _category = value; });
-                    _schedule(immediate: true);
-                  },
+          child: Row(
+            children: <Widget>[
+              _heartChip(_favorites, () {
+                setState(() => _favorites = !_favorites);
+                if (!_favorites) unawaited(_readLocal());
+              }),
+              for (final String value in <String>['', 'News', 'Music', 'Talk'])
+                Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: _filterChip(
+                    label: value.isEmpty ? 'All' : value,
+                    selected: !_favorites && _category == value,
+                    onTap: () {
+                      setState(() {
+                        _favorites = false;
+                        _category = value;
+                      });
+                      _schedule(immediate: true);
+                    },
+                  ),
                 ),
-              ),
-          ]),
+            ],
+          ),
         ),
         const SizedBox(height: 6),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Row(children: <Widget>[
-            AudioFilterMenu(
-              title: 'Language',
-              selected: _language,
-              groups: _sectionFilters.languages,
-              shortcuts: const <AudioChoice>[AudioChoice('en', 'English'), AudioChoice('fr', 'French')],
-              onChanged: (String value) { setState(() => _language = value); _schedule(immediate: true); },
-            ),
-            const SizedBox(width: 8),
-            AudioFilterMenu(
-              title: 'Country',
-              selected: _country,
-              groups: _sectionFilters.countries,
-              onChanged: (String value) { setState(() => _country = value); _schedule(immediate: true); },
-            ),
-          ]),
+          child: Row(
+            children: <Widget>[
+              AudioFilterMenu(
+                selected: _language,
+                onChanged: (String value) {
+                  setState(() => _language = value);
+                  _schedule(immediate: true);
+                },
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 4),
-        if (_refreshing) const LinearProgressIndicator(minHeight: 2, color: QuickiesColors.red),
+        if (_refreshing)
+          const LinearProgressIndicator(
+            minHeight: 2,
+            color: QuickiesColors.red,
+          ),
         Expanded(
           child: _favorites
               ? widget.favoriteList
               : rows.isEmpty && !_refreshing
-                  ? const Center(child: Text('No matching stations'))
-                  : ValueListenableBuilder<AudioSnapshot>(
-                      valueListenable: widget.player.snapshot,
-                      builder: (BuildContext context, AudioSnapshot playback, Widget? _) => ListView.builder(
+              ? const Center(child: Text('No matching stations'))
+              : ValueListenableBuilder<AudioSnapshot>(
+                  valueListenable: widget.player.snapshot,
+                  builder:
+                      (
+                        BuildContext context,
+                        AudioSnapshot playback,
+                        Widget? _,
+                      ) => ListView.builder(
+                        controller: _scroll,
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         itemCount: rows.length,
                         itemBuilder: (BuildContext context, int index) {
                           final _RadioRow row = rows[index];
                           return switch (row) {
                             _RadioHeader(:final String title) => Padding(
-                              padding: const EdgeInsets.only(top: 12, bottom: 4),
-                              child: Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: QuickiesColors.muted)),
+                              padding: const EdgeInsets.only(
+                                top: 12,
+                                bottom: 4,
+                              ),
+                              child: Text(
+                                title,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: QuickiesColors.muted,
+                                ),
+                              ),
                             ),
                             _RadioMoreRow() => TextButton(
-                              onPressed: _refreshing ? null : () => _load(_generation, append: true),
-                              child: const Text('More stations'),
+                              onPressed: _refreshing ? null : _showMore,
+                              child: const Text('Show More'),
                             ),
-                            _RadioStationRow(:final RadioStation station) => _stationTile(station, playback),
+                            _RadioStationRow(:final RadioStation station) =>
+                              _stationTile(station, playback),
                           };
                         },
                       ),
-                    ),
+                ),
         ),
       ],
     );
@@ -263,7 +368,9 @@ class _RadioScreenState extends State<RadioScreen> {
     color: selected ? const Color(0xFF1F1213) : const Color(0xFF101012),
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(8),
-      side: BorderSide(color: selected ? QuickiesColors.red : const Color(0xFF343434)),
+      side: BorderSide(
+        color: selected ? QuickiesColors.red : const Color(0xFF343434),
+      ),
     ),
     child: InkWell(
       borderRadius: BorderRadius.circular(8),
@@ -280,11 +387,17 @@ class _RadioScreenState extends State<RadioScreen> {
     ),
   );
 
-  Widget _filterChip({required String label, required bool selected, required VoidCallback onTap}) => Material(
+  Widget _filterChip({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) => Material(
     color: selected ? const Color(0xFF242426) : const Color(0xFF101012),
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(8),
-      side: BorderSide(color: selected ? const Color(0xFF55555A) : const Color(0xFF343434)),
+      side: BorderSide(
+        color: selected ? const Color(0xFF55555A) : const Color(0xFF343434),
+      ),
     ),
     child: InkWell(
       borderRadius: BorderRadius.circular(8),
@@ -293,13 +406,22 @@ class _RadioScreenState extends State<RadioScreen> {
         height: 34,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         alignment: Alignment.center,
-        child: Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: selected ? Colors.white : QuickiesColors.muted)),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+            color: selected ? Colors.white : QuickiesColors.muted,
+          ),
+        ),
       ),
     ),
   );
 
   Widget _stationTile(RadioStation row, AudioSnapshot playback) {
-    final bool saved = _saved.any((RadioStation item) => item.item.id == row.item.id);
+    final bool saved = _saved.any(
+      (RadioStation item) => item.item.id == row.item.id,
+    );
     final bool isCurrent = playback.current?.id == row.item.id;
     final bool isBuffering = isCurrent && playback.loading;
     final bool isPlaying = isCurrent && playback.playing;
@@ -320,7 +442,9 @@ class _RadioScreenState extends State<RadioScreen> {
             unawaited(widget.player.open(<AudioItem>[row.item]));
             await _readLocal();
           },
-          onLongPress: row.item.id.startsWith('manual_') ? () => _manual(row) : null,
+          onLongPress: row.item.id.startsWith('manual_')
+              ? () => _manual(row)
+              : null,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Row(
@@ -331,7 +455,10 @@ class _RadioScreenState extends State<RadioScreen> {
                   child: isBuffering
                       ? const Padding(
                           padding: EdgeInsets.all(3),
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
                         )
                       : Icon(
                           isPlaying ? Icons.pause : Icons.play_arrow,
@@ -344,9 +471,14 @@ class _RadioScreenState extends State<RadioScreen> {
                   dimension: 38,
                   child: CachedArtwork(
                     url: row.item.artwork,
+                    sourceId: row.item.id,
                     logo: true,
                     fit: BoxFit.contain,
-                    fallback: const Icon(Icons.radio_outlined, size: 20, color: QuickiesColors.muted),
+                    fallback: const Icon(
+                      Icons.radio_outlined,
+                      size: 20,
+                      color: QuickiesColors.muted,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -358,14 +490,21 @@ class _RadioScreenState extends State<RadioScreen> {
                         row.item.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Colors.white),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.white,
+                        ),
                       ),
                       if (row.subtitle.isNotEmpty)
                         Text(
                           row.subtitle,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12, color: QuickiesColors.muted),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: QuickiesColors.muted,
+                          ),
                         ),
                     ],
                   ),
@@ -373,7 +512,10 @@ class _RadioScreenState extends State<RadioScreen> {
                 IconButton(
                   tooltip: saved ? 'Remove favorite' : 'Favorite',
                   color: saved ? QuickiesColors.red : Colors.white,
-                  icon: Icon(saved ? Icons.favorite : Icons.favorite_border, size: 21),
+                  icon: Icon(
+                    saved ? Icons.favorite : Icons.favorite_border,
+                    size: 21,
+                  ),
                   onPressed: () async {
                     if (saved) {
                       await widget.directory.remove(Buckets.stations, row);
@@ -393,20 +535,44 @@ class _RadioScreenState extends State<RadioScreen> {
   }
 
   Future<void> _manual([RadioStation? existing]) async {
-    final TextEditingController name = TextEditingController(text: existing?.item.title);
-    final TextEditingController url = TextEditingController(text: existing?.item.streams.firstOrNull?.toString());
+    final TextEditingController name = TextEditingController(
+      text: existing?.item.title,
+    );
+    final TextEditingController url = TextEditingController(
+      text: existing?.item.streams.firstOrNull?.toString(),
+    );
     final String? action = await showDialog<String>(
       context: context,
       builder: (BuildContext context) => AlertDialog(
         title: Text(existing == null ? 'Add station' : 'Edit station'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-          TextField(controller: name, decoration: const InputDecoration(labelText: 'Station name')),
-          TextField(controller: url, decoration: const InputDecoration(labelText: 'Stream URL'), keyboardType: TextInputType.url),
-        ]),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            TextField(
+              controller: name,
+              decoration: const InputDecoration(labelText: 'Station name'),
+            ),
+            TextField(
+              controller: url,
+              decoration: const InputDecoration(labelText: 'Stream URL'),
+              keyboardType: TextInputType.url,
+            ),
+          ],
+        ),
         actions: <Widget>[
-          if (existing != null) TextButton(onPressed: () => Navigator.pop(context, 'delete'), child: const Text('Remove')),
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(context, 'save'), child: const Text('Save')),
+          if (existing != null)
+            TextButton(
+              onPressed: () => Navigator.pop(context, 'delete'),
+              child: const Text('Remove'),
+            ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'save'),
+            child: const Text('Save'),
+          ),
         ],
       ),
     );
@@ -414,19 +580,30 @@ class _RadioScreenState extends State<RadioScreen> {
     final Uri? stream = parseWebUri(url.text);
     name.dispose();
     url.dispose();
-    if (action == 'delete' && existing != null) await widget.directory.remove(Buckets.manualStations, existing);
+    if (action == 'delete' && existing != null) {
+      await widget.directory.remove(Buckets.manualStations, existing);
+    }
     if (action == 'save') {
       if (title.isEmpty || stream == null) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter a name and valid stream URL.')));
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Enter a name and valid stream URL.')),
+          );
+        }
         return;
       }
-      await widget.directory.save(Buckets.manualStations, RadioStation(AudioItem(
-        id: existing?.item.id ?? 'manual_${articleId(stream)}',
-        title: title,
-        publisher: title,
-        streams: <Uri>[stream],
-        live: true,
-      )));
+      await widget.directory.save(
+        Buckets.manualStations,
+        RadioStation(
+          AudioItem(
+            id: existing?.item.id ?? 'manual_${articleId(stream)}',
+            title: title,
+            publisher: title,
+            streams: <Uri>[stream],
+            live: true,
+          ),
+        ),
+      );
     }
     _schedule(immediate: true);
   }

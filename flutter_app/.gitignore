@@ -10,3 +10,5 @@ ios/Pods/
 ios/Flutter/Generated.xcconfig
 ios/Flutter/flutter_export_environment.sh
 ios/Runner/GeneratedPluginRegistrant.*
+# Widget Preview related
+.widget_preview/

@@ -36,12 +36,19 @@ class BoundedHttp {
     Map<String, String> headers = const <String, String>{},
     bool prefixOnly = false,
     Map<String, Object?>? jsonQuery,
+    Duration? deadline,
   }) async {
-    if (url.host.isEmpty || url.userInfo.isNotEmpty ||
+    if (url.host.isEmpty ||
+        url.userInfo.isNotEmpty ||
         (url.scheme != 'https' && url.scheme != 'http')) {
       throw const FormatException('Only HTTP or HTTPS URLs are supported');
     }
-    final http.Request request = http.Request(jsonQuery == null ? 'GET' : 'POST', url);
+    final Completer<void> abort = Completer<void>();
+    final http.AbortableRequest request = http.AbortableRequest(
+      jsonQuery == null ? 'GET' : 'POST',
+      url,
+      abortTrigger: abort.future,
+    );
     request.headers.addAll(<String, String>{
       'User-Agent': 'Quickies/2.1 (+https://quickies.online)',
       ...headers,
@@ -50,29 +57,44 @@ class BoundedHttp {
       request.headers['Content-Type'] = 'application/json';
       request.body = jsonEncode(jsonQuery);
     }
-    final http.StreamedResponse response = await client.send(request).timeout(timeout);
-    if (response.statusCode == 304) {
-      await response.stream.listen(null).cancel();
-      return HttpPayload(Uint8List(0), response.headers, 304);
-    }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      await response.stream.listen(null).cancel();
-      throw HttpFailure(response.statusCode);
-    }
-    if (!prefixOnly && (response.contentLength ?? 0) > limit) {
-      await response.stream.listen(null).cancel();
-      throw const FormatException('Response exceeds the download limit');
-    }
-    final BytesBuilder result = BytesBuilder(copy: false);
-    await for (final List<int> chunk in response.stream.timeout(timeout)) {
-      if (result.length + chunk.length > limit) {
-        if (!prefixOnly) throw const FormatException('Response exceeds the download limit');
-        result.add(chunk.take(limit - result.length).toList());
-        break;
+    final Timer? timer = deadline == null
+        ? null
+        : Timer(deadline, abort.complete);
+    try {
+      final http.StreamedResponse response = await client
+          .send(request)
+          .timeout(timeout);
+      if (response.statusCode == 304) {
+        await response.stream.listen(null).cancel();
+        return HttpPayload(Uint8List(0), response.headers, 304);
       }
-      result.add(chunk);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        await response.stream.listen(null).cancel();
+        throw HttpFailure(response.statusCode);
+      }
+      if (!prefixOnly && (response.contentLength ?? 0) > limit) {
+        await response.stream.listen(null).cancel();
+        throw const FormatException('Response exceeds the download limit');
+      }
+      final BytesBuilder result = BytesBuilder(copy: false);
+      await for (final List<int> chunk in response.stream.timeout(timeout)) {
+        if (result.length + chunk.length > limit) {
+          if (!prefixOnly) {
+            throw const FormatException('Response exceeds the download limit');
+          }
+          result.add(chunk.take(limit - result.length).toList());
+          break;
+        }
+        result.add(chunk);
+      }
+      return HttpPayload(
+        result.takeBytes(),
+        response.headers,
+        response.statusCode,
+      );
+    } finally {
+      timer?.cancel();
     }
-    return HttpPayload(result.takeBytes(), response.headers, response.statusCode);
   }
 
   Future<String> text(Uri url, {int limit = 2 * 1024 * 1024}) async =>

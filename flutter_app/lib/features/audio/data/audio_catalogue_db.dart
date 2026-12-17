@@ -12,42 +12,197 @@ import '../domain/audio_normalization.dart';
 import '../domain/radio_station.dart';
 import '../domain/spoken_show.dart';
 
+class AudioCatalogueStats {
+  const AudioCatalogueStats({
+    required this.radioCount,
+    required this.podcastCount,
+    required this.briefingCount,
+    required this.indexCount,
+  });
+
+  final int radioCount;
+  final int podcastCount;
+  final int briefingCount;
+  final int indexCount;
+
+  int get totalRecords => radioCount + podcastCount + briefingCount;
+}
+
 class AudioCatalogueDb {
   AudioCatalogueDb._(this.database);
 
   static const String _assetPath = 'assets/audio/quickies_audio.db.gz';
   static const String _dbFilename = 'quickies_audio.db';
-  static const String _versionMarker = '2026-12-17-v1';
+  static const String versionMarker = '2026-12-17-v1';
+
+  static const List<String> _requiredIndexes = <String>[
+    'idx_radio_name',
+    'idx_radio_country',
+    'idx_radio_language',
+    'idx_podcast_title',
+    'idx_podcast_language',
+    'idx_podcast_category',
+    'idx_news_country',
+    'idx_news_language',
+    'idx_news_category',
+  ];
 
   final Database database;
 
-  static Future<AudioCatalogueDb?> openBundled(AssetBundle assets) async {
+  static Future<bool> isBundledReady() async {
     try {
       final String dir = await getDatabasesPath();
       final String dbPath = p.join(dir, _dbFilename);
       final File dbFile = File(dbPath);
       final File versionFile = File('$dbPath.version');
-      final bool ready = dbFile.existsSync() &&
+      return dbFile.existsSync() &&
+          dbFile.lengthSync() > 1024 * 1024 &&
           versionFile.existsSync() &&
-          versionFile.readAsStringSync().trim() == _versionMarker;
-      if (!ready) {
-        final ByteData compressed = await assets.load(_assetPath);
-        final Uint8List rawCompressed = compressed.buffer.asUint8List(
-          compressed.offsetInBytes,
-          compressed.lengthInBytes,
-        );
-        final Uint8List decompressed = await Isolate.run<Uint8List>(
-          () => Uint8List.fromList(gzip.decode(rawCompressed)),
-        );
-        final File tempFile = File('$dbPath.tmp');
-        await tempFile.parent.create(recursive: true);
-        await tempFile.writeAsBytes(decompressed, flush: true);
+          versionFile.readAsStringSync().trim() == versionMarker;
+    } on Object {
+      return false;
+    }
+  }
+
+  static Future<AudioCatalogueDb?> openBundled(
+    AssetBundle assets, {
+    void Function(double progress, String status, String subtitle)? onProgress,
+  }) async {
+    try {
+      final String dir = await getDatabasesPath();
+      final String dbPath = p.join(dir, _dbFilename);
+      final File dbFile = File(dbPath);
+      final File versionFile = File('$dbPath.version');
+
+      for (int attempt = 0; attempt < 2; attempt++) {
+        final bool ready =
+            attempt == 0 &&
+            dbFile.existsSync() &&
+            dbFile.lengthSync() > 1024 * 1024 &&
+            versionFile.existsSync() &&
+            versionFile.readAsStringSync().trim() == versionMarker;
+        if (!ready) {
+          onProgress?.call(
+            0.10,
+            'Preparing your audio experience...',
+            'Listen to free worldwide radio, news & podcasts.',
+          );
+          final ByteData compressed = await assets.load(_assetPath);
+          final Uint8List rawCompressed = compressed.buffer.asUint8List(
+            compressed.offsetInBytes,
+            compressed.lengthInBytes,
+          );
+          onProgress?.call(
+            0.28,
+            'Loading worldwide radio stations...',
+            'Discover radio stations from around the world.',
+          );
+          await Isolate.run<void>(() async {
+            final File tempFile = File('$dbPath.tmp');
+            await tempFile.parent.create(recursive: true);
+            final IOSink sink = tempFile.openWrite();
+            try {
+              await sink.addStream(
+                Stream<List<int>>.fromIterable(
+                  Iterable<List<int>>.generate(
+                    (rawCompressed.length + 65535) ~/ 65536,
+                    (int index) {
+                      final int start = index * 65536;
+                      final int end = start + 65536;
+                      return Uint8List.sublistView(
+                        rawCompressed,
+                        start,
+                        end < rawCompressed.length ? end : rawCompressed.length,
+                      );
+                    },
+                  ),
+                ).transform(gzip.decoder),
+              );
+            } finally {
+              await sink.close();
+            }
+          });
+          final File tempFile = File('$dbPath.tmp');
+          if (dbFile.existsSync()) await dbFile.delete();
+          await tempFile.rename(dbPath);
+        }
+
+        Database? db;
+        try {
+          db = await openDatabase(dbPath, readOnly: true);
+          final AudioCatalogueDb instance = AudioCatalogueDb._(db);
+          onProgress?.call(0.90, 'Opening catalogue index…', '');
+          if (ready) {
+            await db.rawQuery('SELECT stationuuid FROM radio LIMIT 1');
+            await db.rawQuery('SELECT url FROM podcasts LIMIT 1');
+            await db.rawQuery('SELECT url FROM news_briefs LIMIT 1');
+            return instance;
+          }
+          if (await instance.verifyIntegrity() != null) {
+            await versionFile.writeAsString(versionMarker, flush: true);
+            return instance;
+          }
+        } on Exception {
+          // Retry unreadable extracted data from the bundled asset.
+        }
+        await db?.close();
         if (dbFile.existsSync()) await dbFile.delete();
-        await tempFile.rename(dbPath);
-        await versionFile.writeAsString(_versionMarker, flush: true);
+        if (versionFile.existsSync()) await versionFile.delete();
       }
-      final Database db = await openDatabase(dbPath, readOnly: true);
-      return AudioCatalogueDb._(db);
+      return null;
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<AudioCatalogueStats?> verifyIntegrity() async {
+    try {
+      final List<Map<String, Object?>> check = await database.rawQuery(
+        'PRAGMA quick_check',
+      );
+      final String status =
+          (check.firstOrNull?.values.firstOrNull as String? ?? '')
+              .toLowerCase();
+      if (status != 'ok') return null;
+
+      final List<Map<String, Object?>> master = await database.rawQuery(
+        "SELECT name, type FROM sqlite_master WHERE type IN ('index', 'view')",
+      );
+      final Set<String> indexes = <String>{};
+      bool hasView = false;
+      for (final Map<String, Object?> row in master) {
+        final String name = (row['name'] as String? ?? '').trim();
+        final String type = (row['type'] as String? ?? '').trim();
+        if (type == 'index') indexes.add(name);
+        if (type == 'view' && name == 'catalogue_filters') hasView = true;
+      }
+      if (!hasView || !_requiredIndexes.every(indexes.contains)) return null;
+
+      final int radioCount =
+          Sqflite.firstIntValue(
+            await database.rawQuery('SELECT COUNT(*) FROM radio'),
+          ) ??
+          0;
+      final int podcastCount =
+          Sqflite.firstIntValue(
+            await database.rawQuery('SELECT COUNT(*) FROM podcasts'),
+          ) ??
+          0;
+      final int briefingCount =
+          Sqflite.firstIntValue(
+            await database.rawQuery('SELECT COUNT(*) FROM news_briefs'),
+          ) ??
+          0;
+      if (radioCount <= 0 || podcastCount <= 0 || briefingCount <= 0) {
+        return null;
+      }
+
+      return AudioCatalogueStats(
+        radioCount: radioCount,
+        podcastCount: podcastCount,
+        briefingCount: briefingCount,
+        indexCount: indexes.length,
+      );
     } on Object {
       return null;
     }
@@ -77,10 +232,17 @@ class AudioCatalogueDb {
     int offset = 0,
   }) async {
     final ParsedAudioQuery parsed = parseAudioQuery(query, filters);
-    final String effectiveCountry = country.isNotEmpty ? country : parsed.inferredCountry;
-    final String effectiveLanguage = language.isNotEmpty ? language : parsed.inferredLanguage;
+    final String effectiveCountry = country.isNotEmpty
+        ? country
+        : parsed.inferredCountry;
+    final String effectiveLanguage = language.isNotEmpty
+        ? language
+        : parsed.inferredLanguage;
 
-    final List<String> where = <String>["(url_resolved <> '' OR url <> '')", "name <> ''"];
+    final List<String> where = <String>[
+      "(url_resolved <> '' OR url <> '')",
+      "name <> ''",
+    ];
     final List<Object?> args = <Object?>[];
 
     if (effectiveCountry.isNotEmpty) {
@@ -93,8 +255,15 @@ class AudioCatalogueDb {
       for (final String alias in aliases) {
         langClauses.add("',' || LOWER(languagecodes) || ',' LIKE ?");
         args.add('%,$alias,%');
-        langClauses.add('LOWER(language) LIKE ?');
-        args.add('%$alias%');
+        if (alias.length > 3) {
+          langClauses.add('LOWER(language) LIKE ?');
+          args.add('%$alias%');
+        } else {
+          langClauses.add(
+            "',' || LOWER(REPLACE(language, ' ', '')) || ',' LIKE ?",
+          );
+          args.add('%,$alias,%');
+        }
       }
       where.add('(${langClauses.join(' OR ')})');
     }
@@ -117,7 +286,7 @@ class AudioCatalogueDb {
       SELECT stationuuid, name, countrycode, languagecodes, language, state, url_resolved, url, favicon, tags
       FROM radio
       WHERE ${where.join(' AND ')}
-      ORDER BY CAST(votes AS INTEGER) DESC, name ASC
+      ORDER BY CAST(votes AS INTEGER) DESC, name ASC, stationuuid ASC
       LIMIT ? OFFSET ?
       ''',
       <Object?>[...args, limit, offset],
@@ -133,27 +302,32 @@ class AudioCatalogueDb {
         ?parseWebUri(row['url']),
       }.toList();
       if (streams.isEmpty) continue;
-      final String rawLang = (row['languagecodes'] as String? ?? '').trim().isNotEmpty
+      final String rawLang =
+          (row['languagecodes'] as String? ?? '').trim().isNotEmpty
           ? (row['languagecodes'] as String)
           : (row['language'] as String? ?? '');
       final List<String> langNames = splitLanguageCodes(rawLang)
           .map((String code) => filters.languageLabel(code))
           .where((String label) => label.isNotEmpty)
           .toList();
-      stations.add(RadioStation(
-        AudioItem(
-          id: id,
-          title: name,
-          publisher: name,
-          streams: streams,
-          live: true,
-          artwork: parseWebUri(row['favicon']),
+      stations.add(
+        RadioStation(
+          AudioItem(
+            id: id,
+            title: name,
+            publisher: name,
+            streams: streams,
+            live: true,
+            artwork: parseWebUri(row['favicon']),
+          ),
+          state: (row['state'] as String? ?? '').trim(),
+          country: (row['countrycode'] as String? ?? '').trim().toUpperCase(),
+          genre: (row['tags'] as String? ?? '').trim(),
+          language: langNames.isNotEmpty
+              ? langNames.join(', ')
+              : (row['language'] as String? ?? '').trim(),
         ),
-        state: (row['state'] as String? ?? '').trim(),
-        country: (row['countrycode'] as String? ?? '').trim().toUpperCase(),
-        genre: (row['tags'] as String? ?? '').trim(),
-        language: langNames.isNotEmpty ? langNames.join(', ') : (row['language'] as String? ?? '').trim(),
-      ));
+      );
     }
     return stations;
   }
@@ -173,18 +347,25 @@ class AudioCatalogueDb {
       return const <SpokenShow>[];
     }
     final ParsedAudioQuery parsed = parseAudioQuery(query, filters);
-    final String effectiveLanguage = language.isNotEmpty ? language : parsed.inferredLanguage;
+    final String effectiveLanguage = language.isNotEmpty
+        ? language
+        : parsed.inferredLanguage;
 
     final List<String> where = <String>["url <> ''", "title <> ''"];
     final List<Object?> args = <Object?>[];
 
     if (effectiveLanguage.isNotEmpty) {
-      final String base = normalizeLanguageCode(effectiveLanguage);
-      if (base.isNotEmpty) {
-        where.add('(LOWER(language) = ? OR LOWER(language) LIKE ?)');
-        args.add(base);
-        args.add('$base-%');
+      final List<String> aliases = languageAliasesFor(effectiveLanguage);
+      final List<String> langClauses = <String>[];
+      for (final String alias in aliases) {
+        langClauses.add('LOWER(language) = ?');
+        args.add(alias);
+        if (alias.length <= 3) {
+          langClauses.add('LOWER(language) LIKE ?');
+          args.add('$alias-%');
+        }
       }
+      where.add('(${langClauses.join(' OR ')})');
     }
     if (category.isNotEmpty) {
       final List<String> keywords = podcastCategoryKeywords(category);
@@ -197,9 +378,27 @@ class AudioCatalogueDb {
       }
       where.add('(${catClauses.join(' OR ')})');
     }
+    if (parsed.inferredCountry.isNotEmpty) {
+      final List<String> cAliases = countryAliasesFor(parsed.inferredCountry)
+          .where((String a) => a.length > 2)
+          .toList();
+      if (cAliases.isNotEmpty) {
+        final List<String> cClauses = <String>[];
+        for (final String ca in cAliases) {
+          final String like = '%$ca%';
+          cClauses.add(
+            '(LOWER(title) LIKE ? OR LOWER(author) LIKE ? OR LOWER(description) LIKE ?)',
+          );
+          args.addAll(<Object?>[like, like, like]);
+        }
+        where.add('(${cClauses.join(' OR ')})');
+      }
+    }
     for (final String token in parsed.tokens) {
       final String like = '%$token%';
-      where.add('(LOWER(title) LIKE ? OR LOWER(author) LIKE ? OR LOWER(category1) LIKE ? OR LOWER(description) LIKE ?)');
+      where.add(
+        '(LOWER(title) LIKE ? OR LOWER(author) LIKE ? OR LOWER(category1) LIKE ? OR LOWER(description) LIKE ?)',
+      );
       args.addAll(<Object?>[like, like, like, like]);
     }
 
@@ -208,7 +407,7 @@ class AudioCatalogueDb {
       SELECT title, url, author, artwork, language, category1, description
       FROM podcasts
       WHERE ${where.join(' AND ')}
-      ORDER BY CAST(popularityScore AS INTEGER) DESC, CAST(episodeCount AS INTEGER) DESC, title ASC
+      ORDER BY CAST(popularityScore AS INTEGER) DESC, CAST(episodeCount AS INTEGER) DESC, title ASC, url ASC
       LIMIT ? OFFSET ?
       ''',
       <Object?>[...args, limit, offset],
@@ -220,16 +419,18 @@ class AudioCatalogueDb {
       final String title = (row['title'] as String? ?? '').trim();
       if (feed == null || title.isEmpty) continue;
       final String rawCat = (row['category1'] as String? ?? '').trim();
-      shows.add(SpokenShow(
-        feed: feed,
-        title: title,
-        publisher: (row['author'] as String? ?? '').trim(),
-        language: normalizeLanguageCode(row['language'] as String? ?? ''),
-        category: normalizePodcastCategory(rawCat),
-        artwork: parseWebUri(row['artwork']),
-        briefing: false,
-        description: (row['description'] as String? ?? '').trim(),
-      ));
+      shows.add(
+        SpokenShow(
+          feed: feed,
+          title: title,
+          publisher: (row['author'] as String? ?? '').trim(),
+          language: normalizeLanguageCode(row['language'] as String? ?? ''),
+          category: normalizePodcastCategory(rawCat),
+          artwork: parseWebUri(row['artwork']),
+          briefing: false,
+          description: (row['description'] as String? ?? '').trim(),
+        ),
+      );
     }
     return shows;
   }
@@ -244,10 +445,18 @@ class AudioCatalogueDb {
     int offset = 0,
   }) async {
     final ParsedAudioQuery parsed = parseAudioQuery(query, filters);
-    final String effectiveCountry = country.isNotEmpty ? country : parsed.inferredCountry;
-    final String effectiveLanguage = language.isNotEmpty ? language : parsed.inferredLanguage;
+    final String effectiveCountry = country.isNotEmpty
+        ? country
+        : parsed.inferredCountry;
+    final String effectiveLanguage = language.isNotEmpty
+        ? language
+        : parsed.inferredLanguage;
 
-    final List<String> where = <String>["health = 'Active'", "url <> ''", "title <> ''"];
+    final List<String> where = <String>[
+      "health = 'Active'",
+      "url <> ''",
+      "title <> ''",
+    ];
     final List<Object?> args = <Object?>[];
 
     if (effectiveCountry.isNotEmpty) {
@@ -255,12 +464,17 @@ class AudioCatalogueDb {
       args.add(effectiveCountry.toUpperCase());
     }
     if (effectiveLanguage.isNotEmpty) {
-      final String base = normalizeLanguageCode(effectiveLanguage);
-      if (base.isNotEmpty) {
-        where.add('(LOWER(language) = ? OR LOWER(language) LIKE ?)');
-        args.add(base);
-        args.add('$base-%');
+      final List<String> aliases = languageAliasesFor(effectiveLanguage);
+      final List<String> langClauses = <String>[];
+      for (final String alias in aliases) {
+        langClauses.add('LOWER(language) = ?');
+        args.add(alias);
+        if (alias.length <= 3) {
+          langClauses.add('LOWER(language) LIKE ?');
+          args.add('$alias-%');
+        }
       }
+      where.add('(${langClauses.join(' OR ')})');
     }
     if (category.isNotEmpty) {
       where.add('LOWER(category) = ?');
@@ -269,9 +483,13 @@ class AudioCatalogueDb {
     for (final String token in parsed.tokens) {
       final String like = '%$token%';
       if (token == 'news') {
-        where.add("(LOWER(title) LIKE ? OR LOWER(publisher) LIKE ? OR LOWER(category) LIKE ? OR LOWER(category) = 'headlines' OR LOWER(country) LIKE ?)");
+        where.add(
+          "(LOWER(title) LIKE ? OR LOWER(publisher) LIKE ? OR LOWER(category) LIKE ? OR LOWER(category) = 'headlines' OR LOWER(country) LIKE ?)",
+        );
       } else {
-        where.add('(LOWER(title) LIKE ? OR LOWER(publisher) LIKE ? OR LOWER(category) LIKE ? OR LOWER(country) LIKE ?)');
+        where.add(
+          '(LOWER(title) LIKE ? OR LOWER(publisher) LIKE ? OR LOWER(category) LIKE ? OR LOWER(country) LIKE ?)',
+        );
       }
       args.addAll(<Object?>[like, like, like, like]);
     }
@@ -281,7 +499,7 @@ class AudioCatalogueDb {
       SELECT title, publisher, url, language, country, artwork, category
       FROM news_briefs
       WHERE ${where.join(' AND ')}
-      ORDER BY CASE WHEN age_days IS NULL THEN 9999 ELSE age_days END ASC, title ASC
+      ORDER BY CASE WHEN age_days IS NULL THEN 9999 ELSE age_days END ASC, title ASC, url ASC
       LIMIT ? OFFSET ?
       ''',
       <Object?>[...args, limit, offset],
@@ -292,21 +510,27 @@ class AudioCatalogueDb {
       final Uri? feed = parseWebUri(row['url']);
       final String title = (row['title'] as String? ?? '').trim();
       if (feed == null || title.isEmpty) continue;
-      shows.add(SpokenShow(
-        feed: feed,
-        title: title,
-        publisher: (row['publisher'] as String? ?? '').trim(),
-        language: normalizeLanguageCode(row['language'] as String? ?? ''),
-        country: (row['country'] as String? ?? '').trim().toUpperCase(),
-        category: normalizeNewsBriefCategory(row['category'] as String? ?? ''),
-        artwork: parseWebUri(row['artwork']),
-        briefing: true,
-      ));
+      shows.add(
+        SpokenShow(
+          feed: feed,
+          title: title,
+          publisher: (row['publisher'] as String? ?? '').trim(),
+          language: normalizeLanguageCode(row['language'] as String? ?? ''),
+          country: (row['country'] as String? ?? '').trim().toUpperCase(),
+          category: normalizeNewsBriefCategory(
+            row['category'] as String? ?? '',
+          ),
+          artwork: parseWebUri(row['artwork']),
+          briefing: true,
+        ),
+      );
     }
     return shows;
   }
 
-  Future<({Set<String> countries, Set<String> languages})> availableFilters(String section) async {
+  Future<({Set<String> countries, Set<String> languages})> availableFilters(
+    String section,
+  ) async {
     final Set<String> countries = <String>{};
     final Set<String> languages = <String>{};
     final List<Map<String, Object?>> rows = await database.rawQuery(
@@ -329,7 +553,9 @@ class AudioCatalogueDb {
         "SELECT DISTINCT languagecodes FROM radio WHERE languagecodes <> '' LIMIT 500",
       );
       for (final Map<String, Object?> row in langRows) {
-        languages.addAll(splitLanguageCodes(row['languagecodes'] as String? ?? ''));
+        languages.addAll(
+          splitLanguageCodes(row['languagecodes'] as String? ?? ''),
+        );
       }
     }
     return (countries: countries, languages: languages);

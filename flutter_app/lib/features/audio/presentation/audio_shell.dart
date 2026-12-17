@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/quickies_theme.dart';
+import '../data/audio_preparation.dart';
 import '../data/quickies_audio_handler.dart';
 import '../data/radio_directory.dart';
 import '../data/spoken_directory.dart';
@@ -10,12 +11,20 @@ import 'radio_screen.dart';
 import 'spoken_screen.dart';
 
 class QuickiesAudioScreen extends StatefulWidget {
-  const QuickiesAudioScreen({required this.radio, required this.spoken, required this.player, required this.filters, super.key});
+  const QuickiesAudioScreen({
+    required this.player,
+    this.radio,
+    this.spoken,
+    this.filters,
+    this.preparation,
+    super.key,
+  });
 
-  final RadioDirectory radio;
-  final SpokenDirectory spoken;
+  final RadioDirectory? radio;
+  final SpokenDirectory? spoken;
   final QuickiesAudioHandler player;
-  final AudioFilterOptions filters;
+  final AudioFilterOptions? filters;
+  final AudioPreparationController? preparation;
 
   @override
   State<QuickiesAudioScreen> createState() => _QuickiesAudioScreenState();
@@ -24,8 +33,22 @@ class QuickiesAudioScreen extends StatefulWidget {
 class _QuickiesAudioScreenState extends State<QuickiesAudioScreen> {
   int _tab = 0;
 
+  final Set<int> _visited = <int>{0};
+
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) => _buildReady(
+    context,
+    radio: widget.radio!,
+    spoken: widget.spoken!,
+    filters: widget.filters!,
+  );
+
+  Widget _buildReady(
+    BuildContext context, {
+    required RadioDirectory radio,
+    required SpokenDirectory spoken,
+    required AudioFilterOptions filters,
+  }) => Column(
     children: <Widget>[
       Padding(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
@@ -39,13 +62,55 @@ class _QuickiesAudioScreenState extends State<QuickiesAudioScreen> {
           ],
         ),
       ),
+      if (widget.preparation case final AudioPreparationController prep)
+        ListenableBuilder(
+          listenable: prep,
+          builder: (BuildContext context, Widget? child) {
+            if (prep.error != null) {
+              return TextButton(
+                onPressed: prep.retry,
+                child: const Text('Retry full catalogue'),
+              );
+            }
+            return !prep.ready && prep.progress > 0
+                ? LinearProgressIndicator(
+                    value: prep.progress,
+                    minHeight: 2,
+                    semanticsLabel: 'Opening audio catalogue',
+                  )
+                : const SizedBox.shrink();
+          },
+        ),
       Expanded(
         child: IndexedStack(
           index: _tab,
           children: <Widget>[
-            RadioScreen(directory: widget.radio, player: widget.player, favoriteList: _favorites(), filters: widget.filters),
-            SpokenScreen(briefings: true, directory: widget.spoken, player: widget.player, favoriteList: _favorites(), filters: widget.filters),
-            SpokenScreen(briefings: false, directory: widget.spoken, player: widget.player, favoriteList: _favorites(), filters: widget.filters),
+            RadioScreen(
+              directory: radio,
+              player: widget.player,
+              favoriteList: _favorites(radio, spoken),
+              filters: filters,
+            ),
+            if (_visited.contains(1))
+              SpokenScreen(
+                briefings: true,
+                directory: spoken,
+                player: widget.player,
+                favoriteList: _favorites(radio, spoken),
+                filters: filters,
+              )
+            else
+              const SizedBox.shrink(),
+            if (_visited.contains(2))
+              SpokenScreen(
+                briefings: false,
+                directory: spoken,
+                player: widget.player,
+                favoriteList: _favorites(radio, spoken),
+                filters: filters,
+              )
+            else
+              const SizedBox.shrink(),
           ],
         ),
       ),
@@ -59,11 +124,16 @@ class _QuickiesAudioScreenState extends State<QuickiesAudioScreen> {
         color: active ? const Color(0xFF1F1213) : const Color(0xFF151515),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
-          side: BorderSide(color: active ? QuickiesColors.red : const Color(0xFF343434)),
+          side: BorderSide(
+            color: active ? QuickiesColors.red : const Color(0xFF343434),
+          ),
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
-          onTap: () => setState(() => _tab = index),
+          onTap: () => setState(() {
+            _visited.add(index);
+            _tab = index;
+          }),
           child: Container(
             constraints: const BoxConstraints(minHeight: 62),
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
@@ -71,7 +141,11 @@ class _QuickiesAudioScreenState extends State<QuickiesAudioScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Icon(icon, size: 22, color: active ? QuickiesColors.red : QuickiesColors.muted),
+                Icon(
+                  icon,
+                  size: 22,
+                  color: active ? QuickiesColors.red : QuickiesColors.muted,
+                ),
                 const SizedBox(height: 4),
                 Text(
                   label,
@@ -91,7 +165,8 @@ class _QuickiesAudioScreenState extends State<QuickiesAudioScreen> {
     );
   }
 
-  Widget _favorites() => AudioFavorites(radio: widget.radio, spoken: widget.spoken, player: widget.player);
+  Widget _favorites(RadioDirectory radio, SpokenDirectory spoken) =>
+      AudioFavorites(radio: radio, spoken: spoken, player: widget.player);
 }
 
 class QuickiesMiniPlayer extends StatelessWidget {
@@ -106,15 +181,39 @@ class QuickiesMiniPlayer extends StatelessWidget {
       if (state.current == null) return const SizedBox.shrink();
       return ListTile(
         dense: true,
-        title: Text(state.current!.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: Text(state.error ?? (state.loading ? 'Buffering…' : state.current!.publisher), maxLines: 1),
-        onTap: () => showModalBottomSheet<void>(context: context, builder: (_) => _Controls(player: player)),
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
-          IconButton(tooltip: state.playing ? 'Pause' : 'Play',
-            icon: Icon(state.playing ? Icons.pause_circle_outline : Icons.play_circle_outline),
-            onPressed: state.playing ? player.pause : player.play),
-          IconButton(tooltip: 'Close player', icon: const Icon(Icons.close), onPressed: player.stop),
-        ]),
+        title: Text(
+          state.current!.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: Text(
+          state.error ??
+              (state.loading ? 'Buffering…' : state.current!.publisher),
+          maxLines: 1,
+        ),
+        onTap: () => showModalBottomSheet<void>(
+          context: context,
+          builder: (_) => _Controls(player: player),
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            IconButton(
+              tooltip: state.playing ? 'Pause' : 'Play',
+              icon: Icon(
+                state.playing
+                    ? Icons.pause_circle_outline
+                    : Icons.play_circle_outline,
+              ),
+              onPressed: state.playing ? player.pause : player.play,
+            ),
+            IconButton(
+              tooltip: 'Close player',
+              icon: const Icon(Icons.close),
+              onPressed: player.stop,
+            ),
+          ],
+        ),
       );
     },
   );
@@ -137,59 +236,115 @@ class _Controls extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Text(state.current?.title ?? '', style: Theme.of(context).textTheme.titleLarge),
+              Text(
+                state.current?.title ?? '',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
               if (spoken && duration > 0)
                 Slider(
-                  value: state.position.inMilliseconds.clamp(0, duration).toDouble(),
+                  value: state.position.inMilliseconds
+                      .clamp(0, duration)
+                      .toDouble(),
                   max: duration.toDouble(),
-                  onChanged: (double position) => player.seek(Duration(milliseconds: position.round())),
+                  onChanged: (double position) =>
+                      player.seek(Duration(milliseconds: position.round())),
                 ),
-              if (spoken) Text('${_stamp(state.position)} / ${_stamp(state.duration ?? Duration.zero)}'),
+              if (spoken)
+                Text(
+                  '${_stamp(state.position)} / ${_stamp(state.duration ?? Duration.zero)}',
+                ),
               Wrap(
                 alignment: WrapAlignment.center,
                 children: <Widget>[
-                  IconButton(tooltip: 'Previous', icon: const Icon(Icons.skip_previous), onPressed: player.skipToPrevious),
-                  if (spoken) IconButton(tooltip: 'Rewind 15 seconds', icon: const Icon(Icons.replay_10),
-                    onPressed: () => player.seek(state.position - const Duration(seconds: 15))),
-                  IconButton(tooltip: state.playing ? 'Pause' : 'Play', icon: Icon(state.playing ? Icons.pause : Icons.play_arrow),
-                    onPressed: state.playing ? player.pause : player.play),
-                  if (spoken) IconButton(tooltip: 'Forward 30 seconds', icon: const Icon(Icons.forward_30),
-                    onPressed: () => player.seek(state.position + const Duration(seconds: 30))),
-                  IconButton(tooltip: 'Next', icon: const Icon(Icons.skip_next), onPressed: player.skipToNext),
+                  IconButton(
+                    tooltip: 'Previous',
+                    icon: const Icon(Icons.skip_previous),
+                    onPressed: player.skipToPrevious,
+                  ),
+                  if (spoken)
+                    IconButton(
+                      tooltip: 'Rewind 15 seconds',
+                      icon: const Icon(Icons.replay_10),
+                      onPressed: () => player.seek(
+                        state.position - const Duration(seconds: 15),
+                      ),
+                    ),
+                  IconButton(
+                    tooltip: state.playing ? 'Pause' : 'Play',
+                    icon: Icon(state.playing ? Icons.pause : Icons.play_arrow),
+                    onPressed: state.playing ? player.pause : player.play,
+                  ),
+                  if (spoken)
+                    IconButton(
+                      tooltip: 'Forward 30 seconds',
+                      icon: const Icon(Icons.forward_30),
+                      onPressed: () => player.seek(
+                        state.position + const Duration(seconds: 30),
+                      ),
+                    ),
+                  IconButton(
+                    tooltip: 'Next',
+                    icon: const Icon(Icons.skip_next),
+                    onPressed: player.skipToNext,
+                  ),
                 ],
               ),
               Wrap(
                 alignment: WrapAlignment.center,
                 children: <Widget>[
-                  if (spoken) PopupMenuButton<double>(
-                    onSelected: player.setSpeed,
-                    itemBuilder: (_) => <PopupMenuEntry<double>>[
-                      for (final double speed in <double>[.75, 1, 1.25, 1.5, 1.75, 2])
-                        PopupMenuItem<double>(value: speed, child: Text('$speed×')),
-                    ],
-                    child: Padding(padding: const EdgeInsets.all(12), child: Text('${state.speed}×')),
-                  ),
+                  if (spoken)
+                    PopupMenuButton<double>(
+                      onSelected: player.setSpeed,
+                      itemBuilder: (_) => <PopupMenuEntry<double>>[
+                        for (final double speed in <double>[
+                          .75,
+                          1,
+                          1.25,
+                          1.5,
+                          1.75,
+                          2,
+                        ])
+                          PopupMenuItem<double>(
+                            value: speed,
+                            child: Text('$speed×'),
+                          ),
+                      ],
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text('${state.speed}×'),
+                      ),
+                    ),
                   PopupMenuButton<int>(
-                    onSelected: (int minutes) => player.sleepAfter(minutes == 0 ? null : Duration(minutes: minutes)),
+                    onSelected: (int minutes) => player.sleepAfter(
+                      minutes == 0 ? null : Duration(minutes: minutes),
+                    ),
                     itemBuilder: (_) => <PopupMenuEntry<int>>[
                       for (final int minutes in <int>[0, 15, 30, 45, 60])
-                        PopupMenuItem<int>(value: minutes, child: Text(minutes == 0 ? 'Off' : '$minutes min')),
+                        PopupMenuItem<int>(
+                          value: minutes,
+                          child: Text(minutes == 0 ? 'Off' : '$minutes min'),
+                        ),
                     ],
-                    child: const Padding(padding: EdgeInsets.all(12), child: Text('Sleep timer')),
+                    child: const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Text('Sleep timer'),
+                    ),
                   ),
                 ],
               ),
-              if (state.total > 1) ReorderableListView.builder(
-                shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-                itemCount: state.total,
-                onReorderItem: player.reorder,
-                itemBuilder: (BuildContext context, int index) => ListTile(
-                  key: ValueKey<String>(player.items[index].id),
-                  selected: state.index == index,
-                  title: Text(player.items[index].title),
-                  onTap: () => player.skipToQueueItem(index),
+              if (state.total > 1)
+                ReorderableListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: state.total,
+                  onReorderItem: player.reorder,
+                  itemBuilder: (BuildContext context, int index) => ListTile(
+                    key: ValueKey<String>(player.items[index].id),
+                    selected: state.index == index,
+                    title: Text(player.items[index].title),
+                    onTap: () => player.skipToQueueItem(index),
+                  ),
                 ),
-              ),
             ],
           ),
         );
@@ -197,5 +352,6 @@ class _Controls extends StatelessWidget {
     ),
   );
 
-  String _stamp(Duration time) => '${time.inMinutes}:${(time.inSeconds % 60).toString().padLeft(2, '0')}';
+  String _stamp(Duration time) =>
+      '${time.inMinutes}:${(time.inSeconds % 60).toString().padLeft(2, '0')}';
 }

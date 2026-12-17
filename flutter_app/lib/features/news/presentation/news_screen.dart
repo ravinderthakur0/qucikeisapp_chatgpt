@@ -6,6 +6,7 @@ import '../../../core/models/catalogue.dart';
 import '../../../core/models/news_article.dart';
 import '../../../core/platform/platform_services.dart';
 import '../../../core/theme/quickies_theme.dart';
+import '../../../core/widgets/cached_artwork.dart';
 import '../ads/demo_feed_ad.dart';
 import '../domain/article_links.dart';
 import '../domain/reader_ranking.dart';
@@ -15,9 +16,15 @@ import 'story_reading_card.dart';
 import 'report_article_dialog.dart';
 
 typedef DailyIntroBuilder = Widget Function(
-  BuildContext context, VoidCallback continueToNews, ValueChanged<NewsArticle> openLocal,
+  BuildContext context,
+  VoidCallback continueToNews,
+  ValueChanged<NewsArticle> openLocal,
 );
-typedef ResearchButtonBuilder = Widget Function(BuildContext context, StoryCluster story, bool visible);
+typedef ResearchButtonBuilder = Widget Function(
+  BuildContext context,
+  StoryCluster story,
+  bool visible,
+);
 
 class NewsScreen extends StatefulWidget {
   const NewsScreen({
@@ -67,7 +74,9 @@ class _NewsScreenState extends State<NewsScreen> {
   @override
   void didUpdateWidget(NewsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_activeCategory >= widget.categories.length) {
+    if (_activeCategory >= widget.categories.length ||
+        oldWidget.categories[_activeCategory] !=
+            widget.categories[_activeCategory]) {
       _activeCategory = 0;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _categories.hasClients) _categories.jumpToPage(0);
@@ -93,35 +102,56 @@ class _NewsScreenState extends State<NewsScreen> {
         SizedBox(
           height: 46,
           child: ListView.builder(
-            scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 8),
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
             itemCount: widget.categories.length,
             itemBuilder: (BuildContext context, int index) {
               final String name = widget.categories[index];
               final String label = widget.controller.categoryLabel(name);
               return InkWell(
                 onTap: () {
-                  _categories.animateToPage(index, duration: const Duration(milliseconds: 190), curve: Curves.easeOut);
-                  if (name == 'Local' && widget.controller.region == null) widget.onChooseRegion();
+                  _categories.animateToPage(
+                    index,
+                    duration: const Duration(milliseconds: 190),
+                    curve: Curves.easeOut,
+                  );
+                  if (name == 'Local' && widget.controller.region == null) {
+                    widget.onChooseRegion();
+                  }
                 },
                 onLongPress: name == 'Local' ? widget.onChooseRegion : null,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Center(child: Text(label, style: TextStyle(
-                    color: index == _activeCategory ? QuickiesColors.active : QuickiesColors.muted,
-                  ))),
+                  child: Center(
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        color: index == _activeCategory
+                            ? QuickiesColors.active
+                            : QuickiesColors.muted,
+                      ),
+                    ),
+                  ),
                 ),
               );
             },
           ),
         ),
-        if (widget.controller.refreshing && widget.controller.total > 0)
-          LinearProgressIndicator(value: widget.controller.completed / widget.controller.total, minHeight: 2),
+        if (widget.controller.refreshing &&
+            widget.controller
+                .section(widget.categories[_activeCategory])
+                .isEmpty)
+          const LinearProgressIndicator(minHeight: 2),
         Expanded(
           child: PageView.builder(
             controller: _categories,
-            onPageChanged: (int page) => setState(() => _activeCategory = page),
+            onPageChanged: (int page) {
+              setState(() => _activeCategory = page);
+              widget.controller.select(widget.categories[page]);
+            },
             itemCount: widget.categories.length,
-            itemBuilder: (BuildContext context, int index) => _feed(context, widget.categories[index], index),
+            itemBuilder: (BuildContext context, int index) =>
+                _feed(context, widget.categories[index], index),
           ),
         ),
       ],
@@ -134,27 +164,38 @@ class _NewsScreenState extends State<NewsScreen> {
     final bool intro = myFeed && widget.dailyIntro != null;
     final int introCount = intro ? 1 : 0;
     final int adSlot = DemoFeedAd.articleInterval + introCount;
-    final bool insertAd = myFeed && !_adSlotClosed && _ad.ready &&
+    final bool insertAd =
+        myFeed &&
+        !_adSlotClosed &&
+        _ad.ready &&
         stories.length > DemoFeedAd.articleInterval;
     if (stories.isEmpty && !intro) {
       final String status = widget.controller.refreshing
-          ? 'Refreshing news…' : 'No articles in this category yet.';
+          ? 'Refreshing news…'
+          : 'No articles in this category yet.';
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Text(status, style: const TextStyle(color: Colors.white)),
             TextButton(
-              onPressed: widget.controller.refreshing ? null : () => widget.controller.refresh(force: true),
+              onPressed: widget.controller.refreshing
+                  ? null
+                  : () => widget.controller.refresh(force: true),
               child: const Text('Refresh feed'),
             ),
           ],
         ),
       );
     }
-    final PageController page = _pages.putIfAbsent(category, PageController.new);
+    final PageController page = _pages.putIfAbsent(
+      category,
+      PageController.new,
+    );
     return Theme(
-      data: quickiesTheme(widget.readingDark ? Brightness.dark : Brightness.light),
+      data: quickiesTheme(
+        widget.readingDark ? Brightness.dark : Brightness.light,
+      ),
       child: PageView.builder(
         key: PageStorageKey<String>('reader:$category'),
         scrollDirection: Axis.vertical,
@@ -166,17 +207,36 @@ class _NewsScreenState extends State<NewsScreen> {
             if (myFeed && !insertAd && slot >= adSlot - 1) _adSlotClosed = true;
           });
           if (insertAd && slot == adSlot) return;
-          final int index = slot - introCount - (insertAd && slot > adSlot ? 1 : 0);
+          final int index =
+              slot - introCount - (insertAd && slot > adSlot ? 1 : 0);
           if (index >= 0 && index < stories.length) {
-            unawaited(widget.controller.ranking.record(stories[index].lead, ReaderSignal.view));
+            unawaited(
+              widget.controller.ranking.record(
+                stories[index].lead,
+                ReaderSignal.view,
+              ),
+            );
+            if (category == widget.categories[_activeCategory]) {
+              widget.controller.viewed(category, index);
+              for (final StoryCluster upcoming
+                  in stories.skip(index + 1).take(2)) {
+                if (upcoming.lead.imageUrl case final Uri image) {
+                  unawaited(CachedArtwork.preload(image));
+                }
+              }
+            }
           }
         },
         findChildIndexCallback: (Key key) {
           if (key == const ValueKey<String>('daily')) return intro ? 0 : null;
           if (key == _adKey) return insertAd ? adSlot : null;
-          final int found = stories.indexWhere((StoryCluster story) => ValueKey<String>(story.id) == key);
+          final int found = stories.indexWhere(
+            (StoryCluster story) => ValueKey<String>(story.id) == key,
+          );
           if (found < 0) return null;
-          return found + introCount + (insertAd && found >= DemoFeedAd.articleInterval ? 1 : 0);
+          return found +
+              introCount +
+              (insertAd && found >= DemoFeedAd.articleInterval ? 1 : 0);
         },
         itemBuilder: (BuildContext context, int slot) {
           if (intro && slot == 0) {
@@ -184,7 +244,11 @@ class _NewsScreenState extends State<NewsScreen> {
               key: const ValueKey<String>('daily'),
               child: widget.dailyIntro!(context, () {
                 if (stories.isNotEmpty && page.hasClients) {
-                  page.animateToPage(1, duration: const Duration(milliseconds: 190), curve: Curves.easeOut);
+                  page.animateToPage(
+                    1,
+                    duration: const Duration(milliseconds: 190),
+                    curve: Curves.easeOut,
+                  );
                 }
               }, _openLocal),
             );
@@ -192,30 +256,48 @@ class _NewsScreenState extends State<NewsScreen> {
           if (insertAd && slot == adSlot) {
             return KeyedSubtree(key: _adKey, child: _ad.buildAd());
           }
-          final StoryCluster story = stories[slot - introCount - (insertAd && slot > adSlot ? 1 : 0)];
+          final StoryCluster story =
+              stories[slot - introCount - (insertAd && slot > adSlot ? 1 : 0)];
           final NewsArticle article = story.lead;
           return StoryReadingCard(
             key: ValueKey<String>(story.id),
             story: story,
-            saved: widget.controller.saved.any((NewsArticle item) => item.id == article.id),
-            onBookmark: () => unawaited(widget.controller.toggleBookmark(article)),
+            saved: widget.controller.saved.any(
+              (NewsArticle item) => item.id == article.id,
+            ),
+            onBookmark: () =>
+                unawaited(widget.controller.toggleBookmark(article)),
             onOriginal: () => _attempt(() async {
               await widget.platform.openLink(article.url);
-              await widget.controller.ranking.record(article, ReaderSignal.original);
+              await widget.controller.ranking.record(
+                article,
+                ReaderSignal.original,
+              );
             }),
             onShare: () => _attempt(() async {
               await widget.platform.share(
-                <String>[article.headline, article.publisher, (shareArticleUri(article) ?? article.url).toString()].join('\n'),
+                <String>[
+                  article.headline,
+                  article.publisher,
+                  (shareArticleUri(article) ?? article.url).toString(),
+                ].join('\n'),
               );
-              await widget.controller.ranking.record(article, ReaderSignal.share);
+              await widget.controller.ranking.record(
+                article,
+                ReaderSignal.share,
+              );
             }),
             onNarrate: () => _attempt(() async {
               await widget.beforeNarration?.call();
-              await widget.platform.readAloud('${article.headline}. ${article.summary}');
+              await widget.platform.readAloud(
+                '${article.headline}. ${article.summary}',
+              );
             }),
             onAction: (StoryAction action) => _action(action, story),
             researchButton: widget.researchButton?.call(
-              context, story, _activeCategory == index && (_positions[category] ?? 0) == slot,
+              context,
+              story,
+              _activeCategory == index && (_positions[category] ?? 0) == slot,
             ),
           );
         },
@@ -229,7 +311,9 @@ class _NewsScreenState extends State<NewsScreen> {
         _attempt(() => widget.platform.openLink(story.lead.url));
       case StoryAction.hide:
         widget.controller.hide(story.lead);
-        unawaited(widget.controller.ranking.record(story.lead, ReaderSignal.hide));
+        unawaited(
+          widget.controller.ranking.record(story.lead, ReaderSignal.hide),
+        );
         widget.onHide?.call(story.lead);
       case StoryAction.coverage:
         showModalBottomSheet<void>(
@@ -238,28 +322,52 @@ class _NewsScreenState extends State<NewsScreen> {
             child: ListView(
               shrinkWrap: true,
               children: <Widget>[
-                ListTile(title: Text(story.lead.headline), subtitle: const Text('Story coverage')),
-                for (final NewsArticle article in <NewsArticle>[story.lead, ...story.related])
-                  ListTile(title: Text(article.publisher), subtitle: Text(article.headline),
-                    trailing: const Icon(Icons.open_in_new), onTap: () => _attempt(() => widget.platform.openLink(article.url))),
+                ListTile(
+                  title: Text(story.lead.headline),
+                  subtitle: const Text('Story coverage'),
+                ),
+                for (final NewsArticle article in <NewsArticle>[
+                  story.lead,
+                  ...story.related,
+                ])
+                  ListTile(
+                    title: Text(article.publisher),
+                    subtitle: Text(article.headline),
+                    trailing: const Icon(Icons.open_in_new),
+                    onTap: () =>
+                        _attempt(() => widget.platform.openLink(article.url)),
+                  ),
               ],
             ),
           ),
         );
       case StoryAction.report:
-        _attempt(() => reportArticle(context, story.lead, widget.platform, widget.controller.repository.store));
-
+        _attempt(
+          () => reportArticle(
+            context,
+            story.lead,
+            widget.platform,
+            widget.controller.repository.store,
+          ),
+        );
     }
   }
 
   void _openLocal(NewsArticle article) {
     final int tab = widget.categories.indexOf('Local');
     if (tab < 0) return;
-    final int index = widget.controller.section('Local').indexWhere((StoryCluster story) =>
-      story.lead.id == article.id || story.related.any((NewsArticle item) => item.id == article.id),
-    );
+    final int index = widget.controller
+        .section('Local')
+        .indexWhere(
+          (StoryCluster story) =>
+              story.lead.id == article.id ||
+              story.related.any((NewsArticle item) => item.id == article.id),
+        );
     if (index < 0) return;
-    final PageController page = _pages.putIfAbsent('Local', () => PageController(initialPage: index));
+    final PageController page = _pages.putIfAbsent(
+      'Local',
+      () => PageController(initialPage: index),
+    );
     _categories.jumpToPage(tab);
     setState(() => _positions['Local'] = index);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -268,8 +376,14 @@ class _NewsScreenState extends State<NewsScreen> {
   }
 
   void _attempt(Future<void> Function() operation) {
-    unawaited(operation().onError<Object>((Object error, StackTrace stack) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not complete that action.')));
-    }));
+    unawaited(
+      operation().onError<Object>((Object error, StackTrace stack) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Could not complete that action.')),
+          );
+        }
+      }),
+    );
   }
 }

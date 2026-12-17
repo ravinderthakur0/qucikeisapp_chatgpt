@@ -18,20 +18,26 @@ class AudioFilterOptions {
   final Map<String, List<AudioChoice>> languages;
 
   static Future<AudioFilterOptions> load(AssetBundle assets) async {
-    final Object? data = jsonDecode(await assets.loadString('assets/audio/filter-options.json'));
-    final Map<String, Object?> root = data is Map<String, Object?> ? data : <String, Object?>{};
+    final Object? data = jsonDecode(
+      await assets.loadString('assets/audio/filter-options.json'),
+    );
+    final Map<String, Object?> root = data is Map<String, Object?>
+        ? data
+        : <String, Object?>{};
     Map<String, List<AudioChoice>> groups(String id) {
       final Object? raw = root[id];
       if (raw is! Map<String, Object?>) return <String, List<AudioChoice>>{};
-      return raw.map((String title, Object? rows) => MapEntry<String, List<AudioChoice>>(
-        title,
-        <AudioChoice>[
-          if (rows is List<Object?>)
-            for (final Object? row in rows)
-              if (row case <Object?>[final String code, final String label]) AudioChoice(code, label),
-        ],
-      ));
+      return raw.map(
+        (String title, Object? rows) =>
+            MapEntry<String, List<AudioChoice>>(title, <AudioChoice>[
+              if (rows is List<Object?>)
+                for (final Object? row in rows)
+                  if (row case <Object?>[final String code, final String label])
+                    AudioChoice(code, label),
+            ]),
+      );
     }
+
     return AudioFilterOptions(groups('countries'), groups('languages'));
   }
 
@@ -48,7 +54,9 @@ class AudioFilterOptions {
       final Map<String, List<AudioChoice>> out = <String, List<AudioChoice>>{};
       for (final MapEntry<String, List<AudioChoice>> entry in source.entries) {
         final List<AudioChoice> kept = entry.value.where((AudioChoice item) {
-          final String key = upper ? item.code.toUpperCase() : normalizeLanguageCode(item.code);
+          final String key = upper
+              ? item.code.toUpperCase()
+              : normalizeLanguageCode(item.code);
           return allowed.contains(key);
         }).toList();
         if (kept.isNotEmpty) out[entry.key] = kept;
@@ -57,18 +65,55 @@ class AudioFilterOptions {
     }
 
     return AudioFilterOptions(
-      prune(countries, allowedCountries.map((String c) => c.toUpperCase()).toSet(), upper: true),
-      prune(languages, allowedLanguages.map(normalizeLanguageCode).toSet(), upper: false),
+      prune(
+        countries,
+        allowedCountries.map((String c) => c.toUpperCase()).toSet(),
+        upper: true,
+      ),
+      prune(
+        languages,
+        allowedLanguages.map(normalizeLanguageCode).toSet(),
+        upper: false,
+      ),
     );
   }
 
+  static const List<AudioChoice> audioLanguages = <AudioChoice>[
+    AudioChoice('', 'All'),
+    AudioChoice('en', 'English'),
+    AudioChoice('fr', 'French'),
+    AudioChoice('ar', 'Arabic'),
+    AudioChoice('bn', 'Bengali'),
+    AudioChoice('yue', 'Cantonese'),
+    AudioChoice('hi', 'Hindi'),
+    AudioChoice('id', 'Indonesian'),
+    AudioChoice('it', 'Italian'),
+    AudioChoice('cmn', 'Mandarin'),
+    AudioChoice('pt', 'Portuguese'),
+    AudioChoice('pa', 'Punjabi'),
+    AudioChoice('es', 'Spanish'),
+    AudioChoice('tl', 'Tagalog'),
+  ];
+
   String languageLabel(String code) {
+    final String trimmed = code.trim().toLowerCase();
+    if (trimmed.isEmpty) return '';
+    for (final AudioChoice choice in audioLanguages) {
+      if (choice.code == trimmed) return choice.label;
+    }
     final String normalized = normalizeLanguageCode(code);
+    for (final AudioChoice choice in audioLanguages) {
+      if (choice.code == normalized) return choice.label;
+    }
     return switch (normalized) {
       '' => '',
       'en' => 'English',
       'fr' => 'French',
-      _ => _label(languages, normalized).isNotEmpty ? _label(languages, normalized) : code,
+      'zh' => 'Mandarin',
+      _ =>
+        _label(languages, normalized).isNotEmpty
+            ? _label(languages, normalized)
+            : code,
     };
   }
 

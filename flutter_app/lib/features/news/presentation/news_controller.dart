@@ -1,126 +1,253 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../../core/models/news_article.dart';
 import '../../../core/state/load_state.dart';
 import '../data/news_repository.dart';
+import '../data/news_sources.dart';
 import '../data/published_reader.dart';
+import '../domain/reader_categories.dart';
 import '../domain/reader_ranking.dart';
 import '../domain/story_cluster.dart';
 
 class NewsController extends ChangeNotifier {
-  NewsController(this.repository, this.published) : ranking = ReaderRanking(repository.store);
+  NewsController(this.repository, this.published)
+    : ranking = ReaderRanking(repository.store);
 
   final NewsRepository repository;
   final PublishedReader published;
-  String remoteResearch = '';
-  List<ReaderAnnouncement> announcements = <ReaderAnnouncement>[];
   final ReaderRanking ranking;
-  final Map<String, List<StoryCluster>> _sections = <String, List<StoryCluster>>{};
+  final Map<String, List<StoryCluster>> _sections = {};
+  final Map<String, int> _limits = {};
+  final Map<String, List<String>> _readingOrder = {};
+  final Map<String, NewsArticle> _articles = {};
+  final Set<String> _checkedEditorial = {};
+  NewsSelection selection = const NewsSelection();
+  String remoteResearch = '';
+  List<ReaderAnnouncement> announcements = [];
   LoadState<List<NewsArticle>> state = const NotLoaded<List<NewsArticle>>();
-  List<NewsArticle> saved = <NewsArticle>[];
-  Set<String> hidden = <String>{};
-  String? region;
+  List<NewsArticle> saved = [];
+  Set<String> hidden = {};
   String? regionLabel;
-  Map<String, String> additionalRegions = <String, String>{};
-  bool _regionRefreshPending = false;
+  Map<String, String> additionalRegions = {};
+  String? get region => selection.region;
+  String _active = 'My Feed';
+  int _generation = 0;
+  bool _pending = false;
   bool refreshing = false;
   RefreshReport? report;
-  int completed = 0;
-  int total = 0;
   bool _disposed = false;
+  Timer? _retry;
+  bool _retried = false;
 
   List<StoryCluster> section(String category) =>
       _sections.putIfAbsent(category, () => _computeSection(category));
 
-  List<StoryCluster> _computeSection(String category) {
-    final Iterable<NewsArticle> all = (state.value ?? <NewsArticle>[]).where(
-      (NewsArticle item) => !hidden.contains(item.id),
+  List<StoryCluster> _computeSection(String tab) {
+    final List<StoryCluster> stories = clusterStories(
+      _articles.values.where(
+        (NewsArticle item) =>
+            item.imageUrl != null &&
+            !hidden.contains(item.id) &&
+            selection.includes(
+              tab,
+              normalizeNewsCategory(item.category),
+              item.region,
+            ),
+      ),
     );
-    final String? additional = category.startsWith('Local:') ? category.substring(6) : null;
-    final List<StoryCluster> stories = clusterStories(all.where((NewsArticle item) => switch (category) {
-      _ when additional != null => item.region == additional,
-      'Local' => region != null && item.region == region,
-      'My Feed' => item.region == null || item.region == region,
-      'US' => item.region == 'US' || item.category == 'US',
-      _ => item.category == category && item.region == null,
-    }));
-    return category == 'My Feed' ? ranking.rank(stories, DateTime.now()) : stories;
+    final String? city = selection.city?.toLowerCase();
+    final List<StoryCluster> ranked = tab == 'My Feed'
+        ? ranking.rank(stories, DateTime.now())
+        : tab == 'Local' && city != null
+        ? <StoryCluster>[
+            ...stories.where(
+              (StoryCluster story) => story.lead.city?.toLowerCase() == city,
+            ),
+            ...stories.where(
+              (StoryCluster story) => story.lead.city?.toLowerCase() != city,
+            ),
+          ]
+        : stories;
+    final List<String>? order = _readingOrder[tab];
+    if (order == null) return ranked.take(_limits[tab] ?? 10).toList();
+    final Map<String, StoryCluster> byId = {
+      for (final StoryCluster story in ranked) story.id: story,
+    };
+    return <StoryCluster>[
+      for (final String id in order)
+        if (byId.remove(id) case final StoryCluster item) item,
+      ...byId.values,
+    ].take(_limits[tab] ?? 10).toList();
   }
 
   Future<void> load() async {
-    final List<NewsArticle> cached = await repository.cached();
-    saved = await repository.bookmarks();
-    await ranking.load();
+    final results = await (
+      repository.cached(),
+      repository.bookmarks(),
+      ranking.load(),
+    ).wait;
+    saved = results.$2;
+    _merge(results.$1);
+  }
+
+  void configure(
+    NewsSelection value,
+    String? label,
+    Map<String, String> following,
+  ) {
+    final bool changed =
+        value.country != selection.country ||
+        value.region != selection.region ||
+        value.city != selection.city ||
+        !listEquals(value.categories, selection.categories) ||
+        !setEquals(value.following.toSet(), selection.following.toSet());
+    selection = value;
+    regionLabel = label;
+    additionalRegions = following;
+    if (!changed) return;
+    if (changed) _checkedEditorial.clear();
+    _limits.clear();
+    _readingOrder.clear();
     _sections.clear();
-    state = DataReady<List<NewsArticle>>(cached);
+    if (!value.categories.contains(_active)) _active = 'My Feed';
+    _invalidate();
+  }
+
+  void select(String category) {
+    if (_active == category || !selection.categories.contains(category)) return;
+    _active = category;
+    _invalidate();
+    if (section(category).length < 10) unawaited(refresh());
+  }
+
+  void _invalidate() {
+    _generation++;
+    _retried = false;
+    _retry?.cancel();
     _notify();
   }
 
+  void viewed(String category, int index) {
+    final List<StoryCluster> stories = section(category);
+    if (index < 0 || index >= stories.length) return;
+    _readingOrder[category] = stories
+        .map((StoryCluster story) => story.id)
+        .toList();
+    if (category != _active || index < stories.length - 3) return;
+    if (index >= (_limits[category] ?? 10) - 3) {
+      _limits[category] = (_limits[category] ?? 10) + 10;
+      _sections.remove(category);
+      _notify();
+    }
+    if (section(category).length < (_limits[category] ?? 10) && !_retried) {
+      unawaited(refresh());
+    }
+  }
+
   Future<void> refresh({bool force = false}) async {
-    if (refreshing || _disposed) return;
+    if (_disposed) return;
+    if (refreshing) {
+      if (_runningGeneration != _generation) _pending = true;
+      return;
+    }
+    final int generation = _generation;
+    _runningGeneration = generation;
+    final String tab = _active;
+    final NewsSelection plan = selection;
+    bool current() => !_disposed && generation == _generation;
     refreshing = true;
-    completed = 0;
-    total = 0;
-    final List<NewsArticle>? latest = state.value;
-    state = Loading<List<NewsArticle>>(latest);
+    _retry?.cancel();
     _notify();
+    unawaited(_editorial(plan, tab, current));
     try {
-      final List<String> scopes = <String>[?region, ...additionalRegions.keys];
-      final Future<List<({List<NewsArticle> articles, List<ReaderAnnouncement> announcements})>> publishedContent =
-          published.active(scopes);
-      final Future<Map<String, Object?>> editorial = published.editorial();
-      report = await repository.refresh(scopes, force: force, onProgress: (int current, int count) {
-        completed = current;
-        total = count;
-        _notify();
-      });
-      final List<NewsArticle> cached = await repository.cached();
-      final List<({List<NewsArticle> articles, List<ReaderAnnouncement> announcements})> active = await publishedContent;
-      announcements = <ReaderAnnouncement>[for (final bundle in active) ...bundle.announcements]
-        ..sort((ReaderAnnouncement a, ReaderAnnouncement b) => b.starts.compareTo(a.starts));
-      final Object? research = (await editorial)['masterPrompt'];
-      remoteResearch = research is String ? research : '';
-      final List<NewsArticle> articles = <String, NewsArticle>{
-        for (final NewsArticle article in cached) '${article.region ?? ''}/${article.id}': article,
-        for (final bundle in active)
-          for (final NewsArticle article in bundle.articles) '${article.region ?? ''}/${article.id}': article,
-      }.values.toList();
-      _sections.clear();
-      state = articles.isEmpty && (report?.failures ?? 0) > 0
-          ? const LoadFailed<List<NewsArticle>>('News is unavailable. Try refreshing again.')
-          : DataReady<List<NewsArticle>>(articles);
+      final int goal = (_limits[tab] ?? 10) - section(tab).length;
+      report = await repository.refresh(
+        plan,
+        tab: tab,
+        force: force,
+        limit: force || goal <= 0 ? 10 : goal,
+        existing: _articles.values,
+        onArticles: _merge,
+        isCurrent: current,
+      );
     } on Exception {
-      state = LoadFailed<List<NewsArticle>>('Could not refresh news.', latest);
+      if (current()) {
+        state = LoadFailed<List<NewsArticle>>(
+          'News is temporarily unavailable.',
+          state.value,
+        );
+      }
     } finally {
       refreshing = false;
       _notify();
-      if (_regionRefreshPending && !_disposed) {
-        _regionRefreshPending = false;
-        await refresh();
+      if (_pending && !_disposed) {
+        _pending = false;
+        unawaited(refresh());
+      } else if (current() && !_retried && section(tab).isEmpty) {
+        _retried = true;
+        _retry = Timer(const Duration(seconds: 4), () => unawaited(refresh()));
       }
     }
   }
 
-  Future<void> chooseRegion(String? value, {String? label}) async {
-    region = value;
-    regionLabel = label;
-    await updateAdditionalRegions(additionalRegions);
-  }
+  int _runningGeneration = 0;
 
-  Future<void> updateAdditionalRegions(Map<String, String> value) async {
-    additionalRegions = <String, String>{...value}..remove(region);
-    _sections.clear();
-    _notify();
-    if (refreshing) {
-      _regionRefreshPending = true;
-    } else {
-      await refresh();
+  Future<void> _editorial(
+    NewsSelection plan,
+    String tab,
+    bool Function() current,
+  ) async {
+    final String? scope = switch (tab) {
+      'Local' => plan.region,
+      _ when tab.startsWith('Local:') => tab.substring(6),
+      _ => plan.country,
+    };
+    if (scope == null || !_checkedEditorial.add(scope)) return;
+    final bool readerScope =
+        scope != 'IN' && scope != 'US' && !scope.startsWith('IN-');
+    try {
+      final bundles = await published.active(<String>[
+        if (readerScope) scope == 'CA' ? 'national' : scope,
+      ]);
+      if (!current()) {
+        _checkedEditorial.remove(scope);
+        return;
+      }
+      announcements = <String, ReaderAnnouncement>{
+        for (final ReaderAnnouncement entry in announcements) entry.id: entry,
+        for (final bundle in bundles)
+          for (final ReaderAnnouncement entry in bundle.announcements)
+            entry.id: entry,
+      }.values.toList()..sort((a, b) => b.starts.compareTo(a.starts));
+      _merge(bundles.expand((bundle) => bundle.articles));
+      if (remoteResearch.isEmpty) {
+        final Object? research = (await published.editorial())['masterPrompt'];
+        if (!_disposed && research is String) {
+          remoteResearch = research;
+          _notify();
+        }
+      }
+    } on Exception {
+      _checkedEditorial.remove(scope);
     }
   }
 
+  void _merge(Iterable<NewsArticle> articles) {
+    for (final NewsArticle article in articles) {
+      _articles[NewsRepository.cacheKey(article)] = article;
+    }
+    _sections.clear();
+    state = DataReady<List<NewsArticle>>(
+      _articles.values.toList(growable: false),
+    );
+    _notify();
+  }
+
   String categoryLabel(String name) => switch (name) {
-    'Local' => regionLabel ?? name,
-    _ when name.startsWith('Local:') => additionalRegions[name.substring(6)] ?? name.substring(6),
+    _ when name.startsWith('Local:') =>
+      additionalRegions[name.substring(6)] ?? name.substring(6),
     _ => name,
   };
 
@@ -148,6 +275,7 @@ class NewsController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _retry?.cancel();
     super.dispose();
   }
 }

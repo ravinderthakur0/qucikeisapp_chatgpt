@@ -13,12 +13,52 @@ class NewsRegion {
   final String label;
   final String country;
 
+  static NewsRegion? detected(
+    List<NewsRegion> regions,
+    String? country,
+    String? area,
+  ) {
+    String normalize(String value) => value
+        .toLowerCase()
+        .replaceAll('é', 'e')
+        .replaceAll(RegExp(r'[^a-z0-9]'), '');
+    final String name = normalize(area ?? '');
+    final List<NewsRegion> choices = regions
+        .where((NewsRegion place) => place.country == country?.toUpperCase())
+        .toList();
+    return choices
+            .where(
+              (NewsRegion place) =>
+                  place.code != place.country &&
+                  (normalize(place.label) == name ||
+                      normalize(place.code.split('-').last) == name ||
+                      place.code == 'US-DC' && name == 'districtofcolumbia' ||
+                      place.code == 'IN-DL' &&
+                          (name == 'newdelhi' ||
+                              name == 'nationalcapitalterritoryofdelhi')),
+            )
+            .firstOrNull ??
+        choices
+            .where((NewsRegion place) => place.code == place.country)
+            .firstOrNull;
+  }
+
   static Future<List<NewsRegion>> all(AssetBundle assets) async {
-    final Object? rows = jsonDecode(await assets.loadString('assets/news/regions.json'));
+    final Object? rows = jsonDecode(
+      await assets.loadString('assets/news/regions.json'),
+    );
     if (rows is! List<Object?>) return <NewsRegion>[];
-    return rows.whereType<List<Object?>>().where((List<Object?> row) => row.length == 3)
-      .map((List<Object?> row) => NewsRegion(row[0]! as String, row[1]! as String, row[2]! as String))
-      .toList(growable: false);
+    return rows
+        .whereType<List<Object?>>()
+        .where((List<Object?> row) => row.length == 3)
+        .map(
+          (List<Object?> row) => NewsRegion(
+            row[0]! as String,
+            row[1]! as String,
+            row[2]! as String,
+          ),
+        )
+        .toList(growable: false);
   }
 }
 
@@ -38,43 +78,99 @@ class ReaderSettings extends ChangeNotifier {
   bool get darkReading => _data['darkReading'] == true;
   String? get region => _data['region'] as String?;
   String? get regionLabel => _data['regionLabel'] as String?;
-  List<String> get additionalRegions => _strings('additionalRegions').where((String code) => code != region).toList();
+  String get country =>
+      _data['country'] as String? ??
+      switch (region) {
+        'US' => 'US',
+        'IN' => 'IN',
+        final String code
+            when code.startsWith('US-') || code.startsWith('IN-') =>
+          code.substring(0, 2),
+        _ => 'CA',
+      };
+  String? get city => _data['city'] as String?;
+  bool get usesManualLocation =>
+      _data['manualLocation'] as bool? ?? region != null;
+  bool get attemptedLocation => _data['locationAttempted'] == true;
+  bool get locationFresh => switch (_data['locationChecked']) {
+    final int value =>
+      DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(value)) <
+          const Duration(days: 1),
+    _ => false,
+  };
+  List<String> get additionalRegions =>
+      _strings('additionalRegions')
+          .where((String code) => code != region)
+          .toList();
   String get research => _data['research'] as String? ?? '';
   bool get automaticWeather => _data['automaticWeather'] == true;
-  List<String> get hiddenCategories => _strings('hiddenCategories');
-  List<String> get categories => <String>['My Feed', 'Local', ...orderedCategories.where(
-    (String item) => !hiddenCategories.contains(item)),
+  List<String> get hiddenCategories =>
+      _strings('hiddenCategories').map(_categoryKey).toList();
+  String _categoryKey(String key) => key == 'Canada' ? 'National' : key;
+  List<String> get categories => <String>[
+    'My Feed',
+    'Local',
+    ...orderedCategories.where(
+      (String item) => !hiddenCategories.contains(item),
+    ),
   ];
   List<String> get orderedCategories => <String>{
-    ..._strings('categoryOrder').where((String key) => key.startsWith('Local:')
-        ? additionalRegions.contains(key.substring(6)) : !<String>{'My Feed', 'Local'}.contains(key)),
+    ..._strings('categoryOrder')
+        .map(_categoryKey)
+        .where(
+          (String key) => key.startsWith('Local:')
+              ? additionalRegions.contains(key.substring(6))
+              : CatalogueCategories.baseline.skip(2).contains(key),
+        ),
     ...CatalogueCategories.baseline.skip(2),
     for (final String code in additionalRegions) 'Local:$code',
   }.toList();
   List<String> get hiddenArticles => _strings('hiddenArticles');
   List<String> get dismissedAnnouncements => _strings('dismissedAnnouncements');
-  Future<void> dismissAnnouncement(String id) => _change('dismissedAnnouncements',
-    <String>{id, ...dismissedAnnouncements}.take(200).toList());
+  Future<void> dismissAnnouncement(String id) => _change(
+    'dismissedAnnouncements',
+    <String>{id, ...dismissedAnnouncements}.take(200).toList(),
+  );
   bool dailyEnabled(String label) => !_strings('dailyDisabled').contains(label);
 
   Future<void> setDarkReading(bool value) => _change('darkReading', value);
   Future<void> setResearch(String value) => _change('research', value);
-  Future<void> setAutomaticWeather(bool value) => _change('automaticWeather', value);
-  Future<void> chooseRegion(NewsRegion? place) async {
+  Future<void> setAutomaticWeather(bool value) =>
+      _change('automaticWeather', value);
+  Future<void> chooseRegion(
+    NewsRegion? place, {
+    bool automatic = false,
+    String? city,
+  }) async {
     _data['region'] = place?.code;
+    _data['country'] = place?.country;
+    _data['city'] = city;
+    _data['manualLocation'] = !automatic && place != null;
+    if (automatic) {
+      _data['locationChecked'] = DateTime.now().millisecondsSinceEpoch;
+    }
     await _change('regionLabel', place?.label);
   }
 
-  Future<void> addRegion(String code) =>
-      _change('additionalRegions', <String>{...additionalRegions, if (code != region) code}.toList());
+  Future<void> markLocationAttempted() => _change('locationAttempted', true);
 
-  Future<void> removeRegion(String code) =>
-      _change('additionalRegions', additionalRegions.where((String value) => value != code).toList());
+  Future<void> addRegion(String code) => _change(
+    'additionalRegions',
+    <String>{...additionalRegions, if (code != region) code}.toList(),
+  );
 
-  Future<void> hideArticle(String id) => _change('hiddenArticles', <String>{...hiddenArticles, id}.toList());
+  Future<void> removeRegion(String code) => _change(
+    'additionalRegions',
+    additionalRegions.where((String value) => value != code).toList(),
+  );
 
-  Future<void> setVisible(String label, bool visible) => _toggle('hiddenCategories', label, visible);
-  Future<void> setDaily(String label, bool visible) => _toggle('dailyDisabled', label, visible);
+  Future<void> hideArticle(String id) =>
+      _change('hiddenArticles', <String>{...hiddenArticles, id}.toList());
+
+  Future<void> setVisible(String label, bool visible) =>
+      _toggle('hiddenCategories', label, visible);
+  Future<void> setDaily(String label, bool visible) =>
+      _toggle('dailyDisabled', label, visible);
 
   Future<void> reorder(int from, int to) async {
     final List<String> order = orderedCategories.toList();
@@ -85,11 +181,14 @@ class ReaderSettings extends ChangeNotifier {
 
   List<String> _strings(String key) {
     final Object? items = _data[key];
-    return items is List<Object?> ? items.whereType<String>().toList() : <String>[];
+    return items is List<Object?>
+        ? items.whereType<String>().toList()
+        : <String>[];
   }
 
   Future<void> _toggle(String key, String label, bool visible) {
-    final Set<String> values = _strings(key).toSet();
+    final Set<String> values =
+        (key == 'hiddenCategories' ? hiddenCategories : _strings(key)).toSet();
     if (visible) {
       values.remove(label);
     } else {
@@ -101,11 +200,20 @@ class ReaderSettings extends ChangeNotifier {
   Future<void> _change(String key, Object? value) async {
     _data[key] = value;
     notifyListeners();
-    await store.put(Buckets.preferences, StoredDocument(_id, <String, Object?>{..._data}, DateTime.now()));
+    await store.put(
+      Buckets.preferences,
+      StoredDocument(_id, <String, Object?>{..._data}, DateTime.now()),
+    );
   }
 }
 
 const List<String> dailySections = <String>[
-  'Weather', 'Audio briefing', 'Around you', 'Market snapshot',
-  'Holidays and festivals', 'Did You Know', 'Word of the day', 'Daily motivation',
+  'Weather',
+  'Audio briefing',
+  'Around you',
+  'Market snapshot',
+  'Holidays and festivals',
+  'Did You Know',
+  'Word of the day',
+  'Daily motivation',
 ];

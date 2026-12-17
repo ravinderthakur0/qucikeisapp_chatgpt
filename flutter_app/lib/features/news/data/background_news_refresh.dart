@@ -20,7 +20,10 @@ Future<void> scheduleBackgroundNewsRefresh() async {
       _refreshJob,
       frequency: const Duration(hours: 1),
       existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
-      constraints: Constraints(networkType: NetworkType.connected, requiresBatteryNotLow: true),
+      constraints: Constraints(
+        networkType: NetworkType.connected,
+        requiresBatteryNotLow: true,
+      ),
     );
   } on Exception catch (error) {
     debugPrint('Quickies background refresh: ${error.runtimeType}');
@@ -39,8 +42,20 @@ void quickiesBackgroundNews() {
       settings = ReaderSettings(store);
       await settings.load();
       final BoundedHttp http = BoundedHttp(client);
-      final NewsRepository repository = NewsRepository(store, http, NewsSources(http, rootBundle, store));
-      final RefreshReport result = await repository.refresh(<String>[?settings.region, ...settings.additionalRegions]);
+      final NewsRepository repository = NewsRepository(
+        store,
+        http,
+        NewsSources(http, rootBundle, store),
+      );
+      final RefreshReport result = await repository.refresh(
+        NewsSelection(
+          country: settings.country,
+          region: settings.region,
+          city: settings.city,
+          categories: settings.categories,
+          following: settings.additionalRegions,
+        ),
+      );
       return result.failures == 0 || result.completed > result.failures;
     } on Exception {
       return false;

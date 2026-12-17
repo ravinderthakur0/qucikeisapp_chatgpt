@@ -8,6 +8,9 @@ class NewsSource {
     required this.category,
     this.region,
     this.credit,
+    this.city,
+    this.language,
+    this.priority = 50,
   });
 
   final String id;
@@ -16,6 +19,9 @@ class NewsSource {
   final String category;
   final String? region;
   final String? credit;
+  final String? city;
+  final String? language;
+  final int priority;
 }
 
 class AudioItem {
@@ -34,10 +40,15 @@ class AudioItem {
     id: json['id']! as String,
     title: json['title']! as String,
     publisher: json['publisher'] as String? ?? '',
-    streams: (json['streams']! as List<Object?>).map(parseWebUri).whereType<Uri>().toList(),
+    streams: (json['streams']! as List<Object?>)
+        .map(parseWebUri)
+        .whereType<Uri>()
+        .toList(),
     live: json['live'] == true,
     artwork: parseWebUri(json['artwork']),
-    duration: json['duration'] is int ? Duration(milliseconds: json['duration']! as int) : null,
+    duration: json['duration'] is int
+        ? Duration(milliseconds: json['duration']! as int)
+        : null,
     subtitle: json['subtitle'] as String? ?? '',
   );
 
@@ -64,7 +75,15 @@ class AudioItem {
 
 abstract final class CatalogueCategories {
   static const List<String> baseline = <String>[
-    'My Feed', 'Local', 'Canada', 'Politics', 'Finance', 'Sports', 'Tech',
-    'Climate', 'Culture', 'World',
+    'My Feed',
+    'Local',
+    'National',
+    'Politics',
+    'Finance',
+    'Sports',
+    'Tech',
+    'Climate',
+    'Culture',
+    'World',
   ];
 }

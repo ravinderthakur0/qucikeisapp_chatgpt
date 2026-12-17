@@ -33,20 +33,34 @@ class _LegacyPlatform extends MethodChannelPlatformServices {
 void main() {
   test('legacy import keeps bookmarks, regional settings and podcast favorites on repeat starts', () async {
     sqfliteFfiInit();
-    final QuickiesStore store = await QuickiesStore.open(factory: databaseFactoryFfi, filename: inMemoryDatabasePath);
+    final QuickiesStore store = await QuickiesStore.open(
+      factory: databaseFactoryFfi,
+      filename: inMemoryDatabasePath,
+    );
     addTearDown(store.database.close);
     final LegacyImport importer = LegacyImport(store, const _LegacyPlatform());
     expect(await importer.copyExistingData(), 1);
     expect(await importer.copyExistingData(), 0);
-    expect((await store.read(Buckets.bookmarks)).single.payload['headline'], 'A saved story');
-    expect((await store.read(Buckets.showFavorites)).single.payload['title'], 'Saved podcast');
+    expect(
+      (await store.read(Buckets.bookmarks)).single.payload['headline'],
+      'A saved story',
+    );
+    expect(
+      (await store.read(Buckets.showFavorites)).single.payload['title'],
+      'Saved podcast',
+    );
 
     final ReaderSettings preferences = ReaderSettings(store);
     addTearDown(preferences.dispose);
     await preferences.load();
     expect(preferences.region, 'NS');
     expect(preferences.additionalRegions, <String>['ON', 'QC']);
-    expect(preferences.categories.take(4), <String>['My Feed', 'Local', 'Local:QC', 'Canada']);
+    expect(preferences.categories.take(4), <String>[
+      'My Feed',
+      'Local',
+      'Local:QC',
+      'National',
+    ]);
     expect(preferences.categories, isNot(contains('Local:ON')));
     await preferences.removeRegion('QC');
     expect(preferences.region, 'NS');

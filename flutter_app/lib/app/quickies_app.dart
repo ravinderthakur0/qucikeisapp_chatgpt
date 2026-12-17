@@ -10,6 +10,7 @@ class QuickiesApp extends StatelessWidget {
     this.profile = const MigrationScreen(label: 'Profile'),
     this.miniPlayer,
     this.navigatorKey,
+    this.onTabChanged,
     this.theme = ThemeMode.dark,
     super.key,
   });
@@ -19,6 +20,7 @@ class QuickiesApp extends StatelessWidget {
   final Widget profile;
   final Widget? miniPlayer;
   final GlobalKey<NavigatorState>? navigatorKey;
+  final ValueChanged<QuickiesTab>? onTabChanged;
   final ThemeMode theme;
 
   @override
@@ -29,6 +31,12 @@ class QuickiesApp extends StatelessWidget {
     theme: quickiesTheme(Brightness.light),
     darkTheme: quickiesTheme(Brightness.dark),
     themeMode: theme,
-    home: TabShell(audio: audio, news: news, profile: profile, miniPlayer: miniPlayer),
+    home: TabShell(
+      audio: audio,
+      news: news,
+      profile: profile,
+      miniPlayer: miniPlayer,
+      onTabChanged: onTabChanged,
+    ),
   );
 }

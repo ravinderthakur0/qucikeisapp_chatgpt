@@ -37,7 +37,6 @@ class _SpokenScreenState extends State<SpokenScreen> {
   Timer? _debounce;
   String _query = '';
   String _category = '';
-  String _country = '';
   String _language = '';
   bool _favoritesOnly = false;
   bool _loading = true;
@@ -46,37 +45,50 @@ class _SpokenScreenState extends State<SpokenScreen> {
   List<SpokenShow> _favorites = <SpokenShow>[];
   int _revision = 0;
   int _page = 0;
+  int _visibleCount = 10;
+  final ScrollController _scroll = ScrollController();
+  bool _inFlight = false;
+  int? _queued;
   bool _hasMore = false;
-  late AudioFilterOptions _sectionFilters = widget.filters;
 
   @override
   void initState() {
     super.initState();
-    unawaited(widget.directory.filterOptions(briefings: widget.briefings, base: widget.filters).then((AudioFilterOptions opts) {
-      if (mounted) setState(() => _sectionFilters = opts);
-    }));
+    _scroll.addListener(() {
+      if (_scroll.position.extentAfter < 190) _showMore();
+    });
     unawaited(_load(++_revision));
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
+    _scroll.dispose();
     super.dispose();
   }
 
   void _schedule({bool immediate = false}) {
     final int revision = ++_revision;
     _debounce?.cancel();
-    _page = 0;
+    _resetPage();
     if (immediate) {
       unawaited(_load(revision));
     } else {
-      _debounce = Timer(const Duration(milliseconds: 280), () => unawaited(_load(revision)));
+      _debounce = Timer(
+        const Duration(milliseconds: 280),
+        () => unawaited(_load(revision)),
+      );
     }
   }
 
   Future<void> _load(int revision, {bool append = false}) async {
-    if (mounted) setState(() => _loading = true);
+    if (!mounted || revision != _revision) return;
+    if (_inFlight) {
+      if (!append) _queued = revision;
+      return;
+    }
+    _inFlight = true;
+    setState(() => _loading = true);
     final int page = append ? _page + 1 : 0;
     try {
       final List<SpokenShow> favorites = await widget.directory.favorites();
@@ -84,7 +96,6 @@ class _SpokenScreenState extends State<SpokenScreen> {
         _query,
         briefings: widget.briefings,
         category: _category,
-        country: _country,
         language: _language,
         page: page,
         onBundled: (List<SpokenShow> local) {
@@ -111,14 +122,43 @@ class _SpokenScreenState extends State<SpokenScreen> {
         _page = page;
         _favorites = favorites;
       });
+    } on Exception {
+      // Retain local results if a directory query fails.
     } finally {
+      _inFlight = false;
+      final int? queued = _queued;
+      _queued = null;
       if (mounted && _revision == revision) setState(() => _loading = false);
+      if (queued != null && queued == _revision && mounted) {
+        unawaited(_load(queued));
+      }
+    }
+  }
+
+  void _resetPage() {
+    _page = 0;
+    _visibleCount = 10;
+    _hasMore = false;
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  void _showMore() {
+    final int count = _shows.length;
+    if (_loading || _inFlight || (!_hasMore && count <= _visibleCount)) return;
+    setState(
+      () => _visibleCount =
+          ((_visibleCount < count ? _visibleCount : count) ~/ 10 + 1) * 10,
+    );
+    if (_hasMore && count < _visibleCount) {
+      unawaited(_load(_revision, append: true));
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final List<SpokenShow> visible = _favoritesOnly ? _favorites : _shows;
+    final List<SpokenShow> visible = _favoritesOnly
+        ? _favorites
+        : _shows.take(_visibleCount).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -127,13 +167,20 @@ class _SpokenScreenState extends State<SpokenScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: TextField(
             maxLines: 1,
-            onChanged: (String value) { _query = value; _schedule(); },
+            onChanged: (String value) {
+              _query = value;
+              _schedule();
+            },
             decoration: InputDecoration(
-              hintText: widget.briefings ? 'Search news briefings' : 'Search podcasts, topics or hosts',
+              hintText: widget.briefings
+                  ? 'Search news briefings'
+                  : 'Search podcasts, topics or hosts',
               isDense: true,
               contentPadding: const EdgeInsets.symmetric(vertical: 10),
               prefixIcon: const Icon(Icons.search, size: 20),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
                 borderSide: const BorderSide(color: Color(0xFF343434)),
@@ -147,7 +194,10 @@ class _SpokenScreenState extends State<SpokenScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: Row(
             children: <Widget>[
-              _heartChip(_favoritesOnly, () => setState(() => _favoritesOnly = !_favoritesOnly)),
+              _heartChip(
+                _favoritesOnly,
+                () => setState(() => _favoritesOnly = !_favoritesOnly),
+              ),
               if (widget.briefings)
                 Padding(
                   padding: const EdgeInsets.only(left: 8),
@@ -156,17 +206,35 @@ class _SpokenScreenState extends State<SpokenScreen> {
                       backgroundColor: QuickiesColors.red,
                       foregroundColor: Colors.white,
                       shape: const StadiumBorder(),
-                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 8,
+                      ),
                       minimumSize: const Size(0, 34),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                     onPressed: _preparingQueue ? null : _recommended,
-                    child: const Text('Play Latest News', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    child: const Text(
+                      'Play Latest News',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 )
               else
                 for (final String label in <String>[
-                  '', 'News', 'Comedy', 'Culture', 'Business', 'Sports', 'Education', 'Technology', 'True Crime', 'Health',
+                  '',
+                  'News',
+                  'Comedy',
+                  'Culture',
+                  'Business',
+                  'Sports',
+                  'Education',
+                  'Technology',
+                  'True Crime',
+                  'Health',
                 ])
                   Padding(
                     padding: const EdgeInsets.only(left: 6),
@@ -174,7 +242,10 @@ class _SpokenScreenState extends State<SpokenScreen> {
                       label: label.isEmpty ? 'All' : label,
                       selected: !_favoritesOnly && _category == label,
                       onTap: () {
-                        setState(() { _favoritesOnly = false; _category = label; });
+                        setState(() {
+                          _favoritesOnly = false;
+                          _category = label;
+                        });
                         _schedule(immediate: true);
                       },
                     ),
@@ -189,14 +260,18 @@ class _SpokenScreenState extends State<SpokenScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: Row(
               children: <Widget>[
-                for (final (int idx, String label) in newsBriefCategories.indexed)
+                for (final (int idx, String label)
+                    in newsBriefCategories.indexed)
                   Padding(
                     padding: EdgeInsets.only(left: idx == 0 ? 0 : 6),
                     child: _filterChip(
                       label: label.isEmpty ? 'All' : label,
                       selected: !_favoritesOnly && _category == label,
                       onTap: () {
-                        setState(() { _favoritesOnly = false; _category = label; });
+                        setState(() {
+                          _favoritesOnly = false;
+                          _category = label;
+                        });
                         _schedule(immediate: true);
                       },
                     ),
@@ -208,58 +283,65 @@ class _SpokenScreenState extends State<SpokenScreen> {
         const SizedBox(height: 6),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Row(children: <Widget>[
-            AudioFilterMenu(
-              title: 'Language',
-              selected: _language,
-              groups: _sectionFilters.languages,
-              shortcuts: const <AudioChoice>[AudioChoice('en', 'English'), AudioChoice('fr', 'French')],
-              onChanged: (String value) { setState(() => _language = value); _schedule(immediate: true); },
-            ),
-            const SizedBox(width: 8),
-            AudioFilterMenu(
-              title: 'Country',
-              selected: _country,
-              groups: _sectionFilters.countries,
-              onChanged: (String value) { setState(() => _country = value); _schedule(immediate: true); },
-            ),
-          ]),
+          child: Row(
+            children: <Widget>[
+              AudioFilterMenu(
+                selected: _language,
+                onChanged: (String value) {
+                  setState(() => _language = value);
+                  _schedule(immediate: true);
+                },
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 4),
-        if (_loading) const LinearProgressIndicator(minHeight: 2, color: QuickiesColors.red),
+        if (_loading)
+          const LinearProgressIndicator(
+            minHeight: 2,
+            color: QuickiesColors.red,
+          ),
         Expanded(
           child: _favoritesOnly
               ? widget.favoriteList
               : visible.isEmpty && !_loading
-                  ? const Center(child: Text('No matching shows'))
-                  : ListView.builder(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      itemCount: visible.length + (_hasMore ? 1 : 0),
-                      itemBuilder: (BuildContext context, int index) {
-                        if (index >= visible.length) {
-                          return TextButton(
-                            onPressed: _loading ? null : () => _load(_revision, append: true),
-                            child: const Text('More shows'),
-                          );
-                        }
-                        final SpokenShow show = visible[index];
-                        final bool isFav = _favorites.any((SpokenShow item) => item.id == show.id);
-                        return _SpokenShowRow(
-                          key: ValueKey<String>(show.id),
-                          show: show,
-                          briefings: widget.briefings,
-                          favorited: isFav,
-                          directory: widget.directory,
-                          filters: _sectionFilters,
-                          onTap: () => widget.briefings ? _latest(<SpokenShow>[show]) : _episodes(show),
-                          onFavorite: () async {
-                            await widget.directory.toggleFavorite(show);
-                            final List<SpokenShow> updated = await widget.directory.favorites();
-                            if (mounted) setState(() => _favorites = updated);
-                          },
-                        );
+              ? const Center(child: Text('No matching shows'))
+              : ListView.builder(
+                  controller: _scroll,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  itemCount:
+                      visible.length +
+                      (_hasMore || _shows.length > _visibleCount ? 1 : 0),
+                  itemBuilder: (BuildContext context, int index) {
+                    if (index >= visible.length) {
+                      return TextButton(
+                        onPressed: _loading ? null : _showMore,
+                        child: const Text('Show More'),
+                      );
+                    }
+                    final SpokenShow show = visible[index];
+                    final bool isFav = _favorites.any(
+                      (SpokenShow item) => item.id == show.id,
+                    );
+                    return _SpokenShowRow(
+                      key: ValueKey<String>(show.id),
+                      show: show,
+                      briefings: widget.briefings,
+                      favorited: isFav,
+                      directory: widget.directory,
+                      filters: widget.filters,
+                      onTap: () => widget.briefings
+                          ? _latest(<SpokenShow>[show])
+                          : _episodes(show),
+                      onFavorite: () async {
+                        await widget.directory.toggleFavorite(show);
+                        final List<SpokenShow> updated = await widget.directory
+                            .favorites();
+                        if (mounted) setState(() => _favorites = updated);
                       },
-                    ),
+                    );
+                  },
+                ),
         ),
       ],
     );
@@ -269,7 +351,9 @@ class _SpokenScreenState extends State<SpokenScreen> {
     color: selected ? const Color(0xFF1F1213) : const Color(0xFF101012),
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(8),
-      side: BorderSide(color: selected ? QuickiesColors.red : const Color(0xFF343434)),
+      side: BorderSide(
+        color: selected ? QuickiesColors.red : const Color(0xFF343434),
+      ),
     ),
     child: InkWell(
       borderRadius: BorderRadius.circular(8),
@@ -286,11 +370,17 @@ class _SpokenScreenState extends State<SpokenScreen> {
     ),
   );
 
-  Widget _filterChip({required String label, required bool selected, required VoidCallback onTap}) => Material(
+  Widget _filterChip({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) => Material(
     color: selected ? const Color(0xFF242426) : const Color(0xFF101012),
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(8),
-      side: BorderSide(color: selected ? const Color(0xFF55555A) : const Color(0xFF343434)),
+      side: BorderSide(
+        color: selected ? const Color(0xFF55555A) : const Color(0xFF343434),
+      ),
     ),
     child: InkWell(
       borderRadius: BorderRadius.circular(8),
@@ -299,40 +389,53 @@ class _SpokenScreenState extends State<SpokenScreen> {
         height: 34,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         alignment: Alignment.center,
-        child: Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: selected ? Colors.white : QuickiesColors.muted)),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+            color: selected ? Colors.white : QuickiesColors.muted,
+          ),
+        ),
       ),
     ),
   );
 
-  Future<void> _episodes(SpokenShow show) => openPodcastEpisodes(context, show, widget.directory, widget.player);
+  Future<void> _episodes(SpokenShow show) =>
+      openPodcastEpisodes(context, show, widget.directory, widget.player);
 
   Future<void> _recommended() async {
     setState(() => _preparingQueue = true);
     try {
       final Locale locale = View.of(context).platformDispatcher.locale;
-      await _play(awaiting: widget.directory.latestForLocale(
-        country: _country.isNotEmpty ? _country : locale.countryCode ?? '',
-        language: _language.isNotEmpty ? _language : locale.languageCode,
-      ));
+      await _play(
+        awaiting: widget.directory.latestForLocale(
+          country: locale.countryCode ?? '',
+          language: _language.isNotEmpty ? _language : locale.languageCode,
+        ),
+      );
     } finally {
       if (mounted) setState(() => _preparingQueue = false);
     }
   }
 
-  Future<void> _latest(List<SpokenShow> shows) => _play(awaiting: widget.directory.latest(shows));
+  Future<void> _latest(List<SpokenShow> shows) =>
+      _play(awaiting: widget.directory.latest(shows));
 
   Future<void> _play({required Future<List<AudioItem>> awaiting}) async {
     final List<AudioItem> tracks = await awaiting;
     if (!mounted) return;
     if (tracks.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No recent briefings available')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No recent briefings available')),
+      );
     } else {
       await widget.player.open(tracks);
     }
   }
 }
 
-class _SpokenShowRow extends StatefulWidget {
+class _SpokenShowRow extends StatelessWidget {
   const _SpokenShowRow({
     required this.show,
     required this.briefings,
@@ -353,34 +456,20 @@ class _SpokenShowRow extends StatefulWidget {
   final VoidCallback onFavorite;
 
   @override
-  State<_SpokenShowRow> createState() => _SpokenShowRowState();
-}
-
-class _SpokenShowRowState extends State<_SpokenShowRow> {
-  SpokenFeed? _feed;
-
-  @override
-  void initState() {
-    super.initState();
-    _feed = widget.directory.cachedFeed(widget.show);
-    if (_feed == null && widget.show.artwork == null && widget.show.featured) {
-      unawaited(_enrich());
-    }
-  }
-
-  Future<void> _enrich() async {
-    final SpokenFeed feed = await widget.directory.episodeFeed(widget.show);
-    if (mounted) setState(() => _feed = feed);
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final SpokenShow display = _feed?.show ?? widget.directory.enriched(widget.show);
-    final SpokenEpisode? latest = widget.briefings ? _feed?.episodes.firstOrNull : null;
-    final String countryName = display.country.isEmpty ? '' : widget.filters.countryLabel(display.country);
+    final SpokenFeed? feed = directory.cachedFeed(show);
+    final SpokenShow display = feed?.show ?? directory.enriched(show);
+    final SpokenEpisode? latest = briefings ? feed?.episodes.firstOrNull : null;
+    final String countryName = display.country.isEmpty
+        ? ''
+        : filters.countryLabel(display.country);
     final String langCode = display.language.split('-').first.toLowerCase();
-    final String langName = langCode.isEmpty ? '' : widget.filters.languageLabel(langCode);
-    final String dateText = latest?.published == null ? '' : _shortDate(latest!.published!);
+    final String langName = langCode.isEmpty
+        ? ''
+        : filters.languageLabel(langCode);
+    final String dateText = latest?.published == null
+        ? ''
+        : _shortDate(latest!.published!);
     final String meta = <String>[
       if (display.publisher != display.title) display.publisher,
       display.category,
@@ -393,7 +482,7 @@ class _SpokenShowRowState extends State<_SpokenShowRow> {
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         InkWell(
-          onTap: widget.onTap,
+          onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Row(
@@ -402,9 +491,12 @@ class _SpokenShowRowState extends State<_SpokenShowRow> {
                   dimension: 38,
                   child: CachedArtwork(
                     url: display.artwork,
+                    sourceId: display.id,
                     logo: true,
                     fallback: Icon(
-                      widget.briefings ? Icons.headphones_outlined : Icons.podcasts_outlined,
+                      briefings
+                          ? Icons.headphones_outlined
+                          : Icons.podcasts_outlined,
                       size: 20,
                       color: QuickiesColors.muted,
                     ),
@@ -419,29 +511,39 @@ class _SpokenShowRowState extends State<_SpokenShowRow> {
                         display.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Colors.white),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.white,
+                        ),
                       ),
                       if (meta.isNotEmpty)
                         Text(
                           meta,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12, color: QuickiesColors.muted),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: QuickiesColors.muted,
+                          ),
                         ),
                     ],
                   ),
                 ),
                 const SizedBox(width: 6),
                 Icon(
-                  widget.briefings ? Icons.play_arrow : Icons.chevron_right,
+                  briefings ? Icons.play_arrow : Icons.chevron_right,
                   size: 22,
                   color: Colors.white,
                 ),
                 IconButton(
-                  tooltip: widget.favorited ? 'Remove favorite' : 'Favorite',
-                  color: widget.favorited ? QuickiesColors.red : Colors.white,
-                  icon: Icon(widget.favorited ? Icons.favorite : Icons.favorite_border, size: 21),
-                  onPressed: widget.onFavorite,
+                  tooltip: favorited ? 'Remove favorite' : 'Favorite',
+                  color: favorited ? QuickiesColors.red : Colors.white,
+                  icon: Icon(
+                    favorited ? Icons.favorite : Icons.favorite_border,
+                    size: 21,
+                  ),
+                  onPressed: onFavorite,
                 ),
               ],
             ),
@@ -459,11 +561,18 @@ Future<void> openPodcastEpisodes(
   SpokenDirectory directory,
   QuickiesAudioHandler player,
 ) => Navigator.of(context).push<void>(
-  MaterialPageRoute<void>(builder: (_) => _EpisodeScreen(show: show, directory: directory, player: player)),
+  MaterialPageRoute<void>(
+    builder: (_) =>
+        _EpisodeScreen(show: show, directory: directory, player: player),
+  ),
 );
 
 class _EpisodeScreen extends StatefulWidget {
-  const _EpisodeScreen({required this.show, required this.directory, required this.player});
+  const _EpisodeScreen({
+    required this.show,
+    required this.directory,
+    required this.player,
+  });
 
   final SpokenShow show;
   final SpokenDirectory directory;
@@ -482,124 +591,188 @@ class _EpisodeScreenState extends State<_EpisodeScreen> {
     backgroundColor: QuickiesColors.chrome,
     appBar: AppBar(
       backgroundColor: QuickiesColors.chrome,
-      title: Text(widget.show.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      title: Text(
+        widget.show.title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
     ),
-    bottomNavigationBar: SafeArea(child: QuickiesMiniPlayer(player: widget.player)),
+    bottomNavigationBar: SafeArea(
+      child: QuickiesMiniPlayer(player: widget.player),
+    ),
     body: FutureBuilder<SpokenFeed>(
       future: _feed,
       builder: (BuildContext context, AsyncSnapshot<SpokenFeed> state) {
         if (state.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator(color: QuickiesColors.red));
+          return const Center(
+            child: CircularProgressIndicator(color: QuickiesColors.red),
+          );
         }
-        final SpokenFeed feed = state.data ?? SpokenFeed(widget.show, const <SpokenEpisode>[]);
+        final SpokenFeed feed =
+            state.data ?? SpokenFeed(widget.show, const <SpokenEpisode>[]);
         final List<SpokenEpisode> episodes = feed.episodes;
         if (episodes.isEmpty) {
           return Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                const Text('Episodes are unavailable', style: TextStyle(color: QuickiesColors.muted)),
+                const Text(
+                  'Episodes are unavailable',
+                  style: TextStyle(color: QuickiesColors.muted),
+                ),
                 const SizedBox(height: 8),
                 TextButton(
-                  onPressed: () => setState(() => _feed = widget.directory.episodeFeed(widget.show)),
+                  onPressed: () => setState(
+                    () => _feed = widget.directory.episodeFeed(widget.show),
+                  ),
                   child: const Text('Retry'),
                 ),
               ],
             ),
           );
         }
-        final List<AudioItem> queue = episodes.map((SpokenEpisode e) => e.item).toList();
+        final List<AudioItem> queue = episodes
+            .map((SpokenEpisode e) => e.item)
+            .toList();
         final List<SpokenEpisode> visible = episodes.take(_limit).toList();
         final bool hasMore = episodes.length > _limit;
         return ValueListenableBuilder<AudioSnapshot>(
           valueListenable: widget.player.snapshot,
-          builder: (BuildContext context, AudioSnapshot playback, Widget? _) => ListView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            itemCount: 1 + visible.length + (hasMore ? 1 : 0),
-            itemBuilder: (BuildContext context, int index) {
-              if (index == 0) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Row(
-                    children: <Widget>[
-                      SizedBox.square(
-                        dimension: 58,
-                        child: CachedArtwork(
-                          url: feed.show.artwork,
-                          logo: true,
-                          fallback: const Icon(Icons.podcasts_outlined, size: 28, color: QuickiesColors.muted),
-                        ),
+          builder: (BuildContext context, AudioSnapshot playback, Widget? _) =>
+              ListView.builder(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                itemCount: 1 + visible.length + (hasMore ? 1 : 0),
+                itemBuilder: (BuildContext context, int index) {
+                  if (index == 0) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Row(
+                        children: <Widget>[
+                          SizedBox.square(
+                            dimension: 58,
+                            child: CachedArtwork(
+                              url: feed.show.artwork,
+                              sourceId: feed.show.id,
+                              logo: true,
+                              fallback: const Icon(
+                                Icons.podcasts_outlined,
+                                size: 28,
+                                color: QuickiesColors.muted,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  feed.show.title,
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                if (feed.show.publisher.isNotEmpty)
+                                  Text(
+                                    feed.show.publisher,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      color: QuickiesColors.muted,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
+                    );
+                  }
+                  final int epIndex = index - 1;
+                  if (epIndex >= visible.length) {
+                    return TextButton(
+                      onPressed: () => setState(() => _limit += 30),
+                      child: const Text('More episodes'),
+                    );
+                  }
+                  final SpokenEpisode episode = visible[epIndex];
+                  final bool isCurrent =
+                      playback.current?.id == episode.item.id;
+                  final bool isPlaying = isCurrent && playback.playing;
+                  final bool isBuffering = isCurrent && playback.loading;
+                  final String meta = <String>[
+                    if (episode.published != null)
+                      _shortDate(episode.published!),
+                    if (episode.item.duration != null &&
+                        episode.item.duration!.inSeconds > 0)
+                      _durationText(episode.item.duration!),
+                  ].join(' | ');
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: isBuffering
+                            ? const SizedBox(
+                                width: 24,
+                                height: 24,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Icon(
+                                isPlaying ? Icons.pause : Icons.play_arrow,
+                                color: isCurrent
+                                    ? QuickiesColors.red
+                                    : Colors.white,
+                              ),
+                        title: Text(
+                          episode.item.title,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            color: Colors.white,
+                          ),
+                        ),
+                        subtitle: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
-                            Text(feed.show.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white)),
-                            if (feed.show.publisher.isNotEmpty)
-                              Text(feed.show.publisher, style: const TextStyle(fontSize: 13, color: QuickiesColors.muted)),
+                            if (meta.isNotEmpty)
+                              Text(
+                                meta,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: QuickiesColors.muted,
+                                ),
+                              ),
+                            if (episode.summary.isNotEmpty)
+                              Text(
+                                episode.summary,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: QuickiesColors.muted,
+                                ),
+                              ),
                           ],
                         ),
+                        onTap: () {
+                          if (isCurrent) {
+                            isPlaying
+                                ? widget.player.pause()
+                                : widget.player.play();
+                          } else {
+                            widget.player.open(queue, index: epIndex);
+                          }
+                        },
                       ),
+                      const Divider(height: 1, color: Color(0xFF222226)),
                     ],
-                  ),
-                );
-              }
-              final int epIndex = index - 1;
-              if (epIndex >= visible.length) {
-                return TextButton(
-                  onPressed: () => setState(() => _limit += 30),
-                  child: const Text('More episodes'),
-                );
-              }
-              final SpokenEpisode episode = visible[epIndex];
-              final bool isCurrent = playback.current?.id == episode.item.id;
-              final bool isPlaying = isCurrent && playback.playing;
-              final bool isBuffering = isCurrent && playback.loading;
-              final String meta = <String>[
-                if (episode.published != null) _shortDate(episode.published!),
-                if (episode.item.duration != null && episode.item.duration!.inSeconds > 0)
-                  _durationText(episode.item.duration!),
-              ].join(' | ');
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: isBuffering
-                        ? const SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                          )
-                        : Icon(
-                            isPlaying ? Icons.pause : Icons.play_arrow,
-                            color: isCurrent ? QuickiesColors.red : Colors.white,
-                          ),
-                    title: Text(episode.item.title, style: const TextStyle(fontSize: 14, color: Colors.white)),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        if (meta.isNotEmpty)
-                          Text(meta, style: const TextStyle(fontSize: 12, color: QuickiesColors.muted)),
-                        if (episode.summary.isNotEmpty)
-                          Text(episode.summary, maxLines: 2, overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 12, color: QuickiesColors.muted)),
-                      ],
-                    ),
-                    onTap: () {
-                      if (isCurrent) {
-                        isPlaying ? widget.player.pause() : widget.player.play();
-                      } else {
-                        widget.player.open(queue, index: epIndex);
-                      }
-                    },
-                  ),
-                  const Divider(height: 1, color: Color(0xFF222226)),
-                ],
-              );
-            },
-          ),
+                  );
+                },
+              ),
         );
       },
     ),
@@ -607,7 +780,20 @@ class _EpisodeScreenState extends State<_EpisodeScreen> {
 }
 
 String _shortDate(DateTime date) {
-  const List<String> months = <String>['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const List<String> months = <String>[
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
   return '${months[date.month - 1]} ${date.day}, ${date.year}';
 }
 

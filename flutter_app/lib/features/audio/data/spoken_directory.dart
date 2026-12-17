@@ -13,6 +13,7 @@ import '../domain/audio_filter_options.dart';
 import '../domain/audio_normalization.dart';
 import '../domain/spoken_search.dart';
 import '../domain/spoken_show.dart';
+import 'audio_artwork_cache.dart';
 import 'audio_catalogue_db.dart';
 import 'published_audio.dart';
 
@@ -31,20 +32,31 @@ class SpokenPage {
 }
 
 class SpokenDirectory {
-  SpokenDirectory(this.http, this.store, this.assets, this.published, {this.catalogueDb, this.filters});
+  SpokenDirectory(
+    this.http,
+    this.store,
+    this.assets,
+    this.published, {
+    this.catalogueDb,
+    this.filters,
+    this.openCatalogue,
+  });
 
   final BoundedHttp http;
   final DocumentStore store;
   final AssetBundle assets;
   final PublishedAudio published;
   final AudioCatalogueDb? catalogueDb;
+  final Future<AudioCatalogueDb?> Function()? openCatalogue;
   final AudioFilterOptions? filters;
-  static const int _pageSize = 40;
+  static const int _pageSize = 10;
   Future<List<SpokenShow>>? _catalogue;
   DateTime? _lastAppleRequest;
   DateTime? _appleBackoff;
-  final Map<String, (SpokenFeed, DateTime)> _feedMemory = <String, (SpokenFeed, DateTime)>{};
-  final Map<String, Future<SpokenFeed>> _pendingFeeds = <String, Future<SpokenFeed>>{};
+  final Map<String, (SpokenFeed, DateTime)> _feedMemory =
+      <String, (SpokenFeed, DateTime)>{};
+  final Map<String, Future<SpokenFeed>> _pendingFeeds =
+      <String, Future<SpokenFeed>>{};
   final Map<String, SpokenShow> _enriched = <String, SpokenShow>{};
 
   SpokenShow enriched(SpokenShow show) => _enriched[show.id] ?? show;
@@ -53,16 +65,24 @@ class SpokenDirectory {
   Future<List<SpokenShow>> catalogue() => _catalogue ??= _readCatalogue();
 
   Future<List<SpokenShow>> _readCatalogue() async {
-    final Object? bundled = jsonDecode(await assets.loadString('assets/audio/catalogue-v1.json'));
-    final Object? popular = jsonDecode(await assets.loadString('assets/audio/popular-podcasts.json'));
+    await AudioArtworkCache.instance.ensureManifestLoaded(assets);
+    final Object? bundled = jsonDecode(
+      await assets.loadString('assets/audio/catalogue-v1.json'),
+    );
+    final Object? popular = jsonDecode(
+      await assets.loadString('assets/audio/popular-podcasts.json'),
+    );
     final Map<String, Object?> featured = asMap(asMap(popular)['featured']);
     final Object? records = asMap(bundled)['sources'];
     final Map<String, SpokenShow> shows = <String, SpokenShow>{};
 
     if (records is List<Object?>) {
-      for (final Map<String, Object?> entry in records.whereType<Map<String, Object?>>()) {
+      for (final Map<String, Object?> entry
+          in records.whereType<Map<String, Object?>>()) {
         final Object? alias = featured[entry['title']];
-        final List<Object?> values = alias is List<Object?> ? alias : <Object?>[];
+        final List<Object?> values = alias is List<Object?>
+            ? alias
+            : <Object?>[];
         final bool isBrief = entry['briefing'] == true;
         final String rawCat = entry['category'] as String? ?? '';
         final SpokenShow? show = SpokenShow.fromJson(<String, Object?>{
@@ -71,7 +91,28 @@ class SpokenDirectory {
           if (values.length > 1) 'priority': values[1],
           if (values.isNotEmpty) 'featured': true,
         }, keywords: values.firstOrNull as String? ?? '');
-        if (show != null) shows.putIfAbsent(show.id, () => show);
+        if (show != null) {
+          final Uri? art =
+              show.artwork ??
+              AudioArtworkCache.instance.fallbackArtworkUri(show.id);
+          final SpokenShow resolved = art == show.artwork
+              ? show
+              : SpokenShow(
+                  feed: show.feed,
+                  title: show.title,
+                  publisher: show.publisher,
+                  language: show.language,
+                  country: show.country,
+                  category: show.category,
+                  artwork: art,
+                  briefing: show.briefing,
+                  featured: show.featured,
+                  priority: show.priority,
+                  keywords: show.keywords,
+                  description: show.description,
+                );
+          shows.putIfAbsent(resolved.id, () => resolved);
+        }
       }
     }
 
@@ -84,7 +125,10 @@ class SpokenDirectory {
     return result;
   }
 
-  Future<AudioFilterOptions> filterOptions({required bool briefings, required AudioFilterOptions base}) async {
+  Future<AudioFilterOptions> filterOptions({
+    required bool briefings,
+    required AudioFilterOptions base,
+  }) async {
     final Set<String> countries = <String>{};
     final Set<String> languages = <String>{};
     for (final SpokenShow show in await catalogue()) {
@@ -95,11 +139,16 @@ class SpokenDirectory {
     }
     if (catalogueDb != null) {
       final ({Set<String> countries, Set<String> languages}) dbFilters =
-          await catalogueDb!.availableFilters(briefings ? 'news_briefs' : 'podcasts');
+          await catalogueDb!.availableFilters(
+            briefings ? 'news_briefs' : 'podcasts',
+          );
       countries.addAll(dbFilters.countries);
       languages.addAll(dbFilters.languages);
     }
-    return base.filtered(allowedCountries: countries, allowedLanguages: languages);
+    return base.filtered(
+      allowedCountries: countries,
+      allowedLanguages: languages,
+    );
   }
 
   Future<SpokenPage> searchPage(
@@ -112,12 +161,22 @@ class SpokenDirectory {
     void Function(List<SpokenShow>)? onBundled,
   }) async {
     final AudioFilterOptions effectiveFilters =
-        filters ?? const AudioFilterOptions(<String, List<AudioChoice>>{}, <String, List<AudioChoice>>{});
+        filters ??
+        const AudioFilterOptions(
+          <String, List<AudioChoice>>{},
+          <String, List<AudioChoice>>{},
+        );
     final List<SpokenShow> bundled = await catalogue();
     final ParsedAudioQuery parsed = parseAudioQuery(text, effectiveFilters);
-    final String effectiveCountry = country.isNotEmpty ? country : parsed.inferredCountry;
-    final String effectiveLanguage = language.isNotEmpty ? language : parsed.inferredLanguage;
-    final String searchText = parsed.tokens.isNotEmpty ? parsed.tokens.join(' ') : (effectiveCountry.isEmpty && effectiveLanguage.isEmpty ? text : '');
+    final String effectiveCountry = country.isNotEmpty
+        ? country
+        : parsed.inferredCountry;
+    final String effectiveLanguage = language.isNotEmpty
+        ? language
+        : parsed.inferredLanguage;
+    final String searchText = parsed.tokens.isNotEmpty
+        ? parsed.tokens.join(' ')
+        : (effectiveCountry.isEmpty && effectiveLanguage.isEmpty ? text : '');
     final SpokenSearch search = SpokenSearch(searchText);
 
     bool matchesCat(SpokenShow show) =>
@@ -128,7 +187,14 @@ class SpokenDirectory {
     List<SpokenShow> matching(Iterable<SpokenShow> shows) {
       final List<(SpokenShow, int)> found = <(SpokenShow, int)>[];
       for (final SpokenShow show in shows) {
-        if (!matchesSpokenFilter(show, briefings: briefings, country: effectiveCountry, language: effectiveLanguage)) continue;
+        if (!matchesSpokenFilter(
+          show,
+          briefings: briefings,
+          country: effectiveCountry,
+          language: effectiveLanguage,
+        )) {
+          continue;
+        }
         if (!matchesCat(show)) continue;
         final int score = search.relevance(show);
         if (score > 0) found.add((show, score));
@@ -143,10 +209,9 @@ class SpokenDirectory {
       return found.map(((SpokenShow, int) row) => row.$1).toList();
     }
 
-    Future<List<SpokenShow>> queryDb(int pageIndex) {
-      if (catalogueDb == null) return Future<List<SpokenShow>>.value(const <SpokenShow>[]);
+    Future<List<SpokenShow>> queryDb(AudioCatalogueDb database, int pageIndex) {
       return briefings
-          ? catalogueDb!.searchNewsBriefs(
+          ? database.searchNewsBriefs(
               filters: effectiveFilters,
               query: text,
               category: category,
@@ -155,7 +220,7 @@ class SpokenDirectory {
               limit: _pageSize,
               offset: pageIndex * _pageSize,
             )
-          : catalogueDb!.searchPodcasts(
+          : database.searchPodcasts(
               filters: effectiveFilters,
               query: text,
               category: category,
@@ -166,28 +231,50 @@ class SpokenDirectory {
             );
     }
 
-    final Set<String> knownBlocks = published.blocked(await published.cachedProviders());
+    final Set<String> knownBlocks = published.blocked(
+      await published.cachedProviders(),
+    );
     final List<SpokenShow> curatedFirst = page == 0
-        ? matching(bundled.where((SpokenShow show) => !published.isBlocked(show, knownBlocks)))
+        ? matching(
+            bundled.where(
+              (SpokenShow show) => !published.isBlocked(show, knownBlocks),
+            ),
+          )
         : const <SpokenShow>[];
-    final List<SpokenShow> dbRows = await queryDb(page);
+    if (page == 0 && curatedFirst.isNotEmpty) onBundled?.call(curatedFirst);
+    final AudioCatalogueDb? database =
+        catalogueDb ?? await openCatalogue?.call();
+    final List<SpokenShow> dbRows = database == null
+        ? const <SpokenShow>[]
+        : await queryDb(database, page);
     final List<SpokenShow> localInitial = _dedupeShows(<SpokenShow>[
       ...curatedFirst,
-      ...dbRows.where((SpokenShow show) => !published.isBlocked(show, knownBlocks)),
+      ...dbRows.where(
+        (SpokenShow show) => !published.isBlocked(show, knownBlocks),
+      ),
     ]);
     if (page == 0 && onBundled != null) {
       onBundled(localInitial);
     }
 
+    if (page > 0) {
+      return SpokenPage(localInitial, hasMore: dbRows.length == _pageSize);
+    }
     final Future<Map<String, Object?>> settings = published.providers();
-    final List<SpokenShow> configured = page == 0 ? await published.sources() : const <SpokenShow>[];
+    final List<SpokenShow> configured = page == 0
+        ? await published.sources()
+        : const <SpokenShow>[];
     final Map<String, Object?> providers = await settings;
     final Set<String> blocked = published.blocked(providers);
     final List<SpokenShow> curatedMerged = page == 0
-        ? matching(<String, SpokenShow>{
-            for (final SpokenShow show in bundled) show.id: show,
-            for (final SpokenShow show in configured) show.id: show,
-          }.values.where((SpokenShow show) => !published.isBlocked(show, blocked)))
+        ? matching(
+            <String, SpokenShow>{
+              for (final SpokenShow show in bundled) show.id: show,
+              for (final SpokenShow show in configured) show.id: show,
+            }.values.where(
+              (SpokenShow show) => !published.isBlocked(show, blocked),
+            ),
+          )
         : const <SpokenShow>[];
 
     final List<SpokenShow> local = _dedupeShows(<SpokenShow>[
@@ -196,24 +283,31 @@ class SpokenDirectory {
     ]);
     final bool dbHasMore = dbRows.length >= _pageSize;
 
-    final bool needAppleFallback = !briefings &&
+    final bool needAppleFallback =
+        !briefings &&
         page == 0 &&
         text.trim().length >= 2 &&
         providers['apple'] != false &&
-        local.length < 15;
+        local.length < _pageSize;
     if (!needAppleFallback) {
       return SpokenPage(local, hasMore: dbHasMore);
     }
 
-    final List<SpokenShow> remote = await _apple(text, country.isNotEmpty ? country : 'US');
+    final List<SpokenShow> remote = await _apple(
+      text,
+      country.isNotEmpty ? country : 'US',
+    );
     final Map<String, SpokenShow> known = <String, SpokenShow>{
-      for (final SpokenShow show in <SpokenShow>[...bundled, ...configured]) show.id: show,
+      for (final SpokenShow show in <SpokenShow>[...bundled, ...configured])
+        show.id: show,
     };
     final List<SpokenShow> merged = _dedupeShows(<SpokenShow>[
       ...local,
-      ...matching(remote
-          .map((SpokenShow show) => known[show.id] ?? show)
-          .where((SpokenShow show) => !published.isBlocked(show, blocked))),
+      ...matching(
+        remote
+            .map((SpokenShow show) => known[show.id] ?? show)
+            .where((SpokenShow show) => !published.isBlocked(show, blocked)),
+      ),
     ]);
     return SpokenPage(merged, hasMore: dbHasMore);
   }
@@ -221,7 +315,37 @@ class SpokenDirectory {
   List<SpokenShow> _dedupeShows(Iterable<SpokenShow> shows) {
     final Map<String, SpokenShow> byId = <String, SpokenShow>{};
     for (final SpokenShow show in shows) {
-      byId.putIfAbsent(show.id, () => show);
+      final SpokenShow? existing = byId[show.id];
+      if (existing == null) {
+        byId[show.id] = show;
+      } else if (existing.artwork == null && show.artwork != null) {
+        byId[show.id] = SpokenShow(
+          feed: existing.feed,
+          title: existing.title,
+          publisher: existing.publisher.isNotEmpty
+              ? existing.publisher
+              : show.publisher,
+          language: existing.language.isNotEmpty
+              ? existing.language
+              : show.language,
+          country: existing.country.isNotEmpty
+              ? existing.country
+              : show.country,
+          category: existing.category.isNotEmpty
+              ? existing.category
+              : show.category,
+          artwork: show.artwork,
+          briefing: existing.briefing,
+          featured: existing.featured || show.featured,
+          priority: existing.priority,
+          keywords: existing.keywords.isNotEmpty
+              ? existing.keywords
+              : show.keywords,
+          description: existing.description.isNotEmpty
+              ? existing.description
+              : show.description,
+        );
+      }
     }
     return byId.values.toList();
   }
@@ -232,12 +356,25 @@ class SpokenDirectory {
     String country = '',
     String language = '',
     void Function(List<SpokenShow>)? onBundled,
-  }) async =>
-      (await searchPage(text, briefings: briefings, country: country, language: language, onBundled: onBundled)).shows;
+  }) async => (await searchPage(
+    text,
+    briefings: briefings,
+    country: country,
+    language: language,
+    onBundled: onBundled,
+  )).shows;
 
-  Future<List<AudioItem>> latestForLocale({required String country, required String language}) async {
+  Future<List<AudioItem>> latestForLocale({
+    required String country,
+    required String language,
+  }) async {
     List<SpokenShow> all = language.isNotEmpty
-        ? await search('', briefings: true, country: country, language: language)
+        ? await search(
+            '',
+            briefings: true,
+            country: country,
+            language: language,
+          )
         : <SpokenShow>[];
     if (all.isEmpty && language.isNotEmpty) {
       all = await search('', briefings: true, language: language);
@@ -245,46 +382,74 @@ class SpokenDirectory {
     if (all.isEmpty) {
       all = await search('', briefings: true);
     }
-    final Map<String, SpokenShow> eligible = <String, SpokenShow>{for (final SpokenShow item in all) item.id: item};
-    final List<SpokenShow> chosen = (await favorites()).where((SpokenShow item) => eligible.containsKey(item.id)).toList();
-    final List<SpokenShow> featured = all.where((SpokenShow item) => item.featured).toList();
-    return latest(chosen.isNotEmpty ? chosen : (featured.isNotEmpty ? featured : all));
+    final Map<String, SpokenShow> eligible = <String, SpokenShow>{
+      for (final SpokenShow item in all) item.id: item,
+    };
+    final List<SpokenShow> chosen = (await favorites())
+        .where((SpokenShow item) => eligible.containsKey(item.id))
+        .toList();
+    final List<SpokenShow> featured = all
+        .where((SpokenShow item) => item.featured)
+        .toList();
+    return latest(
+      chosen.isNotEmpty ? chosen : (featured.isNotEmpty ? featured : all),
+    );
   }
 
   Future<List<SpokenShow>> _apple(String text, String country) async {
     final Uri url = Uri.https('itunes.apple.com', '/search', <String, String>{
-      'term': text, 'country': country.toLowerCase(), 'media': 'podcast', 'entity': 'podcast', 'limit': '60',
+      'term': text,
+      'country': country.toLowerCase(),
+      'media': 'podcast',
+      'entity': 'podcast',
+      'limit': '60',
     });
     final String key = 'podcasts:$url';
     final DateTime now = DateTime.now();
     final StoredDocument? prior = await store.get(Buckets.providerCache, key);
     Object? response = prior?.payload['apple'];
-    if ((prior == null || now.difference(prior.updatedAt) > const Duration(minutes: 10)) &&
-        (_lastAppleRequest == null || now.difference(_lastAppleRequest!).inSeconds >= 4) &&
+    if ((prior == null ||
+            now.difference(prior.updatedAt) > const Duration(minutes: 10)) &&
+        (_lastAppleRequest == null ||
+            now.difference(_lastAppleRequest!).inSeconds >= 4) &&
         (_appleBackoff == null || now.isAfter(_appleBackoff!))) {
       _lastAppleRequest = now;
       try {
         response = await http.json(url, limit: 1500000);
-        await store.put(Buckets.providerCache, StoredDocument(key, <String, Object?>{'apple': response}, now));
+        await store.put(
+          Buckets.providerCache,
+          StoredDocument(key, <String, Object?>{'apple': response}, now),
+        );
       } on Exception {
         _appleBackoff = now.add(const Duration(minutes: 1));
       }
     }
     final Object? rows = asMap(response)['results'];
     if (rows is! List<Object?>) return <SpokenShow>[];
-    return rows.whereType<Map<String, Object?>>().map((Map<String, Object?> row) =>
-      SpokenShow.fromJson(<String, Object?>{
-        'feed': row['feedUrl'], 'title': row['collectionName'], 'publisher': row['artistName'],
-        'artwork': row['artworkUrl100'], 'category': row['primaryGenreName'], 'country': row['country'] ?? country,
-      }),
-    ).whereType<SpokenShow>().toList();
+    return rows
+        .whereType<Map<String, Object?>>()
+        .map(
+          (Map<String, Object?> row) => SpokenShow.fromJson(<String, Object?>{
+            'feed': row['feedUrl'],
+            'title': row['collectionName'],
+            'publisher': row['artistName'],
+            'artwork': row['artworkUrl100'],
+            'category': row['primaryGenreName'],
+            'country': row['country'] ?? country,
+          }),
+        )
+        .whereType<SpokenShow>()
+        .toList();
   }
 
-  Future<List<SpokenEpisode>> episodes(SpokenShow show) async => (await episodeFeed(show)).episodes;
+  Future<List<SpokenEpisode>> episodes(SpokenShow show) async =>
+      (await episodeFeed(show)).episodes;
 
   Future<SpokenFeed> episodeFeed(SpokenShow show) {
     final (SpokenFeed, DateTime)? mem = _feedMemory[show.id];
-    final Duration maxAge = show.briefing ? const Duration(minutes: 5) : const Duration(minutes: 45);
+    final Duration maxAge = show.briefing
+        ? const Duration(minutes: 5)
+        : const Duration(minutes: 45);
     if (mem != null && DateTime.now().difference(mem.$2) < maxAge) {
       return Future<SpokenFeed>.value(mem.$1);
     }
@@ -312,12 +477,18 @@ class SpokenDirectory {
     String? xml = cache?.payload['rss'] as String?;
     if (cache == null || now.difference(cache.updatedAt) > maxAge) {
       try {
-        final String fresh = await http.text(show.feed, limit: 12 * 1024 * 1024);
+        final String fresh = await http.text(
+          show.feed,
+          limit: 12 * 1024 * 1024,
+        );
         XmlDocument.parse(fresh);
         xml = fresh;
-        if (fresh.length < 1500000) {
+        if (fresh.length < 750000) {
           try {
-            await store.put(Buckets.providerCache, StoredDocument(bucketKey, <String, Object?>{'rss': fresh}, now));
+            await store.put(
+              Buckets.providerCache,
+              StoredDocument(bucketKey, <String, Object?>{'rss': fresh}, now),
+            );
           } on Object {
             // Ignore cache write errors so episode loading succeeds.
           }
@@ -336,12 +507,18 @@ class SpokenDirectory {
 
   SpokenFeed parseFeedXml(String xml, SpokenShow source) {
     final XmlDocument document = XmlDocument.parse(xml);
-    final XmlElement? root = document.children.whereType<XmlElement>()
-        .where((XmlElement e) => e.name.local == 'rss' || e.name.local == 'feed')
+    final XmlElement? root = document.children
+        .whereType<XmlElement>()
+        .where(
+          (XmlElement e) => e.name.local == 'rss' || e.name.local == 'feed',
+        )
         .firstOrNull;
-    final XmlElement channel = root?.childElements
-        .where((XmlElement e) => e.name.local == 'channel')
-        .firstOrNull ?? root ?? document.rootElement;
+    final XmlElement channel =
+        root?.childElements
+            .where((XmlElement e) => e.name.local == 'channel')
+            .firstOrNull ??
+        root ??
+        document.rootElement;
 
     final Uri? art = _channelArtwork(channel, source.feed);
     final String channelTitle = cleanFeedText(_text(channel, 'title'));
@@ -350,7 +527,9 @@ class SpokenDirectory {
       feed: source.feed,
       title: source.title.isNotEmpty ? source.title : channelTitle,
       publisher: source.publisher.isNotEmpty ? source.publisher : channelAuthor,
-      language: source.language.isNotEmpty ? source.language : _text(channel, 'language'),
+      language: source.language.isNotEmpty
+          ? source.language
+          : _text(channel, 'language'),
       country: source.country,
       category: source.category,
       artwork: source.artwork ?? art,
@@ -360,42 +539,70 @@ class SpokenDirectory {
       keywords: source.keywords,
       description: source.description.isNotEmpty
           ? source.description
-          : cleanFeedText(_textAny(channel, const <String>['description', 'subtitle', 'summary'])),
+          : cleanFeedText(
+              _textAny(channel, const <String>[
+                'description',
+                'subtitle',
+                'summary',
+              ]),
+            ),
     );
 
     final Set<Uri> used = <Uri>{};
     final List<SpokenEpisode> episodes = <SpokenEpisode>[];
-    final Iterable<XmlElement> items = channel.childElements
-        .where((XmlElement node) => node.name.local == 'item' || node.name.local == 'entry');
+    final Iterable<XmlElement> items = channel.childElements.where(
+      (XmlElement node) =>
+          node.name.local == 'item' || node.name.local == 'entry',
+    );
     final Iterable<XmlElement> fallbackItems = items.isNotEmpty
         ? items
-        : document.descendants.whereType<XmlElement>()
-            .where((XmlElement node) => node.name.local == 'item' || node.name.local == 'entry');
+        : document.descendants.whereType<XmlElement>().where(
+            (XmlElement node) =>
+                node.name.local == 'item' || node.name.local == 'entry',
+          );
     for (final XmlElement item in fallbackItems.take(400)) {
       final Uri? audio = _enclosure(item, source.feed);
       final String title = cleanFeedText(_text(item, 'title'));
       if (audio == null || title.isEmpty || !used.add(audio)) continue;
-      final String rawDate = _textAny(item, const <String>['pubDate', 'published', 'updated', 'date']);
+      final String rawDate = _textAny(item, const <String>[
+        'pubDate',
+        'published',
+        'updated',
+        'date',
+      ]);
       final DateTime? published = feedDate(rawDate);
       final String id = _textAny(item, const <String>['guid', 'id']);
       final String key = id.isEmpty ? articleId(audio) : '${show.id}:$id';
-      final String summary = cleanFeedText(_textAny(item, const <String>['description', 'summary', 'subtitle', 'encoded']));
-      episodes.add(SpokenEpisode(
-        AudioItem(
-          id: key,
-          title: title,
-          publisher: show.publisher.isEmpty ? show.title : show.publisher,
-          streams: <Uri>[audio],
-          live: false,
-          artwork: show.artwork ?? _itemArtwork(item, source.feed),
-          duration: _duration(_text(item, 'duration')),
+      final String summary = cleanFeedText(
+        _textAny(item, const <String>[
+          'description',
+          'summary',
+          'subtitle',
+          'encoded',
+        ]),
+      );
+      episodes.add(
+        SpokenEpisode(
+          AudioItem(
+            id: key,
+            title: title,
+            publisher: show.publisher.isEmpty ? show.title : show.publisher,
+            streams: <Uri>[audio],
+            live: false,
+            artwork: show.artwork ?? _itemArtwork(item, source.feed),
+            duration: _duration(_text(item, 'duration')),
+          ),
+          published,
+          summary,
         ),
-        published,
-        summary,
-      ));
+      );
     }
-    episodes.sort((SpokenEpisode a, SpokenEpisode b) =>
-      (b.published?.millisecondsSinceEpoch ?? 0).compareTo(a.published?.millisecondsSinceEpoch ?? 0));
+    episodes.sort(
+      (SpokenEpisode a, SpokenEpisode b) =>
+          (b.published?.millisecondsSinceEpoch ?? 0).compareTo(
+            a.published?.millisecondsSinceEpoch ?? 0,
+          ),
+    );
     return SpokenFeed(show, episodes);
   }
 
@@ -403,35 +610,51 @@ class SpokenDirectory {
     final DateTime cutoff = DateTime.now().subtract(const Duration(hours: 72));
     final Set<String> blocked = published.blocked(await published.providers());
     final List<SpokenShow> eligible = sources
-        .where((SpokenShow show) => show.briefing && !published.isBlocked(show, blocked))
+        .where(
+          (SpokenShow show) =>
+              show.briefing && !published.isBlocked(show, blocked),
+        )
         .take(10)
         .toList();
-    final List<SpokenFeed?> feeds = await Future.wait(eligible.map((SpokenShow show) async {
-      try {
-        return await episodeFeed(show);
-      } on Object {
-        return null;
-      }
-    }));
+    final List<SpokenFeed?> feeds = await Future.wait(
+      eligible.map((SpokenShow show) async {
+        try {
+          return await episodeFeed(show);
+        } on Object {
+          return null;
+        }
+      }),
+    );
     final List<AudioItem> result = <AudioItem>[];
     final Set<Uri> seen = <Uri>{};
     for (final SpokenFeed? feed in feeds) {
       if (feed == null) continue;
-      final SpokenEpisode? item = feed.episodes.where((SpokenEpisode e) => e.published?.isAfter(cutoff) == true).firstOrNull
-          ?? feed.episodes.firstOrNull;
-      if (item != null && seen.add(item.item.streams.first)) result.add(item.item);
+      final SpokenEpisode? item =
+          feed.episodes
+              .where((SpokenEpisode e) => e.published?.isAfter(cutoff) == true)
+              .firstOrNull ??
+          feed.episodes.firstOrNull;
+      if (item != null && seen.add(item.item.streams.first)) {
+        result.add(item.item);
+      }
     }
     return result;
   }
 
-  Future<List<SpokenShow>> favorites() async => (await store.read(Buckets.showFavorites))
-      .map((StoredDocument row) => SpokenShow.fromJson(row.payload)).whereType<SpokenShow>().toList();
+  Future<List<SpokenShow>> favorites() async =>
+      (await store.read(Buckets.showFavorites))
+          .map((StoredDocument row) => SpokenShow.fromJson(row.payload))
+          .whereType<SpokenShow>()
+          .toList();
 
   Future<void> toggleFavorite(SpokenShow show) async {
     if (await store.get(Buckets.showFavorites, show.id) != null) {
       await store.delete(Buckets.showFavorites, show.id);
     } else {
-      await store.put(Buckets.showFavorites, StoredDocument(show.id, show.toJson(), DateTime.now()));
+      await store.put(
+        Buckets.showFavorites,
+        StoredDocument(show.id, show.toJson(), DateTime.now()),
+      );
     }
   }
 
@@ -445,7 +668,9 @@ class SpokenDirectory {
         }
         final String nestedUrl = _text(element, 'url');
         if (nestedUrl.isNotEmpty) {
-          final Uri? parsed = parseWebUri(feed.resolve(nestedUrl.trim()).toString());
+          final Uri? parsed = parseWebUri(
+            feed.resolve(nestedUrl.trim()).toString(),
+          );
           if (parsed != null) return parsed;
         }
       }
@@ -470,17 +695,33 @@ class SpokenDirectory {
     for (final XmlElement element in item.childElements) {
       final String local = element.name.local;
       final bool isEnclosure = local == 'enclosure';
-      final bool isLinkEnclosure = local == 'link' && element.getAttribute('rel') == 'enclosure';
-      final bool isMediaContent = local == 'content' && element.name.prefix == 'media';
+      final bool isLinkEnclosure =
+          local == 'link' && element.getAttribute('rel') == 'enclosure';
+      final bool isMediaContent =
+          local == 'content' && element.name.prefix == 'media';
       if (!isEnclosure && !isLinkEnclosure && !isMediaContent) continue;
-      final String type = (element.getAttribute('type') ?? '').trim().toLowerCase();
-      if (type.isNotEmpty && !type.startsWith('audio/') && type != 'application/octet-stream') continue;
-      final String? raw = element.getAttribute(isLinkEnclosure ? 'href' : 'url');
+      final String type = (element.getAttribute('type') ?? '')
+          .trim()
+          .toLowerCase();
+      if (type.isNotEmpty &&
+          !type.startsWith('audio/') &&
+          type != 'application/octet-stream') {
+        continue;
+      }
+      final String? raw = element.getAttribute(
+        isLinkEnclosure ? 'href' : 'url',
+      );
       if (raw == null || raw.trim().isEmpty) continue;
       Uri? audio = parseWebUri(feed.resolve(raw.trim()).toString());
       if (audio == null) continue;
-      if (audio.host == 'open.live.bbc.co.uk' && audio.path.startsWith('/mediaselector/') && audio.path.contains('/proto/http/')) {
-        audio = audio.replace(scheme: 'https', port: 443, path: audio.path.replaceFirst('/proto/http/', '/proto/https/'));
+      if (audio.host == 'open.live.bbc.co.uk' &&
+          audio.path.startsWith('/mediaselector/') &&
+          audio.path.contains('/proto/http/')) {
+        audio = audio.replace(
+          scheme: 'https',
+          port: 443,
+          path: audio.path.replaceFirst('/proto/http/', '/proto/https/'),
+        );
       }
       return audio;
     }
@@ -488,7 +729,12 @@ class SpokenDirectory {
   }
 
   String _text(XmlElement item, String name) =>
-      item.childElements.where((XmlElement entry) => entry.name.local == name).firstOrNull?.innerText.trim() ?? '';
+      item.childElements
+          .where((XmlElement entry) => entry.name.local == name)
+          .firstOrNull
+          ?.innerText
+          .trim() ??
+      '';
 
   String _textAny(XmlElement item, List<String> names) {
     for (final String name in names) {
@@ -502,7 +748,9 @@ class SpokenDirectory {
     final String trimmed = value.trim();
     if (trimmed.isEmpty) return null;
     final double? plainSeconds = double.tryParse(trimmed);
-    if (plainSeconds != null && plainSeconds >= 0) return Duration(seconds: plainSeconds.round());
+    if (plainSeconds != null && plainSeconds >= 0) {
+      return Duration(seconds: plainSeconds.round());
+    }
     int seconds = 0;
     for (final String part in trimmed.split(':')) {
       final int? number = int.tryParse(part.trim());
@@ -513,6 +761,21 @@ class SpokenDirectory {
   }
 }
 
-bool matchesSpokenFilter(SpokenShow show, {required bool briefings, String country = '', String language = ''}) =>
-    show.briefing == briefings && (country.isEmpty || show.country.toUpperCase() == country.toUpperCase()) &&
-    (language.isEmpty || show.language.split('-').first.toLowerCase() == language.split('-').first.toLowerCase());
+bool matchesSpokenFilter(
+  SpokenShow show, {
+  required bool briefings,
+  String country = '',
+  String language = '',
+}) {
+  if (show.briefing != briefings) return false;
+  if (country.isNotEmpty &&
+      show.country.toUpperCase() != country.toUpperCase()) {
+    return false;
+  }
+  if (language.isEmpty) return true;
+  final String showLang = show.language.trim().toLowerCase();
+  if (showLang.isEmpty) return false;
+  final List<String> aliases = languageAliasesFor(language);
+  final String base = showLang.split('-').first;
+  return aliases.contains(showLang) || aliases.contains(base);
+}

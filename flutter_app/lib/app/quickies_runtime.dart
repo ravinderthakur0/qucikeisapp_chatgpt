@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:app_links/app_links.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
@@ -12,7 +13,7 @@ import '../core/models/news_article.dart';
 import '../core/platform/mobile_services.dart';
 import '../core/widgets/cached_artwork.dart';
 import '../core/platform/platform_services.dart';
-import '../features/audio/data/audio_catalogue_db.dart';
+import '../features/audio/data/audio_preparation.dart';
 import '../features/audio/data/published_audio.dart';
 import '../features/audio/data/quickies_audio_handler.dart';
 import '../features/audio/data/radio_directory.dart';
@@ -32,6 +33,7 @@ import '../features/research/presentation/research_button.dart';
 import '../features/settings/data/reader_settings.dart';
 import '../features/settings/presentation/profile_screen.dart';
 import 'quickies_app.dart';
+import 'tab_shell.dart';
 
 class QuickiesRuntime extends StatefulWidget {
   const QuickiesRuntime({super.key});
@@ -40,7 +42,8 @@ class QuickiesRuntime extends StatefulWidget {
   State<QuickiesRuntime> createState() => _QuickiesRuntimeState();
 }
 
-class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingObserver {
+class _QuickiesRuntimeState extends State<QuickiesRuntime>
+    with WidgetsBindingObserver {
   final http.Client _client = http.Client();
   final AppLinks _links = AppLinks();
   final GlobalKey<NavigatorState> _navigator = GlobalKey<NavigatorState>();
@@ -50,16 +53,21 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingOb
   NewsArticle? _pendingLink;
   bool _announcementOpen = false;
   QuickiesSession? _loaded;
-  Timer? _refresh;
+  bool _detecting = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _linkSubscription = _links.uriLinkStream.listen(_receiveLink, onError: (Object _) {});
-    unawaited(_links.getInitialLink().then((Uri? uri) {
-      if (uri != null && _pendingLink == null) _receiveLink(uri);
-    }, onError: (Object _) {}));
+    _linkSubscription = _links.uriLinkStream.listen(
+      _receiveLink,
+      onError: (Object _) {},
+    );
+    unawaited(
+      _links.getInitialLink().then((Uri? uri) {
+        if (uri != null && _pendingLink == null) _receiveLink(uri);
+      }, onError: (Object _) {}),
+    );
   }
 
   void _receiveLink(Uri uri) {
@@ -74,37 +82,58 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingOb
       final NavigatorState? navigator = _navigator.currentState;
       final NewsArticle? link = _pendingLink;
       final QuickiesSession? session = _loaded;
-      if (!mounted || navigator == null || link == null || session == null) return;
+      if (!mounted || navigator == null || link == null || session == null) {
+        return;
+      }
       _pendingLink = null;
-      final NewsArticle article = (session.news.state.value ?? <NewsArticle>[])
-          .where((NewsArticle item) => item.id == link.id).firstOrNull ?? link;
-      unawaited(navigator.push<void>(MaterialPageRoute<void>(builder: (BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Shared article')),
-        body: ListView(
-          padding: const EdgeInsets.all(16),
-          children: <Widget>[
-            if (article.imageUrl case final Uri image)
-              CachedArtwork(url: image, fallback: const SizedBox.shrink()),
-            Text(article.headline, style: Theme.of(context).textTheme.headlineSmall),
-            if (article.summary.isNotEmpty) Text(article.summary),
-            ListTile(
-              title: Text(article.publisher),
-              trailing: const Icon(Icons.open_in_new),
-              onTap: () async {
-                try {
-                  await _platform.openLink(article.url);
-                } on Exception {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Could not open the original article.')),
-                    );
-                  }
-                }
-              },
+      final NewsArticle article =
+          (session.news.state.value ?? <NewsArticle>[])
+              .where((NewsArticle item) => item.id == link.id)
+              .firstOrNull ??
+          link;
+      unawaited(
+        navigator.push<void>(
+          MaterialPageRoute<void>(
+            builder: (BuildContext context) => Scaffold(
+              appBar: AppBar(title: const Text('Shared article')),
+              body: ListView(
+                padding: const EdgeInsets.all(16),
+                children: <Widget>[
+                  if (article.imageUrl case final Uri image)
+                    CachedArtwork(
+                      url: image,
+                      fallback: const SizedBox.shrink(),
+                    ),
+                  Text(
+                    article.headline,
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  if (article.summary.isNotEmpty) Text(article.summary),
+                  ListTile(
+                    title: Text(article.publisher),
+                    trailing: const Icon(Icons.open_in_new),
+                    onTap: () async {
+                      try {
+                        await _platform.openLink(article.url);
+                      } on Exception {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Could not open the original article.',
+                              ),
+                            ),
+                          );
+                        }
+                      }
+                    },
+                  ),
+                ],
+              ),
             ),
-          ],
+          ),
         ),
-      ))));
+      );
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
@@ -123,52 +152,132 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingOb
       NewsRepository(store, network, NewsSources(network, rootBundle, store)),
       PublishedReader(network, store),
     );
-    final List<NewsRegion> regions = await NewsRegion.all(rootBundle);
-    news.region = settings.region;
-    news.regionLabel = settings.regionLabel ??
-        regions.where((NewsRegion place) => place.code == settings.region).firstOrNull?.label;
-    news.additionalRegions = selectedRegionalLabels(settings, regions);
+    final results = await (
+      NewsRegion.all(rootBundle),
+      QuickiesAudioHandler.start(store, beforePlay: _platform.stopReading),
+      AudioFilterOptions.load(rootBundle),
+      ResearchInstructions.load(rootBundle),
+      news.load(),
+    ).wait;
+    final (
+      List<NewsRegion> regions,
+      QuickiesAudioHandler player,
+      AudioFilterOptions audioFilters,
+      ResearchInstructions research,
+      _,
+    ) = results;
+    void configureNews() {
+      final Map<String, String> following = selectedRegionalLabels(
+        settings,
+        regions,
+      );
+      news.configure(
+        NewsSelection(
+          country: settings.country,
+          region: settings.region,
+          city: settings.city,
+          categories: settings.categories,
+          following: following.keys,
+        ),
+        settings.regionLabel,
+        following,
+      );
+    }
+
+    configureNews();
     news.hidden = settings.hiddenArticles.toSet();
-    await news.load();
-    final QuickiesAudioHandler player = await QuickiesAudioHandler.start(store, beforePlay: _platform.stopReading);
+    NewsSelection previous = news.selection;
+    settings.addListener(() {
+      configureNews();
+      final NewsSelection next = news.selection;
+      final bool changed =
+          previous.country != next.country ||
+          previous.region != next.region ||
+          previous.city != next.city ||
+          !listEquals(previous.categories, next.categories);
+      previous = next;
+      if (changed) unawaited(news.refresh());
+    });
     final PublishedAudio audioConfig = PublishedAudio(network, store);
-    final AudioFilterOptions audioFilters = await AudioFilterOptions.load(rootBundle);
-    final AudioCatalogueDb? audioDb = await AudioCatalogueDb.openBundled(rootBundle);
+    final AudioPreparationController audioPrep = AudioPreparationController(
+      assets: rootBundle,
+    );
     final QuickiesSession session = QuickiesSession(
-      store, settings, news, player,
-      RadioDirectory(network, store, rootBundle, audioConfig, catalogueDb: audioDb, filters: audioFilters),
-      SpokenDirectory(network, store, rootBundle, audioConfig, catalogueDb: audioDb, filters: audioFilters),
+      store,
+      settings,
+      news,
+      player,
+      RadioDirectory(
+        network,
+        store,
+        rootBundle,
+        audioConfig,
+        filters: audioFilters,
+        openCatalogue: audioPrep.open,
+      ),
+      SpokenDirectory(
+        network,
+        store,
+        rootBundle,
+        audioConfig,
+        filters: audioFilters,
+        openCatalogue: audioPrep.open,
+      ),
       DailyRepository(network, store, rootBundle),
-      await ResearchInstructions.load(rootBundle), regions, audioFilters,
+      research,
+      regions,
+      audioFilters,
+      audioPrep,
     );
     _loaded = session;
     news.addListener(_maybeShowAnnouncement);
     _showPendingArticle();
-    unawaited(news.refresh());
-    _schedule();
+    if (settings.attemptedLocation || settings.usesManualLocation) {
+      unawaited(news.refresh());
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _detectLocation();
+      if (mounted && !settings.usesManualLocation && news.report == null) {
+        unawaited(news.refresh());
+      }
+    });
     return session;
   }
 
   void _maybeShowAnnouncement() {
     final QuickiesSession? session = _loaded;
     final BuildContext? context = _navigator.currentContext;
-    if (session == null || context == null || !mounted || _announcementOpen ||
+    if (session == null ||
+        context == null ||
+        !mounted ||
+        _announcementOpen ||
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
       return;
     }
-    final ReaderAnnouncement? item = session.news.announcements.where(
-      (ReaderAnnouncement value) => !session.settings.dismissedAnnouncements.contains(value.id),
-    ).firstOrNull;
+    final ReaderAnnouncement? item = session.news.announcements
+        .where(
+          (ReaderAnnouncement value) =>
+              !session.settings.dismissedAnnouncements.contains(value.id),
+        )
+        .firstOrNull;
     if (item == null) return;
     _announcementOpen = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         if (!mounted || !context.mounted) return;
-        await showDialog<void>(context: context, builder: (BuildContext dialog) => AlertDialog(
-          title: Text(item.title),
-          content: SingleChildScrollView(child: Text(item.summary)),
-          actions: <Widget>[TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Dismiss'))],
-        ));
+        await showDialog<void>(
+          context: context,
+          builder: (BuildContext dialog) => AlertDialog(
+            title: Text(item.title),
+            content: SingleChildScrollView(child: Text(item.summary)),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.pop(dialog),
+                child: const Text('Dismiss'),
+              ),
+            ],
+          ),
+        );
         if (mounted) await session.settings.dismissAnnouncement(item.id);
       } finally {
         _announcementOpen = false;
@@ -177,28 +286,58 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingOb
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  void _schedule() {
-    _refresh?.cancel();
-    _refresh = Timer.periodic(const Duration(minutes: 15), (_) {
-      final QuickiesSession? session = _loaded;
-      if (session != null) unawaited(session.news.refresh());
-    });
+  Future<void> _detectLocation() async {
+    final QuickiesSession? session = _loaded;
+    if (session == null ||
+        !mounted ||
+        _detecting ||
+        session.settings.usesManualLocation ||
+        session.settings.locationFresh) {
+      return;
+    }
+    _detecting = true;
+    try {
+      final bool ask = !session.settings.attemptedLocation;
+      if (ask) await session.settings.markLocationAttempted();
+      final LocationReading? location = await _platform.foregroundLocation(
+        requestPermission: ask,
+      );
+      if (!mounted || location == null || session.settings.usesManualLocation) {
+        return;
+      }
+      final NewsRegion? match = NewsRegion.detected(
+        session.regions,
+        location.country,
+        location.region,
+      );
+      if (match != null) {
+        await session.settings.chooseRegion(
+          match,
+          automatic: true,
+          city: location.city,
+        );
+      }
+    } on Exception {
+      // Manual selection stays available when location cannot be read.
+    } finally {
+      _detecting = false;
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _schedule();
       _maybeShowAnnouncement();
-    } else {
-      _refresh?.cancel();
+      final QuickiesSession? session = _loaded;
+      if (session != null && session.news.section('My Feed').isEmpty) {
+        unawaited(session.news.refresh());
+      }
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _refresh?.cancel();
     unawaited(_linkSubscription?.cancel());
     unawaited(_platform.stopReading().onError<Object>((_, _) {}));
     _client.close();
@@ -206,10 +345,13 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingOb
     if (session != null) {
       session.news.dispose();
       session.settings.dispose();
-      unawaited(session.player.close().whenComplete(() async {
-        await session.news.ranking.flush();
-        await session.store.database.close();
-      }));
+      session.audioPrep.dispose();
+      unawaited(
+        session.player.close().whenComplete(() async {
+          await session.news.ranking.flush();
+          await session.store.database.close();
+        }),
+      );
     }
     super.dispose();
   }
@@ -219,24 +361,50 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingOb
     future: _future,
     builder: (BuildContext context, AsyncSnapshot<QuickiesSession> snapshot) {
       final QuickiesSession? session = snapshot.data;
-      if (session != null) return _Reader(session: session, platform: _platform, navigator: _navigator);
+      if (session != null) {
+        return _Reader(
+          session: session,
+          platform: _platform,
+          navigator: _navigator,
+        );
+      }
       return MaterialApp(
         debugShowCheckedModeBanner: false,
-        home: Scaffold(body: Center(
-          child: snapshot.hasError
-              ? Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-                  const Text('Quickies could not start.'),
-                  TextButton(onPressed: () => setState(() => _future = _open()), child: const Text('Try again')),
-                ])
-              : const CircularProgressIndicator(),
-        )),
+        home: Scaffold(
+          body: Center(
+            child: snapshot.hasError
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      const Text('Quickies could not start.'),
+                      TextButton(
+                        onPressed: () => setState(() => _future = _open()),
+                        child: const Text('Try again'),
+                      ),
+                    ],
+                  )
+                : const CircularProgressIndicator(),
+          ),
+        ),
       );
     },
   );
 }
 
 class QuickiesSession {
-  const QuickiesSession(this.store, this.settings, this.news, this.player, this.radio, this.spoken, this.daily, this.research, this.regions, this.audioFilters);
+  const QuickiesSession(
+    this.store,
+    this.settings,
+    this.news,
+    this.player,
+    this.radio,
+    this.spoken,
+    this.daily,
+    this.research,
+    this.regions,
+    this.audioFilters,
+    this.audioPrep,
+  );
 
   final QuickiesStore store;
   final ReaderSettings settings;
@@ -248,10 +416,15 @@ class QuickiesSession {
   final ResearchInstructions research;
   final List<NewsRegion> regions;
   final AudioFilterOptions audioFilters;
+  final AudioPreparationController audioPrep;
 }
 
 class _Reader extends StatelessWidget {
-  const _Reader({required this.session, required this.platform, required this.navigator});
+  const _Reader({
+    required this.session,
+    required this.platform,
+    required this.navigator,
+  });
 
   final QuickiesSession session;
   final PlatformServices platform;
@@ -264,26 +437,59 @@ class _Reader extends StatelessWidget {
       listenable: settings,
       builder: (BuildContext context, Widget? _) => QuickiesApp(
         navigatorKey: navigator,
-        news: Builder(builder: (BuildContext context) => NewsScreen(
-          controller: session.news,
+        onTabChanged: (QuickiesTab tab) {
+          if (tab == QuickiesTab.audio && !session.audioPrep.ready) {
+            unawaited(session.audioPrep.open());
+          }
+        },
+        news: Builder(
+          builder: (BuildContext context) => NewsScreen(
+            controller: session.news,
+            platform: platform,
+            readingDark: settings.darkReading,
+            beforeNarration: session.player.pause,
+            categories: settings.categories,
+            onChooseRegion: () => showRegionPicker(
+              context,
+              session.regions,
+              settings,
+              session.news,
+              platform,
+            ),
+            onHide: (article) => unawaited(settings.hideArticle(article.id)),
+            dailyIntro: (_, next, read) => DailyCard(
+              repository: session.daily,
+              settings: settings,
+              platform: platform,
+              briefings: session.spoken,
+              audio: session.player,
+              localStories: session.news.section('Local'),
+              onRead: read,
+              onContinue: next,
+            ),
+            researchButton: (_, story, visible) => ResearchButton(
+              story: story,
+              instructions: session.research,
+              platform: platform,
+              visible: visible,
+              custom: settings.research,
+              remoteMaster: session.news.remoteResearch,
+            ),
+          ),
+        ),
+        audio: QuickiesAudioScreen(
+          player: session.player,
+          radio: session.radio,
+          spoken: session.spoken,
+          filters: session.audioFilters,
+          preparation: session.audioPrep,
+        ),
+        profile: ProfileScreen(
+          settings: settings,
+          news: session.news,
+          regions: session.regions,
           platform: platform,
-          readingDark: settings.darkReading,
-          beforeNarration: session.player.pause,
-          categories: settings.categories,
-          onChooseRegion: () => showRegionPicker(context, session.regions, settings, session.news, platform),
-          onHide: (article) => unawaited(settings.hideArticle(article.id)),
-          dailyIntro: (_, next, read) => DailyCard(
-            repository: session.daily, settings: settings, platform: platform,
-            briefings: session.spoken, audio: session.player, localStories: session.news.section('Local'),
-            onRead: read, onContinue: next,
-          ),
-          researchButton: (_, story, visible) => ResearchButton(
-            story: story, instructions: session.research, platform: platform, visible: visible,
-            custom: settings.research, remoteMaster: session.news.remoteResearch,
-          ),
-        )),
-        audio: QuickiesAudioScreen(radio: session.radio, spoken: session.spoken, player: session.player, filters: session.audioFilters),
-        profile: ProfileScreen(settings: settings, news: session.news, regions: session.regions, platform: platform),
+        ),
         miniPlayer: QuickiesMiniPlayer(player: session.player),
       ),
     );

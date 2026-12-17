@@ -20,6 +20,7 @@ class TabShell extends StatefulWidget {
     required this.news,
     required this.profile,
     this.miniPlayer,
+    this.onTabChanged,
     super.key,
   });
 
@@ -27,6 +28,7 @@ class TabShell extends StatefulWidget {
   final Widget news;
   final Widget profile;
   final Widget? miniPlayer;
+  final ValueChanged<QuickiesTab>? onTabChanged;
 
   @override
   State<TabShell> createState() => _TabShellState();
@@ -69,7 +71,10 @@ class _TabShellState extends State<TabShell> {
                     button: true,
                     selected: tab == _tab,
                     child: InkWell(
-                      onTap: () => setState(() => _tab = tab),
+                      onTap: () {
+                        setState(() => _tab = tab);
+                        widget.onTabChanged?.call(tab);
+                      },
                       child: SizedBox(
                         height: 50,
                         child: Column(
@@ -77,13 +82,17 @@ class _TabShellState extends State<TabShell> {
                           children: <Widget>[
                             Icon(
                               tab == _tab ? tab.selectedIcon : tab.icon,
-                              color: tab == _tab ? Colors.white : QuickiesColors.muted,
+                              color: tab == _tab
+                                  ? Colors.white
+                                  : QuickiesColors.muted,
                             ),
                             const SizedBox(height: 3),
                             Container(
                               width: 15,
                               height: 2,
-                              color: tab == _tab ? QuickiesColors.red : Colors.transparent,
+                              color: tab == _tab
+                                  ? QuickiesColors.red
+                                  : Colors.transparent,
                             ),
                           ],
                         ),
@@ -105,7 +114,6 @@ class MigrationScreen extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Text(label, style: Theme.of(context).textTheme.titleLarge),
-  );
+  Widget build(BuildContext context) =>
+      Center(child: Text(label, style: Theme.of(context).textTheme.titleLarge));
 }

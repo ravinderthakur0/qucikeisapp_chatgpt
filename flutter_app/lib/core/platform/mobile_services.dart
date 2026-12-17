@@ -13,48 +13,76 @@ class MobilePlatformServices extends MethodChannelPlatformServices {
   final geocoding.Geocoding _geocoder = geocoding.Geocoding();
   final FlutterTts _speech = FlutterTts();
   String? _spokenText;
+  LocationReading? _cachedLocation;
+  DateTime? _locationTime;
 
   @override
-  Future<LocationReading?> foregroundLocation({bool requestPermission = true}) async {
+  Future<LocationReading?> foregroundLocation({
+    bool requestPermission = true,
+  }) async {
     LocationPermission permission = await Geolocator.checkPermission();
     if (requestPermission && permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
     }
-    if (permission != LocationPermission.whileInUse && permission != LocationPermission.always) return null;
+    if (permission != LocationPermission.whileInUse &&
+        permission != LocationPermission.always) {
+      return null;
+    }
     if (!await Geolocator.isLocationServiceEnabled()) return null;
+    final DateTime now = DateTime.now();
+    if (_locationTime case final DateTime time
+        when now.difference(time) < const Duration(minutes: 5)) {
+      return _cachedLocation;
+    }
 
     Position? position;
     try {
-      position = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.low, timeLimit: Duration(seconds: 8),
-      ));
-    } on Exception {
-      final Position? previous = await Geolocator.getLastKnownPosition();
-      if (previous != null && DateTime.now().difference(previous.timestamp) < const Duration(minutes: 3)) {
-        position = previous;
+      final Position? last = await Geolocator.getLastKnownPosition();
+      if (last != null &&
+          now.difference(last.timestamp) < const Duration(minutes: 15)) {
+        position = last;
       }
+    } on Exception {
+      // A current fix is still available on platforms without last-known position.
     }
-    if (position == null) return null;
+    try {
+      position ??= await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.low,
+          timeLimit: Duration(seconds: 8),
+        ),
+      );
+    } on Exception {
+      return null;
+    }
     geocoding.Placemark? mark;
     try {
-      final List<geocoding.Placemark> results = await _geocoder.placemarkFromCoordinates(
-        position.latitude, position.longitude,
-      ).timeout(const Duration(seconds: 4));
+      final List<geocoding.Placemark> results = await _geocoder
+          .placemarkFromCoordinates(position.latitude, position.longitude)
+          .timeout(const Duration(seconds: 4));
       mark = results.firstOrNull;
     } on Exception {
       mark = null;
     }
-    return LocationReading(
-      latitude: position.latitude, longitude: position.longitude,
-      country: mark?.isoCountryCode, region: mark?.administrativeArea, city: mark?.locality,
+    _cachedLocation = LocationReading(
+      latitude: position.latitude,
+      longitude: position.longitude,
+      country: mark?.isoCountryCode,
+      region: mark?.administrativeArea,
+      city: mark?.locality,
     );
+    if (mark != null) _locationTime = now;
+    return _cachedLocation;
   }
 
   @override
   Future<void> openLink(Uri url) async {
     if (!<String>{'https', 'http', 'mailto'}.contains(url.scheme) ||
         !await launchUrl(url, mode: LaunchMode.externalApplication)) {
-      throw PlatformException(code: 'open_link', message: 'Unable to open the link');
+      throw PlatformException(
+        code: 'open_link',
+        message: 'Unable to open the link',
+      );
     }
   }
 
