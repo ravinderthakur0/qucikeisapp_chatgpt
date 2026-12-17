@@ -139,7 +139,7 @@ class RadioDirectory {
     if (page > 0 && cursor == null) return const StationPage(<RadioStation>[]);
     final Uri url = Uri.https('dir.xiph.org', filter.query.isEmpty ? '/genres/${filter.category}' : '/search', <String, String>{
       if (filter.query.isNotEmpty) 'q': filter.query,
-      if (cursor != null) 'cursor': cursor,
+      'cursor': ?cursor,
     });
     final document = html.parse(await http.text(url, limit: 192000));
     final List<RadioStation> stations = <RadioStation>[];

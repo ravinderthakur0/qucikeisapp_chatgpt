@@ -102,3 +102,9 @@ The reader fixture caught Dart's HTTP-date exception on numeric time-zone offset
 - `lib/features/audio/domain/spoken_show.dart`, `data/spoken_directory.dart` implement show identity, bundled/Apple search, episode RSS, cache and saved shows. `presentation/spoken_screen.dart` adds browsing and the latest news queue.
 - `lib/features/audio/presentation/audio_shell.dart` composes all three audio sections and attaches the shared mini-player, playback position/rate, queue reorder and sleep controls.
 - Still open: server-configured audio overrides and exact search/episode/briefing parity, especially played-briefing suppression, unified audio favorites, IETF feed pagination and locale defaults.
+
+### Phase 8 — external research
+
+- `assets/research/` contains the exact bundled reference instructions. `lib/features/research/data/research_prompt.dart` binds article context, chooses provider-specific instructions, handles the legacy/default/structured prompt and opens the original provider URLs, with long-prompt and Grok clipboard behavior.
+- `lib/features/research/presentation/research_button.dart` provides the animated, accessible research menu. Its ticker stops off-screen, while backgrounded, and when reduced motion is requested.
+- Cloud prompt configuration and exact pixel/motion comparison are still open. No model inference or credential was added.
