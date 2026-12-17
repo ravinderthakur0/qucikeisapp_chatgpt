@@ -1,0 +1,52 @@
+# Quickies Flutter index
+
+This project lives beside the native applications. The reference commit is `4ea153f97920d7cae33e14fb9329ac329b54ff54` on `codex/quickies-daily-ui`. The native apps remain the reference and release owners throughout migration. Paths below are relative to the repository root unless prefixed by `lib/`, `android/`, `ios/` or `test/` in the Flutter project map.
+
+## Phase 1 — native reference inventory
+
+| Slice | Native entry points and data owners | Behavior to preserve |
+| --- | --- | --- |
+| Application, navigation, settings | Android `MainActivity.kt`, `QuickiesApplication.kt`, `ui/screens/QuickiesAppShell.kt`, `ProfileScreen.kt`, `LocalRegionPicker.kt`; iOS `QuickiesApp.swift` | Guest startup, cloud session when configured, persistent custom tab order/visibility, three bottom destinations, audio mini-player across tabs, back behavior, compact gestures, profile/preferences/about/sources/licences, refresh entry, optional developer diagnostics |
+| News data | Android `data/rss/{BundledNewsCatalogue,PublicRssFeedService,RssFeedParser,RssCategorizer,StoryClusterEngine}.kt`, `data/repository/{QuickiesRepository,ReaderContent,NewsRefreshWorker,ReaderPreferences}.kt`, `ui/viewmodel/QuickiesViewModel.kt`; iOS `NewsReader.swift`, `RssNewsDecoder.swift`, `PublicQuickiesConfig.swift` | Bundled and admin-managed news, local sources, independent refresh failures, cached guest feed, image eligibility, canonical URL and title clustering, linked related coverage, feed/category selection, official refresh reporting, ranking and retention, saved articles, hidden articles and publishers |
+| News cards and routes | Android `NewsFeedScreen.kt`, `FeedEdgeEffect.kt`, `StoryReadingCard.kt`, `StoryDetailsSheet.kt`, `ReportArticleDialog.kt`, `sharing/SharedArticleLink.kt`; iOS `NewsScreen.swift`, `SharedLinks.swift`; contract `web-links/` | Horizontal category and vertical snap paging, stable reading position, full bleed hero and seam, coverage and archive actions, report and share, bookmark toggle, publisher link, narration, cold/warm article links and cached article matching |
+| Daily | Android `daily/QuickiesDaily.kt`, `DailyGlassPanels.kt`, `DailyData.kt`, `DailyEditorial.kt`, `DailySectionPreferences.kt`, `DailyWeather{Location,Permission,Section}.kt`, `UsDailyWeather.kt`, `WeatherGlassIcon.kt`, `EcbRates.kt`; iOS `Daily{Card,Weather,MarketBlock,Preferences}.swift` | One leading My Feed card, local day/DST, glass and motion settings, automatic foreground CA/US weather and regional fallback, active alerts, audio briefing play/pause, actual regional headings opening local articles, index links, holidays/festivals, dated facts/words and motivation, compatible toggles |
+| Directory and radio | Android `data/radio/{CuratedRadio,LocalRadioStations,RadioBrowserApi,RadioLogos,RadioMetadata,RadioStreams,WorldwideRadioDirectory}.kt`, `RadioScreen.kt`, `AudioFilterOptions.kt`; iOS `AudioCatalogue.swift`, `AudioScreen.swift` | Verified curated stations, Radio Browser, Online Radios, Icecast and broadcaster streams, debounced lookup/pagination/metadata/attribution, filtering across language/country/category, favorites, recent stations, add/edit/remove verified manual sources, fallback stream failover |
+| Podcasts and News Briefs | Android `audio/{AudioDirectory,AudioModels,AudioSearchIndex,AudioSettingsRepository,AudioSources}.kt`, `AudioScreen.kt`; iOS `AudioCatalogue.swift`, `AudioScreen.swift` | Bundled catalogues plus published configuration and Apple discovery, search aliases/fuzzy relevance, episode RSS and paging, show favourites in a unified list, latest briefings queue, country/language recommendations, position/speed/seek/next |
+| Playback OS services | Android `radio/{RadioPlaybackController,RadioPlaybackService}.kt`, `audio/ArticleNarrator.kt`, `AndroidManifest.xml`; iOS `AudioPlayer.swift`, `project.yml` | One active source, audio focus and disconnection, native media controls, background/lock-screen/Bluetooth, sleep timer, resume and failure transitions, suspend playback for article narration |
+| Research | Android `data/ai/ExternalStoryPrompt.kt`, `StoryReadingCard.kt`, `ui/glass/{AmoebaAiButton,GlassMotion}.kt`; iOS `NewsScreen.swift`, `GlassOrb.swift`; text `functions/master-prompt.txt` and `admin-web/default-research.json` | External ChatGPT/Perplexity/Grok research, provider URL, accurate article/related context, admin/default/custom instruction precedence, prompt copy, accessible gesture and reduced motion |
+| Ads, alerts and cloud | Android `NativeFeedAds.kt`, `news feed/viewmodel/shell`, `firebase/{AppCheckConfig,FirestoreErrorHandler}.kt`, `data/repository/ReaderContent.kt`; iOS `DemoNativeAd.swift`, `PublicQuickiesConfig.swift`; `firestore.rules` | Published defaults and per-region content; demo/production SDK IDs and consent; ad preload/placement without blank pages; sponsorships/announcements, real channels only, app-check and privacy behavior without changing production rules |
+| Theme, resources, tooling | Android `ui/theme/{Color,Type,Theme,MonochromeContent}.kt` and original fonts, android resources; iOS XcodeGen and assets; `shared/src/commonMain/` | Preserve reading theme versus black chrome, Quickies red, Plus Jakarta Sans/Fraunces where used, accessibility scaling, platform safe areas, per-platform packaging, account identity/upgrade compatibility |
+
+Android Kotlin paths above start at `app/src/main/java/com/example/` except the manifest under `app/src/main/`. Swift source paths start at `ios/Quickies/`. For the reference's actual build identities see `app/build.gradle.kts`, `ios/project.yml` and `.github/workflows/`.
+
+### Models to port
+
+- News: `Article`, `RssFeed`, `AppConfig`, `UserProfile`, `SavedArticle`, `NewsRegion`, `StoryCluster`, `ParsedRssItem`, `RssFetchResult`, `PublicRssSource`, `FeedRefreshProgress`, `ReaderContent`, `Interest`, `RankingWeights`, `ArchiveSearchFilter`, and load/error and detail options. Shared `SharedStory`; Swift `NewsStory`, `FeedSource`, `ReaderRegion`.
+- Audio: `RadioStation`, `FavoriteStation`, `RadioFilters`, `RadioPage`, `RadioSearchUpdate`, `RadioDirectoryState`, `RadioPlaybackState`, `AudioSection`, `AudioShow`, `AudioEpisode`, `EpisodeFeed`, `AudioSearch`, `AudioDirectoryPage`, `AudioSettings`, `SpokenTrack`, and `AudioQueue`. Swift sources, tracks and queues live in `AudioCatalogue.swift` and `AudioPlayer.swift`.
+- Daily: `ForecastCity`, `HourlyWeather`, `WeatherAlert`, `DailyWeather`, `DailyPlace`, `DailyEvent`, legacy `DailyRate` and `CalendarHoliday`; Swift readings and preferences live in the matching Daily files.
+- Identity contracts: `shared/src/commonMain/kotlin/quickies/core/{ArticleLink,ReaderCore,DailyHoliday,DailyMarket}.kt`.
+
+### Legacy data and upgrade contracts
+
+| Storage | Location and compatibility rule |
+| --- | --- |
+| Cached news | `quickies_offline_cache.db/cached_articles`; v2 canonical URL-derived keys, publication-ms index, related fields/image eligibility, bounded cleanup. v1 rows require URL rekeying on import. |
+| Saved articles | `quickies_offline_cache.db/local_saved_articles`; preserve article identity, saved time, all original article/attribution data. Swift JSON `quickies_bookmarks` in UserDefaults. |
+| Station favorites | `quickies_offline_cache.db/local_favorite_stations`; preserve station UUID, stream, region/tags and saved time. |
+| Reader preferences | `quickies_beta` Android preferences for region/categories/theme, research prompts, hiding, interests and manual radio; iOS `quickies_dark_theme`, `quickies_region` and other UserDefaults. |
+| Daily state and weather | `quickies_daily` selects sections including legacy `section_Today in history`, weather opt-out, forecasts, alerts and retry TTL. Swift `quickies_daily_disabled`, city/weather/market cache keys. |
+| Audio preferences | `quickies_audio_directory_settings`, `quickies_audio_favorites`, `quickies_played_briefings`, `quickies_audio_positions`, `radio_logo_failures`; Swift `quickies_audio_favourites`. |
+| Diagnostics and reports | Android `developer_diagnostics` and `quickies_article_reports`; exclude internal and credential-bearing settings from data import. |
+| Published backend | Named Firestore database `ai-studio-android-quickies-bfc94563-431e-4789-b1a4-e04417eac82a` in `quickiesnewsapp`; `public_config`, `reader_content`, user contracts and bulletin configuration remain owned by the existing backend/rules. |
+| Bundled resources | `app/src/main/assets/{news,audio,daily_facts.json,daily_words.json,weather-geomet-sites.json}`, `shared/content/`, original fonts and research prompt files. Preserve provenance and regenerate snapshots from the originals. |
+
+### Lifecycle and parity checks
+
+Compare old and new on the same devices and data. Capture the reader/daily/audio layouts in both themes at ordinary and large text scales. Cover guest and configured startup, foreground refresh/offline restoration, unpublished/invalid content, failed audio source/network recovery, permission denied and turned off, cold/warm shares, media interruptions, and old data imported twice without duplicate items. Keep verification builds independently installable until a signed Android in-place upgrade and a properly signed iOS device migration have passed.
+
+## Flutter project map
+
+- [AGENTS.md](AGENTS.md) defines the project boundaries and checkpoint rules.
+- [INDEX.md](INDEX.md) maps all known native slices and records their Flutter counterparts.
+- `.github/workflows/flutter-migration.yml` (repository root) is the migration-only scaffold/check pipeline.
+- Phase 1 complete at the branch boundary. No Flutter behaviors have been claimed at this checkpoint.
