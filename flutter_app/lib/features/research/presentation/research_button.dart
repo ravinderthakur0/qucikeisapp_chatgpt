@@ -15,6 +15,7 @@ class ResearchButton extends StatefulWidget {
     required this.visible,
     this.custom = '',
     this.remoteMaster = '',
+    this.remoteMaster = '',
     this.providers = ResearchProvider.values,
     super.key,
   });
@@ -24,6 +25,7 @@ class ResearchButton extends StatefulWidget {
   final PlatformServices platform;
   final bool visible;
   final String custom;
+  final String remoteMaster;
   final String remoteMaster;
   final List<ResearchProvider> providers;
 
@@ -89,7 +91,7 @@ class _ResearchButtonState extends State<ResearchButton>
       setState(() => _pressed = false);
       try {
         await widget.instructions.launch(widget.platform, widget.story, provider,
-          custom: widget.custom, remoteMaster: widget.remoteMaster);
+          custom: widget.custom, remoteMaster: widget.remoteMaster, remoteMaster: widget.remoteMaster);
       } on Exception {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open the research provider.')));

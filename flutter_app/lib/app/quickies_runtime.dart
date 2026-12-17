@@ -20,6 +20,7 @@ import '../features/daily/data/daily_repository.dart';
 import '../features/daily/presentation/daily_card.dart';
 import '../features/news/data/news_repository.dart';
 import '../features/news/data/news_sources.dart';
+import '../features/news/data/published_reader.dart';
 import '../features/news/domain/article_links.dart';
 import '../features/news/presentation/news_controller.dart';
 import '../features/news/presentation/news_screen.dart';
@@ -44,6 +45,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingOb
   late Future<QuickiesSession> _future = _open();
   StreamSubscription<Uri>? _linkSubscription;
   NewsArticle? _pendingLink;
+  bool _announcementOpen = false;
   QuickiesSession? _loaded;
   Timer? _refresh;
 
@@ -115,7 +117,10 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingOb
     }
     final ReaderSettings settings = ReaderSettings(store);
     await settings.load();
-    final NewsController news = NewsController(NewsRepository(store, network, NewsSources(network, rootBundle, store)));
+    final NewsController news = NewsController(
+      NewsRepository(store, network, NewsSources(network, rootBundle, store)),
+      PublishedReader(network, store),
+    );
     final List<NewsRegion> regions = await NewsRegion.all(rootBundle);
     news.region = settings.region;
     news.regionLabel = settings.regionLabel ??
@@ -131,10 +136,39 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingOb
       await ResearchInstructions.load(rootBundle), regions,
     );
     _loaded = session;
+    news.addListener(_maybeShowAnnouncement);
     _showPendingArticle();
     unawaited(news.refresh());
     _schedule();
     return session;
+  }
+
+  void _maybeShowAnnouncement() {
+    final QuickiesSession? session = _loaded;
+    final BuildContext? context = _navigator.currentContext;
+    if (session == null || context == null || !mounted || _announcementOpen ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    final ReaderAnnouncement? item = session.news.announcements.where(
+      (ReaderAnnouncement value) => !session.settings.dismissedAnnouncements.contains(value.id),
+    ).firstOrNull;
+    if (item == null) return;
+    _announcementOpen = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        if (!mounted || !context.mounted) return;
+        await showDialog<void>(context: context, builder: (BuildContext dialog) => AlertDialog(
+          title: Text(item.title),
+          content: SingleChildScrollView(child: Text(item.summary)),
+          actions: <Widget>[TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Dismiss'))],
+        ));
+        if (mounted) await session.settings.dismissAnnouncement(item.id);
+      } finally {
+        _announcementOpen = false;
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   void _schedule() {
@@ -149,6 +183,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingOb
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _schedule();
+      _maybeShowAnnouncement();
     } else {
       _refresh?.cancel();
     }
@@ -237,7 +272,7 @@ class _Reader extends StatelessWidget {
           ),
           researchButton: (_, story, visible) => ResearchButton(
             story: story, instructions: session.research, platform: platform, visible: visible,
-            custom: settings.research,
+            custom: settings.research, remoteMaster: session.news.remoteResearch,
           ),
         )),
         audio: QuickiesAudioScreen(radio: session.radio, spoken: session.spoken, player: session.player),

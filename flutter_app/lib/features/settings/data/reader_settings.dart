@@ -52,6 +52,9 @@ class ReaderSettings extends ChangeNotifier {
     for (final String code in additionalRegions) 'Local:$code',
   }.toList();
   List<String> get hiddenArticles => _strings('hiddenArticles');
+  List<String> get dismissedAnnouncements => _strings('dismissedAnnouncements');
+  Future<void> dismissAnnouncement(String id) => _change('dismissedAnnouncements',
+    <String>{id, ...dismissedAnnouncements}.take(200).toList());
   bool dailyEnabled(String label) => !_strings('dailyDisabled').contains(label);
 
   Future<void> setDarkReading(bool value) => _change('darkReading', value);

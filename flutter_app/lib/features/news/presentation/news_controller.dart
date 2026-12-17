@@ -3,13 +3,17 @@ import 'package:flutter/foundation.dart';
 import '../../../core/models/news_article.dart';
 import '../../../core/state/load_state.dart';
 import '../data/news_repository.dart';
+import '../data/published_reader.dart';
 import '../domain/reader_ranking.dart';
 import '../domain/story_cluster.dart';
 
 class NewsController extends ChangeNotifier {
-  NewsController(this.repository) : ranking = ReaderRanking(repository.store);
+  NewsController(this.repository, this.published) : ranking = ReaderRanking(repository.store);
 
   final NewsRepository repository;
+  final PublishedReader published;
+  String remoteResearch = '';
+  List<ReaderAnnouncement> announcements = <ReaderAnnouncement>[];
   final ReaderRanking ranking;
   final Map<String, List<StoryCluster>> _sections = <String, List<StoryCluster>>{};
   LoadState<List<NewsArticle>> state = const NotLoaded<List<NewsArticle>>();
@@ -61,12 +65,26 @@ class NewsController extends ChangeNotifier {
     state = Loading<List<NewsArticle>>(latest);
     _notify();
     try {
-      report = await repository.refresh(<String>[?region, ...additionalRegions.keys], force: force, onProgress: (int current, int count) {
+      final List<String> scopes = <String>[?region, ...additionalRegions.keys];
+      final Future<List<({List<NewsArticle> articles, List<ReaderAnnouncement> announcements})>> publishedContent =
+          published.active(scopes);
+      final Future<Map<String, Object?>> editorial = published.editorial();
+      report = await repository.refresh(scopes, force: force, onProgress: (int current, int count) {
         completed = current;
         total = count;
         _notify();
       });
-      final List<NewsArticle> articles = await repository.cached();
+      final List<NewsArticle> cached = await repository.cached();
+      final List<({List<NewsArticle> articles, List<ReaderAnnouncement> announcements})> active = await publishedContent;
+      announcements = <ReaderAnnouncement>[for (final bundle in active) ...bundle.announcements]
+        ..sort((ReaderAnnouncement a, ReaderAnnouncement b) => b.starts.compareTo(a.starts));
+      final Object? research = (await editorial)['masterPrompt'];
+      remoteResearch = research is String ? research : '';
+      final List<NewsArticle> articles = <String, NewsArticle>{
+        for (final NewsArticle article in cached) article.id: article,
+        for (final bundle in active)
+          for (final NewsArticle article in bundle.articles) article.id: article,
+      }.values.toList();
       _sections.clear();
       state = articles.isEmpty && (report?.failures ?? 0) > 0
           ? const LoadFailed<List<NewsArticle>>('News is unavailable. Try refreshing again.')
