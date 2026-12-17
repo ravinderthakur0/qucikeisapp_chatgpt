@@ -13,6 +13,7 @@ class NewsController extends ChangeNotifier {
   List<NewsArticle> saved = <NewsArticle>[];
   Set<String> hidden = <String>{};
   String? region;
+  String? regionLabel;
   bool refreshing = false;
   RefreshReport? report;
   int completed = 0;
@@ -64,8 +65,9 @@ class NewsController extends ChangeNotifier {
     }
   }
 
-  Future<void> chooseRegion(String? value) async {
+  Future<void> chooseRegion(String? value, {String? label}) async {
     region = value;
+    regionLabel = label;
     _notify();
     await refresh();
   }

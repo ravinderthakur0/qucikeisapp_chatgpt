@@ -79,3 +79,9 @@ The generated `android/` and `ios/` trees come from Flutter 3.50.3 and use the s
 - `lib/features/news/data/rss_decoder.dart` decodes RSS/Atom fields, dates and image candidates. `news_sources.dart` combines bundled sources with published Firestore sources. `news_repository.dart` manages bounded refresh, conditional requests, image eligibility, cache and bookmarks.
 - `lib/features/news/domain/story_cluster.dart` groups matching coverage through bounded candidate indexing. `lib/features/news/presentation/news_controller.dart` exposes cached/news state, refresh progress, selection and bookmarks.
 - Per-device background scheduling, exact ranking, priorities, exclusions, Android's private-host DNS filtering and writable cloud profile parity are still open. This slice reads public Firestore configuration and does not deploy anything.
+
+### Phase 5 — reader presentation
+
+- `lib/features/news/domain/article_links.dart` validates and constructs the existing article-link contract without adding backend writes.
+- `lib/features/news/presentation/news_screen.dart` adds category and story swiping, per-category pager state, pull-independent refresh responses, saved/share/narration/actions, coverage and research/Daily slots.
+- `lib/features/news/presentation/story_reading_card.dart` implements the reading card, 41% image region, compact action seam and footer. Gesture handoff between a long summary and the pager, ad anchors, edge refresh, report delivery and screenshot parity still require focused work and testing.
