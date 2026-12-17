@@ -89,9 +89,11 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime> with WidgetsBindingOb
                 try {
                   await _platform.openLink(article.url);
                 } on Exception {
-                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Could not open the original article.')),
-                  );
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Could not open the original article.')),
+                    );
+                  }
                 }
               },
             ),

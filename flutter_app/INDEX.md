@@ -128,3 +128,5 @@ Audio checkpoint: the Flutter 3.50 analyzer identified a nullable cursor entry a
 ### Phase 11 — build and regression checks
 
 - `.github/workflows/flutter-migration.yml` verifies the pinned SDK with static analysis and tests on Linux and builds separate Android and iOS verification artifacts. These use migration app identities and are never sent to an app store.
+
+The Phase 10 check found a geocoding API change and a reader lint. The Android legacy importer now also checks saved podcast and briefing feeds and tolerates malformed optional radio lists.

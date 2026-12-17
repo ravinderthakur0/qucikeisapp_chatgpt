@@ -10,6 +10,7 @@ import 'platform_services.dart';
 class MobilePlatformServices extends MethodChannelPlatformServices {
   MobilePlatformServices();
 
+  final geocoding.Geocoding _geocoder = geocoding.Geocoding();
   final FlutterTts _speech = FlutterTts();
   String? _spokenText;
 
@@ -34,7 +35,7 @@ class MobilePlatformServices extends MethodChannelPlatformServices {
     if (position == null) return null;
     geocoding.Placemark? mark;
     try {
-      final List<geocoding.Placemark> results = await geocoding.placemarkFromCoordinates(
+      final List<geocoding.Placemark> results = await _geocoder.placemarkFromCoordinates(
         position.latitude, position.longitude,
       ).timeout(const Duration(seconds: 4));
       mark = results.firstOrNull;

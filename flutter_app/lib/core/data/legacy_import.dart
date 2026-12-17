@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../models/catalogue.dart';
 import '../models/news_article.dart';
 import '../platform/platform_services.dart';
+import '../../features/audio/domain/spoken_show.dart';
 import '../../features/news/data/news_sources.dart';
 import 'quickies_store.dart';
 
@@ -59,7 +60,11 @@ class LegacyImport {
         'darkReading': reader['dark_reading'] ?? reader['quickies_dark_theme'],
         'research': reader['custom_ai_prompt'],
         if (reader['feed_category_order'] case final String order) 'categoryOrder': order.split('|'),
-        'hiddenCategories': reader['feed_category_hidden'],
+        'hiddenCategories': switch (reader['feed_category_hidden']) {
+          final String encoded => encoded.split('|'),
+          final List<Object?> values => values.whereType<String>().toList(),
+          _ => const <String>[],
+        },
         'automaticWeather': daily['automatic_weather'] == true,
         'dailyDisabled': <String>[
           for (final MapEntry<String, Object?> item in daily.entries)
@@ -76,11 +81,13 @@ class LegacyImport {
       }
     }
     await _stations(legacy['stations'], Buckets.stations, now);
-    if (reader['manual_radio_stations'] case final String raw) {
-      await _stations(jsonDecode(raw), Buckets.manualStations, now);
-    }
-    if (reader['recent_radio_stations'] case final String raw) {
-      await _stations(jsonDecode(raw), Buckets.recentStations, now);
+    await _stations(_decodeRows(reader['manual_radio_stations']), Buckets.manualStations, now);
+    await _stations(_decodeRows(reader['recent_radio_stations']), Buckets.recentStations, now);
+    final Map<String, Object?> spoken = _legacyMap(legacy['spokenFavorites']);
+    for (final Object? row in _decodeRows(spoken['items'])) {
+      final SpokenShow? show = SpokenShow.fromJson(_legacyMap(row));
+      if (show == null || await destination.get(Buckets.showFavorites, show.id) != null) continue;
+      await destination.put(Buckets.showFavorites, StoredDocument(show.id, show.toJson(), now));
     }
     await destination.put(Buckets.importMarkers, StoredDocument('native-v1', <String, Object?>{'records': imported}, now));
     return imported;
@@ -102,6 +109,16 @@ class LegacyImport {
         ...audio.toJson(), 'country': row['countryCode'] ?? row['country'], 'state': row['state'],
         'city': row['city'], 'genre': row['genre'] ?? row['tags'], 'language': row['language'],
       }, now));
+    }
+  }
+
+  List<Object?> _decodeRows(Object? value) {
+    if (value is! String || value.isEmpty) return const <Object?>[];
+    try {
+      final Object? decoded = jsonDecode(value);
+      return decoded is List<Object?> ? decoded : const <Object?>[];
+    } on FormatException {
+      return const <Object?>[];
     }
   }
 
