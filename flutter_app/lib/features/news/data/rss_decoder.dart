@@ -6,6 +6,7 @@ import 'package:xml/xml.dart';
 
 import '../../../core/models/catalogue.dart';
 import '../../../core/models/news_article.dart';
+import '../domain/reader_categories.dart';
 
 class RssDecoder {
   const RssDecoder();
@@ -24,16 +25,20 @@ class RssDecoder {
       final DateTime? published = feedDate(_firstText(entry, <String>['pubDate', 'published', 'updated', 'date']));
       if (published == null || published.isAfter(now.add(const Duration(minutes: 15)))) continue;
       final String id = articleId(url);
+      final String summary = cleanFeedText(_firstText(entry, <String>['description', 'summary', 'encoded', 'content']));
+      final Iterable<String> categories = entry.childElements.where((XmlElement child) => child.name.local == 'category')
+          .map((XmlElement category) => category.getAttribute('term') ?? category.innerText);
       rows[id] = NewsArticle(
         id: id,
         headline: headline,
-        summary: cleanFeedText(_firstText(entry, <String>['description', 'summary', 'encoded', 'content'])),
+        summary: summary,
         publisher: source.publisher,
         url: url,
         imageUrl: image,
-        category: source.category,
+        category: categorizeArticle(headline, summary, categories, source.category),
         region: source.region,
         feedId: source.id,
+        credit: source.credit ?? 'Source: ${source.publisher}',
         publishedAt: published,
         author: _nonempty(cleanFeedText(_firstText(entry, <String>['creator', 'author']))),
       );

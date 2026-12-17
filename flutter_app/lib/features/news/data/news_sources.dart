@@ -47,6 +47,7 @@ class NewsSources {
           return NewsSource(
             id: row[0]! as String, publisher: row[1]! as String, url: uri,
             category: row[3]! as String, region: country.isEmpty ? null : country,
+            credit: row.length > 5 ? row[5] as String? : null,
           );
         }).whereType<NewsSource>().toList(growable: false);
   }

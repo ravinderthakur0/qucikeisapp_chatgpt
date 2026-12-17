@@ -72,7 +72,8 @@ class NewsRepository {
         try {
           final List<NewsArticle> articles = await _fetch(source, now, force, knownImages);
           await store.putMany(Buckets.articles, articles.map((NewsArticle article) =>
-            StoredDocument(article.id, article.toJson(), article.publishedAt)));
+            StoredDocument(article.region == null ? article.id : '${article.region}:${article.id}',
+              article.toJson(), article.publishedAt)));
           count += articles.where((NewsArticle item) => knownIds.add(item.id)).length;
         } on Exception {
           failed++;

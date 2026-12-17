@@ -1,5 +1,53 @@
 [
   [
+    "cbc_canada",
+    "CBC Canada",
+    "https://www.cbc.ca/webfeed/rss/rss-canada",
+    "Canada",
+    "",
+    "Source: CBC News Canada"
+  ],
+  [
+    "cbc_politics",
+    "CBC Politics",
+    "https://www.cbc.ca/webfeed/rss/rss-politics",
+    "Politics",
+    "",
+    "Source: CBC Politics"
+  ],
+  [
+    "cbc_business",
+    "CBC Business",
+    "https://www.cbc.ca/webfeed/rss/rss-business",
+    "Finance",
+    "",
+    "Source: CBC Business"
+  ],
+  [
+    "cbc_sports",
+    "CBC Sports",
+    "https://www.cbc.ca/webfeed/rss/rss-sports",
+    "Sports",
+    "",
+    "Source: CBC Sports"
+  ],
+  [
+    "cbc_tech",
+    "CBC Tech",
+    "https://www.cbc.ca/webfeed/rss/rss-technology",
+    "Tech",
+    "",
+    "Source: CBC Technology"
+  ],
+  [
+    "global_news",
+    "Global News",
+    "https://globalnews.ca/canada/feed/",
+    "Canada",
+    "",
+    "Source: Global News Canada"
+  ],
+  [
     "cbc_culture",
     "CBC Arts and Entertainment",
     "https://www.cbc.ca/webfeed/rss/rss-arts",

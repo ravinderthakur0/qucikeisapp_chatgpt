@@ -81,9 +81,9 @@ class NewsController extends ChangeNotifier {
       final Object? research = (await editorial)['masterPrompt'];
       remoteResearch = research is String ? research : '';
       final List<NewsArticle> articles = <String, NewsArticle>{
-        for (final NewsArticle article in cached) article.id: article,
+        for (final NewsArticle article in cached) '${article.region ?? ''}/${article.id}': article,
         for (final bundle in active)
-          for (final NewsArticle article in bundle.articles) article.id: article,
+          for (final NewsArticle article in bundle.articles) '${article.region ?? ''}/${article.id}': article,
       }.values.toList();
       _sections.clear();
       state = articles.isEmpty && (report?.failures ?? 0) > 0

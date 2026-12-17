@@ -7,6 +7,7 @@ class NewsSource {
     required this.url,
     required this.category,
     this.region,
+    this.credit,
   });
 
   final String id;
@@ -14,6 +15,7 @@ class NewsSource {
   final Uri url;
   final String category;
   final String? region;
+  final String? credit;
 }
 
 class AudioItem {
