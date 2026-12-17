@@ -104,7 +104,7 @@ class _Controls extends StatelessWidget {
                     onSelected: player.setSpeed,
                     itemBuilder: (_) => <PopupMenuEntry<double>>[
                       for (final double speed in <double>[.75, 1, 1.25, 1.5, 1.75, 2])
-                        PopupMenuItem<double>(value: speed, child: Text('${speed}×')),
+                        PopupMenuItem<double>(value: speed, child: Text('$speed×')),
                     ],
                     child: Padding(padding: const EdgeInsets.all(12), child: Text('${state.speed}×')),
                   ),
@@ -121,7 +121,7 @@ class _Controls extends StatelessWidget {
               if (state.total > 1) ReorderableListView.builder(
                 shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
                 itemCount: state.total,
-                onReorder: (int from, int to) => player.reorder(from, to > from ? to - 1 : to),
+                onReorderItem: player.reorder,
                 itemBuilder: (BuildContext context, int index) => ListTile(
                   key: ValueKey<String>(player.items[index].id),
                   selected: state.index == index,

@@ -108,3 +108,5 @@ The reader fixture caught Dart's HTTP-date exception on numeric time-zone offset
 - `assets/research/` contains the exact bundled reference instructions. `lib/features/research/data/research_prompt.dart` binds article context, chooses provider-specific instructions, handles the legacy/default/structured prompt and opens the original provider URLs, with long-prompt and Grok clipboard behavior.
 - `lib/features/research/presentation/research_button.dart` provides the animated, accessible research menu. Its ticker stops off-screen, while backgrounded, and when reduced motion is requested.
 - Cloud prompt configuration and exact pixel/motion comparison are still open. No model inference or credential was added.
+
+Audio checkpoint: the Flutter 3.50 analyzer identified a nullable cursor entry and the superseded reorder callback. Both were updated to the selected SDK API. Production feed integration remains untouched while these checks run.
