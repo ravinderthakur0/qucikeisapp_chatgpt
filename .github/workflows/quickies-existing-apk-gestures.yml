@@ -1,0 +1,33 @@
+name: Quickies existing APK gesture check
+on:
+  push:
+    branches: [quickies/release-gesture-check]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Download the existing ARM64 release APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 50244763909 --name Quickies-ARM64-release-test --dir existing-release
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis_playstore
+          disable-animations: true
+          script: python3 scripts/measure-quickies-scroll.py existing-release/app-arm64-v8a-release.apk
