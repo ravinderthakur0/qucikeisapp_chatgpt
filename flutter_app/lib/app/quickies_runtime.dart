@@ -425,7 +425,7 @@ class QuickiesSession {
   final AudioPreparationController audioPrep;
 }
 
-class _Reader extends StatelessWidget {
+class _Reader extends StatefulWidget {
   const _Reader({
     required this.session,
     required this.platform,
@@ -437,17 +437,28 @@ class _Reader extends StatelessWidget {
   final GlobalKey<NavigatorState> navigator;
 
   @override
+  State<_Reader> createState() => _ReaderState();
+}
+
+class _ReaderState extends State<_Reader> {
+  final _news = GlobalKey<NewsScreenState>();
+
+  @override
   Widget build(BuildContext context) {
+    final session = widget.session;
+    final platform = widget.platform;
     final ReaderSettings settings = session.settings;
     return ListenableBuilder(
       listenable: settings,
       builder: (BuildContext context, Widget? _) => QuickiesApp(
-        navigatorKey: navigator,
+        navigatorKey: widget.navigator,
+        onHomePressed: (reselected) => _news.currentState?.openHome(reselected),
         onTabChanged: (QuickiesTab tab) {
           session.news.setReaderVisible(tab == QuickiesTab.news);
         },
         news: Builder(
           builder: (BuildContext context) => NewsScreen(
+            key: _news,
             controller: session.news,
             platform: platform,
             readingDark: settings.darkReading,

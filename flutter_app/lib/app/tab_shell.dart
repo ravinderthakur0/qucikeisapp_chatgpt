@@ -25,6 +25,7 @@ class TabShell extends StatefulWidget {
     this.audioPlaying,
     this.reduceMotion = false,
     this.onTabChanged,
+    this.onHomePressed,
     super.key,
   });
 
@@ -34,6 +35,7 @@ class TabShell extends StatefulWidget {
   final ValueListenable<bool>? audioPlaying;
   final bool reduceMotion;
   final ValueChanged<QuickiesTab>? onTabChanged;
+  final ValueChanged<bool>? onHomePressed;
 
   @override
   State<TabShell> createState() => _TabShellState();
@@ -89,10 +91,14 @@ class _TabShellState extends State<TabShell> {
                     selected: tab == _tab,
                     child: InkWell(
                       onTap: () {
+                        final reselected = tab == _tab;
                         setState(() {
                           _opened.add(tab);
                           _tab = tab;
                         });
+                        if (tab == QuickiesTab.news) {
+                          widget.onHomePressed?.call(reselected);
+                        }
                         widget.onTabChanged?.call(tab);
                       },
                       child: SizedBox(

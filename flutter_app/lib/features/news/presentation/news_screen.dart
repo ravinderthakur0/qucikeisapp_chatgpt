@@ -53,16 +53,49 @@ class NewsScreen extends StatefulWidget {
   final Future<void> Function()? beforeNarration;
 
   @override
-  State<NewsScreen> createState() => _NewsScreenState();
+  NewsScreenState createState() => NewsScreenState();
 }
 
-class _NewsScreenState extends State<NewsScreen> {
+class NewsScreenState extends State<NewsScreen> {
   final PageController _categories = PageController();
   final Map<String, PageController> _pages = <String, PageController>{};
   final Map<String, int> _positions = <String, int>{};
   int _activeCategory = 0;
   final Map<int, DemoFeedAd> _ads = {};
   int _passed = 0;
+
+  ({String category, String id})? _lastStory;
+  ({String category, String? id})? _homeDestination;
+
+  void openHome(bool reselected) {
+    final last = _lastStory;
+    final String category;
+    final String? id;
+    if (reselected) {
+      category = 'My Feed';
+      id = null;
+    } else {
+      if (last == null ||
+          !widget.categories.contains(last.category) ||
+          !widget.controller.section(last.category).any(
+            (story) => story.id == last.id,
+          )) {
+        return;
+      }
+      category = last.category;
+      id = last.id;
+    }
+    final tab = widget.categories.indexOf(category);
+    if (tab < 0 || !_categories.hasClients) return;
+
+    setState(() {
+      _homeDestination = (category: category, id: id);
+    });
+    if (_activeCategory != tab ||
+        _categories.position.isScrollingNotifier.value) {
+      _categories.jumpToPage(tab);
+    }
+  }
 
   void _requestAd(int after) {
     if (!mounted ||
@@ -250,6 +283,45 @@ class _NewsScreenState extends State<NewsScreen> {
       category,
       PageController.new,
     );
+    int? storySlot(String id) {
+      final index = stories.indexWhere((story) => story.id == id);
+      if (index < 0) return null;
+      return index +
+          introCount +
+          slots.keys.where((slot) => articleIndex(slot) <= index).length;
+    }
+
+    void rememberStory(int slot) {
+      final index = articleIndex(slot);
+      if (slots.containsKey(slot) || index < 0 || index >= stories.length) {
+        return;
+      }
+      _lastStory = (category: category, id: stories[index].id);
+    }
+
+    if (index == _activeCategory && TickerMode.valuesOf(context).enabled) {
+      final destination = _homeDestination;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted ||
+            !page.hasClients ||
+            widget.categories[_activeCategory] != category ||
+            !TickerMode.valuesOf(context).enabled) {
+          return;
+        }
+        if (destination != null &&
+            destination == _homeDestination &&
+            destination.category == category) {
+          final id = destination.id;
+          final slot = id == null ? 0 : storySlot(id) ?? 0;
+          _homeDestination = null;
+          page.jumpToPage(slot);
+          rememberStory(slot);
+        } else if (_homeDestination == null) {
+          rememberStory(page.page?.round() ?? 0);
+        }
+      });
+    }
+
     return Theme(
       data: quickiesTheme(
         widget.readingDark ? Brightness.dark : Brightness.light,
@@ -277,7 +349,10 @@ class _NewsScreenState extends State<NewsScreen> {
                 ReaderSignal.view,
               ),
             );
-            if (category == widget.categories[_activeCategory]) {
+            if (_homeDestination == null &&
+                TickerMode.valuesOf(context).enabled &&
+                category == widget.categories[_activeCategory]) {
+              rememberStory(slot);
               widget.controller.viewed(category, index);
               _prefetch(stories, index + 1);
             }
@@ -288,13 +363,7 @@ class _NewsScreenState extends State<NewsScreen> {
           for (final entry in slots.entries) {
             if (key == ObjectKey(entry.value)) return entry.key;
           }
-          final int found = stories.indexWhere(
-            (StoryCluster story) => ValueKey<String>(story.id) == key,
-          );
-          if (found < 0) return null;
-          return found +
-              introCount +
-              slots.keys.where((slot) => articleIndex(slot) <= found).length;
+          return key is ValueKey<String> ? storySlot(key.value) : null;
         },
         itemBuilder: (BuildContext context, int slot) {
           if (intro && slot == 0) {

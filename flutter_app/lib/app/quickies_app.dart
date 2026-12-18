@@ -13,6 +13,7 @@ class QuickiesApp extends StatelessWidget {
     this.reduceMotion = false,
     this.navigatorKey,
     this.onTabChanged,
+    this.onHomePressed,
     this.theme = ThemeMode.dark,
     super.key,
   });
@@ -24,6 +25,7 @@ class QuickiesApp extends StatelessWidget {
   final bool reduceMotion;
   final GlobalKey<NavigatorState>? navigatorKey;
   final ValueChanged<QuickiesTab>? onTabChanged;
+  final ValueChanged<bool>? onHomePressed;
   final ThemeMode theme;
 
   @override
@@ -41,6 +43,7 @@ class QuickiesApp extends StatelessWidget {
       audioPlaying: audioPlaying,
       reduceMotion: reduceMotion,
       onTabChanged: onTabChanged,
+      onHomePressed: onHomePressed,
     ),
   );
 }

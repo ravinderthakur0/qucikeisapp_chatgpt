@@ -1,6 +1,62 @@
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quickies/app/quickies_app.dart';
+import 'package:quickies/core/data/bounded_http.dart';
+import 'package:quickies/core/data/quickies_store.dart';
+import 'package:quickies/core/models/news_article.dart';
+import 'package:quickies/core/platform/platform_services.dart';
+import 'package:quickies/features/news/data/news_repository.dart';
+import 'package:quickies/features/news/data/news_sources.dart';
+import 'package:quickies/features/news/data/published_reader.dart';
+import 'package:quickies/features/news/domain/reader_ranking.dart';
+import 'package:quickies/features/news/domain/story_cluster.dart';
+import 'package:quickies/features/news/presentation/news_controller.dart';
+import 'package:quickies/features/news/presentation/news_screen.dart';
+
+class _Store extends Fake implements QuickiesStore {}
+
+class _Ranking extends ReaderRanking {
+  _Ranking(super.store);
+
+  @override
+  Future<void> record(NewsArticle article, ReaderSignal signal) async {}
+}
+
+class _News extends NewsController {
+  _News(super.repository, super.published);
+
+  @override
+  late final ReaderRanking ranking = _Ranking(repository.store);
+
+  @override
+  List<StoryCluster> section(String category) => switch (category) {
+    'Canada' => [_story('first'), _story('second')],
+    _ => [],
+  };
+
+  @override
+  void viewed(String category, int index) {}
+
+  @override
+  void refreshIfStale() {}
+
+  static StoryCluster _story(String id) => StoryCluster(
+    id,
+    NewsArticle(
+      id: id,
+      headline: 'Canadian article $id',
+      summary: '',
+      publisher: 'Publisher',
+      category: 'Canada',
+      url: Uri.parse('https://example.org/$id'),
+      publishedAt: DateTime.utc(2026),
+    ),
+    [],
+  );
+}
 
 void main() {
   testWidgets('opens the feed and moves between the three destinations', (WidgetTester tester) async {
@@ -17,4 +73,57 @@ void main() {
     await tester.pump();
     expect(find.text('Profile content'), findsOneWidget);
   });
+
+  testWidgets('Home restores the last article then opens the dashboard', (
+    tester,
+  ) async {
+    final store = _Store();
+    final client = MockClient((_) async => http.Response('', 503));
+    final network = BoundedHttp(client);
+    final news = _News(
+      NewsRepository(store, network, NewsSources(network, rootBundle, store)),
+      PublishedReader(network, store),
+    );
+    addTearDown(client.close);
+    addTearDown(news.dispose);
+    final reader = GlobalKey<NewsScreenState>();
+    await tester.pumpWidget(
+      QuickiesApp(
+        news: NewsScreen(
+          key: reader,
+          controller: news,
+          platform: MethodChannelPlatformServices(),
+          categories: const ['My Feed', 'Canada'],
+          onChooseRegion: () {},
+          dailyIntro: (_, _, _) => const Text('Dashboard content'),
+        ),
+        audio: const Text('Audio content'),
+        profile: const Text('Profile content'),
+        onHomePressed: (reselected) => reader.currentState?.openHome(reselected),
+      ),
+    );
+
+    await tester.tap(find.text('Canada'));
+    await tester.pumpAndSettle();
+    final pager = tester.widget<PageView>(
+      find.byKey(const PageStorageKey<String>('reader:Canada')),
+    );
+    pager.controller!.jumpToPage(1);
+    await tester.pumpAndSettle();
+    final article = find.text('Canadian article second');
+    final home = find.bySemanticsLabel('My Feed');
+    final dashboard = find.text('Dashboard content');
+    expect(article.hitTestable(), findsOneWidget);
+    for (final tab in ['Audio', 'Profile']) {
+      await tester.tap(find.bySemanticsLabel(tab));
+      await tester.pumpAndSettle();
+      await tester.tap(home);
+      await tester.pumpAndSettle();
+      expect(article.hitTestable(), findsOneWidget);
+      await tester.tap(home);
+      await tester.pumpAndSettle();
+      expect(dashboard.hitTestable(), findsOneWidget);
+    }
+  });
+
 }
