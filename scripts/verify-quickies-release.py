@@ -45,6 +45,19 @@ def start():
     return int(match.group(1))
 
 
+def reopen_dashboard():
+    # HOME destroys the Android render surface while preserving the reader.
+    for _ in range(8):
+        adb("shell", "input", "keyevent", "KEYCODE_HOME")
+        adb("shell", "am", "start", "-W", "-n", ACTIVITY)
+        tree = hierarchy()
+        labels = [node.get("text", "") + " " + node.get("content-desc", "")
+                  for node in tree.iter("node")]
+        if not any(re.search(r"Good (morning|afternoon|evening)", label, re.I)
+                   for label in labels):
+            raise RuntimeError("Dashboard greeting was missing after foregrounding")
+
+
 def scrolling():
     window = adb("shell", "wm", "size")
     width, height = [int(item) for item in re.findall(r"(\d+)x(\d+)", window)[-1]]
@@ -70,6 +83,7 @@ adb("shell", "svc", "data", "disable")
 adb("install", sys.argv[1])
 first = start()
 repeat = [start() for _ in range(3)]
+reopen_dashboard()
 frames = scrolling()
 wait_for_app()
 report = json.dumps({
@@ -77,6 +91,7 @@ report = json.dumps({
     "repeatedProcessColdStartsMs": repeat,
     "medianRepeatedProcessColdStartMs": statistics.median(repeat),
     "offlineDashboardGestureFrames": frames,
+    "dashboardWarmReopens": 8,
     "startupLocationPrompt": False,
 }, indent=2)
 Path(sys.argv[2]).write_text(report + "\n")

@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -92,7 +91,6 @@ class GlassSurface extends StatelessWidget {
     required this.isDark,
     this.radius = 24,
     this.padding = const EdgeInsets.all(14),
-    this.useBlur = true,
     super.key,
   });
 
@@ -100,7 +98,6 @@ class GlassSurface extends StatelessWidget {
   final bool isDark;
   final double radius;
   final EdgeInsetsGeometry padding;
-  final bool useBlur;
 
   @override
   Widget build(BuildContext context) {
@@ -111,17 +108,14 @@ class GlassSurface extends StatelessWidget {
         end: Alignment.bottomRight,
         colors: isDark
             ? [
-                Colors.white.withValues(alpha: useBlur ? 0.16 : 0.11),
-                const Color(0xFF141D30)
-                    .withValues(alpha: useBlur ? 0.72 : 0.80),
-                const Color(0xFF0C1220)
-                    .withValues(alpha: useBlur ? 0.84 : 0.90),
+                Colors.white.withValues(alpha: 0.11),
+                const Color(0xFF141D30).withValues(alpha: 0.80),
+                const Color(0xFF0C1220).withValues(alpha: 0.90),
               ]
             : [
-                Colors.white.withValues(alpha: useBlur ? 0.88 : 0.78),
-                Colors.white.withValues(alpha: useBlur ? 0.64 : 0.62),
-                const Color(0xFFEFF5FC)
-                    .withValues(alpha: useBlur ? 0.74 : 0.72),
+                Colors.white.withValues(alpha: 0.78),
+                Colors.white.withValues(alpha: 0.62),
+                const Color(0xFFEFF5FC).withValues(alpha: 0.72),
               ],
       ),
       border: Border.all(
@@ -130,33 +124,14 @@ class GlassSurface extends StatelessWidget {
             : Colors.white.withValues(alpha: 0.90),
         width: 1.2,
       ),
-      boxShadow: useBlur
-          ? [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
-                blurRadius: 24,
-                offset: const Offset(0, 10),
-              ),
-            ]
-          : null,
     );
 
-    final body = Container(
-      padding: padding,
-      decoration: decoration,
-      child: Material(type: MaterialType.transparency, child: child),
-    );
-    if (!useBlur) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(radius),
-        child: body,
-      );
-    }
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: body,
+      child: Container(
+        padding: padding,
+        decoration: decoration,
+        child: Material(type: MaterialType.transparency, child: child),
       ),
     );
   }
@@ -198,7 +173,6 @@ class DailyCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       child: GlassSurface(
-        useBlur: false,
         isDark: isDark,
         padding: EdgeInsets.zero,
         child: NotificationListener<OverscrollNotification>(
@@ -462,6 +436,7 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
 
   late final AnimationController _anim;
   final ValueNotifier<Offset> _tilt = ValueNotifier<Offset>(Offset.zero);
+  late final Listenable _weatherMotion = Listenable.merge([_anim, _tilt]);
 
   @override
   void initState() {
@@ -546,20 +521,15 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(24),
                 child: RepaintBoundary(
-                  child: AnimatedBuilder(
-                    animation: Listenable.merge([_anim, _tilt]),
-                    builder: (context, content) {
-                      return CustomPaint(
-                        foregroundPainter: _WeatherFxPainter(
-                          scene: weather.scene,
-                          band: band,
-                          progress: _anim.value,
-                          tilt: _tilt.value,
-                          isDark: widget.isDark,
-                        ),
-                        child: content,
-                      );
-                    },
+                  child: CustomPaint(
+                    foregroundPainter: _WeatherFxPainter(
+                      scene: weather.scene,
+                      band: band,
+                      animation: _anim,
+                      tiltPosition: _tilt,
+                      isDark: widget.isDark,
+                      motion: _weatherMotion,
+                    ),
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
@@ -775,18 +745,19 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
 }
 
 class _WeatherFxPainter extends CustomPainter {
-  const _WeatherFxPainter({
+  _WeatherFxPainter({
     required this.scene,
     required this.band,
-    required this.progress,
-    required this.tilt,
+    required this.animation,
+    required this.tiltPosition,
     required this.isDark,
-  });
+    required Listenable motion,
+  }) : super(repaint: motion);
 
   final WeatherScene scene;
   final TimeOfDayBand band;
-  final double progress;
-  final Offset tilt;
+  final Animation<double> animation;
+  final ValueNotifier<Offset> tiltPosition;
   final bool isDark;
 
   static final Paint _dropPaint = Paint()
@@ -810,6 +781,8 @@ class _WeatherFxPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final progress = animation.value;
+    final tilt = tiltPosition.value;
     final rect = Offset.zero & size;
     final topBand = Paint()
       ..shader = LinearGradient(
@@ -943,7 +916,7 @@ class _WeatherFxPainter extends CustomPainter {
   bool shouldRepaint(covariant _WeatherFxPainter old) =>
       old.scene != scene ||
       old.band != band ||
-      old.progress != progress ||
-      old.tilt != tilt ||
+      old.animation != animation ||
+      old.tiltPosition != tiltPosition ||
       old.isDark != isDark;
 }

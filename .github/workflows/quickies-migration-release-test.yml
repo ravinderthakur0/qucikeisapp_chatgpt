@@ -1,7 +1,7 @@
 name: Quickies migration release test
 on:
   push:
-    branches: [quickies/cloudflare-migration]
+    branches: [quickies/cloudflare-migration, quickies/dashboard-ai-insights]
 
 permissions:
   contents: read

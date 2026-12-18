@@ -146,7 +146,11 @@ class StoryReadingCard extends StatelessWidget {
                       ),
                     ),
                     IconButton(tooltip: 'Read aloud', icon: const Icon(Icons.volume_up_outlined), onPressed: onNarrate),
-                    if (researchButton case final Widget button) button,
+                    if (researchButton case final Widget button)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: bounds.maxWidth * .48),
+                        child: button,
+                      ),
                   ],
                 ),
               ),

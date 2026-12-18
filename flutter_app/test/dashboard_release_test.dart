@@ -4,6 +4,7 @@ import 'package:quickies/features/news/ads/demo_feed_ad.dart';
 import 'package:quickies/core/platform/platform_services.dart';
 import 'package:quickies/core/models/news_article.dart';
 import 'package:quickies/features/news/domain/story_cluster.dart';
+import 'package:quickies/features/news/presentation/story_reading_card.dart';
 import 'package:quickies/features/news/data/news_sources.dart';
 import 'package:quickies/features/daily/presentation/dashboard.dart';
 import 'package:quickies/features/daily/data/economy_repository.dart';
@@ -80,6 +81,18 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 100));
         expect(find.text('Halifax'), findsOneWidget);
+        for (final state in [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.text('Halifax'), findsOneWidget);
         expect(tester.takeException(), isNull);
       }
       for (final show in [true, false]) {
@@ -115,22 +128,49 @@ void main() {
       url: Uri.parse('https://example.org/story'),
       publishedAt: DateTime.utc(2026),
     );
+    final story = StoryCluster('a', article, []);
+    var narrated = 0;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: Center(
-            child: ResearchButton(
-              story: StoryCluster('a', article, []),
-              instructions: const ResearchInstructions({}, 'Research'),
-              platform: platform,
-              visible: true,
+            child: SizedBox(
+              width: 320,
+              height: 440,
+              child: MediaQuery(
+                data: const MediaQueryData(
+                  size: Size(320, 440),
+                  textScaler: TextScaler.linear(2),
+                ),
+                child: StoryReadingCard(
+                  story: story,
+                  saved: false,
+                  onBookmark: () {},
+                  onShare: () {},
+                  onOriginal: () {},
+                  onNarrate: () => narrated++,
+                  onAction: (_) {},
+                  researchButton: ResearchButton(
+                    story: story,
+                    instructions: const ResearchInstructions({}, 'Research'),
+                    platform: platform,
+                    visible: true,
+                  ),
+                ),
+              ),
             ),
           ),
         ),
       ),
     );
+    final capsule = find.text('AI Insights');
+    final audio = find.byTooltip('Read aloud');
+    expect(capsule, findsOneWidget);
+    expect(tester.getRect(audio).right, lessThan(tester.getRect(capsule).left));
+    await tester.tap(audio);
+    expect(narrated, 1);
     for (final provider in ResearchProvider.values) {
-      await tester.tap(find.byType(ResearchButton));
+      await tester.tap(capsule);
       await tester.pumpAndSettle();
       await tester.tap(find.text(provider.label));
       await tester.pumpAndSettle();

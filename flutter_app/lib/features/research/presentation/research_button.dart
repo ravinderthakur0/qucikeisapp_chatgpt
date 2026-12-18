@@ -95,7 +95,7 @@ class _ResearchButtonState extends State<ResearchButton> {
     if (!widget.visible || _popup != null) return;
     final story = widget.story;
     final box = context.findRenderObject()! as RenderBox;
-    final center = box.localToGlobal(box.size.center(Offset.zero));
+    final anchor = box.localToGlobal(box.size.centerRight(Offset.zero));
     final options = _kProviders
         .where((item) => widget.providers.any((p) => p.label == item.label))
         .toList();
@@ -117,12 +117,12 @@ class _ResearchButtonState extends State<ResearchButton> {
       pageBuilder: (context, animation, secondary) => Stack(
         children: [
           Positioned(
-            right: (size.width - center.dx - 24).clamp(
+            right: (size.width - anchor.dx).clamp(
               16.0,
               math.max(16.0, size.width - width - 16),
             ),
             bottom: math
-                .max(safe.bottom + 8, size.height - center.dy + 34)
+                .max(safe.bottom + 8, size.height - anchor.dy + 34)
                 .clamp(0.0, size.height * .55),
             child: ScaleTransition(
               scale: animation.drive(CurveTween(curve: Curves.easeOutBack)),
@@ -176,14 +176,7 @@ class _ResearchButtonState extends State<ResearchButton> {
   @override
   Widget build(BuildContext context) => widget.providers.isEmpty
       ? const SizedBox.shrink()
-      : Semantics(
-          button: true,
-          label: 'Research article',
-          child: SizedBox.square(
-            dimension: 48,
-            child: FittedBox(child: _BrightAiGlassButton(onTap: _open)),
-          ),
-        );
+      : _AiInsightsCapsule(onTap: widget.visible ? _open : null);
 }
 
 class _GlassAiPad extends StatelessWidget {
@@ -392,74 +385,75 @@ class _BrandMarkPainter extends CustomPainter {
       oldDelegate.kind != kind || oldDelegate.color != color;
 }
 
-/// Extra-bright Glass AI Orb Button
-class _BrightAiGlassButton extends StatelessWidget {
-  final VoidCallback onTap;
-  const _BrightAiGlassButton({required this.onTap});
+class _AiInsightsCapsule extends StatelessWidget {
+  const _AiInsightsCapsule({required this.onTap});
+
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 68,
-        height: 68,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF60A5FA).withValues(alpha: 0.75),
-              blurRadius: 28,
-              spreadRadius: 2,
-              offset: const Offset(-4, 4),
-            ),
-            BoxShadow(
-              color: const Color(0xFFF472B6).withValues(alpha: 0.72),
-              blurRadius: 30,
-              spreadRadius: 2,
-              offset: const Offset(5, -4),
-            ),
-            BoxShadow(
-              color: const Color(0xFF22D3EE).withValues(alpha: 0.65),
-              blurRadius: 24,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
-        child: ClipOval(
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-            child: Container(
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: SweepGradient(
-                  center: Alignment.center,
+    const shape = StadiumBorder(
+      side: BorderSide(color: Color(0x99FFFFFF)),
+    );
+    return Semantics(
+      button: true,
+      child: InkWell(
+        customBorder: shape,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: DecoratedBox(
+              decoration: const ShapeDecoration(
+                shape: shape,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  stops: [0, .26, .55, .76, 1],
                   colors: [
-                    Color(0xFF93C5FD),
-                    Color(0xFFC084FC),
-                    Color(0xFFF9A8D4),
-                    Color(0xFF67E8F9),
-                    Color(0xFF93C5FD),
+                    Color(0xFFB24936),
+                    Color(0xFFD22538),
+                    Color(0xFFAD163A),
+                    Color(0xFF9C2E74),
+                    Color(0xFF3D54A4),
                   ],
                 ),
               ),
-              child: Container(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.85),
-                    width: 1.8,
-                  ),
-                  gradient: RadialGradient(
-                    center: const Alignment(-0.35, -0.4),
-                    radius: 0.9,
-                    colors: [
-                      Colors.white.withValues(alpha: 0.72),
-                      Colors.white.withValues(alpha: 0.14),
-                    ],
+              child: DecoratedBox(
+                decoration: const ShapeDecoration(
+                  shape: StadiumBorder(),
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0x38FFFFFF), Color(0x14000000)],
                   ),
                 ),
-                child: const Center(child: _FourPointSparkle(size: 31)),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const _FourPointSparkle(size: 17),
+                        const SizedBox(width: 6),
+                        Text(
+                          'AI Insights',
+                          maxLines: 1,
+                          style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
