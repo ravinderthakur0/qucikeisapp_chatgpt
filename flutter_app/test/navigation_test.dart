@@ -28,8 +28,10 @@ class _Ranking extends ReaderRanking {
 class _News extends NewsController {
   _News(super.repository, super.published);
 
+  late final _ranking = _Ranking(repository.store);
+
   @override
-  late final ReaderRanking ranking = _Ranking(repository.store);
+  ReaderRanking get ranking => _ranking;
 
   @override
   List<StoryCluster> section(String category) => switch (category) {
@@ -92,7 +94,7 @@ void main() {
         news: NewsScreen(
           key: reader,
           controller: news,
-          platform: MethodChannelPlatformServices(),
+          platform: const MethodChannelPlatformServices(),
           categories: const ['My Feed', 'Canada'],
           onChooseRegion: () {},
           dailyIntro: (_, _, _) => const Text('Dashboard content'),
@@ -111,7 +113,9 @@ void main() {
     pager.controller!.jumpToPage(1);
     await tester.pumpAndSettle();
     final article = find.text('Canadian article second');
-    final home = find.bySemanticsLabel('My Feed');
+    final home = find.byWidgetPredicate(
+      (widget) => widget is Semantics && widget.properties.label == 'My Feed',
+    );
     final dashboard = find.text('Dashboard content');
     expect(article.hitTestable(), findsOneWidget);
     for (final tab in ['Audio', 'Profile']) {
