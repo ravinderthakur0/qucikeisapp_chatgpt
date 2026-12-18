@@ -115,6 +115,53 @@ void main() {
       }
     },
   );
+  testWidgets('Around you leads directly into holidays and the quote', (
+    tester,
+  ) async {
+    DailyNewsSlot? opened;
+    const headline = DailyNewsSlot(id: 'local-1', headline: 'Halifax headline');
+    for (final theme in [ThemeData.light(), ThemeData.dark()]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: DailyCard(
+              now: DateTime(2026, 12, 18),
+              showWeather: false,
+              weatherPrompt: const SizedBox.shrink(),
+              onStoryTap: (story) => opened = story,
+              data: const DailyCardData(
+                regionLabel: 'Nova Scotia',
+                localStories: [headline],
+                holidays: [DailyHolidaySlot(label: 'Christmas Day')],
+                quote: 'Make time for what matters.',
+              ),
+            ),
+          ),
+        ),
+      );
+      final local = find.text('Halifax headline');
+      final holiday = find.text('Christmas Day');
+      final quote = find.text('Make time for what matters.');
+      expect(find.text('Around you'), findsOneWidget);
+      expect(
+        tester.getBottomLeft(local).dy,
+        lessThan(tester.getTopLeft(holiday).dy),
+      );
+      expect(
+        tester.getBottomLeft(holiday).dy,
+        lessThan(tester.getTopLeft(quote).dy),
+      );
+      expect(find.text('Economy at a Glance'), findsNothing);
+      expect(find.text('Travel & Transit'), findsNothing);
+      await tester.tap(local);
+      expect(opened, same(headline));
+      expect(tester.takeException(), isNull);
+    }
+    expect(dailySections, isNot(contains('Economy at a Glance')));
+    expect(dailySections, isNot(contains('Travel & Transit')));
+  });
+
   testWidgets('provider popup routes the current story and dismisses', (
     tester,
   ) async {

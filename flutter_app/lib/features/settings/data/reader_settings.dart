@@ -156,11 +156,7 @@ class ReaderSettings extends ChangeNotifier {
     'dismissedAnnouncements',
     <String>{id, ...dismissedAnnouncements}.take(200).toList(),
   );
-  bool dailyEnabled(String label) => !_strings('dailyDisabled')
-      .map(
-        (value) => value == 'Market snapshot' ? 'Economy at a Glance' : value,
-      )
-      .contains(label);
+  bool dailyEnabled(String label) => !_strings('dailyDisabled').contains(label);
 
   Future<void> setDarkReading(bool value) => _change('darkReading', value);
   Future<void> setResearch(String value) => _change('research', value);
@@ -203,14 +199,8 @@ class ReaderSettings extends ChangeNotifier {
 
   Future<void> setVisible(String label, bool visible) =>
       _toggle('hiddenCategories', label, visible);
-  Future<void> setDaily(String label, bool visible) {
-    if (label == 'Economy at a Glance') {
-      _data['dailyDisabled'] = _strings('dailyDisabled')
-          .map((value) => value == 'Market snapshot' ? label : value)
-          .toList();
-    }
-    return _toggle('dailyDisabled', label, visible);
-  }
+  Future<void> setDaily(String label, bool visible) =>
+      _toggle('dailyDisabled', label, visible);
 
   Future<void> reorder(int from, int to) async {
     final List<String> order = orderedCategories.toList();
@@ -251,8 +241,6 @@ const List<String> dailySections = <String>[
   'Weather',
   'Audio briefing',
   'Around you',
-  'Economy at a Glance',
-  'Travel & Transit',
   'Holidays and festivals',
   'Daily motivation',
 ];

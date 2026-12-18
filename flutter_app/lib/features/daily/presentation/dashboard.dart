@@ -146,15 +146,11 @@ class DailyCard extends StatelessWidget {
     this.onContinue,
     required this.showWeather,
     required this.weatherPrompt,
-    this.economy,
-    this.travel,
     super.key,
   });
 
   final bool showWeather;
   final Widget weatherPrompt;
-  final Widget? economy;
-  final Widget? travel;
   final DailyCardData data;
   final DateTime now;
   final VoidCallback? onAudioTap;
@@ -298,8 +294,6 @@ class DailyCard extends StatelessWidget {
                     ),
                   Divider(color: primaryText.withValues(alpha: 0.1)),
                 ],
-                ?economy,
-                ?travel,
                 const SizedBox(height: 8),
                 for (final holiday in data.holidays)
                   ListTile(
@@ -354,12 +348,6 @@ class DailyCard extends StatelessWidget {
                     ),
                   ),
                 ],
-                const SizedBox(height: 14),
-                TextButton.icon(
-                  onPressed: onContinue,
-                  icon: const Icon(Icons.keyboard_double_arrow_up),
-                  label: const Text('Swipe up or tap for news'),
-                ),
               ],
             ),
           ),

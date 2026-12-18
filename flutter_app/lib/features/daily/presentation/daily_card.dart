@@ -5,10 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/models/news_article.dart';
 import '../../../core/platform/platform_services.dart';
 import 'dashboard.dart' as design;
-import 'economy.dart';
-import 'travel.dart';
-import '../data/travel_repository.dart';
-import '../data/economy_repository.dart';
 import '../../audio/data/quickies_audio_handler.dart';
 import '../../audio/data/spoken_directory.dart';
 import '../../news/domain/story_cluster.dart';
@@ -44,14 +40,6 @@ class DailyCard extends StatefulWidget {
 
 class _DailyCardState extends State<DailyCard> {
   Timer? _clock;
-  late final TravelRepository _travel = TravelRepository(
-    widget.repository.http,
-    widget.repository.assets,
-  );
-  late final EconomyRepository _economy = EconomyRepository(
-    widget.repository.http,
-    widget.repository.store,
-  );
   bool _visible = false;
   @override
   void didChangeDependencies() {
@@ -382,18 +370,6 @@ class _DailyCardState extends State<DailyCard> {
                     ? editorial.data?.motivation
                     : null,
               ),
-              travel: switch (prefs.savedLocation) {
-                final place? when prefs.dailyEnabled('Travel & Transit') =>
-                  TravelCard(
-                    repository: _travel,
-                    location: place,
-                    platform: widget.platform,
-                  ),
-                _ => null,
-              },
-              economy: prefs.dailyEnabled('Economy at a Glance')
-                  ? EconomyCard(repository: _economy)
-                  : null,
               onContinue: widget.onContinue,
               onStoryTap: (slot) =>
                   widget.onRead(stories.firstWhere((s) => s.id == slot.id)),
