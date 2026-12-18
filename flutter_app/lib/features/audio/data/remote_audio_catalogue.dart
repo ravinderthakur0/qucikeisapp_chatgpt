@@ -6,6 +6,11 @@ import '../../news/data/news_sources.dart';
 class RemoteAudioCatalogue {
   RemoteAudioCatalogue(this.http);
 
+  static const _apiHost = String.fromEnvironment(
+    'QUICKIES_AUDIO_API_HOST',
+    defaultValue: 'terminal.quickies.online',
+  );
+
   final BoundedHttp http;
   final Map<String, String?> _cursors = {};
   DateTime? _retryAfter;
@@ -32,7 +37,7 @@ class RemoteAudioCatalogue {
     if (page > 0 && cursor == null) return null;
     try {
       final response = await http.get(
-        Uri.https('api.quickies.online', '/v1/search', {
+        Uri.https(_apiHost, '/v1/search', {
           ...parameters,
           'cursor': ?cursor,
         }),
