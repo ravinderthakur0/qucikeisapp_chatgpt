@@ -1,0 +1,185 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:quickies/features/news/ads/demo_feed_ad.dart';
+import 'package:quickies/core/platform/platform_services.dart';
+import 'package:quickies/core/models/news_article.dart';
+import 'package:quickies/features/news/domain/story_cluster.dart';
+import 'package:quickies/features/news/data/news_sources.dart';
+import 'package:quickies/features/daily/presentation/dashboard.dart';
+import 'package:quickies/features/daily/presentation/market.dart';
+import 'package:quickies/features/research/data/research_prompt.dart';
+import 'package:quickies/features/research/presentation/research_button.dart';
+import 'package:quickies/features/settings/data/reader_settings.dart';
+import 'package:quickies/core/data/quickies_store.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+class _Platform extends MethodChannelPlatformServices {
+  Uri? opened;
+  String? copied;
+  @override
+  Future<void> openLink(Uri url) async {
+    opened = url;
+  }
+
+  @override
+  Future<void> copyText(String text) async {
+    copied = text;
+  }
+}
+
+void main() {
+  test('only ready ad slots count, after complete story intervals', () {
+    expect(feedAdSlots(15, 1, 5, {5: 'first', 10: 'second', 15: 'end'}), {
+      6: 'first',
+      12: 'second',
+    });
+    expect(feedAdSlots(13, 0, 6, {12: 'second'}), {12: 'second'});
+    expect(feedAdSlots(12, 1, 0, {5: 'disabled'}), isEmpty);
+  });
+  test('country tabs stay scoped and Local remains regional', () {
+    const plan = NewsSelection(region: 'NS');
+    expect(plan.scopes('US'), {'US'});
+    expect(plan.includes('US', 'Politics', 'US'), isTrue);
+    expect(plan.includes('Canada', 'US', 'US'), isFalse);
+    expect(plan.includes('My Feed', 'US', 'US'), isFalse);
+    expect(plan.includes('Local', 'Canada', 'NS'), isTrue);
+  });
+  testWidgets(
+    'dashboard renders each scene, night precipitation and hidden weather',
+    (tester) async {
+      final now = DateTime(2026, 12, 16);
+      for (final scene in WeatherScene.values) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 350,
+                child: DailyCard(
+                  now: now,
+                  showWeather: true,
+                  weatherPrompt: const Text('Enable Location Access'),
+                  data: DailyCardData(
+                    weather: DailyWeatherSlot(
+                      scene: scene,
+                      night: true,
+                      temperature: 3,
+                      locationLabel: 'Halifax',
+                      hourly: List.generate(
+                        4,
+                        (i) => DailyHourSlot(
+                          time: now.add(Duration(hours: i)),
+                          temperature: 3,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.text('Halifax'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+      for (final show in [true, false]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: DailyCard(
+                now: now,
+                showWeather: show,
+                weatherPrompt: const Text('Enable Location Access'),
+                data: const DailyCardData(),
+              ),
+            ),
+          ),
+        );
+        expect(
+          find.text('Enable Location Access'),
+          show ? findsOneWidget : findsNothing,
+        );
+      }
+    },
+  );
+  testWidgets('provider popup routes the current story and dismisses', (
+    tester,
+  ) async {
+    final platform = _Platform();
+    final article = NewsArticle(
+      id: 'a',
+      headline: 'Testing headlines',
+      summary: 'Details',
+      publisher: 'Publisher',
+      category: 'Canada',
+      url: Uri.parse('https://example.org/story'),
+      publishedAt: DateTime.utc(2026),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: ResearchButton(
+              story: StoryCluster('a', article, []),
+              instructions: const ResearchInstructions({}, 'Research'),
+              platform: platform,
+              visible: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    for (final provider in ResearchProvider.values) {
+      await tester.tap(find.byType(ResearchButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(provider.label));
+      await tester.pumpAndSettle();
+      expect(platform.opened?.host, provider.host);
+      expect(
+        platform.opened?.queryParameters['q'] ?? platform.copied,
+        contains('Testing headlines'),
+      );
+      expect(find.text(provider.label), findsNothing);
+    }
+  });
+  testWidgets('market selection uses existing store and market links', (
+    tester,
+  ) async {
+    sqfliteFfiInit();
+    final store = await tester.runAsync(
+      () => QuickiesStore.open(
+        factory: databaseFactoryFfi,
+        filename: inMemoryDatabasePath,
+      ),
+    );
+    final settings = ReaderSettings(store!);
+    final platform = _Platform();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 330,
+            child: MarketsCard(settings: settings, platform: platform),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('TSX'));
+    await tester.pump();
+    expect(platform.opened?.host, 'finance.yahoo.com');
+    await tester.tap(find.byIcon(Icons.add_rounded));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'apple');
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('AAPL'));
+    await tester.pumpAndSettle();
+    expect(settings.marketSymbols, ['AAPL']);
+    await tester.runAsync(() async {
+      await settings.setMarketSymbols(['AAPL', 'MSFT', 'GOOG', 'NVDA']);
+      final other = ReaderSettings(store);
+      await other.load();
+      expect(other.marketSymbols, ['AAPL', 'MSFT', 'GOOG']);
+      await store.database.close();
+    });
+  });
+}

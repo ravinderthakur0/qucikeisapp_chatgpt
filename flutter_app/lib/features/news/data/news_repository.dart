@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:isolate';
+import 'dart:typed_data';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -6,6 +8,7 @@ import '../../../core/data/bounded_http.dart';
 import '../../../core/data/quickies_store.dart';
 import '../../../core/models/catalogue.dart';
 import '../../../core/models/news_article.dart';
+import '../domain/reader_categories.dart';
 import 'news_sources.dart';
 import 'rss_decoder.dart';
 
@@ -30,7 +33,26 @@ class NewsRepository {
   final DocumentStore store;
   final BoundedHttp http;
   final NewsSources sources;
-  final RssDecoder decoder = const RssDecoder();
+  static Future<(List<NewsArticle>, Map<String, List<Uri>>)> _parse(
+    Uint8List bytes,
+    NewsSource source,
+    DateTime now,
+    DateTime cutoff,
+  ) => Isolate.run(() {
+    final options = <String, List<Uri>>{};
+    final rows =
+        const RssDecoder()
+            .decode(
+              utf8.decode(bytes, allowMalformed: true),
+              source,
+              now,
+              imageOptions: options,
+            )
+            .where((article) => !article.publishedAt.isBefore(cutoff))
+            .toList()
+          ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
+    return (rows, options);
+  });
   final Map<Uri, ({DateTime time, Future<HttpPayload> response})> _downloads =
       {};
   final Map<Uri, Future<bool>> _images = {};
@@ -134,8 +156,10 @@ class NewsRepository {
             NewsSource source,
           ) {
             final bool sharedDomestic =
-                source.category == 'National' &&
-                selection.categories.contains('National') &&
+                source.category == domesticCategory(scope) &&
+                (selection.categories.contains(source.category) ||
+                    selection.categories.contains('National')) &&
+                !countryTabs.containsKey(tab) &&
                 (source.region ?? 'CA') == selection.country &&
                 tab != 'World' &&
                 tab != 'Local' &&
@@ -158,7 +182,8 @@ class NewsRepository {
                     .compareTo(
                       b.city?.toLowerCase() == city && city != null ? 0 : 1,
                     );
-            final bool topical = tab != 'My Feed' && tab != 'National';
+            final bool topical =
+                tab != 'My Feed' && !countryTabs.containsKey(tab);
             if (topical && (a.category == tab) != (b.category == tab)) {
               return a.category == tab ? -1 : 1;
             }
@@ -200,23 +225,13 @@ class NewsRepository {
             bool exhausted = true;
             bool usable = response.status == 304;
             if (response.status != 304) {
-              final String raw = utf8.decode(
+              final (parsed, options) = await _parse(
                 response.bytes,
-                allowMalformed: true,
+                source,
+                now,
+                cutoff,
               );
-              final Map<String, List<Uri>> options = {};
-              final List<NewsArticle> parsed =
-                  decoder
-                      .decode(raw, source, now, imageOptions: options)
-                      .where(
-                        (NewsArticle article) =>
-                            !article.publishedAt.isBefore(cutoff),
-                      )
-                      .toList()
-                    ..sort(
-                      (NewsArticle a, NewsArticle b) =>
-                          b.publishedAt.compareTo(a.publishedAt),
-                    );
+              if (!current()) return;
               final DateTime validationDeadline = DateTime.now().add(
                 const Duration(seconds: 7),
               );

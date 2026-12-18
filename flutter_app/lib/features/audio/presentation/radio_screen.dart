@@ -329,7 +329,7 @@ class _RadioScreenState extends State<RadioScreen> {
               : rows.isEmpty && !_refreshing
               ? const Center(child: Text('No matching stations'))
               : ValueListenableBuilder<AudioSnapshot>(
-                  valueListenable: widget.player.snapshot,
+                  valueListenable: widget.player.transport,
                   builder:
                       (
                         BuildContext context,
@@ -361,7 +361,10 @@ class _RadioScreenState extends State<RadioScreen> {
                               child: const Text('Show More'),
                             ),
                             _RadioStationRow(:final RadioStation station) =>
-                              _stationTile(station, playback),
+                              KeyedSubtree(
+                                key: ValueKey(station.item.id),
+                                child: _stationTile(station, playback),
+                              ),
                           };
                         },
                       ),

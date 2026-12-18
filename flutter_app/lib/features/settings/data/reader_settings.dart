@@ -106,7 +106,13 @@ class ReaderSettings extends ChangeNotifier {
   bool get automaticWeather => _data['automaticWeather'] == true;
   List<String> get hiddenCategories =>
       _strings('hiddenCategories').map(_categoryKey).toList();
-  String _categoryKey(String key) => key == 'Canada' ? 'National' : key;
+  String _categoryKey(String key) => key == 'National'
+      ? switch (country) {
+          'IN' => 'India',
+          'US' => 'US',
+          _ => 'Canada',
+        }
+      : key;
   List<String> get categories => <String>[
     'My Feed',
     'Local',
@@ -122,7 +128,9 @@ class ReaderSettings extends ChangeNotifier {
               ? additionalRegions.contains(key.substring(6))
               : CatalogueCategories.baseline.skip(2).contains(key),
         ),
-    ...CatalogueCategories.baseline.skip(2),
+    ...CatalogueCategories.baseline
+        .skip(2)
+        .where((name) => name != 'India' || country == 'IN'),
     for (final String code in additionalRegions) 'Local:$code',
   }.toList();
   List<String> get hiddenArticles => _strings('hiddenArticles');
@@ -131,6 +139,10 @@ class ReaderSettings extends ChangeNotifier {
     'dismissedAnnouncements',
     <String>{id, ...dismissedAnnouncements}.take(200).toList(),
   );
+  List<String> get marketSymbols =>
+      _strings('marketSymbols').toSet().take(3).toList();
+  Future<void> setMarketSymbols(Iterable<String> symbols) =>
+      _change('marketSymbols', symbols.toSet().take(3).toList());
   bool dailyEnabled(String label) => !_strings('dailyDisabled').contains(label);
 
   Future<void> setDarkReading(bool value) => _change('darkReading', value);
@@ -213,7 +225,5 @@ const List<String> dailySections = <String>[
   'Around you',
   'Market snapshot',
   'Holidays and festivals',
-  'Did You Know',
-  'Word of the day',
   'Daily motivation',
 ];

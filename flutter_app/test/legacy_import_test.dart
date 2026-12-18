@@ -59,7 +59,7 @@ void main() {
       'My Feed',
       'Local',
       'Local:QC',
-      'National',
+      'Canada',
     ]);
     expect(preferences.categories, isNot(contains('Local:ON')));
     await preferences.removeRegion('QC');

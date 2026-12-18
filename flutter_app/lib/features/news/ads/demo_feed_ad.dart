@@ -4,44 +4,76 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:material_ui/material_ui.dart';
 
+// Only reserve a page once its ad is ready. Missing anchors leave consecutive articles.
+Map<int, T> feedAdSlots<T>(
+  int articleCount,
+  int introCount,
+  int interval,
+  Map<int, T> ready,
+) {
+  final slots = <int, T>{};
+  if (interval < 3 || interval > 30) return slots;
+  for (var after = interval; after < articleCount; after += interval) {
+    final ad = ready[after];
+    if (ad != null) slots[introCount + after + slots.length] = ad;
+  }
+  return slots;
+}
+
 class DemoFeedAd extends ChangeNotifier {
   static const bool enabled = bool.fromEnvironment('QUICKIES_DEMO_ADS');
-  static const int articleInterval = 7;
+  static Future<bool>? _consent;
+  static final privacyRequired = ValueNotifier<bool>(false);
+  static void privacyOptions() => ConsentForm.showPrivacyOptionsForm((error) {
+    _consent = null;
+  });
+  static Future<bool> _initialize() async {
+    final consent = Completer<void>();
+    void finish(FormError? error) {
+      if (!consent.isCompleted) consent.complete();
+    }
+
+    ConsentInformation.instance.requestConsentInfoUpdate(
+      ConsentRequestParameters(),
+      () => ConsentForm.loadAndShowConsentFormIfRequired(finish),
+      finish,
+    );
+    await consent.future.timeout(const Duration(seconds: 20));
+    privacyRequired.value =
+        await ConsentInformation.instance
+            .getPrivacyOptionsRequirementStatus() ==
+        PrivacyOptionsRequirementStatus.required;
+    if (!await ConsentInformation.instance.canRequestAds()) return false;
+    await MobileAds.instance.initialize().timeout(const Duration(seconds: 15));
+    return true;
+  }
 
   NativeAd? _ready;
   NativeAd? _loading;
   bool _disposed = false;
   bool _requested = false;
 
+  bool placed = false;
   bool get ready => _ready != null;
 
   Future<void> preload() async {
     if (!enabled || _requested || _disposed) return;
     final TargetPlatform platform = defaultTargetPlatform;
-    if (platform != TargetPlatform.android && platform != TargetPlatform.iOS) return;
+    if (platform != TargetPlatform.android && platform != TargetPlatform.iOS) {
+      return;
+    }
     _requested = true;
 
     try {
-      final Completer<void> consent = Completer<void>();
-      ConsentInformation.instance.requestConsentInfoUpdate(
-        ConsentRequestParameters(),
-        () => ConsentForm.loadAndShowConsentFormIfRequired((FormError? error) {
-          if (!consent.isCompleted) consent.complete();
-        }),
-        (FormError error) {
-          if (!consent.isCompleted) consent.complete();
-        },
-      );
-      await consent.future.timeout(const Duration(seconds: 20));
-      if (_disposed || !await ConsentInformation.instance.canRequestAds()) return;
-      await MobileAds.instance.initialize().timeout(const Duration(seconds: 15));
-      if (_disposed) return;
+      if (!await (_consent ??= _initialize()) || _disposed) return;
       final NativeAd ad = NativeAd(
         adUnitId: platform == TargetPlatform.iOS
             ? 'ca-app-pub-3940256099942544/3986624511'
             : 'ca-app-pub-3940256099942544/2247696110',
         request: const AdRequest(),
-        nativeTemplateStyle: NativeTemplateStyle(templateType: TemplateType.medium),
+        nativeTemplateStyle: NativeTemplateStyle(
+          templateType: TemplateType.medium,
+        ),
         listener: NativeAdListener(
           onAdLoaded: (Ad loaded) {
             if (_disposed || !identical(loaded, _loading)) return;
@@ -62,6 +94,7 @@ class DemoFeedAd extends ChangeNotifier {
       final NativeAd? loading = _loading;
       _loading = null;
       unawaited(loading?.dispose());
+      _consent = null;
       debugPrint('Quickies demo ad: ${error.runtimeType}');
     }
   }

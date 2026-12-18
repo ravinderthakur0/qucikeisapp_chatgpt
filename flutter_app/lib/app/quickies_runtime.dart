@@ -179,7 +179,11 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
           categories: settings.categories,
           following: following.keys,
         ),
-        settings.regionLabel,
+        settings.regionLabel ??
+            regions
+                .where((item) => item.code == settings.region)
+                .firstOrNull
+                ?.label,
         following,
       );
     }
@@ -452,6 +456,42 @@ class _Reader extends StatelessWidget {
             readingDark: settings.darkReading,
             beforeNarration: session.player.pause,
             categories: settings.categories,
+            onRequestLocal: () async {
+              if (settings.region != null &&
+                  settings.region != settings.country) {
+                return;
+              }
+              final previous = settings.region;
+              LocationReading? location;
+              try {
+                location = await platform.foregroundLocation();
+              } on Exception {
+                location = null;
+              }
+              if (!context.mounted || previous != settings.region) return;
+              final place = location == null
+                  ? null
+                  : NewsRegion.detected(
+                      session.regions,
+                      location.country,
+                      location.region,
+                    );
+              if (place != null && place.code != place.country) {
+                await settings.chooseRegion(
+                  place,
+                  automatic: true,
+                  city: location?.city,
+                );
+              } else if (context.mounted) {
+                await showRegionPicker(
+                  context,
+                  session.regions,
+                  settings,
+                  session.news,
+                  platform,
+                );
+              }
+            },
             onChooseRegion: () => showRegionPicker(
               context,
               session.regions,
@@ -472,6 +512,13 @@ class _Reader extends StatelessWidget {
             ),
             researchButton: (_, story, visible) => ResearchButton(
               story: story,
+              providers: ResearchProvider.values
+                  .where(
+                    (item) =>
+                        session.news.externalProviders?.contains(item.label) ??
+                        true,
+                  )
+                  .toList(),
               instructions: session.research,
               platform: platform,
               visible: visible,

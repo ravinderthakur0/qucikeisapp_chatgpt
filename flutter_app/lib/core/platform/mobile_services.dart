@@ -16,10 +16,26 @@ class MobilePlatformServices extends MethodChannelPlatformServices {
   LocationReading? _cachedLocation;
   DateTime? _locationTime;
 
+  bool _requestingPermission = false;
+  Future<LocationReading?>? _locationRequest;
   @override
   Future<LocationReading?> foregroundLocation({
     bool requestPermission = true,
   }) async {
+    final pending = _locationRequest;
+    if (pending != null) {
+      final requested = _requestingPermission;
+      final result = await pending;
+      if (result != null || !requestPermission || requested) return result;
+    }
+    _requestingPermission = requestPermission;
+    return _locationRequest ??= _locate(requestPermission: requestPermission)
+        .whenComplete(() {
+          _locationRequest = null;
+        });
+  }
+
+  Future<LocationReading?> _locate({bool requestPermission = true}) async {
     LocationPermission permission = await Geolocator.checkPermission();
     if (requestPermission && permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();

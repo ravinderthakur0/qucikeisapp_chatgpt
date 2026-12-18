@@ -44,14 +44,17 @@ const Map<String, String> _tagCategories = <String, String>{
   'europe': 'World',
   'asia': 'World',
   'middle east': 'World',
-  'canada': 'National',
-  'toronto': 'National',
-  'ontario': 'National',
-  'quebec': 'National',
-  'montreal': 'National',
-  'vancouver': 'National',
-  'alberta': 'National',
-  'ottawa': 'National',
+  'us': 'US',
+  'usa': 'US',
+  'india': 'India',
+  'canada': 'Canada',
+  'toronto': 'Canada',
+  'ontario': 'Canada',
+  'quebec': 'Canada',
+  'montreal': 'Canada',
+  'vancouver': 'Canada',
+  'alberta': 'Canada',
+  'ottawa': 'Canada',
 };
 
 const Map<String, List<String>> _keywords = <String, List<String>>{
@@ -269,7 +272,7 @@ const Map<String, List<String>> _keywords = <String, List<String>>{
     'overseas',
     'global',
   ],
-  'National': <String>[
+  'Canada': <String>[
     'canada',
     'canadian',
     'ontario',
@@ -333,7 +336,7 @@ String categorizeArticle(
     }
     if (weight > 0) scores[category.key] = weight;
   }
-  const Set<String> broad = <String>{'National', 'World'};
+  const Set<String> broad = <String>{'Canada', 'US', 'India', 'World'};
   String best = '';
   int highest = 0;
   for (final MapEntry<String, int> score in scores.entries) {
@@ -348,11 +351,25 @@ String categorizeArticle(
   return highest >= 3 ? best : normalizeNewsCategory(sourceCategory);
 }
 
+const countryTabs = {'Canada': 'CA', 'US': 'US', 'India': 'IN'};
+String domesticCategory(String? scope) => switch (scope) {
+  'US' => 'US',
+  'IN' => 'India',
+  _ => 'Canada',
+};
+String scopedCategory(String category, String? scope) {
+  if (category.toLowerCase() == 'national' || category.isEmpty) {
+    return domesticCategory(scope);
+  }
+  return normalizeNewsCategory(category);
+}
+
 String normalizeNewsCategory(String category) {
   final String value = category.trim();
   final String lower = value.toLowerCase();
   if (lower == 'business') return 'Finance';
-  if (<String>{'canada', 'us', 'india'}.contains(lower)) return 'National';
+  if (lower == 'national') return 'Canada';
+  if (lower == 'usa' || lower == 'united states') return 'US';
   final String? baseline = CatalogueCategories.baseline
       .skip(2)
       .where((String item) => item.toLowerCase() == lower)
@@ -361,7 +378,7 @@ String normalizeNewsCategory(String category) {
   if (value.isEmpty ||
       <String>{'local', 'my feed', 'all'}.contains(lower) ||
       RegExp(r'[\x00-\x1f|]').hasMatch(value)) {
-    return 'National';
+    return 'Canada';
   }
   return String.fromCharCodes(value.runes.take(40));
 }

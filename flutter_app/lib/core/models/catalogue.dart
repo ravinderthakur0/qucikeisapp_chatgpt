@@ -77,7 +77,9 @@ abstract final class CatalogueCategories {
   static const List<String> baseline = <String>[
     'My Feed',
     'Local',
-    'National',
+    'Canada',
+    'US',
+    'India',
     'Politics',
     'Finance',
     'Sports',

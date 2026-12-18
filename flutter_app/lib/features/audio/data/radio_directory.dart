@@ -160,13 +160,23 @@ class RadioDirectory {
             offset: page * _pageSize,
           )
         : const <RadioStation>[];
-    final List<RadioStation> localPage = deduplicateStations(<RadioStation>[
+    List<RadioStation> localPage = deduplicateStations(<RadioStation>[
       ...first,
       ...dbRows,
     ]);
     final bool dbHasMore = dbRows.length >= _pageSize;
     if (page == 0) onBundled?.call(localPage);
 
+    if (page == 0 && shouldFetchRemote?.call() == true) {
+      final configured = await published.stations();
+      if (configured.isNotEmpty) {
+        localPage = deduplicateStations([
+          ...first,
+          ...configured.where(filter.matches),
+          ...dbRows,
+        ]);
+      }
+    }
     final bool needOnlineFallback =
         database == null || localPage.length < _pageSize;
     if (!needOnlineFallback || shouldFetchRemote?.call() == false) {

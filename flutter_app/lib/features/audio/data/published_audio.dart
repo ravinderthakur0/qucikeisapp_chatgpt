@@ -5,36 +5,106 @@ import '../../../core/data/quickies_store.dart';
 import '../../../core/models/news_article.dart';
 import '../../news/data/news_sources.dart';
 import '../domain/spoken_show.dart';
+import '../domain/radio_station.dart';
 
 class PublishedAudio {
   PublishedAudio(this.http, this.store);
 
   final BoundedHttp http;
   final DocumentStore store;
-  final Map<String, Future<Map<String, Object?>>> _pending = <String, Future<Map<String, Object?>>>{};
+  final Map<String, Future<Map<String, Object?>>> _pending =
+      <String, Future<Map<String, Object?>>>{};
 
   Future<Map<String, Object?>> providers() => _cached('providers', () async {
-    final Object? response = await http.json(Uri.parse('${NewsSources.firestoreRoot}/public_config/audio_directory'));
-    final Map<String, Object?> fields = firestoreFields(asMap(response)['fields']);
-    for (final String flag in <String>['apple', 'radioBrowser', 'onlineRadios', 'icecast']) {
-      if (fields.containsKey(flag) && fields[flag] is! bool) throw const FormatException('Invalid audio provider flag');
+    final Object? response = await http.json(
+      Uri.parse('${NewsSources.firestoreRoot}/public_config/audio_directory'),
+    );
+    final Map<String, Object?> fields = firestoreFields(
+      asMap(response)['fields'],
+    );
+    for (final String flag in <String>[
+      'apple',
+      'radioBrowser',
+      'onlineRadios',
+      'icecast',
+    ]) {
+      if (fields.containsKey(flag) && fields[flag] is! bool) {
+        throw const FormatException('Invalid audio provider flag');
+      }
     }
     final Object? blocked = fields['blocked'];
-    if (blocked != null && (blocked is! List<Object?> || blocked.length > 150 ||
-        !blocked.every((Object? item) => item is String && RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(item)))) {
+    if (blocked != null &&
+        (blocked is! List<Object?> ||
+            blocked.length > 150 ||
+            !blocked.every(
+              (Object? item) =>
+                  item is String &&
+                  RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(item),
+            ))) {
       throw const FormatException('Invalid audio source blocks');
     }
     return fields;
   });
 
   Future<Map<String, Object?>> cachedProviders() async =>
-      (await store.get(Buckets.providerCache, 'published-audio:providers'))?.payload ?? <String, Object?>{};
+      (await store.get(
+        Buckets.providerCache,
+        'published-audio:providers',
+      ))?.payload ??
+      <String, Object?>{};
+
+  Future<List<RadioStation>> stations() async {
+    final config = await _cached('radio', () async {
+      final response = await http.get(
+        Uri.parse('${NewsSources.firestoreRoot}/public_config/radio'),
+        limit: 128 * 1024,
+        deadline: const Duration(seconds: 3),
+      );
+      final fields = firestoreFields(
+        asMap(jsonDecode(utf8.decode(response.bytes)))['fields'],
+      );
+      if (fields['stations'] is! List) {
+        throw const FormatException('Invalid stations');
+      }
+      return fields;
+    });
+    final rows = config['stations'];
+    if (rows is! List) return [];
+    final stations = <RadioStation>[];
+    for (final row in rows.whereType<Map<String, Object?>>().take(32)) {
+      final url = parseWebUri(row['url']);
+      final name = row['name'];
+      if (url == null ||
+          url.scheme != 'https' ||
+          name is! String ||
+          name.trim().isEmpty ||
+          row['enabled'] == false) {
+        continue;
+      }
+      stations.add(
+        RadioStation.fromJson({
+          'id': 'admin_${row['id'] ?? articleId(url)}',
+          'title': name,
+          'publisher': name,
+          'streams': [url.toString()],
+          'live': true,
+          'artwork': row['artwork'] ?? row['logo'],
+          'language': row['language']?.toString(),
+          'country': row['country']?.toString(),
+        }),
+      );
+    }
+    return stations;
+  }
 
   Future<List<SpokenShow>> sources() async {
     final Map<String, Object?> body = await _cached('sources', _fetchSources);
     final Object? rows = body['sources'];
     if (rows is! List<Object?>) return <SpokenShow>[];
-    return rows.map((Object? row) => SpokenShow.fromJson(asMap(row))).whereType<SpokenShow>().toList();
+    return rows
+        .map((Object? row) => SpokenShow.fromJson(asMap(row)))
+        .whereType<SpokenShow>()
+        .toList();
   }
 
   Future<Map<String, Object?>> _fetchSources() async {
@@ -46,7 +116,9 @@ class PublishedAudio {
         limit: 768 * 1024,
         jsonQuery: <String, Object?>{
           'structuredQuery': <String, Object?>{
-            'from': <Object?>[<String, Object?>{'collectionId': 'audio_sources'}],
+            'from': <Object?>[
+              <String, Object?>{'collectionId': 'audio_sources'},
+            ],
             'where': <String, Object?>{
               'fieldFilter': <String, Object?>{
                 'field': <String, String>{'fieldPath': 'enabled'},
@@ -54,26 +126,43 @@ class PublishedAudio {
                 'value': <String, bool>{'booleanValue': true},
               },
             },
-            'orderBy': <Object?>[<String, Object?>{
-              'field': <String, String>{'fieldPath': '__name__'}, 'direction': 'ASCENDING',
-            }],
-            if (cursor != null) 'startAt': <String, Object?>{
-              'values': <Object?>[<String, String>{'referenceValue': cursor}], 'before': false,
-            },
+            'orderBy': <Object?>[
+              <String, Object?>{
+                'field': <String, String>{'fieldPath': '__name__'},
+                'direction': 'ASCENDING',
+              },
+            ],
+            if (cursor != null)
+              'startAt': <String, Object?>{
+                'values': <Object?>[
+                  <String, String>{'referenceValue': cursor},
+                ],
+                'before': false,
+              },
             'limit': 150,
           },
         },
       );
       final Object? payload = jsonDecode(utf8.decode(response.bytes));
-      if (payload is! List<Object?>) throw const FormatException('Invalid published audio page');
-      final List<Map<String, Object?>> documents = payload.map((Object? item) => asMap(asMap(item)['document']))
-          .where((Map<String, Object?> document) => document['name'] is String).toList();
+      if (payload is! List<Object?>) {
+        throw const FormatException('Invalid published audio page');
+      }
+      final List<Map<String, Object?>> documents = payload
+          .map((Object? item) => asMap(asMap(item)['document']))
+          .where((Map<String, Object?> document) => document['name'] is String)
+          .toList();
       for (final Map<String, Object?> document in documents) {
         final Map<String, Object?> fields = firestoreFields(document['fields']);
         final Object? kind = fields['kind'];
-        if (fields['enabled'] != true || kind != 'briefs' && kind != 'podcasts') continue;
+        if (fields['enabled'] != true ||
+            kind != 'briefs' && kind != 'podcasts') {
+          continue;
+        }
         final SpokenShow? show = SpokenShow.fromJson(<String, Object?>{
-          ...fields, 'feed': fields['url'], 'title': fields['name'], 'briefing': kind == 'briefs',
+          ...fields,
+          'feed': fields['url'],
+          'title': fields['name'],
+          'briefing': kind == 'briefs',
         });
         if (show != null) results.add(show.toJson());
       }
@@ -85,21 +174,35 @@ class PublishedAudio {
 
   Set<String> blocked(Map<String, Object?> providers) {
     final Object? values = providers['blocked'];
-    return values is List<Object?> ? values.whereType<String>().toSet() : <String>{};
+    return values is List<Object?>
+        ? values.whereType<String>().toSet()
+        : <String>{};
   }
 
-  bool isBlocked(SpokenShow show, Set<String> blocked) => blocked.contains(articleId(show.feed));
+  bool isBlocked(SpokenShow show, Set<String> blocked) =>
+      blocked.contains(articleId(show.feed));
 
-  Future<Map<String, Object?>> _cached(String id, Future<Map<String, Object?>> Function() fetch) =>
-      _pending.putIfAbsent(id, () => _read(id, fetch).whenComplete(() {
-        _pending.remove(id);
-      }));
+  Future<Map<String, Object?>> _cached(
+    String id,
+    Future<Map<String, Object?>> Function() fetch,
+  ) => _pending.putIfAbsent(
+    id,
+    () => _read(id, fetch).whenComplete(() {
+      _pending.remove(id);
+    }),
+  );
 
-  Future<Map<String, Object?>> _read(String id, Future<Map<String, Object?>> Function() fetch) async {
+  Future<Map<String, Object?>> _read(
+    String id,
+    Future<Map<String, Object?>> Function() fetch,
+  ) async {
     final String key = 'published-audio:$id';
     final DateTime now = DateTime.now();
     final StoredDocument? cached = await store.get(Buckets.providerCache, key);
-    if (cached != null && now.difference(cached.updatedAt) < const Duration(minutes: 15)) return cached.payload;
+    if (cached != null &&
+        now.difference(cached.updatedAt) < const Duration(minutes: 15)) {
+      return cached.payload;
+    }
     try {
       final Map<String, Object?> fresh = await fetch();
       await store.put(Buckets.providerCache, StoredDocument(key, fresh, now));
@@ -107,9 +210,10 @@ class PublishedAudio {
     } on Exception {
       final Map<String, Object?> prior = cached?.payload ?? <String, Object?>{};
       // Avoid a network request per keystroke during an outage.
-      await store.put(Buckets.providerCache, StoredDocument(
-        key, prior, now.subtract(const Duration(minutes: 14)),
-      ));
+      await store.put(
+        Buckets.providerCache,
+        StoredDocument(key, prior, now.subtract(const Duration(minutes: 14))),
+      );
       return prior;
     }
   }

@@ -4,8 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/models/news_article.dart';
 import '../../../core/platform/platform_services.dart';
-import '../../../core/theme/quickies_theme.dart';
-import '../../../core/widgets/glass_surface.dart';
+import 'dashboard.dart' as design;
+import 'market.dart';
 import '../../audio/data/quickies_audio_handler.dart';
 import '../../audio/data/spoken_directory.dart';
 import '../../news/domain/story_cluster.dart';
@@ -15,8 +15,14 @@ import '../data/daily_repository.dart';
 
 class DailyCard extends StatefulWidget {
   const DailyCard({
-    required this.repository, required this.settings, required this.platform, required this.briefings,
-    required this.audio, required this.localStories, required this.onRead, required this.onContinue,
+    required this.repository,
+    required this.settings,
+    required this.platform,
+    required this.briefings,
+    required this.audio,
+    required this.localStories,
+    required this.onRead,
+    required this.onContinue,
     super.key,
   });
 
@@ -34,10 +40,35 @@ class DailyCard extends StatefulWidget {
 }
 
 class _DailyCardState extends State<DailyCard> {
-  late final Timer _clock;
+  Timer? _clock;
+  bool _visible = false;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (visible == _visible) return;
+    _visible = visible;
+    _clock?.cancel();
+    if (visible) {
+      _updateTime();
+      _clock = Timer.periodic(
+        const Duration(minutes: 1),
+        (_) => setState(_updateTime),
+      );
+    }
+  }
+
+  void _updateTime() {
+    final now = DateTime.now();
+    if (!DateUtils.isSameDay(now, _now)) _content = widget.repository.read(now);
+    _now = now;
+  }
+
   DateTime _now = DateTime.now();
   late Future<DailyEditorial> _content;
   DailyForecast? _weather;
+  String? _city;
+  bool _weatherUnavailable = false;
   bool _locating = false;
   bool _briefingLoading = false;
   Set<String> _briefingIds = <String>{};
@@ -47,22 +78,17 @@ class _DailyCardState extends State<DailyCard> {
     super.initState();
     _content = widget.repository.read(_now);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.settings.automaticWeather && widget.settings.dailyEnabled('Weather')) {
+      if (mounted &&
+          widget.settings.automaticWeather &&
+          widget.settings.dailyEnabled('Weather')) {
         unawaited(_location(requestPermission: false));
       }
-    });
-    _clock = Timer.periodic(const Duration(minutes: 1), (_) {
-      final DateTime now = DateTime.now();
-      setState(() {
-        if (now.day != _now.day) _content = widget.repository.read(now);
-        _now = now;
-      });
     });
   }
 
   @override
   void dispose() {
-    _clock.cancel();
+    _clock?.cancel();
     super.dispose();
   }
 
@@ -70,13 +96,25 @@ class _DailyCardState extends State<DailyCard> {
     if (_locating) return;
     setState(() => _locating = true);
     try {
-      final LocationReading? position = await widget.platform.foregroundLocation(requestPermission: requestPermission);
-      if (position == null) return;
+      final LocationReading? position = await widget.platform
+          .foregroundLocation(requestPermission: requestPermission);
+      if (!mounted ||
+          position == null ||
+          !_visible ||
+          !widget.settings.dailyEnabled('Weather')) {
+        return;
+      }
+      _city = position.city;
       if (requestPermission) await widget.settings.setAutomaticWeather(true);
       final DailyForecast? forecast = await widget.repository.weather(position);
-      if (mounted) setState(() => _weather = forecast);
+      if (mounted) {
+        setState(() {
+          _weather = forecast;
+          _weatherUnavailable = forecast == null;
+        });
+      }
     } on Exception {
-      if (mounted) _message('Weather is unavailable.');
+      if (mounted) setState(() => _weatherUnavailable = true);
     } finally {
       if (mounted) setState(() => _locating = false);
     }
@@ -97,8 +135,13 @@ class _DailyCardState extends State<DailyCard> {
     try {
       final Locale locale = View.of(context).platformDispatcher.locale;
       final String? region = widget.settings.region;
-      final String country = region == null ? locale.countryCode ?? '' : (region.startsWith('US') ? 'US' : 'CA');
-      final tracks = await widget.briefings.latestForLocale(country: country, language: locale.languageCode);
+      final String country = region == null
+          ? locale.countryCode ?? ''
+          : widget.settings.country;
+      final tracks = await widget.briefings.latestForLocale(
+        country: country,
+        language: locale.languageCode,
+      );
       if (!mounted) return;
       if (tracks.isEmpty) {
         _message('No recent local-language briefing is available.');
@@ -111,183 +154,129 @@ class _DailyCardState extends State<DailyCard> {
     }
   }
 
-  void _message(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  void _message(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  design.DailyWeatherSlot _weatherSlot(DailyForecast weather) {
+    final condition = weather.condition.toLowerCase();
+    final night = weather.sunrise != null && weather.sunset != null
+        ? _now.isBefore(weather.sunrise!) || !_now.isBefore(weather.sunset!)
+        : !(weather.isDaytime ?? (_now.hour >= 6 && _now.hour < 20));
+    final dusk =
+        !night &&
+        weather.sunset != null &&
+        weather.sunset!.difference(_now).inMinutes <= 50;
+    final scene = switch (condition) {
+      _ when condition.contains('thunder') => design.WeatherScene.storm,
+      _ when RegExp('snow|flurr|blizzard|sleet').hasMatch(condition) =>
+        design.WeatherScene.snow,
+      _ when RegExp('rain|drizzle|shower').hasMatch(condition) =>
+        design.WeatherScene.rain,
+      _ when RegExp('wind|gust|breez').hasMatch(condition) =>
+        design.WeatherScene.wind,
+      _ when dusk => design.WeatherScene.dusk,
+      _ when RegExp('sunny|clear|fair').hasMatch(condition) =>
+        night ? design.WeatherScene.night : design.WeatherScene.sunny,
+      _ => design.WeatherScene.partlyCloudy,
+    };
+    return design.DailyWeatherSlot(
+      locationLabel: _city ?? weather.label,
+      temperature: weather.temperature,
+      condition: weather.condition,
+      feelsLike: weather.feelsLike,
+      high: weather.high,
+      low: weather.low,
+      scene: scene,
+      night: night,
+      dusk: dusk,
+      hourly: [
+        for (final h in weather.hourly.take(4))
+          design.DailyHourSlot(
+            time: h.time,
+            temperature: h.temperature,
+            precipitationChance: h.precipitation,
+            isDaytime: h.isDaytime,
+          ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final MaterialLocalizations dates = MaterialLocalizations.of(context);
     final ReaderSettings prefs = widget.settings;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 7),
-      child: GlassSurface(
-        padding: EdgeInsets.zero,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: FutureBuilder<DailyEditorial>(
-            future: _content,
-            builder: (BuildContext context, AsyncSnapshot<DailyEditorial> editorial) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Text(dates.formatFullDate(_now), style: Theme.of(context).textTheme.bodyMedium),
-                const SizedBox(height: 6),
-                Text(dailyGreeting(_now), style: Theme.of(context).textTheme.headlineMedium),
-                if (prefs.dailyEnabled('Weather')) ...<Widget>[
-                  const SizedBox(height: 12),
-                  if (_weather case final DailyForecast weather)
-                    _WeatherCard(forecast: weather)
-                  else
-                    TextButton(
-                      onPressed: _locating ? null : () => _location(),
-                      child: Text(_locating ? 'Finding a nearby forecast…' : 'Use my location for weather'),
-                    ),
+
+    final stories = widget.localStories.map((s) => s.lead).toList()
+      ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
+    final weather = _weather;
+    return FutureBuilder<DailyEditorial>(
+      future: _content,
+      builder: (context, editorial) {
+        return ValueListenableBuilder<AudioSnapshot>(
+          valueListenable: widget.audio.transport,
+          builder: (context, state, child) {
+            return design.DailyCard(
+              now: _now,
+              showWeather: prefs.dailyEnabled('Weather'),
+              weatherPrompt: TextButton(
+                onPressed: _locating ? null : () => _location(),
+                child: Text(
+                  _locating
+                      ? 'Finding a nearby forecast…'
+                      : _weatherUnavailable
+                      ? 'Weather unavailable · Retry'
+                      : 'Enable Location Access',
+                ),
+              ),
+              data: design.DailyCardData(
+                dateLabel: dates.formatFullDate(_now),
+                greeting: dailyGreeting(_now),
+                regionLabel: prefs.regionLabel,
+                weather: weather == null
+                    ? const design.DailyWeatherSlot()
+                    : _weatherSlot(weather),
+                audioPlaying:
+                    _briefingIds.contains(state.current?.id) && state.playing,
+                audioLoading: _briefingLoading,
+                localStories: [
+                  if (prefs.dailyEnabled('Around you'))
+                    for (final story in stories.take(3))
+                      design.DailyNewsSlot(
+                        id: story.id,
+                        headline: story.headline,
+                      ),
                 ],
-                if (prefs.dailyEnabled('Audio briefing')) ...<Widget>[
-                  ValueListenableBuilder<AudioSnapshot>(
-                    valueListenable: widget.audio.snapshot,
-                    builder: (BuildContext context, AudioSnapshot state, Widget? _) {
-                      final bool active = _briefingIds.contains(state.current?.id) && state.playing;
-                      return ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: CircleAvatar(backgroundColor: QuickiesColors.red,
-                          child: Icon(active ? Icons.pause : Icons.play_arrow, color: Colors.white)),
-                        title: Text(active ? 'Pause today’s news' : 'Listen to today’s news'),
-                        subtitle: const Text('Your daily audio briefing'),
-                        trailing: _briefingLoading ? const CircularProgressIndicator() : const Icon(Icons.graphic_eq),
-                        onTap: _briefingLoading ? null : _briefing,
-                      );
-                    },
-                  ),
-                  const Divider(),
+                holidays: [
+                  if (prefs.dailyEnabled('Holidays and festivals'))
+                    for (final h in upcomingHolidays(_now, prefs.region))
+                      design.DailyHolidaySlot(
+                        icon: h.icon,
+                        label: h.label,
+                        date: h.date,
+                        daysLeft: h.date
+                            .difference(
+                              DateTime(_now.year, _now.month, _now.day),
+                            )
+                            .inDays,
+                      ),
                 ],
-                if (prefs.dailyEnabled('Around you') && widget.localStories.isNotEmpty) ...<Widget>[
-                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: <Widget>[const Text('Around you'), if (prefs.regionLabel case final String label) Text(label)]),
-                  for (final (int index, StoryCluster story) in widget.localStories.take(3).indexed)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Text('0${index + 1}', style: const TextStyle(color: QuickiesColors.red)),
-                      title: Text(story.lead.headline, maxLines: 2, overflow: TextOverflow.ellipsis),
-                      trailing: const Icon(Icons.chevron_right), onTap: () => widget.onRead(story.lead),
-                    ),
-                  const Divider(),
-                ],
-                if (prefs.dailyEnabled('Market snapshot')) ...<Widget>[
-                  Row(children: <Widget>[
-                    Expanded(child: _market('🇨🇦 TSX', '%5EGSPTSE')),
-                    const SizedBox(width: 8),
-                    Expanded(child: _market('🇺🇸 S&P 500', '%5EGSPC')),
-                  ]),
-                  const Divider(),
-                ],
-                if (prefs.dailyEnabled('Holidays and festivals'))
-                  for (final DailyHoliday holiday in upcomingHolidays(_now, prefs.region))
-                    ListTile(
-                      contentPadding: EdgeInsets.zero, leading: Text(holiday.icon), title: Text(holiday.label),
-                      subtitle: Text(dates.formatShortDate(holiday.date)),
-                      trailing: Text('${holiday.date.difference(DateTime(_now.year, _now.month, _now.day)).inDays} days'),
-                    ),
-                if (editorial.data case final DailyEditorial content) ...<Widget>[
-                  if (prefs.dailyEnabled('Did You Know') && content.fact.isNotEmpty)
-                    _section('Did You Know', content.fact),
-                  if (prefs.dailyEnabled('Word of the day') && content.word.isNotEmpty)
-                    _section('Word of the day', '${content.word} · ${content.meaning}'),
-                  if (prefs.dailyEnabled('Daily motivation') && content.motivation.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      child: Text(content.motivation, textAlign: TextAlign.center,
-                        style: const TextStyle(fontStyle: FontStyle.italic)),
-                    ),
-                ],
-                TextButton.icon(onPressed: widget.onContinue, icon: const Icon(Icons.keyboard_double_arrow_up),
-                  label: const Text('Swipe up or tap for news')),
-              ],
-            ),
-          ),
-        ),
-      ),
+                quote: prefs.dailyEnabled('Daily motivation')
+                    ? editorial.data?.motivation
+                    : null,
+              ),
+              markets: prefs.dailyEnabled('Market snapshot')
+                  ? MarketsCard(settings: prefs, platform: widget.platform)
+                  : null,
+              onContinue: widget.onContinue,
+              onStoryTap: (slot) =>
+                  widget.onRead(stories.firstWhere((s) => s.id == slot.id)),
+              onAudioTap: prefs.dailyEnabled('Audio briefing')
+                  ? _briefing
+                  : null,
+            );
+          },
+        );
+      },
     );
   }
-
-  Widget _section(String title, String text) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
-      Text(title, style: Theme.of(context).textTheme.labelLarge),
-      const SizedBox(height: 5),
-      Text(text),
-      const Divider(),
-    ]),
-  );
-
-  Widget _market(String label, String ticker) => GlassSurface(
-    radius: 15, padding: const EdgeInsets.all(4),
-    child: TextButton(
-      onPressed: () => widget.platform.openLink(Uri.parse('https://finance.yahoo.com/quote/$ticker/')),
-      child: Text(label),
-    ),
-  );
-}
-
-class _WeatherCard extends StatelessWidget {
-  const _WeatherCard({required this.forecast});
-
-  final DailyForecast forecast;
-
-  @override
-  Widget build(BuildContext context) {
-    final MaterialLocalizations local = MaterialLocalizations.of(context);
-    final String condition = forecast.condition.toLowerCase();
-    final String icon = _conditionIcon(condition, forecast.isDaytime);
-    return GlassSurface(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
-        Text(forecast.label, style: Theme.of(context).textTheme.titleMedium),
-        if (forecast.regional) const Text('Regional forecast'),
-        Row(
-          children: <Widget>[
-            Text('${forecast.temperature.round()}°C', style: Theme.of(context).textTheme.displayLarge),
-            const Spacer(),
-            if (condition.isNotEmpty) Text(icon, style: const TextStyle(fontSize: 44), semanticsLabel: forecast.condition),
-          ],
-        ),
-        if (forecast.condition.isNotEmpty || forecast.feelsLike != null)
-          Text(<String>[
-            if (forecast.condition.isNotEmpty) forecast.predicted ? '${forecast.condition} forecast' : forecast.condition,
-            if (forecast.feelsLike case final double value) 'Feels like ${value.round()}°',
-          ].join(' · ')),
-        Text(<String>[
-          if (forecast.high case final double high) '↑${high.round()}°',
-          if (forecast.low case final double low) '↓${low.round()}°',
-        ].join('  ')),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: <Widget>[
-            for (final WeatherHour hour in forecast.hourly)
-              Flexible(child: Column(children: <Widget>[
-                Text(local.formatTimeOfDay(TimeOfDay.fromDateTime(hour.time.toLocal())), maxLines: 1),
-                if (hour.condition.isNotEmpty)
-                  Text(_conditionIcon(hour.condition, hour.isDaytime), semanticsLabel: hour.condition),
-                if (hour.precipitation case final int chance) Text('$chance%'),
-                Text('${hour.temperature.round()}°'),
-              ])),
-          ],
-        ),
-        if (forecast.sunrise case final DateTime rise)
-          Text('Sunrise ${local.formatTimeOfDay(TimeOfDay.fromDateTime(rise.toLocal()))}'),
-        if (forecast.sunset case final DateTime set)
-          Text('Sunset ${local.formatTimeOfDay(TimeOfDay.fromDateTime(set.toLocal()))}'),
-        for (final String alert in forecast.alerts) Text(alert, style: const TextStyle(fontWeight: FontWeight.w700)),
-      ]),
-    );
-  }
-}
-
-String _conditionIcon(String description, bool? daylight) {
-  final String status = description.toLowerCase();
-  if (status.contains('thunder')) return '⛈️';
-  if (status.contains('snow') || status.contains('flurr')) return '🌨️';
-  if (status.contains('rain') || status.contains('shower') || status.contains('drizzle')) return '🌧️';
-  if (status.contains('fog') || status.contains('mist')) return '🌫️';
-  if (status.contains('partly') || status.contains('few clouds')) return daylight == false ? '☁️' : '⛅';
-  if (status.contains('cloud') || status.contains('overcast')) return '☁️';
-  if (status.contains('sun') || status.contains('clear')) return daylight == false ? '🌙' : '☀️';
-  return '🌡️';
 }

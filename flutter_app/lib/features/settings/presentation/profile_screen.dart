@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/models/news_article.dart';
 import '../../../core/platform/platform_services.dart';
 import '../../news/presentation/news_controller.dart';
+import '../../news/ads/demo_feed_ad.dart';
 import '../data/reader_settings.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -30,6 +31,16 @@ class ProfileScreen extends StatelessWidget {
           leading: Icon(Icons.person_outline),
           title: Text('Guest reader'),
         ),
+        if (DemoFeedAd.enabled)
+          ValueListenableBuilder<bool>(
+            valueListenable: DemoFeedAd.privacyRequired,
+            builder: (_, required, child) => required
+                ? const ListTile(
+                    title: Text('Ad privacy options'),
+                    onTap: DemoFeedAd.privacyOptions,
+                  )
+                : const SizedBox.shrink(),
+          ),
         SwitchListTile(
           title: const Text('Dark reading theme'),
           value: settings.darkReading,
@@ -195,7 +206,9 @@ class ProfileScreen extends StatelessWidget {
             children: <Widget>[
               for (final String section in dailySections)
                 SwitchListTile(
-                  title: Text(section),
+                  title: Text(
+                    section == 'Market snapshot' ? 'Markets' : section,
+                  ),
                   contentPadding: EdgeInsets.zero,
                   value: settings.dailyEnabled(section),
                   onChanged: (bool value) => settings.setDaily(section, value),

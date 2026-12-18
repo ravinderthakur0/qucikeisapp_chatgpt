@@ -71,7 +71,8 @@ class RssDecoder {
         publisher: source.publisher,
         url: url,
         imageUrl: images.first,
-        category: normalizeNewsCategory(source.category) == 'National'
+        category:
+            countryTabs.containsKey(normalizeNewsCategory(source.category))
             ? categorizeArticle(headline, summary, categories, source.category)
             : normalizeNewsCategory(source.category),
         region: source.region,

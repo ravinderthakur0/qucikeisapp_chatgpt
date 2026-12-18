@@ -26,6 +26,34 @@ class NewsController extends ChangeNotifier {
   final Map<String, DateTime> _lastRefresh = {};
   NewsSelection selection = const NewsSelection();
   String remoteResearch = '';
+  int? adFrequency;
+  List<String>? externalProviders;
+  int _refreshMinutes = 15;
+  Future<void>? _configuration;
+  Future<void> _loadConfiguration() async {
+    final fields = await published.editorial();
+    if (_disposed) return;
+    final frequency = fields['adFrequency'];
+    adFrequency = null;
+    if (fields['adsEnabled'] == true &&
+        frequency is int &&
+        frequency >= 3 &&
+        frequency <= 30) {
+      adFrequency = frequency;
+    }
+    final minutes = fields['activeRefreshMinutes'];
+    if (minutes is int && minutes >= 5 && minutes <= 120) {
+      _refreshMinutes = minutes;
+    }
+    final providers = fields['externalAiProviders'];
+    if (providers is List) {
+      externalProviders = providers.whereType<String>().toList();
+    }
+    final prompt = fields['masterPrompt'];
+    if (prompt is String) remoteResearch = prompt;
+    _notify();
+  }
+
   List<ReaderAnnouncement> announcements = [];
   LoadState<List<NewsArticle>> state = const NotLoaded<List<NewsArticle>>();
   List<NewsArticle> saved = [];
@@ -67,7 +95,7 @@ class NewsController extends ChangeNotifier {
             !hidden.contains(item.id) &&
             selection.includes(
               tab,
-              normalizeNewsCategory(item.category),
+              scopedCategory(item.category, item.region),
               item.region,
             ),
       ),
@@ -153,7 +181,7 @@ class NewsController extends ChangeNotifier {
     if (!_readerVisible || identifyingRegion || _disposed) return;
     final DateTime? last = _lastRefresh[_active];
     if (last == null ||
-        DateTime.now().difference(last) >= const Duration(minutes: 15)) {
+        DateTime.now().difference(last) >= Duration(minutes: _refreshMinutes)) {
       unawaited(refresh());
     }
   }
@@ -198,6 +226,8 @@ class NewsController extends ChangeNotifier {
     stage = NewsLoadStage.sources;
     _retry?.cancel();
     _notify();
+    if (force) _configuration = null;
+    unawaited(_configuration ??= _loadConfiguration());
     unawaited(_editorial(plan, tab, current));
     try {
       final int goal = (_limits[tab] ?? 10) - section(tab).length;
@@ -258,7 +288,7 @@ class NewsController extends ChangeNotifier {
     final String? scope = switch (tab) {
       'Local' => plan.region,
       _ when tab.startsWith('Local:') => tab.substring(6),
-      _ => plan.country,
+      _ => countryTabs[tab] ?? plan.country,
     };
     if (scope == null || !_checkedEditorial.add(scope)) return;
     final bool readerScope =
@@ -278,13 +308,6 @@ class NewsController extends ChangeNotifier {
             entry.id: entry,
       }.values.toList()..sort((a, b) => b.starts.compareTo(a.starts));
       _merge(bundles.expand((bundle) => bundle.articles));
-      if (remoteResearch.isEmpty) {
-        final Object? research = (await published.editorial())['masterPrompt'];
-        if (!_disposed && research is String) {
-          remoteResearch = research;
-          _notify();
-        }
-      }
     } on Exception {
       _checkedEditorial.remove(scope);
     }
@@ -302,11 +325,8 @@ class NewsController extends ChangeNotifier {
   }
 
   String categoryLabel(String name) => switch (name) {
-    'National' => switch (selection.country) {
-      'IN' => 'India',
-      'US' => 'USA',
-      _ => 'Canada',
-    },
+    'Local' when region != null && region != selection.country =>
+      regionLabel ?? 'Local',
     _ when name.startsWith('Local:') =>
       additionalRegions[name.substring(6)] ?? name.substring(6),
     _ => name,

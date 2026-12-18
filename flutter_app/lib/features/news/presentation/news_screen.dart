@@ -107,6 +107,7 @@ class NewsScreen extends StatefulWidget {
     required this.controller,
     required this.platform,
     required this.onChooseRegion,
+    this.onRequestLocal,
     this.readingDark = false,
     this.dailyIntro,
     this.researchButton,
@@ -119,6 +120,7 @@ class NewsScreen extends StatefulWidget {
   final NewsController controller;
   final PlatformServices platform;
   final VoidCallback onChooseRegion;
+  final VoidCallback? onRequestLocal;
   final bool readingDark;
   final DailyIntroBuilder? dailyIntro;
   final ResearchButtonBuilder? researchButton;
@@ -135,16 +137,23 @@ class _NewsScreenState extends State<NewsScreen> {
   final Map<String, PageController> _pages = <String, PageController>{};
   final Map<String, int> _positions = <String, int>{};
   int _activeCategory = 0;
-  final DemoFeedAd _ad = DemoFeedAd();
-  bool _adSlotClosed = false;
-  static const Key _adKey = ValueKey<String>('loaded-demo-ad');
+  final Map<int, DemoFeedAd> _ads = {};
+  int _passed = 0;
 
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_ad.preload());
+  void _requestAd(int after) {
+    if (!mounted ||
+        !TickerMode.valuesOf(context).enabled ||
+        _ads.containsKey(after) ||
+        after <= _passed ||
+        widget.categories[_activeCategory] != 'My Feed') {
+      return;
+    }
+    final ad = DemoFeedAd();
+    _ads[after] = ad;
+    ad.addListener(() {
+      if (mounted && after > _passed) setState(() {});
     });
+    unawaited(ad.preload());
   }
 
   @override
@@ -162,7 +171,9 @@ class _NewsScreenState extends State<NewsScreen> {
 
   @override
   void dispose() {
-    _ad.dispose();
+    for (final ad in _ads.values) {
+      ad.dispose();
+    }
     _categories.dispose();
     for (final PageController pager in _pages.values) {
       pager.dispose();
@@ -172,7 +183,7 @@ class _NewsScreenState extends State<NewsScreen> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge(<Listenable>[widget.controller, _ad]),
+    listenable: widget.controller,
     builder: (BuildContext context, Widget? child) => Column(
       children: <Widget>[
         SizedBox(
@@ -186,16 +197,18 @@ class _NewsScreenState extends State<NewsScreen> {
               final String label = widget.controller.categoryLabel(name);
               return InkWell(
                 onTap: () {
-                  _categories.animateToPage(
-                    index,
-                    duration: const Duration(milliseconds: 190),
-                    curve: Curves.easeOut,
-                  );
-                  if (name == 'Local' &&
-                      (widget.controller.region == null ||
-                          widget.controller.region ==
-                              widget.controller.selection.country)) {
-                    widget.onChooseRegion();
+                  if (_activeCategory == index) {
+                    if (name == 'Local') widget.onRequestLocal?.call();
+                    return;
+                  }
+                  if ((_activeCategory - index).abs() > 1) {
+                    _categories.jumpToPage(index);
+                  } else {
+                    _categories.animateToPage(
+                      index,
+                      duration: const Duration(milliseconds: 190),
+                      curve: Curves.easeOut,
+                    );
                   }
                 },
                 onLongPress: name == 'Local' ? widget.onChooseRegion : null,
@@ -216,11 +229,16 @@ class _NewsScreenState extends State<NewsScreen> {
             },
           ),
         ),
-        if (widget.controller.refreshing &&
-            widget.controller
-                .section(widget.categories[_activeCategory])
-                .isNotEmpty)
-          const LinearProgressIndicator(minHeight: 2, color: Color(0xFFB80000)),
+        SizedBox(
+          height: 2,
+          child:
+              widget.controller.refreshing &&
+                  widget.controller
+                      .section(widget.categories[_activeCategory])
+                      .isNotEmpty
+              ? const LinearProgressIndicator(color: Color(0xFFB80000))
+              : null,
+        ),
         if (!widget.controller.refreshing &&
             !widget.controller.identifyingRegion &&
             widget.categories[_activeCategory] == 'My Feed' &&
@@ -231,15 +249,31 @@ class _NewsScreenState extends State<NewsScreen> {
             child: const Text('News unavailable · Try again'),
           ),
         Expanded(
-          child: PageView.builder(
-            controller: _categories,
-            onPageChanged: (int page) {
-              setState(() => _activeCategory = page);
-              widget.controller.select(widget.categories[page]);
+          child: NotificationListener<ScrollEndNotification>(
+            onNotification: (event) {
+              if (event.depth == 0 && event.metrics.axis == Axis.horizontal) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (!mounted ||
+                      !_categories.hasClients ||
+                      _categories.position.isScrollingNotifier.value) {
+                    return;
+                  }
+                  final name = widget.categories[_activeCategory];
+                  widget.controller.select(name);
+                  if (name == 'Local') widget.onRequestLocal?.call();
+                });
+              }
+              return false;
             },
-            itemCount: widget.categories.length,
-            itemBuilder: (BuildContext context, int index) =>
-                _feed(context, widget.categories[index], index),
+            child: PageView.builder(
+              controller: _categories,
+              onPageChanged: (int page) {
+                setState(() => _activeCategory = page);
+              },
+              itemCount: widget.categories.length,
+              itemBuilder: (BuildContext context, int index) =>
+                  _feed(context, widget.categories[index], index),
+            ),
           ),
         ),
       ],
@@ -266,12 +300,28 @@ class _NewsScreenState extends State<NewsScreen> {
     final bool myFeed = category == 'My Feed';
     final bool intro = myFeed && widget.dailyIntro != null;
     final int introCount = intro ? 1 : 0;
-    final int adSlot = DemoFeedAd.articleInterval + introCount;
-    final bool insertAd =
-        myFeed &&
-        !_adSlotClosed &&
-        _ad.ready &&
-        stories.length > DemoFeedAd.articleInterval;
+    final ready = <int, DemoFeedAd>{};
+    final interval = widget.controller.adFrequency;
+    if (myFeed && DemoFeedAd.enabled && interval != null) {
+      for (int after = interval; after < stories.length; after += interval) {
+        final ad = _ads[after];
+        if (ad != null && ad.ready && (after > _passed || ad.placed)) {
+          ad.placed = true;
+          ready[after] = ad;
+        } else if (ad == null &&
+            after > _passed &&
+            after <= _passed + interval &&
+            index == _activeCategory) {
+          final target = after;
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _requestAd(target),
+          );
+        }
+      }
+    }
+    final slots = feedAdSlots(stories.length, introCount, interval ?? 0, ready);
+    int articleIndex(int slot) =>
+        slot - introCount - slots.keys.where((key) => key < slot).length;
     final bool waiting =
         widget.controller.refreshing || widget.controller.identifyingRegion;
     if (stories.isEmpty &&
@@ -304,7 +354,7 @@ class _NewsScreenState extends State<NewsScreen> {
     }
     if (TickerMode.valuesOf(context).enabled &&
         category == widget.categories[_activeCategory]) {
-      final int position = (_positions[category] ?? 0) - introCount;
+      final int position = articleIndex(_positions[category] ?? 0);
       _prefetch(stories, position < 0 ? 0 : position + 1);
     }
     final PageController page = _pages.putIfAbsent(
@@ -319,15 +369,18 @@ class _NewsScreenState extends State<NewsScreen> {
         key: PageStorageKey<String>('reader:$category'),
         scrollDirection: Axis.vertical,
         controller: page,
-        itemCount: stories.length + introCount + (insertAd ? 1 : 0),
+        itemCount: stories.length + introCount + slots.length,
         onPageChanged: (int slot) {
           setState(() {
             _positions[category] = slot;
-            if (myFeed && !insertAd && slot >= adSlot - 1) _adSlotClosed = true;
+            if (myFeed &&
+                !slots.containsKey(slot) &&
+                articleIndex(slot) + 1 > _passed) {
+              _passed = articleIndex(slot) + 1;
+            }
           });
-          if (insertAd && slot == adSlot) return;
-          final int index =
-              slot - introCount - (insertAd && slot > adSlot ? 1 : 0);
+          if (slots.containsKey(slot)) return;
+          final int index = articleIndex(slot);
           if (index >= 0 && index < stories.length) {
             unawaited(
               widget.controller.ranking.record(
@@ -343,35 +396,43 @@ class _NewsScreenState extends State<NewsScreen> {
         },
         findChildIndexCallback: (Key key) {
           if (key == const ValueKey<String>('daily')) return intro ? 0 : null;
-          if (key == _adKey) return insertAd ? adSlot : null;
+          for (final entry in slots.entries) {
+            if (key == ObjectKey(entry.value)) return entry.key;
+          }
           final int found = stories.indexWhere(
             (StoryCluster story) => ValueKey<String>(story.id) == key,
           );
           if (found < 0) return null;
           return found +
               introCount +
-              (insertAd && found >= DemoFeedAd.articleInterval ? 1 : 0);
+              slots.keys.where((slot) => articleIndex(slot) <= found).length;
         },
         itemBuilder: (BuildContext context, int slot) {
           if (intro && slot == 0) {
             return KeyedSubtree(
               key: const ValueKey<String>('daily'),
-              child: widget.dailyIntro!(context, () {
-                if (stories.isNotEmpty && page.hasClients) {
-                  page.animateToPage(
-                    1,
-                    duration: const Duration(milliseconds: 190),
-                    curve: Curves.easeOut,
-                  );
-                }
-              }, _openLocal),
+              child: TickerMode(
+                enabled:
+                    index == _activeCategory &&
+                    (_positions[category] ?? 0) == 0,
+                child: widget.dailyIntro!(context, () {
+                  if (stories.isNotEmpty &&
+                      page.hasClients &&
+                      !page.position.isScrollingNotifier.value) {
+                    page.animateToPage(
+                      1,
+                      duration: const Duration(milliseconds: 190),
+                      curve: Curves.easeOut,
+                    );
+                  }
+                }, _openLocal),
+              ),
             );
           }
-          if (insertAd && slot == adSlot) {
-            return KeyedSubtree(key: _adKey, child: _ad.buildAd());
+          if (slots[slot] case final DemoFeedAd ad) {
+            return KeyedSubtree(key: ObjectKey(ad), child: ad.buildAd());
           }
-          final StoryCluster story =
-              stories[slot - introCount - (insertAd && slot > adSlot ? 1 : 0)];
+          final StoryCluster story = stories[articleIndex(slot)];
           final NewsArticle article = story.lead;
           return StoryReadingCard(
             key: ValueKey<String>(story.id),

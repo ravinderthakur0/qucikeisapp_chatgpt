@@ -645,7 +645,7 @@ class _EpisodeScreenState extends State<_EpisodeScreen> {
         final List<SpokenEpisode> visible = episodes.take(_limit).toList();
         final bool hasMore = episodes.length > _limit;
         return ValueListenableBuilder<AudioSnapshot>(
-          valueListenable: widget.player.snapshot,
+          valueListenable: widget.player.transport,
           builder: (BuildContext context, AudioSnapshot playback, Widget? _) =>
               ListView.builder(
                 padding: const EdgeInsets.symmetric(horizontal: 14),

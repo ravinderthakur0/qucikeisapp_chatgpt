@@ -26,25 +26,42 @@ class NewsSelection {
   bool includes(String tab, String category, String? scope) {
     if (!categories.contains(tab)) return false;
     final String place = scope ?? 'CA';
+    final domestic = domesticCategory(place);
+    final allowed =
+        categories.contains(category) ||
+        (category == domestic && categories.contains('National')) ||
+        (category == 'National' && categories.contains(domestic));
     final bool local = place == region && region != country;
+    final bool followedCountryCategory =
+        allowed ||
+        (place == 'IN' &&
+            category == 'India' &&
+            !categories.contains('India') &&
+            country != 'IN');
     final bool followed =
         following.contains(place) && categories.contains('Local:$place');
     final bool world =
         category == 'World' && (place == 'CA' || place == country);
     if (tab == 'My Feed') {
       return (local && categories.contains('Local')) ||
-          (categories.contains(category) && (place == country || world)) ||
+          (allowed && (place == country || world)) ||
           (followed &&
               (place.contains('-') ||
                   !<String>{'CA', 'IN', 'US'}.contains(place) ||
-                  categories.contains(category)));
+                  followedCountryCategory));
     }
     if (tab == 'Local') return local;
     if (tab.startsWith('Local:')) {
       return place == tab.substring(6) &&
           followed &&
           (!<String>{'CA', 'IN', 'US'}.contains(place) ||
-              categories.contains(category));
+              followedCountryCategory);
+    }
+    if (countryTabs.containsKey(tab)) {
+      return place == countryTabs[tab] &&
+          (category == tab ||
+              category == 'National' ||
+              (category != 'World' && allowed));
     }
     if (tab == 'National') {
       return place == country &&
@@ -56,6 +73,7 @@ class NewsSelection {
 
   Set<String> scopes(String tab) {
     if (!categories.contains(tab)) return <String>{};
+    if (countryTabs[tab] case final String scope) return {scope};
     if (tab == 'Local') {
       return <String>{if (region != country && region != null) region!};
     }
@@ -135,8 +153,9 @@ class NewsSources {
               ? row['publisher']! as String
               : uri.host,
           url: uri,
-          category: normalizeNewsCategory(
-            row['category'] is String ? row['category']! as String : 'National',
+          category: scopedCategory(
+            row['category'] is String ? row['category']! as String : '',
+            region,
           ),
           region: region,
           city: row['city'] is String ? row['city']! as String : null,
@@ -189,7 +208,7 @@ class NewsSources {
             id: row[0]! as String,
             publisher: row[1]! as String,
             url: uri,
-            category: normalizeNewsCategory(row[3]! as String),
+            category: scopedCategory(row[3]! as String, country),
             region: country.isEmpty ? null : country,
             credit: row.length > 5 ? row[5] as String? : null,
           );

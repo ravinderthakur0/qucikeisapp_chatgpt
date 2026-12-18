@@ -10,8 +10,15 @@ import '../../../core/models/catalogue.dart';
 
 class AudioSnapshot {
   const AudioSnapshot({
-    this.current, this.playing = false, this.loading = false, this.position = Duration.zero,
-    this.duration, this.speed = 1, this.error, this.index = 0, this.total = 0,
+    this.current,
+    this.playing = false,
+    this.loading = false,
+    this.position = Duration.zero,
+    this.duration,
+    this.speed = 1,
+    this.error,
+    this.index = 0,
+    this.total = 0,
   });
 
   final AudioItem? current;
@@ -29,7 +36,8 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   QuickiesAudioHandler(this.store, {this.beforePlay}) {
     _events = _player.playerStateStream.listen((PlayerState state) {
       _broadcast();
-      if (state.processingState == ProcessingState.completed && _current?.live == false) {
+      if (state.processingState == ProcessingState.completed &&
+          _current?.live == false) {
         unawaited(_finish());
       }
     });
@@ -37,7 +45,9 @@ class QuickiesAudioHandler extends BaseAudioHandler {
       _broadcast();
       final AudioItem? item = _current;
       if (item == null || item.live || position.inSeconds < 1) return;
-      if (DateTime.now().difference(_lastStore) < const Duration(seconds: 5)) return;
+      if (DateTime.now().difference(_lastStore) < const Duration(seconds: 5)) {
+        return;
+      }
       _lastStore = DateTime.now();
       unawaited(_savePosition(item, position));
     });
@@ -49,7 +59,13 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   final DocumentStore store;
   final Future<void> Function()? beforePlay;
   final AudioPlayer _player = AudioPlayer();
-  final ValueNotifier<AudioSnapshot> snapshot = ValueNotifier<AudioSnapshot>(const AudioSnapshot());
+  // Lists and Daily display transport state only. The player keeps full position updates.
+  final ValueNotifier<AudioSnapshot> transport = ValueNotifier<AudioSnapshot>(
+    const AudioSnapshot(),
+  );
+  final ValueNotifier<AudioSnapshot> snapshot = ValueNotifier<AudioSnapshot>(
+    const AudioSnapshot(),
+  );
   late final StreamSubscription<PlayerState> _events;
   late final StreamSubscription<Duration> _positions;
   late final StreamSubscription<PlayerException> _failures;
@@ -69,18 +85,24 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   AudioItem? get _current => _items.isEmpty ? null : _items[_index];
   List<AudioItem> get items => List<AudioItem>.unmodifiable(_items);
 
-  static Future<QuickiesAudioHandler> start(DocumentStore store, {Future<void> Function()? beforePlay}) async {
+  static Future<QuickiesAudioHandler> start(
+    DocumentStore store, {
+    Future<void> Function()? beforePlay,
+  }) async {
     final AudioSession session = await AudioSession.instance;
     await session.configure(const AudioSessionConfiguration.music());
-    final QuickiesAudioHandler handler = await AudioService.init<QuickiesAudioHandler>(
-      builder: () => QuickiesAudioHandler(store, beforePlay: beforePlay),
-      config: const AudioServiceConfig(
-        androidNotificationChannelId: 'online.quickies.migration.audio',
-        androidNotificationChannelName: 'Quickies audio',
-        androidStopForegroundOnPause: false,
-      ),
+    final QuickiesAudioHandler handler =
+        await AudioService.init<QuickiesAudioHandler>(
+          builder: () => QuickiesAudioHandler(store, beforePlay: beforePlay),
+          config: const AudioServiceConfig(
+            androidNotificationChannelId: 'online.quickies.migration.audio',
+            androidNotificationChannelName: 'Quickies audio',
+            androidStopForegroundOnPause: false,
+          ),
+        );
+    handler._disconnect = session.becomingNoisyEventStream.listen(
+      (_) => unawaited(handler.pause()),
     );
-    handler._disconnect = session.becomingNoisyEventStream.listen((_) => unawaited(handler.pause()));
     return handler;
   }
 
@@ -89,7 +111,9 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     final int intent = ++_generation;
     _canAutoPlay = true;
     final AudioItem? prior = _current;
-    if (prior != null && !prior.live) await _savePosition(prior, _player.position);
+    if (prior != null && !prior.live) {
+      await _savePosition(prior, _player.position);
+    }
     if (intent != _generation) return;
     _items = List<AudioItem>.of(items);
     _index = index;
@@ -115,8 +139,13 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     Duration? initial;
     if (!item.live) {
       try {
-        final StoredDocument? resume = await store.get(Buckets.playbackPositions, item.id);
-        initial = resume?.payload['ms'] is int ? Duration(milliseconds: resume!.payload['ms']! as int) : null;
+        final StoredDocument? resume = await store.get(
+          Buckets.playbackPositions,
+          item.id,
+        );
+        initial = resume?.payload['ms'] is int
+            ? Duration(milliseconds: resume!.payload['ms']! as int)
+            : null;
       } on Object {
         initial = null;
       }
@@ -124,14 +153,18 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     for (int i = from; i < item.streams.length; i++) {
       if (generation != _generation) return;
       try {
-        await _player.setAudioSource(
-          AudioSource.uri(
-            item.streams[i],
-            headers: const <String, String>{'User-Agent': 'Quickies/2.1 (+https://quickies.online)'},
-            tag: _metadata(item),
-          ),
-          initialPosition: initial,
-        ).timeout(const Duration(seconds: 15));
+        await _player
+            .setAudioSource(
+              AudioSource.uri(
+                item.streams[i],
+                headers: const <String, String>{
+                  'User-Agent': 'Quickies/2.1 (+https://quickies.online)',
+                },
+                tag: _metadata(item),
+              ),
+              initialPosition: initial,
+            )
+            .timeout(const Duration(seconds: 15));
         if (generation != _generation) return;
         _loading = false;
         _stream = i;
@@ -139,9 +172,14 @@ class QuickiesAudioHandler extends BaseAudioHandler {
         if (!_canAutoPlay) return;
         await _preparePlayback();
         if (generation != _generation || !_canAutoPlay) return;
-        unawaited(_player.play().onError<Object>((Object error, StackTrace stack) async {
-          if (generation == _generation && !_loading) await _recover();
-        }));
+        unawaited(
+          _player.play().onError<Object>((
+            Object error,
+            StackTrace stack,
+          ) async {
+            if (generation == _generation && !_loading) await _recover();
+          }),
+        );
         return;
       } on Object {
         continue;
@@ -182,9 +220,12 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   Future<void> _savePosition(AudioItem item, Duration position) async {
     if (item.live || position.inSeconds == 0 || _complete) return;
     try {
-      await store.put(Buckets.playbackPositions, StoredDocument(
-        item.id, <String, Object?>{'ms': position.inMilliseconds}, DateTime.now(),
-      ));
+      await store.put(
+        Buckets.playbackPositions,
+        StoredDocument(item.id, <String, Object?>{
+          'ms': position.inMilliseconds,
+        }, DateTime.now()),
+      );
     } on Object {
       // Ignore storage errors so playback continues uninterrupted.
     }
@@ -201,34 +242,54 @@ class QuickiesAudioHandler extends BaseAudioHandler {
 
   void _broadcast() {
     final AudioItem? item = _current;
-    final bool playing = _player.playing && _player.processingState != ProcessingState.completed;
-    final bool loading = _loading || _player.processingState == ProcessingState.buffering;
+    final bool playing =
+        _player.playing && _player.processingState != ProcessingState.completed;
+    final bool loading =
+        _loading || _player.processingState == ProcessingState.buffering;
     snapshot.value = AudioSnapshot(
-      current: item, loading: loading, playing: playing, position: _player.position,
-      duration: _player.duration ?? item?.duration, speed: _player.speed, error: _error,
-      index: _index, total: _items.length,
-    );
-    playbackState.add(PlaybackState(
-      controls: <MediaControl>[
-        if (_index > 0) MediaControl.skipToPrevious,
-        if (playing) MediaControl.pause else MediaControl.play,
-        if (_index + 1 < _items.length) MediaControl.skipToNext,
-        MediaControl.stop,
-      ],
-      systemActions: item?.live == false ? <MediaAction>{MediaAction.seek} : <MediaAction>{},
-      processingState: loading ? AudioProcessingState.buffering : switch (_player.processingState) {
-        ProcessingState.idle => AudioProcessingState.idle,
-        ProcessingState.loading => AudioProcessingState.loading,
-        ProcessingState.buffering => AudioProcessingState.buffering,
-        ProcessingState.ready => AudioProcessingState.ready,
-        ProcessingState.completed => AudioProcessingState.completed,
-      },
+      current: item,
+      loading: loading,
       playing: playing,
-      updatePosition: _player.position,
-      bufferedPosition: _player.bufferedPosition,
+      position: _player.position,
+      duration: _player.duration ?? item?.duration,
       speed: _player.speed,
-      queueIndex: item == null ? null : _index,
-    ));
+      error: _error,
+      index: _index,
+      total: _items.length,
+    );
+    final previous = transport.value;
+    if (previous.current?.id != item?.id ||
+        previous.playing != playing ||
+        previous.loading != loading) {
+      transport.value = snapshot.value;
+    }
+    playbackState.add(
+      PlaybackState(
+        controls: <MediaControl>[
+          if (_index > 0) MediaControl.skipToPrevious,
+          if (playing) MediaControl.pause else MediaControl.play,
+          if (_index + 1 < _items.length) MediaControl.skipToNext,
+          MediaControl.stop,
+        ],
+        systemActions: item?.live == false
+            ? <MediaAction>{MediaAction.seek}
+            : <MediaAction>{},
+        processingState: loading
+            ? AudioProcessingState.buffering
+            : switch (_player.processingState) {
+                ProcessingState.idle => AudioProcessingState.idle,
+                ProcessingState.loading => AudioProcessingState.loading,
+                ProcessingState.buffering => AudioProcessingState.buffering,
+                ProcessingState.ready => AudioProcessingState.ready,
+                ProcessingState.completed => AudioProcessingState.completed,
+              },
+        playing: playing,
+        updatePosition: _player.position,
+        bufferedPosition: _player.bufferedPosition,
+        speed: _player.speed,
+        queueIndex: item == null ? null : _index,
+      ),
+    );
   }
 
   @override
@@ -271,7 +332,9 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   Future<void> seek(Duration position) async {
     if (_current?.live != false) return;
     final Duration? end = _player.duration;
-    final Duration bounded = position.isNegative ? Duration.zero : (end != null && position > end ? end : position);
+    final Duration bounded = position.isNegative
+        ? Duration.zero
+        : (end != null && position > end ? end : position);
     await _player.seek(bounded);
   }
 
@@ -298,7 +361,13 @@ class QuickiesAudioHandler extends BaseAudioHandler {
 
   void reorder(int from, int to) {
     final AudioItem? active = _current;
-    if (active == null || from < 0 || from >= _items.length || to < 0 || to >= _items.length) return;
+    if (active == null ||
+        from < 0 ||
+        from >= _items.length ||
+        to < 0 ||
+        to >= _items.length) {
+      return;
+    }
     _items.insert(to, _items.removeAt(from));
     _index = _items.indexOf(active);
     queue.add(_items.map(_metadata).toList());
@@ -337,6 +406,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     await _positions.cancel();
     await _failures.cancel();
     await _player.dispose();
+    transport.dispose();
     snapshot.dispose();
   }
 }

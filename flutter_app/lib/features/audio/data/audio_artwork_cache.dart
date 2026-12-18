@@ -452,6 +452,31 @@ class AudioArtworkCache {
     Uint8List raw, {
     required bool contain,
   }) async {
+    final buffer = await ui.ImmutableBuffer.fromUint8List(raw);
+    try {
+      final descriptor = await ui.ImageDescriptor.encoded(buffer);
+      try {
+        if (descriptor.width * descriptor.height > 24000000) return null;
+        if (raw.length <= 32768 &&
+            descriptor.width <= 192 &&
+            descriptor.height <= 192) {
+          final codec = await descriptor.instantiateCodec();
+          try {
+            if (codec.frameCount == 1) {
+              final frame = await codec.getNextFrame();
+              frame.image.dispose();
+              return raw;
+            }
+          } finally {
+            codec.dispose();
+          }
+        }
+      } finally {
+        descriptor.dispose();
+      }
+    } finally {
+      buffer.dispose();
+    }
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       try {
         final Uint8List? webp = await _channel.invokeMethod<Uint8List>(
