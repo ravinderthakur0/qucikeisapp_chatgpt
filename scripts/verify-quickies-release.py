@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 APP = "online.quickies.migration.quickies"
 ACTIVITY = APP + "/.MainActivity"
@@ -22,21 +23,6 @@ def adb(*args):
 def hierarchy():
     adb("shell", "uiautomator", "dump", "/sdcard/quickies-window.xml")
     return ET.fromstring(adb("shell", "cat", "/sdcard/quickies-window.xml"))
-
-
-def find(label, attempts=3):
-    for _ in range(attempts):
-        nodes = hierarchy().iter("node")
-        for node in nodes:
-            if label in (node.get("text", ""), node.get("content-desc", "")):
-                return node
-    return None
-
-
-def tap(node):
-    coords = [int(value) for value in re.findall(r"\d+", node.attrib["bounds"])]
-    adb("shell", "input", "tap", str((coords[0] + coords[2]) // 2),
-        str((coords[1] + coords[3]) // 2))
 
 
 def wait_for_app():
@@ -86,10 +72,12 @@ first = start()
 repeat = [start() for _ in range(3)]
 frames = scrolling()
 wait_for_app()
-print(json.dumps({
+report = json.dumps({
     "freshInstallAppDisplayedMs": first,
     "repeatedProcessColdStartsMs": repeat,
     "medianRepeatedProcessColdStartMs": statistics.median(repeat),
     "offlineDashboardGestureFrames": frames,
     "startupLocationPrompt": False,
-}, indent=2))
+}, indent=2)
+Path(sys.argv[2]).write_text(report + "\n")
+print(report)
