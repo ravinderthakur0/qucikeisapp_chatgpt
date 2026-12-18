@@ -36,7 +36,14 @@ jobs:
       - name: Flutter automated tests
         run: flutter test --concurrency=1
       - name: Build optimized migration APKs
-        run: flutter build apk --release --target-platform android-arm64,android-x64 --split-per-abi
+        run: |
+          if [[ "${GITHUB_REF_NAME}" == "quickies/dashboard-ai-insights" ]]; then
+            # The earlier sideload build used a temporary CI debug key.
+            # Give this test package its own installer entry to preserve that app's data.
+            sed -i '/^        applicationId = /s/"$/\.visualtest"/' android/app/build.gradle.kts
+            sed -i 's/android:label="Quickies Migration"/android:label="Quickies AI Insights Test"/' android/app/src/main/AndroidManifest.xml
+          fi
+          flutter build apk --release --target-platform android-arm64,android-x64 --split-per-abi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Quickies-ARM64-release-test
@@ -49,6 +56,8 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Measure offline Android release startup and gestures
+        env:
+          QUICKIES_RELEASE_APP: ${{ github.ref_name == 'quickies/dashboard-ai-insights' && 'online.quickies.migration.quickies.visualtest' || 'online.quickies.migration.quickies' }}
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 35

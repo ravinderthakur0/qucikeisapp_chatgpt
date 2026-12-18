@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Observe an offline Quickies release APK on an isolated Android emulator."""
 import json
+import os
 import re
 import statistics
 import subprocess
@@ -9,8 +10,9 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-APP = "online.quickies.migration.quickies"
-ACTIVITY = APP + "/.MainActivity"
+NAMESPACE = "online.quickies.migration.quickies"
+APP = os.environ.get("QUICKIES_RELEASE_APP", NAMESPACE)
+ACTIVITY = APP + "/" + NAMESPACE + ".MainActivity"
 
 
 def adb(*args):
