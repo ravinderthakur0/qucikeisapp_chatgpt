@@ -34,7 +34,7 @@ class RemoteAudioCatalogue {
       final response = await http.get(
         Uri.https('api.quickies.online', '/v1/search', {
           ...parameters,
-          if (cursor != null) 'cursor': cursor,
+          'cursor': ?cursor,
         }),
         deadline: const Duration(seconds: 3),
         limit: 128 * 1024,

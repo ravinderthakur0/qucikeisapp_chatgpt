@@ -116,8 +116,9 @@ class TravelRepository {
   ) async {
     final index = await _stopIndex(row);
     final expiry = DateTime.tryParse(index['expires']?.toString() ?? '');
-    if (expiry == null || now.isAfter(expiry.add(const Duration(days: 1))))
+    if (expiry == null || now.isAfter(expiry.add(const Duration(days: 1)))) {
       return [];
+    }
     final stops = asMap(index['stops']);
     final nearest = <(String, double)>[];
     for (final entry in stops.entries) {

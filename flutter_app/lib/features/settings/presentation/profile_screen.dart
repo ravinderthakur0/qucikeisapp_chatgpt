@@ -102,6 +102,11 @@ class ProfileScreen extends StatelessWidget {
             onTap: () => _daily(context),
           ),
           SwitchListTile(
+            title: const Text('Reduce audio motion'),
+            value: settings.reduceMotion,
+            onChanged: settings.setReduceMotion,
+          ),
+          SwitchListTile(
             title: const Text('Automatic weather'),
             value: settings.automaticWeather,
             onChanged: (bool enabled) async {

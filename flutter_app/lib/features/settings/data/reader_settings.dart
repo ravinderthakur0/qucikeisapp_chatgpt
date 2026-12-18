@@ -76,6 +76,9 @@ class ReaderSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool get reduceMotion => _data['reduceMotion'] == true;
+  Future<void> setReduceMotion(bool value) => _change('reduceMotion', value);
+
   bool get darkReading => _data['darkReading'] == true;
   String? get region => _data['region'] as String?;
   String? get regionLabel => _data['regionLabel'] as String?;

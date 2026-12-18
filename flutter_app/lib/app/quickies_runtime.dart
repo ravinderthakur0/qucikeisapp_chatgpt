@@ -539,6 +539,7 @@ class _Reader extends StatelessWidget {
           platform: platform,
         ),
         audioPlaying: session.player.audible,
+        reduceMotion: settings.reduceMotion,
       ),
     );
   }

@@ -62,8 +62,9 @@ class GtfsRealtime {
               (period) =>
                   (period.integer(1) ?? 0) <= _seconds &&
                   (period.integer(2) ?? _seconds + 1) > _seconds,
-            ))
+            )) {
           continue;
+        }
         final translations = alert
             .messages(10)
             .expand((value) => value.messages(1))
@@ -126,8 +127,9 @@ class _Fields {
         default:
           throw const FormatException('Unknown GTFS-RT wire type');
       }
-      if (cursor > bytes.length)
+      if (cursor > bytes.length) {
         throw const FormatException('Truncated GTFS-RT field');
+      }
       if (value != null) (_values[tag >> 3] ??= []).add(value);
     }
   }

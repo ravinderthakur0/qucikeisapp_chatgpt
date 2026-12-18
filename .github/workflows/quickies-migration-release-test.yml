@@ -13,7 +13,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 39
+    timeout-minutes: 49
     defaults:
       run:
         working-directory: flutter_app
@@ -35,10 +35,31 @@ jobs:
         run: flutter analyze
       - name: Flutter automated tests
         run: flutter test --concurrency=1
-      - name: Build optimized ARM64 migration APK
-        run: flutter build apk --release --target-platform android-arm64 --split-per-abi
+      - name: Build optimized migration APKs
+        run: flutter build apk --release --target-platform android-arm64,android-x64 --split-per-abi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Quickies-ARM64-release-test
           path: flutter_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          if-no-files-found: error
+
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Measure offline Android release startup and gestures
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            set -o pipefail
+            python3 scripts/verify-quickies-release.py flutter_app/build/app/outputs/flutter-apk/app-x86_64-release.apk | tee quickies-release-metrics.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Quickies-release-metrics
+          path: quickies-release-metrics.json
           if-no-files-found: error

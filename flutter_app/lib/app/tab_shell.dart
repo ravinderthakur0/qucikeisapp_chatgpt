@@ -23,6 +23,7 @@ class TabShell extends StatefulWidget {
     required this.news,
     required this.profile,
     this.audioPlaying,
+    this.reduceMotion = false,
     this.onTabChanged,
     super.key,
   });
@@ -31,6 +32,7 @@ class TabShell extends StatefulWidget {
   final Widget news;
   final Widget profile;
   final ValueListenable<bool>? audioPlaying;
+  final bool reduceMotion;
   final ValueChanged<QuickiesTab>? onTabChanged;
 
   @override
@@ -108,8 +110,11 @@ class _TabShellState extends State<TabShell> {
                                       ? Colors.white
                                       : QuickiesColors.muted,
                                 ),
-                                builder: (context, playing, child) =>
-                                    playing ? const _PlaybackWave() : child!,
+                                builder: (context, playing, child) => playing
+                                    ? _PlaybackWave(
+                                        reduceMotion: widget.reduceMotion,
+                                      )
+                                    : child!,
                               )
                             else
                               Icon(
@@ -151,7 +156,8 @@ class MigrationScreen extends StatelessWidget {
 }
 
 class _PlaybackWave extends StatefulWidget {
-  const _PlaybackWave();
+  const _PlaybackWave({required this.reduceMotion});
+  final bool reduceMotion;
 
   @override
   State<_PlaybackWave> createState() => _PlaybackWaveState();
@@ -178,10 +184,17 @@ class _PlaybackWaveState extends State<_PlaybackWave>
     _updateMotion();
   }
 
+  @override
+  void didUpdateWidget(_PlaybackWave oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.reduceMotion != oldWidget.reduceMotion) _updateMotion();
+  }
+
   void _updateMotion() {
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     _animate =
-        TickerMode.of(context) &&
+        TickerMode.valuesOf(context).enabled &&
+        !widget.reduceMotion &&
         !MediaQuery.accessibleNavigationOf(context) &&
         (defaultTargetPlatform == TargetPlatform.android ||
             !MediaQuery.disableAnimationsOf(context)) &&

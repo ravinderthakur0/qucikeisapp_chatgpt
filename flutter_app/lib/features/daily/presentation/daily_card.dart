@@ -107,8 +107,9 @@ class _DailyCardState extends State<DailyCard> {
     if (!mounted ||
         !_visible ||
         !widget.settings.automaticWeather ||
-        !widget.settings.dailyEnabled('Weather'))
+        !widget.settings.dailyEnabled('Weather')) {
       return;
+    }
     final position = widget.settings.savedLocation;
     if (position == null && _weatherLocation != null) {
       setState(() {

@@ -278,7 +278,7 @@ class SpokenDirectory {
       return SpokenPage(local, hasMore: dbHasMore);
     }
 
-    final List<SpokenShow> remote = await _apple(
+    final List<SpokenShow> external = await _apple(
       text,
       country.isNotEmpty ? country : 'US',
     );
@@ -289,7 +289,7 @@ class SpokenDirectory {
     final List<SpokenShow> merged = _dedupeShows(<SpokenShow>[
       ...local,
       ...matching(
-        remote
+        external
             .map(
               (SpokenShow show) => _dedupeShows([?known[show.id], show]).single,
             )

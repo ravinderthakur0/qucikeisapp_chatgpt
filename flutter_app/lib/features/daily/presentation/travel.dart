@@ -27,8 +27,9 @@ class _TravelCardState extends State<TravelCard> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final visible = TickerMode.valuesOf(context).enabled;
-    if (visible && !_visible)
+    if (visible && !_visible) {
       _updates = widget.repository.updates(widget.location);
+    }
     _visible = visible;
   }
 
