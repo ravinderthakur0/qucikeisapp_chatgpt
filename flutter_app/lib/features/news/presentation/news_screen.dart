@@ -11,7 +11,6 @@ import '../ads/demo_feed_ad.dart';
 import '../domain/article_links.dart';
 import '../domain/reader_ranking.dart';
 import '../domain/story_cluster.dart';
-import '../data/news_repository.dart';
 import 'news_controller.dart';
 import 'story_reading_card.dart';
 import 'report_article_dialog.dart';
@@ -26,81 +25,6 @@ typedef ResearchButtonBuilder = Widget Function(
   StoryCluster story,
   bool visible,
 );
-
-class _FirstNewsProgress extends StatelessWidget {
-  const _FirstNewsProgress({required this.stage});
-
-  final NewsLoadStage stage;
-
-  static const List<String> _labels = [
-    'Identifying your region',
-    'Connecting to news sources',
-    'Retrieving latest articles',
-    'Preparing your feed',
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
-    return Center(
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 300),
-        margin: const EdgeInsets.all(20),
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-        decoration: BoxDecoration(
-          color: const Color(0xFF151515),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xFF333333)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (int index = 0; index < _labels.length; index++)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 7),
-                child: Row(
-                  children: [
-                    SizedBox.square(
-                      dimension: 16,
-                      child: index < stage.index
-                          ? const Icon(
-                              Icons.check,
-                              color: Colors.white,
-                              size: 16,
-                            )
-                          : index == stage.index && !reduceMotion
-                          ? const CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Color(0xFFB80000),
-                            )
-                          : Icon(
-                              Icons.circle,
-                              size: 6,
-                              color: index == stage.index
-                                  ? const Color(0xFFB80000)
-                                  : Colors.white38,
-                            ),
-                    ),
-                    const SizedBox(width: 12),
-                    Flexible(
-                      child: Text(
-                        _labels[index],
-                        style: TextStyle(
-                          color: index <= stage.index
-                              ? Colors.white
-                              : Colors.white54,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
 
 class NewsScreen extends StatefulWidget {
   const NewsScreen({
@@ -229,25 +153,11 @@ class _NewsScreenState extends State<NewsScreen> {
             },
           ),
         ),
-        SizedBox(
-          height: 2,
-          child:
-              widget.controller.refreshing &&
-                  widget.controller
-                      .section(widget.categories[_activeCategory])
-                      .isNotEmpty
-              ? const LinearProgressIndicator(color: Color(0xFFB80000))
-              : null,
-        ),
-        if (!widget.controller.refreshing &&
-            !widget.controller.identifyingRegion &&
-            widget.categories[_activeCategory] == 'My Feed' &&
+        if (widget.categories[_activeCategory] == 'My Feed' &&
+            widget.dailyIntro != null &&
             widget.controller.section('My Feed').isEmpty &&
-            widget.dailyIntro != null)
-          TextButton(
-            onPressed: () => widget.controller.refresh(force: true),
-            child: const Text('News unavailable · Try again'),
-          ),
+            widget.controller.canRetry('My Feed'))
+          _retry(),
         Expanded(
           child: NotificationListener<ScrollEndNotification>(
             onNotification: (event) {
@@ -295,6 +205,11 @@ class _NewsScreenState extends State<NewsScreen> {
     _upcoming = next;
   }
 
+  Widget _retry() => TextButton(
+    onPressed: () => widget.controller.refresh(force: true),
+    child: const Text('Try again'),
+  );
+
   Widget _feed(BuildContext context, String category, int index) {
     final List<StoryCluster> stories = widget.controller.section(category);
     final bool myFeed = category == 'My Feed';
@@ -322,35 +237,9 @@ class _NewsScreenState extends State<NewsScreen> {
     final slots = feedAdSlots(stories.length, introCount, interval ?? 0, ready);
     int articleIndex(int slot) =>
         slot - introCount - slots.keys.where((key) => key < slot).length;
-    final bool waiting =
-        widget.controller.refreshing || widget.controller.identifyingRegion;
-    if (stories.isEmpty &&
-        waiting &&
-        category == widget.categories[_activeCategory]) {
-      return _FirstNewsProgress(
-        stage:
-            widget.controller.stage ??
-            (widget.controller.identifyingRegion
-                ? NewsLoadStage.region
-                : NewsLoadStage.sources),
-      );
-    }
+    final showRetry = stories.isEmpty && widget.controller.canRetry(category);
     if (stories.isEmpty && !intro) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            const Text(
-              'No articles in this category yet.',
-              style: TextStyle(color: Colors.white),
-            ),
-            TextButton(
-              onPressed: () => widget.controller.refresh(force: true),
-              child: const Text('Refresh feed'),
-            ),
-          ],
-        ),
-      );
+      return showRetry ? Center(child: _retry()) : const SizedBox.expand();
     }
     if (TickerMode.valuesOf(context).enabled &&
         category == widget.categories[_activeCategory]) {

@@ -171,13 +171,15 @@ class DailyCard extends StatelessWidget {
     this.onContinue,
     required this.showWeather,
     required this.weatherPrompt,
-    this.markets,
+    this.economy,
+    this.travel,
     super.key,
   });
 
   final bool showWeather;
   final Widget weatherPrompt;
-  final Widget? markets;
+  final Widget? economy;
+  final Widget? travel;
   final DailyCardData data;
   final DateTime now;
   final VoidCallback? onAudioTap;
@@ -283,10 +285,8 @@ class DailyCard extends StatelessWidget {
                     children: [
                       Text(
                         'Around you',
-                        style: TextStyle(
-                          color: isDark
-                              ? const Color(0xFF93C5FD)
-                              : const Color(0xFF1D4ED8),
+                        style: const TextStyle(
+                          color: Color(0xFFB80000),
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -324,7 +324,8 @@ class DailyCard extends StatelessWidget {
                     ),
                   Divider(color: primaryText.withValues(alpha: 0.1)),
                 ],
-                ?markets,
+                ?economy,
+                ?travel,
                 const SizedBox(height: 8),
                 for (final holiday in data.holidays)
                   ListTile(

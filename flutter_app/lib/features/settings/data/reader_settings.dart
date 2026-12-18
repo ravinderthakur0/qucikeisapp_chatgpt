@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../../core/data/quickies_store.dart';
 import '../../../core/models/catalogue.dart';
+import '../../../core/platform/platform_services.dart';
 
 class NewsRegion {
   const NewsRegion(this.code, this.label, this.country);
@@ -89,6 +90,19 @@ class ReaderSettings extends ChangeNotifier {
         _ => 'CA',
       };
   String? get city => _data['city'] as String?;
+  LocationReading? get savedLocation {
+    final latitude = _data['locationLatitude'];
+    final longitude = _data['locationLongitude'];
+    if (latitude is! num || longitude is! num) return null;
+    return LocationReading(
+      latitude: latitude.toDouble(),
+      longitude: longitude.toDouble(),
+      country: _data['locationCountry'] as String? ?? country,
+      region: _data['locationArea'] as String? ?? regionLabel,
+      city: city,
+    );
+  }
+
   bool get usesManualLocation =>
       _data['manualLocation'] as bool? ?? region != null;
   bool get attemptedLocation => _data['locationAttempted'] == true;
@@ -139,11 +153,11 @@ class ReaderSettings extends ChangeNotifier {
     'dismissedAnnouncements',
     <String>{id, ...dismissedAnnouncements}.take(200).toList(),
   );
-  List<String> get marketSymbols =>
-      _strings('marketSymbols').toSet().take(3).toList();
-  Future<void> setMarketSymbols(Iterable<String> symbols) =>
-      _change('marketSymbols', symbols.toSet().take(3).toList());
-  bool dailyEnabled(String label) => !_strings('dailyDisabled').contains(label);
+  bool dailyEnabled(String label) => !_strings('dailyDisabled')
+      .map(
+        (value) => value == 'Market snapshot' ? 'Economy at a Glance' : value,
+      )
+      .contains(label);
 
   Future<void> setDarkReading(bool value) => _change('darkReading', value);
   Future<void> setResearch(String value) => _change('research', value);
@@ -153,14 +167,19 @@ class ReaderSettings extends ChangeNotifier {
     NewsRegion? place, {
     bool automatic = false,
     String? city,
+    LocationReading? location,
   }) async {
+    _data['locationLatitude'] = location?.latitude;
+    _data['locationLongitude'] = location?.longitude;
+    _data['locationArea'] = location?.region;
+    _data['locationCountry'] = location?.country;
     _data['region'] = place?.code;
     _data['country'] = place?.country;
-    _data['city'] = city;
+    _data['city'] = location?.city ?? city;
     _data['manualLocation'] = !automatic && place != null;
-    if (automatic) {
-      _data['locationChecked'] = DateTime.now().millisecondsSinceEpoch;
-    }
+    _data['locationChecked'] = automatic && location != null
+        ? DateTime.now().millisecondsSinceEpoch
+        : null;
     await _change('regionLabel', place?.label);
   }
 
@@ -181,8 +200,14 @@ class ReaderSettings extends ChangeNotifier {
 
   Future<void> setVisible(String label, bool visible) =>
       _toggle('hiddenCategories', label, visible);
-  Future<void> setDaily(String label, bool visible) =>
-      _toggle('dailyDisabled', label, visible);
+  Future<void> setDaily(String label, bool visible) {
+    if (label == 'Economy at a Glance') {
+      _data['dailyDisabled'] = _strings('dailyDisabled')
+          .map((value) => value == 'Market snapshot' ? label : value)
+          .toList();
+    }
+    return _toggle('dailyDisabled', label, visible);
+  }
 
   Future<void> reorder(int from, int to) async {
     final List<String> order = orderedCategories.toList();
@@ -223,7 +248,8 @@ const List<String> dailySections = <String>[
   'Weather',
   'Audio briefing',
   'Around you',
-  'Market snapshot',
+  'Economy at a Glance',
+  'Travel & Transit',
   'Holidays and festivals',
   'Daily motivation',
 ];

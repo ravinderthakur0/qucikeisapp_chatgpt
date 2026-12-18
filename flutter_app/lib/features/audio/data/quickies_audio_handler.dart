@@ -42,7 +42,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
       }
     });
     _positions = _player.positionStream.listen((Duration position) {
-      _broadcast();
+      _broadcast(positionTick: true);
       final AudioItem? item = _current;
       if (item == null || item.live || position.inSeconds < 1) return;
       if (DateTime.now().difference(_lastStore) < const Duration(seconds: 5)) {
@@ -63,6 +63,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   final ValueNotifier<AudioSnapshot> transport = ValueNotifier<AudioSnapshot>(
     const AudioSnapshot(),
   );
+  final ValueNotifier<bool> audible = ValueNotifier<bool>(false);
   final ValueNotifier<AudioSnapshot> snapshot = ValueNotifier<AudioSnapshot>(
     const AudioSnapshot(),
   );
@@ -80,6 +81,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   bool _complete = false;
   String? _error;
   Timer? _sleep;
+  int? _lastSystemSecond;
   DateTime _lastStore = DateTime.fromMillisecondsSinceEpoch(0);
 
   AudioItem? get _current => _items.isEmpty ? null : _items[_index];
@@ -240,12 +242,17 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     isLive: item.live,
   );
 
-  void _broadcast() {
+  void _broadcast({bool positionTick = false}) {
     final AudioItem? item = _current;
     final bool playing =
         _player.playing && _player.processingState != ProcessingState.completed;
     final bool loading =
         _loading || _player.processingState == ProcessingState.buffering;
+    audible.value =
+        item != null &&
+        playing &&
+        !_loading &&
+        _player.processingState == ProcessingState.ready;
     snapshot.value = AudioSnapshot(
       current: item,
       loading: loading,
@@ -263,6 +270,9 @@ class QuickiesAudioHandler extends BaseAudioHandler {
         previous.loading != loading) {
       transport.value = snapshot.value;
     }
+    final second = snapshot.value.position.inSeconds;
+    if (positionTick && _lastSystemSecond == second) return;
+    _lastSystemSecond = second;
     playbackState.add(
       PlaybackState(
         controls: <MediaControl>[
@@ -408,5 +418,6 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     await _player.dispose();
     transport.dispose();
     snapshot.dispose();
+    audible.dispose();
   }
 }

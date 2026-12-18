@@ -77,12 +77,19 @@ class NewsController extends ChangeNotifier {
   RefreshReport? report;
   bool _disposed = false;
   Timer? _retry;
+  Timer? _publish;
   int _retryCount = 0;
   static const List<Duration> _retryDelays = <Duration>[
     Duration(seconds: 4),
     Duration(seconds: 12),
     Duration(seconds: 25),
   ];
+
+  bool canRetry(String category) =>
+      category == _active &&
+      !refreshing &&
+      !identifyingRegion &&
+      _retryCount >= _retryDelays.length;
 
   List<StoryCluster> section(String category) =>
       _sections.putIfAbsent(category, () => _computeSection(category));
@@ -225,7 +232,8 @@ class NewsController extends ChangeNotifier {
     refreshing = true;
     stage = NewsLoadStage.sources;
     _retry?.cancel();
-    _notify();
+    _retry = null;
+    if (section(tab).isEmpty) _notify();
     if (force) _configuration = null;
     unawaited(_configuration ??= _loadConfiguration());
     unawaited(_editorial(plan, tab, current));
@@ -237,12 +245,11 @@ class NewsController extends ChangeNotifier {
         force: force,
         limit: force || goal <= 0 ? 10 : goal,
         existing: _articles.values,
-        onArticles: _merge,
+        onArticles: (articles) => _merge(articles, incremental: true),
         isCurrent: current,
         onStage: (NewsLoadStage value) {
           if (current() && value.index > (stage?.index ?? -1)) {
             stage = value;
-            if (section(tab).isEmpty) _notify();
           }
         },
       );
@@ -264,7 +271,7 @@ class NewsController extends ChangeNotifier {
     } finally {
       refreshing = false;
       stage = null;
-      _notify();
+      if (current() && canRetry(tab)) _notify();
       if (_pending && !_disposed) {
         _pending = false;
         unawaited(refresh());
@@ -313,15 +320,42 @@ class NewsController extends ChangeNotifier {
     }
   }
 
-  void _merge(Iterable<NewsArticle> articles) {
+  void _merge(Iterable<NewsArticle> articles, {bool incremental = false}) {
+    final hadVisibleStories = section(_active).isNotEmpty;
+    final affected = <String>{};
     for (final NewsArticle article in articles) {
-      _articles[NewsRepository.cacheKey(article)] = article;
+      final key = NewsRepository.cacheKey(article);
+      if (_articles.containsKey(key)) continue;
+      _articles[key] = article;
+      final category = scopedCategory(article.category, article.region);
+      affected.addAll(
+        selection.categories.where(
+          (tab) => selection.includes(tab, category, article.region),
+        ),
+      );
     }
-    _sections.clear();
+    for (final tab in affected) {
+      final existing = _sections.remove(tab);
+      if (existing != null && existing.isNotEmpty) {
+        _readingOrder.putIfAbsent(
+          tab,
+          () => existing.map((story) => story.id).toList(),
+        );
+      }
+    }
     state = DataReady<List<NewsArticle>>(
       _articles.values.toList(growable: false),
     );
-    _notify();
+    if (!incremental || !hadVisibleStories) {
+      _publish?.cancel();
+      _publish = null;
+      _notify();
+    } else if (affected.isNotEmpty) {
+      _publish ??= Timer(const Duration(milliseconds: 120), () {
+        _publish = null;
+        _notify();
+      });
+    }
   }
 
   String categoryLabel(String name) => switch (name) {
@@ -357,6 +391,7 @@ class NewsController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _retry?.cancel();
+    _publish?.cancel();
     super.dispose();
   }
 }

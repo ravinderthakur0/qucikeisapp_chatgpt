@@ -44,6 +44,7 @@ flutter:
     - assets/audio/artwork/manifest.json
     - assets/research/
     - assets/daily/
+    - assets/transit/
   fonts:
     - family: Plus Jakarta Sans
       fonts:

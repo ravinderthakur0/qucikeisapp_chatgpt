@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/theme/quickies_theme.dart';
@@ -8,7 +9,7 @@ class QuickiesApp extends StatelessWidget {
     this.audio = const MigrationScreen(label: 'Audio'),
     this.news = const MigrationScreen(label: 'My Feed'),
     this.profile = const MigrationScreen(label: 'Profile'),
-    this.miniPlayer,
+    this.audioPlaying,
     this.navigatorKey,
     this.onTabChanged,
     this.theme = ThemeMode.dark,
@@ -18,7 +19,7 @@ class QuickiesApp extends StatelessWidget {
   final Widget audio;
   final Widget news;
   final Widget profile;
-  final Widget? miniPlayer;
+  final ValueListenable<bool>? audioPlaying;
   final GlobalKey<NavigatorState>? navigatorKey;
   final ValueChanged<QuickiesTab>? onTabChanged;
   final ThemeMode theme;
@@ -35,7 +36,7 @@ class QuickiesApp extends StatelessWidget {
       audio: audio,
       news: news,
       profile: profile,
-      miniPlayer: miniPlayer,
+      audioPlaying: audioPlaying,
       onTabChanged: onTabChanged,
     ),
   );

@@ -493,6 +493,12 @@ class _SpokenShowRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Row(
               children: <Widget>[
+                Icon(
+                  briefings ? Icons.play_arrow : Icons.chevron_right,
+                  size: 24,
+                  color: Colors.white,
+                ),
+                const SizedBox(width: 8),
                 SizedBox.square(
                   dimension: 38,
                   child: CachedArtwork(
@@ -537,12 +543,6 @@ class _SpokenShowRow extends StatelessWidget {
                         ),
                     ],
                   ),
-                ),
-                const SizedBox(width: 6),
-                Icon(
-                  briefings ? Icons.play_arrow : Icons.chevron_right,
-                  size: 22,
-                  color: Colors.white,
                 ),
                 IconButton(
                   tooltip: favorited ? 'Remove favorite' : 'Favorite',

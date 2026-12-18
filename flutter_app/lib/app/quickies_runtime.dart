@@ -238,7 +238,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     news.addListener(_maybeShowAnnouncement);
     _showPendingArticle();
     final bool needsInitialLocation =
-        !settings.attemptedLocation && !settings.usesManualLocation;
+        !settings.usesManualLocation && settings.savedLocation == null;
     if (needsInitialLocation) news.setIdentifyingRegion(true);
     // Start the default or saved feed even while Android asks about location.
     // A newly detected country invalidates this request through settings.
@@ -301,15 +301,14 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
         !mounted ||
         _detecting ||
         session.settings.usesManualLocation ||
-        session.settings.locationFresh) {
+        session.settings.locationFresh &&
+            session.settings.savedLocation != null) {
       return;
     }
     _detecting = true;
     try {
-      final bool ask = !session.settings.attemptedLocation;
-      if (ask) await session.settings.markLocationAttempted();
       final LocationReading? location = await _platform.foregroundLocation(
-        requestPermission: ask,
+        requestPermission: false,
       );
       if (!mounted || location == null || session.settings.usesManualLocation) {
         return;
@@ -323,7 +322,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
         await session.settings.chooseRegion(
           match,
           automatic: true,
-          city: location.city,
+          location: location,
         );
       }
     } on Exception {
@@ -338,6 +337,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     if (state == AppLifecycleState.resumed) {
       _maybeShowAnnouncement();
       _loaded?.news.refreshIfStale();
+      unawaited(_detectLocation());
     }
   }
 
@@ -445,9 +445,6 @@ class _Reader extends StatelessWidget {
         navigatorKey: navigator,
         onTabChanged: (QuickiesTab tab) {
           session.news.setReaderVisible(tab == QuickiesTab.news);
-          if (tab == QuickiesTab.audio && !session.audioPrep.ready) {
-            unawaited(session.audioPrep.open());
-          }
         },
         news: Builder(
           builder: (BuildContext context) => NewsScreen(
@@ -464,7 +461,9 @@ class _Reader extends StatelessWidget {
               final previous = settings.region;
               LocationReading? location;
               try {
-                location = await platform.foregroundLocation();
+                location = await platform.foregroundLocation(
+                  requestPermission: false,
+                );
               } on Exception {
                 location = null;
               }
@@ -480,7 +479,7 @@ class _Reader extends StatelessWidget {
                 await settings.chooseRegion(
                   place,
                   automatic: true,
-                  city: location?.city,
+                  location: location,
                 );
               } else if (context.mounted) {
                 await showRegionPicker(
@@ -532,7 +531,6 @@ class _Reader extends StatelessWidget {
           radio: session.radio,
           spoken: session.spoken,
           filters: session.audioFilters,
-          preparation: session.audioPrep,
         ),
         profile: ProfileScreen(
           settings: settings,
@@ -540,7 +538,7 @@ class _Reader extends StatelessWidget {
           regions: session.regions,
           platform: platform,
         ),
-        miniPlayer: QuickiesMiniPlayer(player: session.player),
+        audioPlaying: session.player.audible,
       ),
     );
   }

@@ -1,0 +1,3225 @@
+{
+  "schemaVersion": 1,
+  "radio": [
+    {
+      "id": "curated_cbc_halifax",
+      "title": "CBC Radio One Halifax",
+      "streams": [
+        "https://cbcradiolive.akamaized.net/hls/live/2040987/ES_R1AHF/master.m3u8"
+      ],
+      "live": true,
+      "city": "Halifax",
+      "state": "Nova Scotia",
+      "genre": "News",
+      "language": "English",
+      "site": "https://www.cbc.ca/listen/live/radio1/halifax",
+      "country": "CA",
+      "publisher": "CBC Radio One Halifax"
+    },
+    {
+      "id": "curated_ckul",
+      "title": "96.5 The Breeze · CKUL-FM",
+      "streams": [
+        "https://newcap.leanstream.co/CKULFM"
+      ],
+      "live": true,
+      "city": "Halifax",
+      "state": "Nova Scotia",
+      "genre": "Music",
+      "language": "English",
+      "site": "https://965thebreeze.com/",
+      "country": "CA",
+      "publisher": "96.5 The Breeze · CKUL-FM"
+    },
+    {
+      "id": "curated_cioo",
+      "title": "MOVE 100.1 Halifax · CIOO-FM",
+      "streams": [
+        "https://playerservices.streamtheworld.com/api/livestream-redirect/CIOOFMAAC_SC"
+      ],
+      "live": true,
+      "city": "Halifax",
+      "state": "Nova Scotia",
+      "genre": "Music",
+      "language": "English",
+      "site": "https://www.iheartradio.ca/move/halifax",
+      "country": "CA",
+      "publisher": "MOVE 100.1 Halifax · CIOO-FM"
+    },
+    {
+      "id": "curated_cfrq",
+      "title": "Q104 Halifax · CFRQ-FM",
+      "streams": [
+        "https://newcap.leanstream.co/CFRQFM"
+      ],
+      "live": true,
+      "city": "Halifax",
+      "state": "Nova Scotia",
+      "genre": "Music",
+      "language": "English",
+      "site": "https://www.q104.ca/",
+      "country": "CA",
+      "publisher": "Q104 Halifax · CFRQ-FM"
+    },
+    {
+      "id": "curated_ckyr",
+      "title": "RED FM Calgary 106.7 · CKYR-FM",
+      "streams": [
+        "https://ice10.securenetsystems.net/CKYR"
+      ],
+      "live": true,
+      "city": "Calgary",
+      "state": "Alberta",
+      "genre": "Music",
+      "language": "Punjabi",
+      "site": "https://redfm.ca/",
+      "country": "CA",
+      "publisher": "RED FM Calgary 106.7 · CKYR-FM"
+    },
+    {
+      "id": "curated_cirv",
+      "title": "RED FM Toronto 88.9 · CIRV-FM",
+      "streams": [
+        "https://ice9.securenetsystems.net/CIRVFM"
+      ],
+      "live": true,
+      "city": "Toronto",
+      "state": "Ontario",
+      "genre": "Music",
+      "language": "Punjabi",
+      "site": "https://redfm.ca/",
+      "country": "CA",
+      "publisher": "RED FM Toronto 88.9 · CIRV-FM"
+    },
+    {
+      "id": "curated_ckye",
+      "title": "RED FM Vancouver 93.1 · CKYE-FM",
+      "streams": [
+        "https://ice24.securenetsystems.net/CKYE"
+      ],
+      "live": true,
+      "city": "Surrey",
+      "state": "British Columbia",
+      "genre": "Music",
+      "language": "Punjabi",
+      "site": "https://redfm.ca/",
+      "country": "CA",
+      "publisher": "RED FM Vancouver 93.1 · CKYE-FM"
+    },
+    {
+      "id": "curated_abc_rn",
+      "title": "ABC Radio National",
+      "streams": [
+        "https://abc.streamguys1.com/live/rnnsw/icecast.audio"
+      ],
+      "live": true,
+      "city": "Sydney",
+      "state": "New South Wales",
+      "genre": "Talk",
+      "language": "English",
+      "site": "https://www.abc.net.au/radionational/",
+      "country": "AU",
+      "publisher": "ABC Radio National"
+    },
+    {
+      "id": "78012206-1aa1-11e9-a80b-52543be04c81",
+      "title": "MANGORADIO",
+      "publisher": "MANGORADIO",
+      "country": "DE",
+      "language": "english,german",
+      "streams": [
+        "https://mangoradio.stream.laut.fm/mangoradio"
+      ],
+      "artwork": "https://mangoradio.de/wp-content/uploads/cropped-Logo-192x192.webp",
+      "live": true,
+      "genre": "music",
+      "state": "Rheinland-Pfalz"
+    },
+    {
+      "id": "962cc6df-0601-11e8-ae97-52543be04c81",
+      "title": "Dance Wave!",
+      "publisher": "Dance Wave!",
+      "country": "",
+      "language": "english",
+      "streams": [
+        "https://dancewave.online/dance.mp3"
+      ],
+      "artwork": "https://dancewave.online/dw_logo.png",
+      "live": true,
+      "genre": "club dance electronic house trance",
+      "state": ""
+    },
+    {
+      "id": "d1a54d2e-623e-4970-ab11-35f7b56c5ec3",
+      "title": "Classic Vinyl HD",
+      "publisher": "Classic Vinyl HD",
+      "country": "US",
+      "language": "english",
+      "streams": [
+        "https://icecast.walmradio.com:8443/classic"
+      ],
+      "artwork": "https://icecast.walmradio.com:8443/classic.jpg",
+      "live": true,
+      "genre": "1930",
+      "state": "New York"
+    },
+    {
+      "id": "64bb1467-2585-4454-a96f-34cfbc864d41",
+      "title": "WALM 2 HD",
+      "publisher": "WALM 2 HD",
+      "country": "US",
+      "language": "english",
+      "streams": [
+        "https://icecast.walmradio.com:8443/walm2"
+      ],
+      "artwork": "https://icecast.walmradio.com:8443/walm.jpg",
+      "live": true,
+      "genre": "choral",
+      "state": "New York"
+    },
+    {
+      "id": "595687e1-9fa0-49d7-8cb7-d6ed63f6d8b3",
+      "title": "Christmas FM Non-stop!",
+      "publisher": "Christmas FM Non-stop!",
+      "country": "FI",
+      "language": "italian",
+      "streams": [
+        "https://xmas-node1.zip.wf/live.aac"
+      ],
+      "artwork": "https://zip.wf/chfm.jpg",
+      "live": true,
+      "genre": "advent",
+      "state": "Sondrio"
+    },
+    {
+      "id": "63688c44-e90b-11e8-a471-52543be04c81",
+      "title": "РАДИО ВАНЯ",
+      "publisher": "РАДИО ВАНЯ",
+      "country": "RU",
+      "language": "russian",
+      "streams": [
+        "https://icecast-radiovanya.cdnvideo.ru/radiovanya"
+      ],
+      "artwork": "",
+      "live": true,
+      "genre": "pop",
+      "state": ""
+    },
+    {
+      "id": "b1201e74-2979-44d8-866e-02f74347a8d0",
+      "title": "Radio Armisa",
+      "publisher": "Radio Armisa",
+      "country": "IT",
+      "language": "english,italian",
+      "streams": [
+        "https://onair.armisa.it/listen/armisa/radio.mp3"
+      ],
+      "artwork": "https://armisa.it/assets/favicon/android-chrome-512x512.png",
+      "live": true,
+      "genre": "anni 80",
+      "state": "Sondrio"
+    },
+    {
+      "id": "165eab56-4a14-11e9-a4d7-52543be04c81",
+      "title": "DFM Дискач 90-х",
+      "publisher": "DFM Дискач 90-х",
+      "country": "RU",
+      "language": "russian",
+      "streams": [
+        "https://dfm-disc90.hostingradio.ru/disc9096.aacp"
+      ],
+      "artwork": "",
+      "live": true,
+      "genre": "90-е",
+      "state": "Moskva"
+    },
+    {
+      "id": "563f5559-105c-11e9-a80b-52543be04c81",
+      "title": "DFM RUSSIAN DANCE",
+      "publisher": "DFM RUSSIAN DANCE",
+      "country": "RU",
+      "language": "russian",
+      "streams": [
+        "https://dfm-dfmrusdance.hostingradio.ru/dfmrusdance96.aacp?0.9987259013359274"
+      ],
+      "artwork": "https://dfm.ru/uploads/favicon.ico",
+      "live": true,
+      "genre": "dance",
+      "state": ""
+    },
+    {
+      "id": "964be8b7-0601-11e8-ae97-52543be04c81",
+      "title": "Dance Wave Retro!",
+      "publisher": "Dance Wave Retro!",
+      "country": "",
+      "language": "english",
+      "streams": [
+        "https://dancewave.online/retrodance.mp3"
+      ],
+      "artwork": "https://dancewave.online/dwr_logo.png",
+      "live": true,
+      "genre": "90s dance",
+      "state": ""
+    },
+    {
+      "id": "6ce8da92-859f-4f96-a5e4-503c1ddfbfbf",
+      "title": "Classic Vinyl HD Opus",
+      "publisher": "Classic Vinyl HD Opus",
+      "country": "US",
+      "language": "english",
+      "streams": [
+        "https://icecast.walmradio.com:8443/classic_opus"
+      ],
+      "artwork": "https://icecast.walmradio.com:8443/classic.jpg",
+      "live": true,
+      "genre": "1930",
+      "state": "New York"
+    },
+    {
+      "id": "aa408a3b-3d07-415d-8af1-a60b64e07043",
+      "title": "Radio Navahang",
+      "publisher": "Radio Navahang",
+      "country": "IR",
+      "language": "persian",
+      "streams": [
+        "https://navairan.com/;stream.nsv"
+      ],
+      "artwork": "https://www.navahang.com/apple-touch-icon.png",
+      "live": true,
+      "genre": "middle eastern music",
+      "state": ""
+    },
+    {
+      "id": "af6f51b1-0ca9-11ea-a87e-52543be04c81",
+      "title": "Intense Radio - We love Dance 256K",
+      "publisher": "Intense Radio - We love Dance 256K",
+      "country": "NL",
+      "language": "belarusian,dutch,english",
+      "streams": [
+        "https://secure.live-streams.nl/main"
+      ],
+      "artwork": "https://www.intenseradio.net/wp-content/uploads/2023/09/intense-radio-vierkant-4d-2026.jpg",
+      "live": true,
+      "genre": "clubhouse",
+      "state": "Burgenland"
+    },
+    {
+      "id": "960cf833-0601-11e8-ae97-52543be04c81",
+      "title": "SomaFM Groove Salad (128k MP3)",
+      "publisher": "SomaFM Groove Salad (128k MP3)",
+      "country": "US",
+      "language": "english",
+      "streams": [
+        "https://ice6.somafm.com/groovesalad-128-mp3",
+        "https://somafm.com/groovesalad.pls"
+      ],
+      "artwork": "https://somafm.com/img3/groovesalad-400.jpg",
+      "live": true,
+      "genre": "ambient",
+      "state": "California"
+    },
+    {
+      "id": "b6fa9d93-97bf-48b0-8624-e8f84b817823",
+      "title": "Anon.FM",
+      "publisher": "Anon.FM",
+      "country": "RU",
+      "language": "english,russian,ukrainian",
+      "streams": [
+        "https://icecast.anon.fm/radio"
+      ],
+      "artwork": "https://icecast.anon.fm/favicon.png",
+      "live": true,
+      "genre": "anime",
+      "state": "Moskva"
+    },
+    {
+      "id": "60ceaabd-4efd-4f47-b961-0dab6f475731",
+      "title": "EuroDance 90 radio",
+      "publisher": "EuroDance 90 radio",
+      "country": "FR",
+      "language": "french",
+      "streams": [
+        "https://stream-eurodance90.fr/radio/8000/128.mp3?1627933323"
+      ],
+      "artwork": "https://eurodance90.fr/favicon.ico",
+      "live": true,
+      "genre": "dancefloor",
+      "state": ""
+    },
+    {
+      "id": "e928bf7b-7de2-4447-87ec-369d1be1b9f5",
+      "title": "Bollywood Gaane Purane",
+      "publisher": "Bollywood Gaane Purane",
+      "country": "IN",
+      "language": "",
+      "streams": [
+        "https://stream.zeno.fm/6n6ewddtad0uv"
+      ],
+      "artwork": "https://mytuner.global.ssl.fastly.net/media/tvos_radios/ppqbgfej6skx.jpeg",
+      "live": true,
+      "genre": "",
+      "state": ""
+    },
+    {
+      "id": "c4077677-dc2f-11e9-a8ba-52543be04c81",
+      "title": "Heart 80s",
+      "publisher": "Heart 80s",
+      "country": "GB",
+      "language": "english",
+      "streams": [
+        "https://media-ssl.musicradio.com/Heart80sMP3"
+      ],
+      "artwork": "https://www.heart.co.uk/assets_v4r/heart/img/favicon-196x196.png",
+      "live": true,
+      "genre": "80s",
+      "state": ""
+    },
+    {
+      "id": "f2d01650-b84f-4d85-aa3f-4c085bf211ff",
+      "title": "Hits 1 Algérie",
+      "publisher": "Hits 1 Algérie",
+      "country": "DZ",
+      "language": "french",
+      "streams": [
+        "https://radio12.pro-fhi.net/listen/whmnrlow/stream"
+      ],
+      "artwork": "",
+      "live": true,
+      "genre": "pop",
+      "state": "Alger"
+    },
+    {
+      "id": "37acc36e-e070-4225-9d9f-d3c3610470fd",
+      "title": "Iran International (HTTPS stream)",
+      "publisher": "Iran International (HTTPS stream)",
+      "country": "IR",
+      "language": "persian",
+      "streams": [
+        "https://stream.radiojar.com/iintl_c"
+      ],
+      "artwork": "https://www.iranintl.com/favicon.ico",
+      "live": true,
+      "genre": "",
+      "state": ""
+    },
+    {
+      "id": "960c7c81-0601-11e8-ae97-52543be04c81",
+      "title": "SomaFM Secret Agent (128k MP3)",
+      "publisher": "SomaFM Secret Agent (128k MP3)",
+      "country": "US",
+      "language": "english",
+      "streams": [
+        "https://ice6.somafm.com/secretagent-128-mp3",
+        "https://somafm.com/secretagent.pls"
+      ],
+      "artwork": "https://somafm.com/img3/secretagent-400.jpg",
+      "live": true,
+      "genre": "ambient",
+      "state": "California"
+    },
+    {
+      "id": "033fe547-b71c-4ea0-8274-e6522444629c",
+      "title": "Русское Радио",
+      "publisher": "Русское Радио",
+      "country": "RU",
+      "language": "russian",
+      "streams": [
+        "https://rusradio.hostingradio.ru/rusradio96.aacp"
+      ],
+      "artwork": "https://cdn.onlineradiobox.com/img/l/8/248.v10.png",
+      "live": true,
+      "genre": "pop music",
+      "state": ""
+    },
+    {
+      "id": "ad7f5a16-d660-4587-ba38-871e89419e2a",
+      "title": "Sana’a Radio راديو صنعاء",
+      "publisher": "Sana’a Radio راديو صنعاء",
+      "country": "YE",
+      "language": "arabic",
+      "streams": [
+        "https://dc5.serverse.com/proxy/pbmhbvxs/stream"
+      ],
+      "artwork": "",
+      "live": true,
+      "genre": "",
+      "state": ""
+    },
+    {
+      "id": "edc133eb-0736-4056-a955-2f02fdc8c0e2",
+      "title": "الجزيرة صوت",
+      "publisher": "الجزيرة صوت",
+      "country": "QA",
+      "language": "",
+      "streams": [
+        "https://live-hls-audio-web-aja.getaj.net/VOICE-AJA/01.m3u8"
+      ],
+      "artwork": "https://upload.wikimedia.org/wikipedia/ar/thumb/7/71/Aljazeera.svg/1200px-Aljazeera.svg.png",
+      "live": true,
+      "genre": "news",
+      "state": ""
+    },
+    {
+      "id": "9614b5e5-0601-11e8-ae97-52543be04c81",
+      "title": "SomaFM Underground 80s (128k MP3)",
+      "publisher": "SomaFM Underground 80s (128k MP3)",
+      "country": "US",
+      "language": "english",
+      "streams": [
+        "https://ice4.somafm.com/u80s-128-mp3",
+        "https://somafm.com/u80s.pls"
+      ],
+      "artwork": "https://somafm.com/img3/u80s-400.png",
+      "live": true,
+      "genre": "80s",
+      "state": "California"
+    },
+    {
+      "id": "33fcdf94-5605-49bb-8e34-206f38c335dc",
+      "title": "Goldy Evergreen",
+      "publisher": "Goldy Evergreen",
+      "country": "IN",
+      "language": "",
+      "streams": [
+        "https://stream.zeno.fm/n2fd0edh9k8uv"
+      ],
+      "artwork": "",
+      "live": true,
+      "genre": "",
+      "state": ""
+    },
+    {
+      "id": "960d3f6f-0601-11e8-ae97-52543be04c81",
+      "title": "SomaFM Space Station Soma (128k AAC)",
+      "publisher": "SomaFM Space Station Soma (128k AAC)",
+      "country": "US",
+      "language": "english",
+      "streams": [
+        "https://ice2.somafm.com/spacestation-128-aac",
+        "https://somafm.com/spacestation130.pls"
+      ],
+      "artwork": "https://somafm.com/img3/spacestation-400.png",
+      "live": true,
+      "genre": "ambient",
+      "state": "California"
+    },
+    {
+      "id": "64b357e7-d9e9-4cb6-99b5-4cb6cef785cc",
+      "title": "WALM - Old Time Radio Opus",
+      "publisher": "WALM - Old Time Radio Opus",
+      "country": "US",
+      "language": "english",
+      "streams": [
+        "https://icecast.walmradio.com:8443/otr_opus"
+      ],
+      "artwork": "https://icecast.walmradio.com:8443/otr.jpg",
+      "live": true,
+      "genre": "78",
+      "state": "New York"
+    },
+    {
+      "id": "960e0117-0601-11e8-ae97-52543be04c81",
+      "title": "SomaFM PopTron (128k MP3)",
+      "publisher": "SomaFM PopTron (128k MP3)",
+      "country": "US",
+      "language": "english",
+      "streams": [
+        "https://ice6.somafm.com/poptron-128-mp3",
+        "https://somafm.com/poptron.pls"
+      ],
+      "artwork": "https://somafm.com/img3/poptron-400.png",
+      "live": true,
+      "genre": "electropop",
+      "state": "California"
+    },
+    {
+      "id": "9619e7d7-0601-11e8-ae97-52543be04c81",
+      "title": "TMM 1",
+      "publisher": "TMM 1",
+      "country": "GB",
+      "language": "english",
+      "streams": [
+        "https://listen-msmn.sharp-stream.com/nme1.mp3"
+      ],
+      "artwork": "https://cdn-profiles.tunein.com/s159857/images/logod.png",
+      "live": true,
+      "genre": "alternative",
+      "state": "Camden"
+    },
+    {
+      "id": "96394224-0601-11e8-ae97-52543be04c81",
+      "title": "SomaFM Indie Pop Rocks! (128k AAC)",
+      "publisher": "SomaFM Indie Pop Rocks! (128k AAC)",
+      "country": "US",
+      "language": "english",
+      "streams": [
+        "https://ice6.somafm.com/indiepop-128-aac",
+        "https://somafm.com/indiepop130.pls"
+      ],
+      "artwork": "https://somafm.com/img3/indiepop-400.jpg",
+      "live": true,
+      "genre": "indie",
+      "state": "California"
+    },
+    {
+      "id": "be24f32c-3b6e-4e35-9f52-f72a1d3584ca",
+      "title": "Radio Farda",
+      "publisher": "Radio Farda",
+      "country": "UM",
+      "language": "",
+      "streams": [
+        "https://stream.radiojar.com/cp13r2cpn3quv"
+      ],
+      "artwork": "https://www.radiofarda.com/content/responsive/rfe/img/webapp/ico-128x128.png",
+      "live": true,
+      "genre": "",
+      "state": ""
+    },
+    {
+      "id": "960d4889-0601-11e8-ae97-52543be04c81",
+      "title": "181.FM - Highway 181",
+      "publisher": "181.FM - Highway 181",
+      "country": "US",
+      "language": "english",
+      "streams": [
+        "https://listen.181fm.com/181-highway_128k.mp3"
+      ],
+      "artwork": "",
+      "live": true,
+      "genre": "classic country",
+      "state": "Virginia"
+    },
+    {
+      "id": "240d28b9-7858-48d2-a816-9cf8e1875fe8",
+      "title": "SWR3",
+      "publisher": "SWR3",
+      "country": "DE",
+      "language": "german",
+      "streams": [
+        "https://liveradio.swr.de/sw282p3/swr3/play.mp3"
+      ],
+      "artwork": "https://swr3.de/assets/swr3/icons/apple-touch-icon.png",
+      "live": true,
+      "genre": "news",
+      "state": "Baden-Württemberg"
+    },
+    {
+      "id": "961e37ee-0601-11e8-ae97-52543be04c81",
+      "title": "SomaFM Left Coast 70s (320k MP3)",
+      "publisher": "SomaFM Left Coast 70s (320k MP3)",
+      "country": "US",
+      "language": "english",
+      "streams": [
+        "https://ice6.somafm.com/seventies-320-mp3",
+        "https://somafm.com/seventies320.pls"
+      ],
+      "artwork": "https://somafm.com/img3/seventies400.jpg",
+      "live": true,
+      "genre": "easy listening",
+      "state": "California"
+    },
+    {
+      "id": "0a1e0bb0-dc37-11e9-a8ba-52543be04c81",
+      "title": "Gold",
+      "publisher": "Gold",
+      "country": "GB",
+      "language": "english",
+      "streams": [
+        "https://media-ssl.musicradio.com/GoldMP3"
+      ],
+      "artwork": "https://www.mygoldmusic.co.uk/assets_v4r/gold/img/favicon-196x196.png",
+      "live": true,
+      "genre": "classic hits",
+      "state": ""
+    },
+    {
+      "id": "598c4d0e-6b06-43fb-bff4-717c591213a9",
+      "title": "BBC World Service",
+      "publisher": "BBC World Service",
+      "country": "GB",
+      "language": "english",
+      "streams": [
+        "https://stream.live.vc.bbcmedia.co.uk/bbc_world_service"
+      ],
+      "artwork": "https://rmp.files.bbci.co.uk/rmp-shared-assets/1.4.0/img/network-logos/national/bbc_world_service_colour.svg",
+      "live": true,
+      "genre": "bbc",
+      "state": ""
+    },
+    {
+      "id": "d847db37-5f89-48a5-be32-b10e5406f0e6",
+      "title": "Mixadance FM",
+      "publisher": "Mixadance FM",
+      "country": "RU",
+      "language": "",
+      "streams": [
+        "https://stream.mixadance.fm/mixadance"
+      ],
+      "artwork": "",
+      "live": true,
+      "genre": "dance",
+      "state": ""
+    },
+    {
+      "id": "cd477c35-d625-11e8-a54a-52543be04c81",
+      "title": "Miami Beach Radio",
+      "publisher": "Miami Beach Radio",
+      "country": "US",
+      "language": "english",
+      "streams": [
+        "https://streaming.radiostreamlive.com/miamibeachradio_devices"
+      ],
+      "artwork": "https://cdn-elements.radiostreamlive.com/v1/images/favicon.ico",
+      "live": true,
+      "genre": "hits",
+      "state": "Florida"
+    },
+    {
+      "id": "1e0dcee9-bfb6-41a4-8356-e8c4540dfcf0",
+      "title": "Radyo Şiran",
+      "publisher": "Radyo Şiran",
+      "country": "TR",
+      "language": "",
+      "streams": [
+        "https://live.radyositesihazir.com/8078/stream"
+      ],
+      "artwork": "",
+      "live": true,
+      "genre": "folk",
+      "state": ""
+    },
+    {
+      "id": "99ac4423-0307-11ea-bbf2-52543be04c81",
+      "title": "Kiss Fm Ro",
+      "publisher": "Kiss Fm Ro",
+      "country": "RO",
+      "language": "romanian",
+      "streams": [
+        "https://live.kissfm.ro/kissfm.aacp",
+        "https://www.kissfm.ro/listen.pls"
+      ],
+      "artwork": "",
+      "live": true,
+      "genre": "romanian pop",
+      "state": ""
+    },
+    {
+      "id": "478fd7f4-dc36-11e9-a8ba-52543be04c81",
+      "title": "Smooth Chill",
+      "publisher": "Smooth Chill",
+      "country": "GB",
+      "language": "english",
+      "streams": [
+        "https://media-ssl.musicradio.com/ChillMP3"
+      ],
+      "artwork": "https://www.smoothradio.com/assets_v4r/smooth/img/favicon-196x196.png",
+      "live": true,
+      "genre": "chillout",
+      "state": ""
+    }
+  ],
+  "podcasts": [
+    {
+      "title": "Vybz Holistic Hair Care & Natural Living",
+      "feed": "https://www.spreaker.com/show/7520769/episodes/feed",
+      "publisher": "10X Pod Group",
+      "language": "en",
+      "category": "Arts",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/65f7b273afe6f1c40b16fb1809c108a5.jpg",
+      "featured": true,
+      "priority": 0
+    },
+    {
+      "title": "Nachwort - Der Literaturpodcast",
+      "feed": "https://nachwort-literaturpodcast.podigee.io/feed/mp3",
+      "publisher": "Oliver Hahn, Lucas Gröning",
+      "language": "de",
+      "category": "Arts",
+      "artwork": "https://images.podigee-cdn.net/0x,sdYw5fQSdo1ruotExPI1s7wpgW2wt1wDEYlZlmot4eA4=/https://main.podigee-cdn.net/uploads/u65166/3f964d9d-520f-4ae4-8890-9731b3c4756e.jpg",
+      "featured": true,
+      "priority": 1
+    },
+    {
+      "title": "Scary Stories",
+      "feed": "https://www.spreaker.com/show/6689367/episodes/feed",
+      "publisher": "Floky",
+      "language": "en",
+      "category": "Arts",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/df8a19c8571f6c6707b87538bfeba5b9.jpg",
+      "featured": true,
+      "priority": 2
+    },
+    {
+      "title": "Abserviert - der kulinarische Krimi-Podcast",
+      "feed": "https://abserviert-podcast.podigee.io/feed/mp3",
+      "publisher": "Andreas J. Schulte & Nicole Köpper",
+      "language": "de",
+      "category": "Arts",
+      "artwork": "https://images.podigee-cdn.net/0x,ssZbNSjMFJUtwGPp4mJAhH317ZY0pr24jlL-NNmxxrWU=/https://main.podigee-cdn.net/uploads/u70207/776163dc-b7a1-44d0-b86b-1c0a623160ee.png",
+      "featured": true,
+      "priority": 3
+    },
+    {
+      "title": "Amici in Cucina",
+      "feed": "https://www.spreaker.com/show/7041918/episodes/feed",
+      "publisher": "Giallozafferano Blog",
+      "language": "it",
+      "category": "Arts",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/ed7697275c3efaa30bc1772e14848095.jpg",
+      "featured": true,
+      "priority": 4
+    },
+    {
+      "title": "Bookborn: Fantasy and Sci-Fi Books",
+      "feed": "https://feeds.megaphone.fm/bookborn",
+      "publisher": "Bookborn",
+      "language": "en",
+      "category": "Arts",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/9d970838-e368-11f1-bb4a-63ce0037d194/image/e9b7b5deb73c435b6aa0deb840eba3ae.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 5
+    },
+    {
+      "title": "Wild West Tales - Old Time Radio Westerns",
+      "feed": "https://www.spreaker.com/show/6238967/episodes/feed",
+      "publisher": "theaterofthemind-otr.com",
+      "language": "en",
+      "category": "Arts",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/cb13597c8c781b82c843eae9d2ce52b5.jpg",
+      "featured": true,
+      "priority": 6
+    },
+    {
+      "title": "الأعمال الكاملة لـ فيودور دوستويفسكي",
+      "feed": "https://feeds.simplecast.com/1GIFfFyE",
+      "publisher": "Podcast Record",
+      "language": "ar",
+      "category": "Arts",
+      "artwork": "https://image.simplecastcdn.com/images/544c1a06-61e0-4953-a93b-b6db1f762553/611c5fca-52b0-46dc-833e-6680f6a16ae5/3000x3000/14.jpg?aid=rss_feed",
+      "featured": true,
+      "priority": 7
+    },
+    {
+      "title": "موسوعة الكتب الصوتية",
+      "feed": "https://feeds.simplecast.com/h6juYMNL",
+      "publisher": "Podcast Record",
+      "language": "ar",
+      "category": "Arts",
+      "artwork": "https://image.simplecastcdn.com/images/544c1a06-61e0-4953-a93b-b6db1f762553/54afa83d-807a-48dc-b727-32a41729d5af/3000x3000/d8-ba-d9-84-d8-a7-d9-81-20-d8-a8-d9-88-d8-af-d9-83-d8-a7-d8-b3-d8-aa-20-12.jpg?aid=rss_feed",
+      "featured": true,
+      "priority": 8
+    },
+    {
+      "title": "من أنا؟",
+      "feed": "https://feeds.simplecast.com/a8rHZOkA",
+      "publisher": "Podcast Record",
+      "language": "ar",
+      "category": "Arts",
+      "artwork": "https://image.simplecastcdn.com/images/544c1a06-61e0-4953-a93b-b6db1f762553/4692f32b-056e-4491-a077-50728933db06/3000x3000/file_97cd2975.jpg?aid=rss_feed",
+      "featured": true,
+      "priority": 9
+    },
+    {
+      "title": "Ryan Scribner: Investing and Side Hustles",
+      "feed": "https://feeds.megaphone.fm/ryan-scribner",
+      "publisher": "Ryan Scribner",
+      "language": "en",
+      "category": "Business",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/a0168894-df4f-11f1-8c3b-3f519e6a83c7/image/12f51bea513c7fc03eea5d49464a4a57.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 0
+    },
+    {
+      "title": "Boardroom Brief",
+      "feed": "https://www.spreaker.com/show/7627187/episodes/feed",
+      "publisher": "Kelvin",
+      "language": "en",
+      "category": "Business",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/4ea0955da7a53056590f53cfec936b00.jpg",
+      "featured": true,
+      "priority": 1
+    },
+    {
+      "title": "JulienHimself",
+      "feed": "https://feeds.megaphone.fm/julienhimself",
+      "publisher": "JulienHimself",
+      "language": "en",
+      "category": "Business",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/83a605da-b958-11f1-8433-e79ba46e5366/image/830ef5a4d970ef1dc13d6d521e0bc56d.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 2
+    },
+    {
+      "title": "Alex Becker Channel",
+      "feed": "https://feeds.megaphone.fm/PODAGEN4209796131",
+      "publisher": "Alex Becker Channel",
+      "language": "en",
+      "category": "Business",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/352b9706-4066-11f0-8b8d-6bdabba0bd73/image/0fb0f6b226c0eb2909b21f1dfbefb092.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 3
+    },
+    {
+      "title": "Aja Dang: Debt Payoff and Personal Finance",
+      "feed": "https://feeds.megaphone.fm/aja-dang",
+      "publisher": "Aja Dang",
+      "language": "en",
+      "category": "Business",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/2df17842-e476-11f1-aa8e-e7aa8357ff0b/image/11c10f19498b92168f75702a3e1d9dd9.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 4
+    },
+    {
+      "title": "The Operator",
+      "feed": "https://feeds.megaphone.fm/PODAGEN1411768538",
+      "publisher": "Nora Mitchell",
+      "language": "en",
+      "category": "Business",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/68b714b6-04f5-11f1-937a-235e0ec17f5c/image/f73b977d356589f5a651436a889e14c6.png?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 5
+    },
+    {
+      "title": "La brújula de la Economía",
+      "feed": "https://www.ondacero.es/rss/podcast/triton/mount/ATRESMEDIA_LA_BRUJULA_LA_BRUJULA_DE_LA_ECONOMIA_AOD_P/origin/fastly",
+      "publisher": "OndaCero",
+      "language": "es-es",
+      "category": "Business",
+      "artwork": "https://image.ondacero.es/clipping/cmsimages01/2026/09/21/C99DCF25-7D94-4B5E-8B26-6C73B86711A7/brujula-economia-3000_default.jpg",
+      "featured": true,
+      "priority": 6
+    },
+    {
+      "title": "The Alex Hormozi’s Podcast",
+      "feed": "https://feed.podbean.com/alexhormozi/feed.xml",
+      "publisher": "Alex Hormozi",
+      "language": "en",
+      "category": "Business",
+      "artwork": "https://pbcdn1.podbean.com/imglogo/image-logo/22620878/Untitled-1.jpg",
+      "featured": true,
+      "priority": 7
+    },
+    {
+      "title": "HOGENT: kwaliteit dus!",
+      "feed": "https://the-podcast-planet.fm-extranet.be/rss/12/feed.rss",
+      "publisher": "The Podcast Planet",
+      "language": "nl",
+      "category": "Business",
+      "artwork": "https://the-podcast-planet.fm-extranet.be/storage/podcast-images/cdWZz4Wqy88UXwY9ICGUmmN8FS5gh3FmQ4r4hEYG.jpg",
+      "featured": true,
+      "priority": 8
+    },
+    {
+      "title": "5分でわかる毎日の仮想通貨ニュース | 海外のビットコイン・暗号資産投資・資金調達の最新ニュースを日本語で要約配信",
+      "feed": "https://www.spreaker.com/show/6944522/episodes/feed",
+      "publisher": "moonbase",
+      "language": "ja",
+      "category": "Business",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/4a7035ef007439821fb3be03bef60e99.jpg",
+      "featured": true,
+      "priority": 9
+    },
+    {
+      "title": "Heiter bis holprig",
+      "feed": "https://heiter-bis-holprig.podigee.io/feed/mp3",
+      "publisher": "Hannah und Tom",
+      "language": "de",
+      "category": "Comedy",
+      "artwork": "https://images.podigee-cdn.net/0x,sjFTHR7XbB_ZoBI0jLxwsoQe6d7PB03hPFF5GRP1rxZg=/https://main.podigee-cdn.net/uploads/u69408/0b3597de-98bf-4f21-9bd2-0d6fc03afde7.jpg",
+      "featured": true,
+      "priority": 0
+    },
+    {
+      "title": "Podcast Gösn",
+      "feed": "https://rss.buzzsprout.com/2607702.rss",
+      "publisher": "Chevapcici & Raphael",
+      "language": "de-at",
+      "category": "Comedy",
+      "artwork": "https://storage.buzzsprout.com/sip43lb6uv2rsecuizb76me808ev?.jpg",
+      "featured": true,
+      "priority": 1
+    },
+    {
+      "title": "Historias en Español",
+      "feed": "https://www.spreaker.com/show/7146298/episodes/feed",
+      "publisher": "Torreto",
+      "language": "es",
+      "category": "Comedy",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/3a153af5ae827c05e50b9532630c2756.jpg",
+      "featured": true,
+      "priority": 2
+    },
+    {
+      "title": "WELCOME TO HISTORY, BUT FUNNY",
+      "feed": "https://www.spreaker.com/show/7554291/episodes/feed",
+      "publisher": "Maria Carlos",
+      "language": "en",
+      "category": "Comedy",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/5df9679ffb469be2c7638e27c24c1426.jpg",
+      "featured": true,
+      "priority": 3
+    },
+    {
+      "title": "Ali Siddiq Comedy",
+      "feed": "https://feeds.megaphone.fm/ali-siddiq-comedy",
+      "publisher": "Ali Siddiq",
+      "language": "en",
+      "category": "Comedy",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/6c91b2c8-bf10-11f1-aff9-c37fb88506ac/image/23af0704145ceac2f116d30495ddd9f3.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 4
+    },
+    {
+      "title": "Short Night",
+      "feed": "https://anchor.fm/s/efcdc284/podcast/rss",
+      "publisher": "Lena Meckel & David Helmut",
+      "language": "de-de",
+      "category": "Comedy",
+      "artwork": "https://d3t3ozftmdmh3i.cloudfront.net/staging/podcast_uploaded_nologo/40132393/03b81c7fdcd0fc04.jpeg",
+      "featured": true,
+      "priority": 5
+    },
+    {
+      "title": "Toutes nos pensées",
+      "feed": "https://radiofrance-podcast.net/podcast09/35099478-7c72-4f9e-a6de-1b928400e9e5/podcast_c5a8f387-24f4-4730-9f5c-7e71411a0f41.xml",
+      "publisher": "France Inter",
+      "language": "fr",
+      "category": "Comedy",
+      "artwork": "https://www.radiofrance.fr/s3/cruiser-production-eu3/2026/07/c571c218-910f-4ae0-83d3-7092c0ae47f0/1400x1400_sc_fi-toutesnospensees-3000x3000.jpg?1797112994015",
+      "featured": true,
+      "priority": 6
+    },
+    {
+      "title": "Conscience & Cie",
+      "feed": "https://rss.buzzsprout.com/2649061.rss",
+      "publisher": "Nicognac",
+      "language": "fr",
+      "category": "Comedy",
+      "artwork": "https://storage.buzzsprout.com/y28cmw6rq642ordynqyb5idror42?.jpg",
+      "featured": true,
+      "priority": 7
+    },
+    {
+      "title": "九边里面的故事",
+      "feed": "https://c.qingting.fm/podcast/v1/vchannels/363531",
+      "publisher": "觅雅斋的混子哥(蜻蜓FM提供)",
+      "language": "zh-cn",
+      "category": "Comedy",
+      "artwork": "https://pic.qtfm.cn/channel/2021/01/13/8273c8f5ec3ba1c7c2f632b6a8aeeba0.jpg",
+      "featured": true,
+      "priority": 8
+    },
+    {
+      "title": "桂宮治「これが宮治でございます」",
+      "feed": "https://feeds.megaphone.fm/TBS2932891469",
+      "publisher": "TBS RADIO",
+      "language": "ja",
+      "category": "Comedy",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/7354023c-dcc9-11ed-84ae-67a462c1ebe0/image/b364e0eed0615febe2e4263e133e8162.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 9
+    },
+    {
+      "title": "Arctos x Teddy Sin - Coffee Break, Market Take",
+      "feed": "https://feeds.transistor.fm/arctos-x-teddy-sin-coffee-break-market-take",
+      "publisher": "Teddy Sin",
+      "language": "en",
+      "category": "Education",
+      "artwork": "https://img.transistorcdn.com/1OQkmtGvT1YLbBLxSclLyCv9nDlv9tWGdrfJYJKW_d4/rs:fill:0:0:1/w:1400/h:1400/q:60/mb:500000/aHR0cHM6Ly9pbWct/dXBsb2FkLXByb2R1/Y3Rpb24udHJhbnNp/c3Rvci5mbS80MTUw/MWU2NWZjNDhhNGNk/ZWFmZWNiM2RhYWZh/MzE3NC5qcGc.jpg",
+      "featured": true,
+      "priority": 0
+    },
+    {
+      "title": "Arctos x Teddy Sin - 一杯咖啡的时间，看清昨天的市场",
+      "feed": "https://feeds.transistor.fm/arctos-x-teddy-sin",
+      "publisher": "Teddy Sin",
+      "language": "zh-cn",
+      "category": "Education",
+      "artwork": "https://img.transistorcdn.com/Mtedz_7DbWzFkP5yAdNQttXOfCe0ZARSGz0mnU6OimU/rs:fill:0:0:1/w:1400/h:1400/q:60/mb:500000/aHR0cHM6Ly9pbWct/dXBsb2FkLXByb2R1/Y3Rpb24udHJhbnNp/c3Rvci5mbS8yNjA2/NzQ4NDcwODFiY2Zk/ZmY1YjNmZWNjOTE4/YTFmYi5qcGc.jpg",
+      "featured": true,
+      "priority": 1
+    },
+    {
+      "title": "L.A. Marzulli Insights",
+      "feed": "https://feeds.transistor.fm/la-marzulli-insights",
+      "publisher": "L.A. Marzulli",
+      "language": "en",
+      "category": "Education",
+      "artwork": "https://img.transistorcdn.com/qqNeJPYh5dkfGKmTr7cE3od6zCksrPmnjVTSoQOi5tU/rs:fill:0:0:1/w:1400/h:1400/q:60/mb:500000/aHR0cHM6Ly9pbWct/dXBsb2FkLXByb2R1/Y3Rpb24udHJhbnNp/c3Rvci5mbS81MTU1/ODcyZWU1NmZmOTFk/MDRhM2RiZjViMDBk/Y2RkZS5qcGc.jpg",
+      "featured": true,
+      "priority": 2
+    },
+    {
+      "title": "MIT OpenCourseWare",
+      "feed": "https://feeds.megaphone.fm/mit-opencourseware",
+      "publisher": "MIT OpenCourseWare",
+      "language": "en",
+      "category": "Education",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/7ee93d90-aca2-11f1-97e7-0bffad11e716/image/f01ab447bbaad57997ace6905be54cff.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 3
+    },
+    {
+      "title": "Learn Liberty: Economics and Individual Liberty",
+      "feed": "https://feeds.megaphone.fm/learn-liberty",
+      "publisher": "Learn Liberty",
+      "language": "en",
+      "category": "Education",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/003917fe-d7d1-11f1-8366-37ad1385d2da/image/af540059d6d2fbb487164afb2f262d8e.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 4
+    },
+    {
+      "title": "labcat.ai Read Neurology",
+      "feed": "https://feeds.transistor.fm/labcat-ai-read-neurology",
+      "publisher": "Meng",
+      "language": "en",
+      "category": "Education",
+      "artwork": "https://img.transistorcdn.com/lcVDVS2bBfpEGpVjK04wQ0qCwscdqmtL49sWQtbnOT8/rs:fill:0:0:1/w:1400/h:1400/q:60/mb:500000/aHR0cHM6Ly9pbWct/dXBsb2FkLXByb2R1/Y3Rpb24udHJhbnNp/c3Rvci5mbS80MzY1/N2JiM2IxMzdhZDQy/YjZkMjYwYmMyNTI1/ODI5ZC5wbmc.jpg",
+      "featured": true,
+      "priority": 5
+    },
+    {
+      "title": "Abraham Hicks (101)",
+      "feed": "https://media.rss.com/abraham-hicks-101/feed.xml",
+      "publisher": "Abraham Hicks",
+      "language": "en",
+      "category": "Education",
+      "artwork": "https://media.rss.com/abraham-hicks-101/podcast_cover_20261124_023336_8c1e70818205dd38b8957872be124c50.jpg",
+      "featured": true,
+      "priority": 6
+    },
+    {
+      "title": "Abraham Hicks’s Podcast",
+      "feed": "https://feed.podbean.com/Abraham-Hicks/feed.xml",
+      "publisher": "Abraham Hicks",
+      "language": "en",
+      "category": "Education",
+      "artwork": "https://pbcdn1.podbean.com/imglogo/image-logo/21044929/Untitled-1.png",
+      "featured": true,
+      "priority": 7
+    },
+    {
+      "title": "EnglishAnyone: Speak English Fluently",
+      "feed": "https://feeds.megaphone.fm/englishanyone",
+      "publisher": "EnglishAnyone",
+      "language": "en",
+      "category": "Education",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/c763f0c4-cb1a-11f1-ad4c-23c7ce21aea2/image/68a336346f8763dd7ec08b42364883c8.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 8
+    },
+    {
+      "title": "sarah marie anderson's podcast",
+      "feed": "https://www.spreaker.com/show/6405822/episodes/feed",
+      "publisher": "sarah marie anderson",
+      "language": "en",
+      "category": "Education",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/081b9813e04e39a805156b04544d658d.jpg",
+      "featured": true,
+      "priority": 9
+    },
+    {
+      "title": "Abenteuer Hinterm Türchen - Hörbuch Adventskalender",
+      "feed": "https://media.rss.com/abenteuer-hinterm-turchen/feed.xml",
+      "publisher": "Jennifer Schwenk",
+      "language": "de",
+      "category": "Fiction",
+      "artwork": "https://media.rss.com/abenteuer-hinterm-turchen/podcast_cover_20261129_164709_f3a58db7a6794bcaa410d93a7b633fb3.jpg",
+      "featured": true,
+      "priority": 0
+    },
+    {
+      "title": "The Shadow | Old Time Radio",
+      "feed": "https://www.spreaker.com/show/7217858/episodes/feed",
+      "publisher": "Old Time Retro Radio",
+      "language": "en",
+      "category": "Fiction",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/cfa98ae0d74b2b1efa00ca622cc114eb.jpg",
+      "featured": true,
+      "priority": 1
+    },
+    {
+      "title": "Tony's cold case project",
+      "feed": "https://www.spreaker.com/show/7548218/episodes/feed",
+      "publisher": "Tony's cold case project",
+      "language": "en",
+      "category": "Fiction",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/fc757e6a0c17c95b8a4378b2676cf0de.jpg",
+      "featured": true,
+      "priority": 2
+    },
+    {
+      "title": "Arrepio: Histórias da Meia-Noite",
+      "feed": "https://www.spreaker.com/show/7460603/episodes/feed",
+      "publisher": "Arrepio",
+      "language": "pt",
+      "category": "Fiction",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/d3b31305bc910efd9bd5c1cd71cdeab7.jpg",
+      "featured": true,
+      "priority": 3
+    },
+    {
+      "title": "Horor Nusantara",
+      "feed": "https://www.spreaker.com/show/7440079/episodes/feed",
+      "publisher": "Kuntilanak",
+      "language": "en",
+      "category": "Fiction",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/59c91c45726e2c132db8b51472e92cc6.jpg",
+      "featured": true,
+      "priority": 4
+    },
+    {
+      "title": "Chesterton Radio",
+      "feed": "https://api.substack.com/feed/podcast/690605.rss",
+      "publisher": "Chesterton Radio",
+      "language": "en",
+      "category": "Fiction",
+      "artwork": "https://substackcdn.com/feed/podcast/690605/6e938c2393ac2e431e7940734ba8647f.jpg",
+      "featured": true,
+      "priority": 5
+    },
+    {
+      "title": "The Dr. John Delony Show",
+      "feed": "https://feed.podbean.com/thedrjohndelonyshow01/feed.xml",
+      "publisher": "The Dr. John Delony Show",
+      "language": "en",
+      "category": "Fiction",
+      "artwork": "https://pbcdn1.podbean.com/imglogo/image-logo/23636639/Untitled-1.png",
+      "featured": true,
+      "priority": 6
+    },
+    {
+      "title": "KURIOUS: Strange. Unusual. Unbelievable.",
+      "feed": "https://www.spreaker.com/show/5682250/episodes/feed",
+      "publisher": "KURIOUS: Strange and Unusual Stories",
+      "language": "en",
+      "category": "Fiction",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/a76ffdba1b4dd3d1221adf4d9085f0d9.jpg",
+      "featured": true,
+      "priority": 7
+    },
+    {
+      "title": "Dark Mysteries — Unsolved Mysteries. Forgotten Secrets. Unanswered Questions.",
+      "feed": "https://www.spreaker.com/show/5684156/episodes/feed",
+      "publisher": "Darkest Mysteries Online",
+      "language": "en",
+      "category": "Fiction",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/129d8ade90c8d9fcc5945ef6296e4877.jpg",
+      "featured": true,
+      "priority": 8
+    },
+    {
+      "title": "The Dr. John Delony Show’s Podcast",
+      "feed": "https://feed.podbean.com/thedrjohndelonyshow03/feed.xml",
+      "publisher": "Dr. John Delony",
+      "language": "en",
+      "category": "Fiction",
+      "artwork": "https://pbcdn1.podbean.com/imglogo/image-logo/22622386/Untitled-1.png",
+      "featured": true,
+      "priority": 9
+    },
+    {
+      "title": "Warrior Games",
+      "feed": "https://www.dvidshub.net/rss/podcast/181",
+      "publisher": "War Media Agency - Proper",
+      "language": "en",
+      "category": "Government",
+      "artwork": "https://d34w7g4gy10iej.cloudfront.net/podcast/images/181.jpg",
+      "featured": true,
+      "priority": 0
+    },
+    {
+      "title": "Ray Appleton",
+      "feed": "https://www.omnycontent.com/d/playlist/a7b0bd27-d748-4fbe-ab3b-a6fa0049bcf6/5d1df9fd-d71b-41d7-b6ea-ac8c00f91207/c62defb7-d89e-4b18-b69e-ac8c00f9121a/podcast.rss",
+      "publisher": "KMJ Now | Cumulus Media Fresno",
+      "language": "en-us",
+      "category": "Government",
+      "artwork": "https://www.omnycontent.com/d/playlist/a7b0bd27-d748-4fbe-ab3b-a6fa0049bcf6/5d1df9fd-d71b-41d7-b6ea-ac8c00f91207/c62defb7-d89e-4b18-b69e-ac8c00f9121a/image.jpg?t=1768331268&size=Large",
+      "featured": true,
+      "priority": 1
+    },
+    {
+      "title": "Disclosure: UAP & Alien Files",
+      "feed": "https://www.spreaker.com/show/6833730/episodes/feed",
+      "publisher": "Cmdr Silas Vance",
+      "language": "en",
+      "category": "Government",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/4accc6aecd7dc02cd15a2f0f5df34ba6.jpg",
+      "featured": true,
+      "priority": 2
+    },
+    {
+      "title": "MDAA Defense Briefing",
+      "feed": "https://mdaapodcast.orionsy.com/api/feed/2",
+      "publisher": "Missile Defense Advocacy Alliance",
+      "language": "en-us",
+      "category": "Government",
+      "artwork": "https://pub-e01c0ad735294dfc9259c22d368a0603.r2.dev/mdaa-podcast/artwork.jpg",
+      "featured": true,
+      "priority": 3
+    },
+    {
+      "title": "PreAccident Investigation Podcast",
+      "feed": "https://preaccidentpodcast.podbean.com/feed.xml",
+      "publisher": "Todd Conklin",
+      "language": "en",
+      "category": "Government",
+      "artwork": "https://pbcdn1.podbean.com/imglogo/image-logo/733390/ToddsPODCAST-flat_FINAL.jpg",
+      "featured": true,
+      "priority": 4
+    },
+    {
+      "title": "Social Security Disability Benefit Videos SSI SSDI",
+      "feed": "https://feeds.megaphone.fm/social-security-disability-benefit-videos-ssi-ssdi",
+      "publisher": "Social Security Disability Benefit Videos SSI SSDI",
+      "language": "en",
+      "category": "Government",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/cc04cc26-cb78-11f1-bce9-ff8ae020d5b6/image/6134f8609d27c5cb01f0764139caffcb.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 5
+    },
+    {
+      "title": "NSD Podcasts Podcast",
+      "feed": "https://api.substack.com/feed/podcast/8322699.rss",
+      "publisher": "The National Security Desk",
+      "language": "en",
+      "category": "Government",
+      "artwork": "https://substackcdn.com/feed/podcast/8322699/bc1ad2ae85dc5401a98c470ae9948338.jpg",
+      "featured": true,
+      "priority": 6
+    },
+    {
+      "title": "Any Questions? and Any Answers?",
+      "feed": "https://podcasts.files.bbci.co.uk/p02nrtn5.rss",
+      "publisher": "BBC Radio 4",
+      "language": "en",
+      "category": "Government",
+      "artwork": "",
+      "featured": true,
+      "priority": 7
+    },
+    {
+      "title": "Best Warrior Competition",
+      "feed": "https://www.dvidshub.net/rss/podcast/81",
+      "publisher": "U.S. Army",
+      "language": "en",
+      "category": "Government",
+      "artwork": "https://d34w7g4gy10iej.cloudfront.net/podcast/images/81-1.jpg",
+      "featured": true,
+      "priority": 8
+    },
+    {
+      "title": "El Brunch",
+      "feed": "https://feeds.soundcloud.com/users/soundcloud:users:287502654/sounds.rss",
+      "publisher": "Mexicanos Contra la Corrupción y la Impunidad",
+      "language": "es",
+      "category": "Government",
+      "artwork": "https://i1.sndcdn.com/avatars-sWPGbb7JymzpfTCf-vZEOZA-original.jpg",
+      "featured": true,
+      "priority": 9
+    },
+    {
+      "title": "Joseph Everett - WIL",
+      "feed": "https://feeds.megaphone.fm/joseph-everett-wil",
+      "publisher": "Joseph Everett - WIL",
+      "language": "en",
+      "category": "Health",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/0990ee86-bd3b-11f1-9828-afabf045a5c9/image/4f58eeebdf07fe5d63c2b510e4ea2378.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 0
+    },
+    {
+      "title": "MypersonalTrainer",
+      "feed": "https://www.spreaker.com/show/6759527/episodes/feed",
+      "publisher": "Mondadori Digital",
+      "language": "it",
+      "category": "Health",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/af920a59999009c5a9b0729caa7a8cc9.jpg",
+      "featured": true,
+      "priority": 1
+    },
+    {
+      "title": "Dr. Ken Berry - The Proper Human Diet & Ancestral Health",
+      "feed": "https://feeds.megaphone.fm/VG7178269724",
+      "publisher": "Dr. Ken Berry MD",
+      "language": "en",
+      "category": "Health",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/b789941a-1daf-11f1-b301-7fc9ca24da7a/image/1e7089b258c1985536402558c58ad1a4.png?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 2
+    },
+    {
+      "title": "Microdose U - Psilocybin Microdosing for Depression and Anxiety",
+      "feed": "https://microdoseu.com/feed/podcast",
+      "publisher": "Dr. David M. Madow",
+      "language": "en",
+      "category": "Health",
+      "artwork": "https://assets.blubrry.com/coverart/orig/22799-1782593652.jpg",
+      "featured": true,
+      "priority": 3
+    },
+    {
+      "title": "The Well-Built Life",
+      "feed": "https://www.spreaker.com/show/7152814/episodes/feed",
+      "publisher": "The Well-Built Life",
+      "language": "en",
+      "category": "Health",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/0df1f60df14aff65830b89d4a1556aff.jpg",
+      "featured": true,
+      "priority": 4
+    },
+    {
+      "title": "Mind Over Masculinity",
+      "feed": "https://feeds.captivate.fm/mind-over-masculinity/",
+      "publisher": "Avik Chakraborty",
+      "language": "en",
+      "category": "Health",
+      "artwork": "https://artwork.captivate.fm/75d1fd94-b981-4db9-8d2c-62e0cb4bc74a/lixfg9y8bkdk92vanxdi7hauq6o2.jpg",
+      "featured": true,
+      "priority": 5
+    },
+    {
+      "title": "Finding Fitness",
+      "feed": "https://media.rss.com/found-my-fitness/feed.xml",
+      "publisher": "Finding Fitness",
+      "language": "en",
+      "category": "Health",
+      "artwork": "https://media.rss.com/found-my-fitness/20260419_010402_b112f946f157d17b1b76a4760b329825.png",
+      "featured": true,
+      "priority": 6
+    },
+    {
+      "title": "Dr. Maika Steinborn: Attachment and Breakup Psychology",
+      "feed": "https://feeds.megaphone.fm/dr-maika-steinborn",
+      "publisher": "Dr. Maika Steinborn",
+      "language": "en",
+      "category": "Health",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/34511be8-d616-11f1-83fd-fb9d3264488a/image/269fc1736eabd014bf18f197b955895e.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 7
+    },
+    {
+      "title": "ASMR Darling: Relaxing ASMR for Sleep",
+      "feed": "https://feeds.megaphone.fm/asmr-darling",
+      "publisher": "ASMR Darling",
+      "language": "en",
+      "category": "Health",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/ac741f2c-ce22-11f1-97bb-b75d555ff195/image/efce774ba46377cc17b51164e592c343.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 8
+    },
+    {
+      "title": "Brown Noise for Sleep",
+      "feed": "https://anchor.fm/s/a3a0fcdc/podcast/rss",
+      "publisher": "Sleep Resonance",
+      "language": "en",
+      "category": "Health",
+      "artwork": "https://d3t3ozftmdmh3i.cloudfront.net/production/podcast_uploaded_nologo/27352367/27352367-1656603923480-6d7310a77fdee.jpg",
+      "featured": true,
+      "priority": 9
+    },
+    {
+      "title": "AlternateHistoryHub",
+      "feed": "https://feeds.megaphone.fm/alternatehistoryhub",
+      "publisher": "AlternateHistoryHub",
+      "language": "en",
+      "category": "History",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/d5e6dce2-cb06-11f1-abc9-9fb42ffc1e33/image/456af61e76b7e43af576636bf3427525.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 0
+    },
+    {
+      "title": "Academy of Ideas",
+      "feed": "https://feeds.megaphone.fm/VG8534276390",
+      "publisher": "AOI",
+      "language": "en",
+      "category": "History",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/59d97c74-05c0-11f1-af0f-bb5c3b2dc284/image/70bf6c4ab99a8f267ceded804b0091e1.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 1
+    },
+    {
+      "title": "HistoryMarche",
+      "feed": "https://feeds.megaphone.fm/historymarche",
+      "publisher": "HistoryMarche",
+      "language": "en",
+      "category": "History",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/9846e118-bc45-11f1-9072-c34bf411d57f/image/f065124d087d9495920cb99d98721d46.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 2
+    },
+    {
+      "title": "Norrtälje 400 år",
+      "feed": "https://geostory.se/podcast/?guideid=15",
+      "publisher": "Norrtälje 400 år",
+      "language": "sv",
+      "category": "History",
+      "artwork": "https://geostory.se/wp-content/uploads/geostory/n400big.jpg",
+      "featured": true,
+      "priority": 3
+    },
+    {
+      "title": "History of Simple Things",
+      "feed": "https://feeds.megaphone.fm/history-of-simple-things",
+      "publisher": "History of Simple Things",
+      "language": "en",
+      "category": "History",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/65499834-dd13-11f1-aba0-f33a5dfdf7ac/image/626a2d5b0555f8ab826b73c490b1e991.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 4
+    },
+    {
+      "title": "Philosophy Overdose",
+      "feed": "https://feeds.megaphone.fm/philosophy-overdose",
+      "publisher": "Philosophy Overdose",
+      "language": "en",
+      "category": "History",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/61e914ba-7591-11f1-8c91-379da82c1b3d/image/ce8f77aef9855ef743b391f62e86f6d8.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 5
+    },
+    {
+      "title": "Restful History for Sleep",
+      "feed": "https://media.rss.com/the-rest-is/feed.xml",
+      "publisher": "The Rest",
+      "language": "en",
+      "category": "History",
+      "artwork": "https://media.rss.com/the-rest-is/20260415_080405_d4c6272c3550b39f58a43f1938f7bfea.jpg",
+      "featured": true,
+      "priority": 6
+    },
+    {
+      "title": "Cautionary Tales of History",
+      "feed": "https://feeds.acast.com/public/shows/697414156c5100c2bbfc0643",
+      "publisher": "Cautionary Tales of History",
+      "language": "en",
+      "category": "History",
+      "artwork": "https://assets.pippa.io/shows/697414156c5100c2bbfc0643/show-cover.jpg",
+      "featured": true,
+      "priority": 7
+    },
+    {
+      "title": "Hardcore Stories",
+      "feed": "https://feeds.acast.com/public/shows/69740bc29252830699e63d52",
+      "publisher": "Hardcore Stories",
+      "language": "en",
+      "category": "History",
+      "artwork": "https://assets.pippa.io/shows/69740bc29252830699e63d52/1773347022308-86512fac-e149-452d-a037-ffe2f8384489.jpeg",
+      "featured": true,
+      "priority": 8
+    },
+    {
+      "title": "Provoked with Darryl Cooper and Scott Horton",
+      "feed": "https://feeds.megaphone.fm/provoked",
+      "publisher": "Darryl Cooper and Scott Horton",
+      "language": "en",
+      "category": "History",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/92614b38-547e-11f0-881f-a35167c31d51/image/dcb6fc0a2dcb72cec1171e319648784a.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 9
+    },
+    {
+      "title": "Die Kinderdolmetscher - dein Kind verstehen",
+      "feed": "https://die-kinderdolmetscher.podigee.io/feed/mp3",
+      "publisher": "Claudia Schwarzlmüller und Jana Altmann",
+      "language": "de",
+      "category": "Kids",
+      "artwork": "https://images.podigee-cdn.net/0x,sdNeRRWWr4BdLk9D5hy55zUrPl8UxnpLolUOAYCz45cU=/https://main.podigee-cdn.net/uploads/u63380/411dd612-a63f-42b8-a48a-b2e968f2fb94.jpeg",
+      "featured": true,
+      "priority": 0
+    },
+    {
+      "title": "The Un-Detective Agency",
+      "feed": "https://media.rss.com/story-sollalama/feed.xml",
+      "publisher": "Agent Zero",
+      "language": "en",
+      "category": "Kids",
+      "artwork": "https://media.rss.com/story-sollalama/podcast_cover_20260806_192528_e2280dc24eabfcff7f6767aebbe38a53.png",
+      "featured": true,
+      "priority": 1
+    },
+    {
+      "title": "Myla's Adventures",
+      "feed": "https://www.spreaker.com/show/7467202/episodes/feed",
+      "publisher": "Myla",
+      "language": "en",
+      "category": "Kids",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/8c54d77d49364e42dc990f17ede61897.jpg",
+      "featured": true,
+      "priority": 2
+    },
+    {
+      "title": "Experiencia KidZania Cuicuilco",
+      "feed": "https://www.spreaker.com/show/5910946/episodes/feed",
+      "publisher": "ACIR - Kidzania",
+      "language": "es",
+      "category": "Kids",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/e5114e6d514006eb96df19bce27e6211.jpg",
+      "featured": true,
+      "priority": 3
+    },
+    {
+      "title": "Experiencia Kidzania Monterrey",
+      "feed": "https://www.spreaker.com/show/5713632/episodes/feed",
+      "publisher": "ACIR - Kidzania",
+      "language": "es",
+      "category": "Kids",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/de977984a1dabbe6caa885bf4933d314.jpg",
+      "featured": true,
+      "priority": 4
+    },
+    {
+      "title": "Experiencia Kidzania Santa Fe",
+      "feed": "https://www.spreaker.com/show/4239775/episodes/feed",
+      "publisher": "ACIR - Kidzania",
+      "language": "en",
+      "category": "Kids",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/fd04ecfd5a7af05dc353572025f09e66.jpg",
+      "featured": true,
+      "priority": 5
+    },
+    {
+      "title": "Experiencia Kidzania Guadalajara",
+      "feed": "https://www.spreaker.com/show/3271177/episodes/feed",
+      "publisher": "ACIR - Kidzania",
+      "language": "es",
+      "category": "Kids",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/92af3d02a511a6e453a16799d715a28d.jpg",
+      "featured": true,
+      "priority": 6
+    },
+    {
+      "title": "Familie Verstehen: Gewaltfreie Kommunikation für Eltern",
+      "feed": "https://feeds.megaphone.fm/MMG7453093230",
+      "publisher": "Kathy Weber",
+      "language": "de",
+      "category": "Kids",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/a3cd3208-191c-11f0-a858-f390af35a455/image/d4e3c50e49d8c9ff37b3021e16ac5afb.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 7
+    },
+    {
+      "title": "Story time with Philip and Mommy!",
+      "feed": "https://feeds.simplecast.com/NnMQ__Oa",
+      "publisher": "Lisa Bueno",
+      "language": "en-us",
+      "category": "Kids",
+      "artwork": "https://image.simplecastcdn.com/images/3c7a9451-8c3b-41e0-8fdd-71d94be2b6dd/60551829-8b47-4c50-8e31-ff1efbeb27b3/3000x3000/b0f70a3487afb42b.jpg?aid=rss_feed",
+      "featured": true,
+      "priority": 8
+    },
+    {
+      "title": "Wunderlotse – Abenteuer für Kinder",
+      "feed": "https://www.spreaker.com/show/7567940/episodes/feed",
+      "publisher": "Rovirell Media",
+      "language": "de",
+      "category": "Kids",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/590d4ab7c7770ecf35c5bf70a2b5a785.jpg",
+      "featured": true,
+      "priority": 9
+    },
+    {
+      "title": "I Do Cars: Engine Teardowns and Salvage Cars",
+      "feed": "https://feeds.megaphone.fm/i-do-cars",
+      "publisher": "I Do Cars",
+      "language": "en",
+      "category": "Leisure",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/c47a8cc0-e2a2-11f1-934c-f37ae2979c0e/image/cc8c6a653bda460c3c8dfc3af4a46411.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 0
+    },
+    {
+      "title": "The Display Line",
+      "feed": "https://media.rss.com/the-display-line/feed.xml",
+      "publisher": "Olly and Joey",
+      "language": "en",
+      "category": "Leisure",
+      "artwork": "https://media.rss.com/the-display-line/20260124_050136_a989a4d6daa7f6fc7b174f70b762968e.png",
+      "featured": true,
+      "priority": 1
+    },
+    {
+      "title": "Lucky Lopez: Car Market Updates and Builds",
+      "feed": "https://feeds.megaphone.fm/lucky-lopez",
+      "publisher": "Lucky Lopez",
+      "language": "en",
+      "category": "Leisure",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/5ff57cee-dcdd-11f1-be03-ffbd6b7ea6e3/image/b0078e9a00aff626e743ee41a0278a61.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 2
+    },
+    {
+      "title": "Kevin Hunter The Homework Guy: Car Buying Secrets",
+      "feed": "https://feeds.megaphone.fm/kevin-hunter-the-homework-guy",
+      "publisher": "Kevin Hunter The Homework Guy",
+      "language": "en",
+      "category": "Leisure",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/ef401daa-e3c7-11f1-a76e-4b2c98d72b31/image/542bf674d457dc48c4853c78c7f515a2.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 3
+    },
+    {
+      "title": "Budget Mechanic: Budget DIY Car Repair",
+      "feed": "https://feeds.megaphone.fm/budget-mechanic",
+      "publisher": "Budget Mechanic",
+      "language": "en",
+      "category": "Leisure",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/6e59da50-e093-11f1-b8c2-c3c058987890/image/61cbfb62927e8e2b916ec62e38b761b7.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 4
+    },
+    {
+      "title": "Further Your Lifestyle",
+      "feed": "https://rss.buzzsprout.com/1715769.rss",
+      "publisher": "Your Host: Chris Furlong",
+      "language": "en-au",
+      "category": "Leisure",
+      "artwork": "https://storage.buzzsprout.com/1o6dxlv976c8dcj31p2o8vzxra1o?.jpg",
+      "featured": true,
+      "priority": 5
+    },
+    {
+      "title": "driving 4 answers: How Machines Really Work",
+      "feed": "https://feeds.megaphone.fm/driving-4-answers",
+      "publisher": "driving 4 answers",
+      "language": "en",
+      "category": "Leisure",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/dd015822-e311-11f1-8317-974bf1f5b413/image/e0cba0b8c958ce5a3b9e55ece317c647.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 6
+    },
+    {
+      "title": "The Motor Oil Geek: Motor Oil and Engine Care",
+      "feed": "https://feeds.megaphone.fm/the-motor-oil-geek",
+      "publisher": "The Motor Oil Geek",
+      "language": "en",
+      "category": "Leisure",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/87fb1964-de7d-11f1-bd67-73f709e5c3ae/image/7cf2fa3c8b54b911a9439ea5670b44d9.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 7
+    },
+    {
+      "title": "Space Pirates D&D",
+      "feed": "https://www.spreaker.com/show/6785925/episodes/feed",
+      "publisher": "Daniel Rustage",
+      "language": "en",
+      "category": "Leisure",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/d5065c8d19b0d51b105771715af48721.jpg",
+      "featured": true,
+      "priority": 8
+    },
+    {
+      "title": "ACQUARIOFILIA AVANZATA by CARIDEA",
+      "feed": "https://www.spreaker.com/show/6888591/episodes/feed",
+      "publisher": "ROBERTO REMONDI",
+      "language": "it",
+      "category": "Leisure",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/6ca65150600de0327d726e7fe23e37bf.jpg",
+      "featured": true,
+      "priority": 9
+    },
+    {
+      "title": "Ondas de Ideas Música para Estudiar",
+      "feed": "https://feeds.captivate.fm/es-music-brainwaves/",
+      "publisher": "Matthew C. Wright",
+      "language": "es",
+      "category": "Music",
+      "artwork": "https://artwork.captivate.fm/bb7431ef-76bb-4015-8225-83d4affacb9a/brainwaves-music-es-20260923T151727088957Z-cover.jpg",
+      "featured": true,
+      "priority": 0
+    },
+    {
+      "title": "Gelombang Fikiran — Muzik untuk Belajar",
+      "feed": "https://feeds.captivate.fm/ms-music-brainwaves/",
+      "publisher": "Matthew C. Wright",
+      "language": "ms",
+      "category": "Music",
+      "artwork": "https://artwork.captivate.fm/bad2a464-1197-4335-aff3-7cea5a36d5c5/brainwaves-music-ms-20260923T151738724197Z-cover.jpg",
+      "featured": true,
+      "priority": 1
+    },
+    {
+      "title": "Ondas de Ideias Música para Estudar",
+      "feed": "https://feeds.captivate.fm/pt-music-brainwaves/",
+      "publisher": "Matthew C. Wright",
+      "language": "pt",
+      "category": "Music",
+      "artwork": "https://artwork.captivate.fm/dcefeb3f-3c77-402c-9159-a2e40ac13ca9/brainwaves-music-pt-20260923T151739226302Z-cover.jpg",
+      "featured": true,
+      "priority": 2
+    },
+    {
+      "title": "思绪波澜 — 学习背景音乐",
+      "feed": "https://feeds.captivate.fm/zh-music-brainwaves/",
+      "publisher": "Matthew C. Wright",
+      "language": "zh",
+      "category": "Music",
+      "artwork": "https://artwork.captivate.fm/5172f4af-a201-4b3e-bf7c-279943883f55/brainwaves-music-zh-20260923T151751115741Z-cover.jpg",
+      "featured": true,
+      "priority": 3
+    },
+    {
+      "title": "Petikan Ilmu — Muzik Gitar untuk Belajar",
+      "feed": "https://feeds.captivate.fm/ms-guitar-strumwise/",
+      "publisher": "Matthew C. Wright",
+      "language": "ms",
+      "category": "Music",
+      "artwork": "https://artwork.captivate.fm/02c80132-0eea-4d54-8b0d-75d139fd6492/strumwise-guitar-ms-20260923T144854308526Z-cover.jpg",
+      "featured": true,
+      "priority": 4
+    },
+    {
+      "title": "Cordas do Saber Violão para Estudar",
+      "feed": "https://feeds.captivate.fm/pt-guitar-strumwise/",
+      "publisher": "Matthew C. Wright",
+      "language": "pt",
+      "category": "Music",
+      "artwork": "https://artwork.captivate.fm/f510cf04-c6f1-4bd3-8b2c-dac3dd84e92f/strumwise-guitar-pt-20260923T144854614085Z-cover.jpg",
+      "featured": true,
+      "priority": 5
+    },
+    {
+      "title": "Pop Goes Church",
+      "feed": "https://pop-goes-church.podigee.io/feed/mp3",
+      "publisher": "Stephan A. Reinke und Hartmut Naumann",
+      "language": "de",
+      "category": "Music",
+      "artwork": "https://images.podigee-cdn.net/0x,soxrA8WIEqNNogb69o808cKRdwdFQ5gQWqV4l1S3l5QY=/https://main.podigee-cdn.net/uploads/u75845/484b76c7-a815-42e1-bca9-2bfaca8fdcda.jpg",
+      "featured": true,
+      "priority": 6
+    },
+    {
+      "title": "Estudio Piano para Estudiar",
+      "feed": "https://feeds.captivate.fm/etude-piano-es/",
+      "publisher": "Matthew C. Wright",
+      "language": "es",
+      "category": "Music",
+      "artwork": "https://artwork.captivate.fm/63e324d6-30e8-48dc-a8ef-19969c45376e/etude-piano-es-20260923T162511192222Z-cover.jpg",
+      "featured": true,
+      "priority": 7
+    },
+    {
+      "title": "Etud — Muzik Piano untuk Belajar",
+      "feed": "https://feeds.captivate.fm/ms-piano-etude/",
+      "publisher": "Matthew C. Wright",
+      "language": "ms",
+      "category": "Music",
+      "artwork": "https://artwork.captivate.fm/6c29c436-1b4e-4a78-88d9-c7b9027f010d/etude-piano-ms-20260923T162527401774Z-cover.jpg",
+      "featured": true,
+      "priority": 8
+    },
+    {
+      "title": "Estudo Piano para Estudar",
+      "feed": "https://feeds.captivate.fm/estudo-piano-para/",
+      "publisher": "Matthew C. Wright",
+      "language": "pt",
+      "category": "Music",
+      "artwork": "https://artwork.captivate.fm/120c1f8e-2da6-4461-9da9-441084e0abe9/etude-piano-pt-20260923T162542788606Z-cover.jpg",
+      "featured": true,
+      "priority": 9
+    },
+    {
+      "title": "The Sports Desk",
+      "feed": "https://www.spreaker.com/show/7627287/episodes/feed",
+      "publisher": "Relevant",
+      "language": "en",
+      "category": "News",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/47274b8e1bec04bfc87f055dce253c83.jpg",
+      "featured": true,
+      "priority": 0
+    },
+    {
+      "title": "Entertainment Now",
+      "feed": "https://www.spreaker.com/show/7625279/episodes/feed",
+      "publisher": "Azula",
+      "language": "en",
+      "category": "News",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/3c15565d79371f94d4a5dcf60242e181.jpg",
+      "featured": true,
+      "priority": 1
+    },
+    {
+      "title": "Toronto News Today | 2 Min News | The Daily News Now!",
+      "feed": "https://feeds.fastcast.ai/the-plano-daily-news-now.xml",
+      "publisher": "The Daily News Now!",
+      "language": "en",
+      "category": "News",
+      "artwork": "https://image.fastcast.ai/new-podcasts/the-plano-daily-news-now.jpg",
+      "featured": true,
+      "priority": 2
+    },
+    {
+      "title": "Best of: Features",
+      "feed": "https://creator.everlit.audio/feeds/lists/plist_EKOe4RcMnvr",
+      "publisher": "Best of: Features",
+      "language": "en",
+      "category": "News",
+      "artwork": "https://s.hdnux.com/photos/01/66/43/30/31077929/3/rawImage.jpg",
+      "featured": true,
+      "priority": 3
+    },
+    {
+      "title": "America Today: Daily News Briefing",
+      "feed": "https://www.spreaker.com/show/6850345/episodes/feed",
+      "publisher": "patricia",
+      "language": "en",
+      "category": "News",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/f65051bfbdd94efebe9b43ecab71ea15.jpg",
+      "featured": true,
+      "priority": 4
+    },
+    {
+      "title": "USA Daily News",
+      "feed": "https://www.spreaker.com/show/7230032/episodes/feed",
+      "publisher": "USA Daily News",
+      "language": "en",
+      "category": "News",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/24f5ceb58d4fdcffacb3904483094fa5.jpg",
+      "featured": true,
+      "priority": 5
+    },
+    {
+      "title": "The Bitcoin Street Journal Market Update",
+      "feed": "https://media.rss.com/thebitcoinstreetjournal/feed.xml",
+      "publisher": "The Bitcoin CEO",
+      "language": "en",
+      "category": "News",
+      "artwork": "https://media.rss.com/thebitcoinstreetjournal/20230525_080551_615d92a0f8c52722ca6b5376aac5ac2f.jpg",
+      "featured": true,
+      "priority": 6
+    },
+    {
+      "title": "مقالات الرأي ٠ إنعام كجه جي",
+      "feed": "https://www.spreaker.com/show/6411696/episodes/feed",
+      "publisher": "Asharq Al-Awsat / الشرق الأوسط",
+      "language": "ar",
+      "category": "News",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/ed9efaa5732f4d3b818202d4bdd2a9ef.jpg",
+      "featured": true,
+      "priority": 7
+    },
+    {
+      "title": "Republic Broadcasting Network",
+      "feed": "https://www.republicbroadcastingarchives.org/feed/podcast/",
+      "publisher": "Republic Broadcasting Network",
+      "language": "en-us",
+      "category": "News",
+      "artwork": "https://www.republicbroadcastingarchives.org/wp-content/uploads/2016/06/RBN-Podcast.jpg",
+      "featured": true,
+      "priority": 8
+    },
+    {
+      "title": "Govern America with Darren Weeks and Vicky Davis",
+      "feed": "https://www.republicbroadcastingarchives.org/category/darren-weeks-and-vicky-davis/feed/",
+      "publisher": "Govern America with Darren Weeks and Vicky Davis",
+      "language": "en-us",
+      "category": "News",
+      "artwork": "https://www.republicbroadcastingarchives.org/wp-content/uploads/2016/06/RBN-Podcast.jpg",
+      "featured": true,
+      "priority": 9
+    },
+    {
+      "title": "Rick Warren Teaching’s",
+      "feed": "https://www.spreaker.com/show/6822423/episodes/feed",
+      "publisher": "SpiritBreed TV",
+      "language": "en",
+      "category": "Religion",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/images.spreaker.com/nuvolari-assets/light_blue_square_mic.jpg",
+      "featured": true,
+      "priority": 0
+    },
+    {
+      "title": "הרב מיכאל שושן",
+      "feed": "https://feeds.transistor.fm/79b3ecc6-ba07-4c47-bac2-305beda6009a",
+      "publisher": "הרב מיכאל שושן",
+      "language": "he",
+      "category": "Religion",
+      "artwork": "https://img.transistorcdn.com/6Ep4DprVAWyMykSEFWQLDiR2-kCO2KSKHZQkl-Gnczs/rs:fill:0:0:1/w:1400/h:1400/q:60/mb:500000/aHR0cHM6Ly9pbWct/dXBsb2FkLXByb2R1/Y3Rpb24udHJhbnNp/c3Rvci5mbS80YmY2/ZmE2YzM4MGE4NDY5/NzUyYTc3ZTc4MmFl/ZWY4Ny5qcGc.jpg",
+      "featured": true,
+      "priority": 1
+    },
+    {
+      "title": "Jesus, der liebevolle Therapeut",
+      "feed": "https://jesus-der-liebevolletherapeut.podigee.io/feed/mp3",
+      "publisher": "Andi Weiss, Stefan Schwabeneder",
+      "language": "de",
+      "category": "Religion",
+      "artwork": "https://images.podigee-cdn.net/0x,sd0Fu1_CpgmuXx48Ig4q2bJWIOYDQk6fTAqReDMXvUww=/https://main.podigee-cdn.net/uploads/u65861/2d3e5fc6-c764-4572-9c0a-3e7b1c639df0.png",
+      "featured": true,
+      "priority": 2
+    },
+    {
+      "title": "הרב אופיר מלכא - הלכה למעשה",
+      "feed": "https://feeds.transistor.fm/64289732-1a62-423b-a401-15b1193e1b1f",
+      "publisher": "הרב אופיר מלכא",
+      "language": "he",
+      "category": "Religion",
+      "artwork": "https://img.transistorcdn.com/YCXJUvGcLSvgCgDpycyvocR72exXpFvLajIg3tFyMWw/rs:fill:0:0:1/w:1400/h:1400/q:60/mb:500000/aHR0cHM6Ly9pbWct/dXBsb2FkLXByb2R1/Y3Rpb24udHJhbnNp/c3Rvci5mbS81Mjc5/ZjljMWEzOTdmOGU1/OTI1MWVhZDc0YTAz/YmVkMi5KUEc.jpg",
+      "featured": true,
+      "priority": 3
+    },
+    {
+      "title": "A Course in Miracles Daily Lessons 🌟",
+      "feed": "https://www.spreaker.com/show/6938421/episodes/feed",
+      "publisher": "Jenny Maria De La Luz",
+      "language": "en",
+      "category": "Religion",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/cba0269895b653f0d2018a121687c151.jpg",
+      "featured": true,
+      "priority": 4
+    },
+    {
+      "title": "The Kitchen",
+      "feed": "https://feeds.acast.com/public/shows/66c9c61d1ce1e04f3dd67d2f",
+      "publisher": "Omodolapo Ogunye",
+      "language": "en",
+      "category": "Religion",
+      "artwork": "https://assets.pippa.io/shows/66c9c61d1ce1e04f3dd67d2f/1762169426335-8742d2d4-bec7-4f86-a379-c8f6d2cb09c3.jpeg",
+      "featured": true,
+      "priority": 5
+    },
+    {
+      "title": "I Am Astrology Readings Podcast with Paul Heath",
+      "feed": "https://feeds.captivate.fm/i-am-astrology-readings/",
+      "publisher": "I Am Astrology Readings Podcast",
+      "language": "en",
+      "category": "Religion",
+      "artwork": "https://artwork.captivate.fm/9623ac98-0d90-485e-a952-642fc1a97a16/logo-3434.jpg",
+      "featured": true,
+      "priority": 6
+    },
+    {
+      "title": "中文圣经学院 - 短视频 - Truth.FM Mandarin",
+      "feed": "https://feeds.transistor.fm/truth-fm-mandarin-979bdf60-8059-4c1f-8b28-731c63812980",
+      "publisher": "Truth.FM/WVBS",
+      "language": "zh-cn",
+      "category": "Religion",
+      "artwork": "https://img.transistorcdn.com/a4GKtW11Hc_tt_fV0Mse_Do6opbW7l5_cBgQTiexv-w/rs:fill:0:0:1/w:1400/h:1400/q:60/mb:500000/aHR0cHM6Ly9pbWct/dXBsb2FkLXByb2R1/Y3Rpb24udHJhbnNp/c3Rvci5mbS9iM2E5/ZmU0ODZhMDNkYjZj/YmIwMDVmZGExMmI2/NjQ5NC5wbmc.jpg",
+      "featured": true,
+      "priority": 7
+    },
+    {
+      "title": "The Golden Mandala - Inner Circle - Replays",
+      "feed": "https://infinityresonance.com/feed/podcast/golden-mandala-inner-circle/",
+      "publisher": "Lucy Hunter",
+      "language": "en-us",
+      "category": "Religion",
+      "artwork": "https://infinityresonance.com/wp-content/uploads/2026/07/Golden-mandala-logo-2000pxl-plus-inner-circle.png",
+      "featured": true,
+      "priority": 8
+    },
+    {
+      "title": "Fire and Grace Church Sermons",
+      "feed": "https://serve.podhome.fm/rss/083d1819-e3bc-5c6e-9d17-9ec1f2a33231",
+      "publisher": "Pastor Dean Odle",
+      "language": "en",
+      "category": "Religion",
+      "artwork": "https://assets.podhome.fm/193ceda6-3225-42c2-4829-08df403edea4/639300329465110747fireandgracechurch.jpg",
+      "featured": true,
+      "priority": 9
+    },
+    {
+      "title": "Professor Alex Volinsky",
+      "feed": "https://media.rss.com/professor-alex-volinsky/feed.xml",
+      "publisher": "Professor Alex Volinsky",
+      "language": "en",
+      "category": "Science",
+      "artwork": "https://media.rss.com/professor-alex-volinsky/podcast_cover_20261010_183110_c75b168adbe203bd7e4fc914b2a4c34e.png",
+      "featured": true,
+      "priority": 0
+    },
+    {
+      "title": "Fakten zum Einschlafen – Das Universum",
+      "feed": "https://media.rss.com/fakten-zum-einschlafen-das-universum/feed.xml",
+      "publisher": "sciflix.one - Fakten zum Einschlafen - Das Universum",
+      "language": "de",
+      "category": "Science",
+      "artwork": "https://media.rss.com/fakten-zum-einschlafen-das-universum/podcast_cover_20260914_190210_f67d27d545750e75740e154f421a47b7.jpg",
+      "featured": true,
+      "priority": 1
+    },
+    {
+      "title": "Logically Answered",
+      "feed": "https://feeds.megaphone.fm/PODAGEN6929506839",
+      "publisher": "Logically Answered",
+      "language": "en",
+      "category": "Science",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/148faca4-0564-11f0-be7b-a7188e1f5c94/image/85ff700d491b5c688c73b5fa818d520d.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 2
+    },
+    {
+      "title": "Kyle Hill: Science Stories and Documentaries",
+      "feed": "https://feeds.megaphone.fm/kyle-hill",
+      "publisher": "Kyle Hill",
+      "language": "en",
+      "category": "Science",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/0ef7820c-cada-11f1-86be-0f18b5596c26/image/0a979cc96b5d8bee4585642543135054.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 3
+    },
+    {
+      "title": "Eye On The Sky",
+      "feed": "https://podcasts.vpr.net/eye-on-the-sky",
+      "publisher": "Vermont Public",
+      "language": "en",
+      "category": "Science",
+      "artwork": "https://static.feedpress.com/logo/vpr-eye-on-the-sky.jpg",
+      "featured": true,
+      "priority": 4
+    },
+    {
+      "title": "The Royal Society: Questions That Shape Our Future",
+      "feed": "https://feeds.megaphone.fm/the-royal-society-questions-that-shape-our-future",
+      "publisher": "The Royal Society",
+      "language": "en",
+      "category": "Science",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/ededf7a4-cdb7-11f1-8fdd-3fa6bf980c48/image/9d8e4fb84aa09c3b4660290dcf1db089.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 5
+    },
+    {
+      "title": "ReGenAg Chat",
+      "feed": "https://rss.buzzsprout.com/1050379.rss",
+      "publisher": "Liz Genever and Nic Renison",
+      "language": "en-gb",
+      "category": "Science",
+      "artwork": "https://storage.buzzsprout.com/omrgvncmmvvkyd8p7v06tg1bkw97?.jpg",
+      "featured": true,
+      "priority": 6
+    },
+    {
+      "title": "Criminologia Forense",
+      "feed": "https://www.spreaker.com/show/7532048/episodes/feed",
+      "publisher": "Radio Caffè Criminale",
+      "language": "it",
+      "category": "Science",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/39ef8866e426c9c94639f4bc47f2943d.jpg",
+      "featured": true,
+      "priority": 7
+    },
+    {
+      "title": "Engineering with Rosie: Renewable Energy Engineering",
+      "feed": "https://feeds.megaphone.fm/engineering-with-rosie",
+      "publisher": "Engineering with Rosie",
+      "language": "en",
+      "category": "Science",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/aca84406-ccaa-11f1-b791-83654707478f/image/8a5612d279dc404dd0b29c956f522eb9.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 8
+    },
+    {
+      "title": "SmarterEveryDay",
+      "feed": "https://feeds.megaphone.fm/smartereveryday",
+      "publisher": "SmarterEveryDay",
+      "language": "en",
+      "category": "Science",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/0aa220c2-c0a3-11f1-a649-23a1900ec7b1/image/9cf401862b9ba9eae86a491b0848820c.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 9
+    },
+    {
+      "title": "podcast de Ana",
+      "feed": "https://www.spreaker.com/show/6534288/episodes/feed",
+      "publisher": "Ana",
+      "language": "pt",
+      "category": "Society",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/images.spreaker.com/nuvolari-assets/black_square_mic.jpg",
+      "featured": true,
+      "priority": 0
+    },
+    {
+      "title": "Vom Leben und Tod: Lachen bis zum Schluss",
+      "feed": "https://vom-leben-und-tod.podigee.io/feed/mp3",
+      "publisher": "Golrokh Esmaili",
+      "language": "de",
+      "category": "Society",
+      "artwork": "https://images.podigee-cdn.net/0x,sP5yQGShybRjEv3XVtuURCm9rCsluckFHBXEg9PcORYw=/https://main.podigee-cdn.net/uploads/u97443/d558dc1c-647f-4b19-8395-dd1a33feaaec.png",
+      "featured": true,
+      "priority": 1
+    },
+    {
+      "title": "The Skillful Art Of Manipulation | Mastering Psychology & Influence",
+      "feed": "https://www.spreaker.com/show/7394309/episodes/feed",
+      "publisher": "The Griot",
+      "language": "en",
+      "category": "Society",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/432e4066dc3f632a555a816f83633bc4.jpg",
+      "featured": true,
+      "priority": 2
+    },
+    {
+      "title": "Tale Foundry Mysteries",
+      "feed": "https://www.spreaker.com/show/7446759/episodes/feed",
+      "publisher": "Tale Foundry Mysteries",
+      "language": "en",
+      "category": "Society",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/39fd53193a8ce9cb80dfee2be9da1d1d.jpg",
+      "featured": true,
+      "priority": 3
+    },
+    {
+      "title": "Glow & Grow",
+      "feed": "https://glow-grow.podigee.io/feed/mp3",
+      "publisher": "Josephine Nangolo & Marla Hofmann",
+      "language": "de",
+      "category": "Society",
+      "artwork": "https://images.podigee-cdn.net/0x,sw6STlcpAwLXIxhSThh_GkywoihifrWtyfpcNOYGk3js=/https://main.podigee-cdn.net/uploads/u84237/9eb52819-8043-4705-a729-ebaeca11d4b5.jpg",
+      "featured": true,
+      "priority": 4
+    },
+    {
+      "title": "The Behavior Panel: Read People Like an Interrogator",
+      "feed": "https://feeds.megaphone.fm/the-behavior-panel-read-people-like-an-interrogator",
+      "publisher": "The Behavior Panel",
+      "language": "en",
+      "category": "Society",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/3e4dcfee-ddd0-11f1-8daa-ffe213c7929f/image/bb251b57528cc937d7398f68c32e13b0.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 5
+    },
+    {
+      "title": "Historias Diarias",
+      "feed": "https://feeds.redcircle.com/8ed8038c-12c5-4a83-89be-e1959187ed96",
+      "publisher": "Floky",
+      "language": "es",
+      "category": "Society",
+      "artwork": "https://media.redcircle.com/images/2026/7/8/8/a42f04d3-2974-4fed-a8c0-d6810c3bea40_chatgpt_image_8_jul_2026__10_47_34.jpg",
+      "featured": true,
+      "priority": 6
+    },
+    {
+      "title": "Reddit Stories",
+      "feed": "https://www.spreaker.com/show/6826898/episodes/feed",
+      "publisher": "Max",
+      "language": "en",
+      "category": "Society",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/9de04aa5613f4cde419abaf600eeccc6.jpg",
+      "featured": true,
+      "priority": 7
+    },
+    {
+      "title": "Alexander Lyon Communication Coach: Communication Skills for Leaders",
+      "feed": "https://feeds.megaphone.fm/alexander-lyon-communication-coach",
+      "publisher": "Alexander Lyon Communication Coach",
+      "language": "en",
+      "category": "Society",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/300b8df4-c9fd-11f1-9669-3bb74db35f4a/image/c9d19ccf67612c2480ab8e78b97c35bc.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 8
+    },
+    {
+      "title": "Live With Purpose",
+      "feed": "https://www.spreaker.com/show/7685217/episodes/feed",
+      "publisher": "Daniel and Priya",
+      "language": "en",
+      "category": "Society",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/58346e87dda973c443797bcab6c50c90.jpg",
+      "featured": true,
+      "priority": 9
+    },
+    {
+      "title": "The Knicks Recap: A New York Knicks Podcast",
+      "feed": "https://feeds.simplecast.com/id2FNcIt",
+      "publisher": "The Knicks Recap, Bleav",
+      "language": "en",
+      "category": "Sports",
+      "artwork": "https://image.simplecastcdn.com/images/6215cda8-011d-4ccd-9fe8-c389912a62af/a9352b76-eac9-44d3-9e03-4454a5969f6a/3000x3000/knicks-recap.jpg?aid=rss_feed",
+      "featured": true,
+      "priority": 0
+    },
+    {
+      "title": "The Independent: A Notre Dame Football Podcast",
+      "feed": "https://feeds.simplecast.com/18GNLzZS",
+      "publisher": "The Independent: A Notre Dame Football Podcast",
+      "language": "en",
+      "category": "Sports",
+      "artwork": "https://image.simplecastcdn.com/images/6f8c8151-5835-41cb-8fa3-66aba84b393f/a670f550-411f-4af4-a985-13841c388b03/3000x3000/c787e4d470f963ea7dda32dd125faf9b.jpg?aid=rss_feed",
+      "featured": true,
+      "priority": 1
+    },
+    {
+      "title": "Resumen Futbolero",
+      "feed": "https://feeds.simplecast.com/BIjBesmL",
+      "publisher": "Tu resumen matutino",
+      "language": "es",
+      "category": "Sports",
+      "artwork": "https://image.simplecastcdn.com/images/9bd3ecb9-ba61-4f1f-a34b-8fcb3383fb6a/54412567-ca51-4ff8-992d-683b9fdf31dd/3000x3000/resumen_futbolero.jpg?aid=rss_feed",
+      "featured": true,
+      "priority": 2
+    },
+    {
+      "title": "The Auburn Daily Network",
+      "feed": "https://feeds.simplecast.com/r9cTj6mr",
+      "publisher": "The Barn Collective",
+      "language": "en",
+      "category": "Sports",
+      "artwork": "https://image.simplecastcdn.com/images/5f5574fa-b7ab-4912-b47e-6397f25397f9/e04eb7f1-f79a-4812-a143-60a987a44cbd/3000x3000/c1a_mk19z_z3on0xqkf41p_j04xdj.jpeg?aid=rss_feed",
+      "featured": true,
+      "priority": 3
+    },
+    {
+      "title": "L'After Foot",
+      "feed": "https://feeds.simplecast.com/VVMraBM_",
+      "publisher": "RMC",
+      "language": "fr",
+      "category": "Sports",
+      "artwork": "https://image.simplecastcdn.com/images/458dcd5b-b872-4fac-9d56-7d24de34a30a/fed8066c-39b0-41e3-858d-ab584dee8fe9/3000x3000/1400_podcasts_after_1.jpg?aid=rss_feed",
+      "featured": true,
+      "priority": 4
+    },
+    {
+      "title": "Scout's Eye with Matt Williamson",
+      "feed": "https://feeds.simplecast.com/P6LayEuH",
+      "publisher": "Bleav, Dejan Kovacevic, Matt Williamson",
+      "language": "en",
+      "category": "Sports",
+      "artwork": "https://image.simplecastcdn.com/images/6215cda8-011d-4ccd-9fe8-c389912a62af/5c8d8a85-a81e-41f8-a1d8-abb89cbb55dd/3000x3000/scouts-eye.jpg?aid=rss_feed",
+      "featured": true,
+      "priority": 5
+    },
+    {
+      "title": "Going In Raw: A Pro Wrestling Podcast",
+      "feed": "https://feeds.megaphone.fm/STU1900299775",
+      "publisher": "Studio71",
+      "language": "en",
+      "category": "Sports",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/98cd8c44-de5a-11e8-9685-e397f45811b0/image/3b954ab386884e5ecbeee3b4ec0a8dc0.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 6
+    },
+    {
+      "title": "ESPN SportsCenter Update",
+      "feed": "https://feeds.megaphone.fm/ESP4070128464",
+      "publisher": "ESPN",
+      "language": "en-us",
+      "category": "Sports",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/5bdec9e0-63f3-11ea-84b6-ab3e2655d4dc/image/uploads_2F1602692271432-cp2u1316qkb-c670b87c32b2f6e1940c2fa7f25c5ad4_2FESPN_Radio_1920x1920.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 7
+    },
+    {
+      "title": "ESPN FC",
+      "feed": "https://feeds.megaphone.fm/ESP9520742908",
+      "publisher": "ESPN",
+      "language": "en",
+      "category": "Sports",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/9d36c612-5ffd-11ea-bf79-3b850ea7d46c/image/c6b8fc4e020fa08e9d6d53e9924db121.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 8
+    },
+    {
+      "title": "Podcasts Deportivos",
+      "feed": "https://sports-podcasts.com/feed/podcast/es/",
+      "publisher": "Sports Podcasts",
+      "language": "es",
+      "category": "Sports",
+      "artwork": "https://sports-podcasts.com/wp-content/uploads/2026/02/Sports-Podcasts-Logo-A3-1-scaled.jpg",
+      "featured": true,
+      "priority": 9
+    },
+    {
+      "title": "Anirban Bandyopadhyay",
+      "feed": "https://feeds.megaphone.fm/anirban-bandyopadhyay",
+      "publisher": "Anirban Bandyopadhyay",
+      "language": "en",
+      "category": "Technology",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/86ff7abc-bd87-11f1-a9ab-d7f060ab6105/image/d5b0add5c15edb71bbc3abce15f6328c.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 0
+    },
+    {
+      "title": "DesignCourse: UI/UX and Product Design",
+      "feed": "https://feeds.megaphone.fm/designcourse",
+      "publisher": "DesignCourse",
+      "language": "en",
+      "category": "Technology",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/cd6eb5fe-d988-11f1-935e-0316b89b3215/image/55bcc087a3ac99ff5a821178ac2e2060.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 1
+    },
+    {
+      "title": "The Value Engine",
+      "feed": "https://feeds.megaphone.fm/PODAGEN4560084486",
+      "publisher": "Nico Hartwell",
+      "language": "en",
+      "category": "Technology",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/6cacce58-0c57-11f1-989c-f77d1b3a047b/image/c2b795931ce5ce9694062fb50c569ad6.png?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 2
+    },
+    {
+      "title": "Tina Huang",
+      "feed": "https://feeds.megaphone.fm/PODAGEN2760511382",
+      "publisher": "Tina Huang",
+      "language": "en",
+      "category": "Technology",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/88b1005c-1aa3-11f0-be8c-ff7c897a1bcd/image/d406ad38f567f7b0bd72717328295ace.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 3
+    },
+    {
+      "title": "Theo - t3․gg",
+      "feed": "https://feeds.megaphone.fm/PODAGEN4739587743",
+      "publisher": "Theo - t3․gg",
+      "language": "en",
+      "category": "Technology",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/22c061ac-42b2-11f0-acb5-a353abbb2982/image/80beea500d1d2600c8e4a71755dd3b17.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 4
+    },
+    {
+      "title": "Liam Ottley: Building an AI Business",
+      "feed": "https://feeds.megaphone.fm/liam-ottley",
+      "publisher": "Liam Ottley",
+      "language": "en",
+      "category": "Technology",
+      "artwork": "https://megaphone-images.spotifycdn.com/podcasts/a5fac63c-d2cd-11f1-b839-f726b631803a/image/4c4bda1884739260018d1ea7022a1f10.jpg?max-w=3000&max-h=3000&fit=crop&auto=format,compress",
+      "featured": true,
+      "priority": 5
+    },
+    {
+      "title": "Build Smart, Hire Less",
+      "feed": "https://contentagent.xceedtech.in/podcast/feed.php?site=24",
+      "publisher": "Xceed Imagination",
+      "language": "en-us",
+      "category": "Technology",
+      "artwork": "https://contentagent.xceedtech.in/storage/podcast/24/cover-tile.jpg?v=1792052209",
+      "featured": true,
+      "priority": 6
+    },
+    {
+      "title": "LessWrong (Curated & Popular)",
+      "feed": "https://rss.buzzsprout.com/2037297.rss",
+      "publisher": "LessWrong",
+      "language": "en",
+      "category": "Technology",
+      "artwork": "https://storage.buzzsprout.com/xq8g0aka74ttwoa9xkxlmy5fn9oa?.jpg",
+      "featured": true,
+      "priority": 7
+    },
+    {
+      "title": "AppsMac en 8 minutos",
+      "feed": "https://media.rss.com/a8m/feed.xml",
+      "publisher": "Christian García",
+      "language": "es",
+      "category": "Technology",
+      "artwork": "https://media.rss.com/a8m/20240911_110947_01e09c91df997be7e5076935c5a0906b.png",
+      "featured": true,
+      "priority": 8
+    },
+    {
+      "title": "となりのIT先輩ラジオ",
+      "feed": "https://stand.fm/rss/65bb545163d866d93ecc1a40",
+      "publisher": "tommy🚴🏼フリーランスITエンジニア",
+      "language": "ja",
+      "category": "Technology",
+      "artwork": "https://cdncf.stand.fm/cdn-cgi/image/fit=cover,width=1400,height=1400/watermarked/png/01HZP2G0TVG4J2B5D1C16V7ZBP.png",
+      "featured": true,
+      "priority": 9
+    },
+    {
+      "title": "The Case Files",
+      "feed": "https://www.spreaker.com/show/7627169/episodes/feed",
+      "publisher": "kelvin",
+      "language": "en",
+      "category": "True Crime",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/ccd25bbc7958830b1e5059a22940c4c7.jpg",
+      "featured": true,
+      "priority": 0
+    },
+    {
+      "title": "Courtroom Daily",
+      "feed": "https://www.spreaker.com/show/7627188/episodes/feed",
+      "publisher": "kelvin",
+      "language": "en",
+      "category": "True Crime",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/c21453fc9ef40043e505fa7754d585b6.jpg",
+      "featured": true,
+      "priority": 1
+    },
+    {
+      "title": "The Case File",
+      "feed": "https://www.spreaker.com/show/7685334/episodes/feed",
+      "publisher": "Rachel",
+      "language": "en",
+      "category": "True Crime",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/dceea7f7d6bc06f8a90f3bdb6608c984.jpg",
+      "featured": true,
+      "priority": 2
+    },
+    {
+      "title": "Suspense - Radio’s Outstanding Theater of Thrills",
+      "feed": "https://feed.podbean.com/otrsuspense/feed.xml",
+      "publisher": "OTR.FM Network",
+      "language": "en-us",
+      "category": "True Crime",
+      "artwork": "https://pbcdn1.podbean.com/imglogo/image-logo/19194893/efc19063-6ffe-4dca-a9c6-10749b1d95da_1400.jpg",
+      "featured": true,
+      "priority": 3
+    },
+    {
+      "title": "Criminal Files Unsealed",
+      "feed": "https://media.rss.com/criminal-files-unsealed/feed.xml",
+      "publisher": "Criminal Files Unsealed",
+      "language": "en",
+      "category": "True Crime",
+      "artwork": "https://media.rss.com/criminal-files-unsealed/podcast_cover.jpg",
+      "featured": true,
+      "priority": 4
+    },
+    {
+      "title": "You Can't Unhear",
+      "feed": "https://feeds.redcircle.com/bf06c118-a8a5-4fd5-8965-54f150de45d0",
+      "publisher": "Ericka Cuevas",
+      "language": "en",
+      "category": "True Crime",
+      "artwork": "https://media.redcircle.com/images/2026/6/25/9/c962cd1d-36e1-41b5-b1be-95099d69cfdf_3957915-64973.jpg",
+      "featured": true,
+      "priority": 5
+    },
+    {
+      "title": "Crímenes y Criminales - Hechos Anómalos",
+      "feed": "https://feeds.ivoox.com/feed_fg_f11649521_filtro_1.xml",
+      "publisher": "Luces en el Horizonte",
+      "language": "es-es",
+      "category": "True Crime",
+      "artwork": "https://static-1.ivoox.com/canales/d/8/6/d/d86da37c09cb66ad33a633aa578d83bc_XXL.jpg",
+      "featured": true,
+      "priority": 6
+    },
+    {
+      "title": "Åtalad för Mord - Förhör med Dömda",
+      "feed": "https://feeds.acast.com/public/shows/69c9a092c2759aa9b1bd30c1",
+      "publisher": "True Crime Sverige",
+      "language": "sv",
+      "category": "True Crime",
+      "artwork": "https://assets.pippa.io/shows/cover/1774821274807-f0b6145c-c507-4e95-9eb0-cf99323168ac.jpeg",
+      "featured": true,
+      "priority": 7
+    },
+    {
+      "title": "ARCHIVOS OCULTOS -CRÍMENES Y SUCESOS- PODCAST.",
+      "feed": "https://feeds.ivoox.com/feed_fg_f13105815_filtro_1.xml",
+      "publisher": "ArchivosOcultos -Crímenes-",
+      "language": "es-es",
+      "category": "True Crime",
+      "artwork": "https://static-2.ivoox.com/canales/1/b/f/0/1bf0c1bba8074e1e7ea5d8a9089c4b2c_XXL.jpg",
+      "featured": true,
+      "priority": 8
+    },
+    {
+      "title": "True Crime Investigation",
+      "feed": "https://www.spreaker.com/show/6726019/episodes/feed",
+      "publisher": "Manuel",
+      "language": "en",
+      "category": "True Crime",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/b89ba24b9467e2029a40522d09f80628.jpg",
+      "featured": true,
+      "priority": 9
+    },
+    {
+      "title": "VIP Podcasts - Today's Scene",
+      "feed": "https://www.pwtorch.com/site/feed/podcast/viptoday/",
+      "publisher": "",
+      "language": "en-us",
+      "category": "TV",
+      "artwork": "https://www.pwtorch.com/site/wp-content/uploads/2023/11/PWTorch_IconVIP.png",
+      "featured": true,
+      "priority": 0
+    },
+    {
+      "title": "The Director's Chair Network",
+      "feed": "https://feeds.transistor.fm/the-directors-chair-network",
+      "publisher": "Ryan Rebalkin",
+      "language": "en",
+      "category": "TV",
+      "artwork": "https://img.transistorcdn.com/bUwh1HudSywEUmRtvI67yetxp3oXlMCvCseB9sgXLas/rs:fill:0:0:1/w:1400/h:1400/q:60/mb:500000/aHR0cHM6Ly9pbWct/dXBsb2FkLXByb2R1/Y3Rpb24udHJhbnNp/c3Rvci5mbS81MmRi/NTM1ZThmYjRiZDZj/ODBkMDc3Y2ZhNmEx/NmU0Mi5qcGc.jpg",
+      "featured": true,
+      "priority": 1
+    },
+    {
+      "title": "The MBS Show",
+      "feed": "https://feed.podcasts.com/rss_feed/648a4c83936f9d27be4e2c9ad9ccdef9",
+      "publisher": "Norman Sanzo",
+      "language": "en-gb",
+      "category": "TV",
+      "artwork": "https://s3.amazonaws.com/podcasts-image-uploads/the-mbs-show-ccd5d32ee-3000x3000.png",
+      "featured": true,
+      "priority": 2
+    },
+    {
+      "title": "Show Hoppers",
+      "feed": "https://feeds.simplecast.com/jIdgupiX",
+      "publisher": "Show Hoppers, Bleav",
+      "language": "en",
+      "category": "TV",
+      "artwork": "https://image.simplecastcdn.com/images/44b0cb8e-da6c-4a84-a773-8b82e1db57dd/ec3ded8d-d247-4ce1-a4e0-2d6bcc27d435/3000x3000/show-hoppers-logo-73xx8.png?aid=rss_feed",
+      "featured": true,
+      "priority": 3
+    },
+    {
+      "title": "The Ben and Ashley I Almost Famous Podcast",
+      "feed": "https://omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/4040BDF0-BC34-4F4E-98E0-AE2E01473FA9/D616D713-107B-4E72-B065-AE2E01473FC0/podcast.rss",
+      "publisher": "iHeartPodcasts",
+      "language": "en-us",
+      "category": "TV",
+      "artwork": "https://www.omnycontent.com/d/programs/e73c998e-6e60-432f-8610-ae210140c5b1/4040bdf0-bc34-4f4e-98e0-ae2e01473fa9/image.jpg?t=1752697023&size=Large",
+      "featured": true,
+      "priority": 4
+    },
+    {
+      "title": "90210MG",
+      "feed": "https://omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/A8CA3AB7-BECF-4274-8CA0-AE2800532570/0932B8BE-71B5-4418-B1EE-AE280053257A/podcast.rss",
+      "publisher": "iHeartPodcasts",
+      "language": "en-us",
+      "category": "TV",
+      "artwork": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/a8ca3ab7-becf-4274-8ca0-ae2800532570/0932b8be-71b5-4418-b1ee-ae280053257a/image.jpg?t=1786679298&size=Large",
+      "featured": true,
+      "priority": 5
+    },
+    {
+      "title": "PWT VIP All Shows",
+      "feed": "https://www.pwtorch.com/site/feed/podcast/all-vip-audio-shows/",
+      "publisher": "",
+      "language": "",
+      "category": "TV",
+      "artwork": "",
+      "featured": true,
+      "priority": 6
+    },
+    {
+      "title": "PWTorch VIP Audio",
+      "feed": "https://www.pwtorch.com/site/feed/podcast/all/",
+      "publisher": "",
+      "language": "",
+      "category": "TV",
+      "artwork": "https://www.pwtorch.com/site/wp-content/uploads/2015/11/PWTorchVIPAudio2015_1400.png",
+      "featured": true,
+      "priority": 7
+    },
+    {
+      "title": "The Survivor Buff",
+      "feed": "https://www.spreaker.com/show/5805013/episodes/feed",
+      "publisher": "Zale Mednick",
+      "language": "en",
+      "category": "TV",
+      "artwork": "https://d3wo5wojvuv7l.cloudfront.net/t_rss_itunes_square_1400/images.spreaker.com/original/fa5df4d18cb9d3307871f03d2ebdd062.jpg",
+      "featured": true,
+      "priority": 8
+    },
+    {
+      "title": "FilmFókusz podcast",
+      "feed": "https://rss.buzzsprout.com/2437794.rss",
+      "publisher": "Nagy Ferenc & Muri Emese",
+      "language": "hu",
+      "category": "TV",
+      "artwork": "https://storage.buzzsprout.com/uyibkol4c6s32okgx4s4k7sf5gg8?.jpg",
+      "featured": true,
+      "priority": 9
+    }
+  ],
+  "newsBriefs": [
+    {
+      "title": "Le Radiojournal",
+      "feed": "https://feeds.feedburner.com/LeRadiojournal",
+      "publisher": "Radio-Canada",
+      "language": "fr-ca",
+      "country": "CA",
+      "category": "Headlines",
+      "artwork": "",
+      "briefing": true,
+      "featured": true,
+      "priority": 0
+    },
+    {
+      "title": "CP Newswatch: Canada's Top Stories",
+      "feed": "https://feeds.libsyn.com/498233/rss",
+      "publisher": "The Canadian Press",
+      "language": "en",
+      "country": "CA",
+      "category": "Headlines",
+      "artwork": "",
+      "briefing": true,
+      "featured": true,
+      "priority": 1
+    },
+    {
+      "title": "While You Were Out en español: Resumen diario de noticias",
+      "feed": "https://whileyouwereoutnews.com/es/podcast.xml",
+      "publisher": "While You Were Out",
+      "language": "es",
+      "country": "",
+      "category": "Headlines",
+      "artwork": "https://whileyouwereoutnews.com/podcast-cover-es.jpg",
+      "briefing": true,
+      "featured": true,
+      "priority": 2
+    },
+    {
+      "title": "American Family News Newscast",
+      "feed": "https://afn.net/api/v1/podcasts-rss?platform=ApplePodcasts",
+      "publisher": "American Family Association",
+      "language": "en-us",
+      "country": "",
+      "category": "Headlines",
+      "artwork": "https://afn.net/media/4s3k5m54/afn-newscast-podcast-1400.png",
+      "briefing": true,
+      "featured": true,
+      "priority": 3
+    },
+    {
+      "title": "Durham News Today | 2 Min News | The Daily News Now!",
+      "feed": "https://feeds.fastcast.ai/the-durham-daily-news-now.xml",
+      "publisher": "The Daily News Now!",
+      "language": "en",
+      "country": "",
+      "category": "Headlines",
+      "artwork": "https://image.fastcast.ai/new-podcasts/the-durham-daily-news-now.jpg",
+      "briefing": true,
+      "featured": true,
+      "priority": 4
+    },
+    {
+      "title": "Texas News Today | 2 Min News | The Daily News Now!",
+      "feed": "https://feeds.fastcast.ai/texas-news-today-2-min-news-the-daily-news-now.xml",
+      "publisher": "The Daily News Now!",
+      "language": "en",
+      "country": "",
+      "category": "Headlines",
+      "artwork": "https://image.fastcast.ai/new-podcasts/8019de9a-2803-4bbe-b97d-d0a17d1de05d.png",
+      "briefing": true,
+      "featured": true,
+      "priority": 5
+    },
+    {
+      "title": "KNAU Local News Now",
+      "feed": "https://www.knau.org/podcast/knau-local-news-now/rss.xml",
+      "publisher": "KNAU Arizona Public Radio",
+      "language": "en",
+      "country": "",
+      "category": "Headlines",
+      "artwork": "https://npr.brightspotcdn.com/dims4/default/8d79929/2147483647/strip/false/crop/1400x1400+0+0/resize/1400x1400!/quality/90/?url=https%3A%2F%2Fnpr-brightspot.s3.amazonaws.com%2F4b%2Ff7%2F006a2a004b8db9364211935e51e6%2Flocal-news-now-logo-all-1400.jpg",
+      "briefing": true,
+      "featured": true,
+      "priority": 6
+    },
+    {
+      "title": "Criminal Justice Reform News Today | 2 Min News | The Daily News Now!",
+      "feed": "https://feeds.fastcast.ai/criminal-justice-reform-news-today.xml",
+      "publisher": "The Daily News Now!",
+      "language": "en",
+      "country": "",
+      "category": "Headlines",
+      "artwork": "https://image.fastcast.ai/new-podcasts/criminal-justice-reform-news-today.jpg",
+      "briefing": true,
+      "featured": true,
+      "priority": 7
+    },
+    {
+      "title": "Edinburgh News Today | 2 Min News | The Daily News Now!",
+      "feed": "https://feeds.fastcast.ai/edinburgh-news-today-2-min-news-the-daily-news-now.xml",
+      "publisher": "The Daily News Now!",
+      "language": "en",
+      "country": "",
+      "category": "Headlines",
+      "artwork": "https://image.fastcast.ai/new-podcasts/edinburgh-news-today-2-min-news-the-daily-news-now.jpg",
+      "briefing": true,
+      "featured": true,
+      "priority": 8
+    },
+    {
+      "title": "California News Today | 2 Min News | The Daily News Now!",
+      "feed": "https://feeds.fastcast.ai/california-news-today-2-min-news-the-daily-news-now.xml",
+      "publisher": "The Daily News Now!",
+      "language": "en",
+      "country": "",
+      "category": "Headlines",
+      "artwork": "https://image.fastcast.ai/new-podcasts/california-news-today-2-min-news-the-daily-news-now.jpg",
+      "briefing": true,
+      "featured": true,
+      "priority": 9
+    },
+    {
+      "title": "Bloomberg News Now",
+      "feed": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/d9566f78-0464-4367-9dcc-b05700aeec6f/7f880b3c-7f67-4b4b-b520-b05700af9172/podcast.rss",
+      "publisher": "Bloomberg",
+      "language": "en-us",
+      "country": "US",
+      "category": "Business",
+      "artwork": "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/d9566f78-0464-4367-9dcc-b05700aeec6f/7f880b3c-7f67-4b4b-b520-b05700af9172/image.jpg?t=1692008778&size=Large",
+      "briefing": true,
+      "featured": true,
+      "priority": 0
+    },
+    {
+      "title": "Fox Business Hourly Report",
+      "feed": "https://feeds.megaphone.fm/FOXM1510466999",
+      "publisher": "FOX News Podcasts",
+      "language": "en",
+      "country": "US",
+      "category": "Business",
+      "artwork": "",
+      "briefing": true,
+      "featured": true,
+      "priority": 1
+    },
+    {
+      "title": "WSJ Minute Briefing",
+      "feed": "https://video-api.shdsvc.dowjones.io/api/podcasts/wsj%20minute%20briefing/feed",
+      "publisher": "The Wall Street Journal",
+      "language": "en",
+      "country": "US",
+      "category": "Business",
+      "artwork": "",
+      "briefing": true,
+      "featured": true,
+      "priority": 2
+    },
+    {
+      "title": "Business News",
+      "feed": "https://www.rnz.co.nz/podcasts/businessnews.rss",
+      "publisher": "RNZ",
+      "language": "en",
+      "country": "NZ",
+      "category": "Business",
+      "artwork": "",
+      "briefing": true,
+      "featured": true,
+      "priority": 3
+    },
+    {
+      "title": "Business Travel News Today | 2 Min News | The Daily News Now!",
+      "feed": "https://feeds.fastcast.ai/business-travel-news-today.xml",
+      "publisher": "The Daily News Now!",
+      "language": "en",
+      "country": "",
+      "category": "Business",
+      "artwork": "https://image.fastcast.ai/new-podcasts/business-travel-news-today.jpg",
+      "briefing": true,
+      "featured": true,
+      "priority": 4
+    },
+    {
+      "title": "CNBC Business News Update",
+      "feed": "https://feeds.simplecast.com/oloBAvaH",
+      "publisher": "CNBC",
+      "language": "en",
+      "country": "",
+      "category": "Business",
+      "artwork": "https://image.simplecastcdn.com/images/92728f12-3d53-46b8-9a33-60e9b83ad72d/acc27cb8-db41-48cd-8b88-dea69a2c1525/3000x3000/cnbc-business-news-update-podcast-cover-art-3000-3000-v02.jpg?aid=rss_feed",
+      "briefing": true,
+      "featured": true,
+      "priority": 5
+    },
+    {
+      "title": "Texas Cannabis Business News Today | 2 Min News | The Daily News Now!",
+      "feed": "https://feeds.fastcast.ai/texas-cannabis-business-news-today.xml",
+      "publisher": "The Daily News Now!",
+      "language": "en",
+      "country": "",
+      "category": "Business",
+      "artwork": "https://image.fastcast.ai/new-podcasts/texas-cannabis-business-news-today.jpg",
+      "briefing": true,
+      "featured": true,
+      "priority": 6
+    },
+    {
+      "title": "Pennsylvania Cannabis Business News Today | 2 Min News | The Daily News Now!",
+      "feed": "https://feeds.fastcast.ai/pennsylvania-cannabis-business-news-today.xml",
+      "publisher": "The Daily News Now!",
+      "language": "en",
+      "country": "",
+      "category": "Business",
+      "artwork": "https://image.fastcast.ai/new-podcasts/pennsylvania-cannabis-business-news-today.jpg",
+      "briefing": true,
+      "featured": true,
+      "priority": 7
+    },
+    {
+      "title": "Florida Cannabis Business News Today | 2 Min News | The Daily News Now!",
+      "feed": "https://feeds.fastcast.ai/florida-cannabis-business-news-today.xml",
+      "publisher": "The Daily News Now!",
+      "language": "en",
+      "country": "",
+      "category": "Business",
+      "artwork": "https://image.fastcast.ai/new-podcasts/florida-cannabis-business-news-today.jpg",
+      "briefing": true,
+      "featured": true,
+      "priority": 8
+    },
+    {
+      "title": "Georgia Cannabis Business News Today | 2 Min News | The Daily News Now!",
+      "feed": "https://feeds.fastcast.ai/georgia-cannabis-business-news-today.xml",
+      "publisher": "The Daily News Now!",
+      "language": "en",
+      "country": "",
+      "category": "Business",
+      "artwork": "https://image.fastcast.ai/new-podcasts/georgia-cannabis-business-news-today.jpg",
+      "briefing": true,
+      "featured": true,
+      "priority": 9
+    },
+    {
+      "title": "Sports News Today | 2 Min News | The Daily News Now!",
+      "feed": "https://feeds.fastcast.ai/sports-news-today-2-min-news-the-daily-news-now.xml",
+      "publisher": "The Daily News Now!",
+      "language": "en",
+      "country": "",
+      "category": "Sports",
+      "artwork": "https://image.fastcast.ai/new-podcasts/f0d9de7f-f8ce-4ef5-8119-76dfb4a109d8.png",
+      "briefing": true,
+      "featured": true,
+      "priority": 0
+    },
+    {
+      "title": "Chicago Bulls News Today | 2 Min News | The Daily News Now!",
+      "feed": "https://feeds.fastcast.ai/chicago-bulls-the-daily-news-now.xml",
+      "publisher": "The Daily News Now!",
+      "language": "en",
+      "country": "",
+      "category": "Sports",
+      "artwork": "https://image.fastcast.ai/new-podcasts/chicago-bulls-the-daily-news-now.jpg",
+      "briefing": true,
+      "featured": true,
+      "priority": 1
+    },
+    {
+      "title": "Denver Nuggets News Today| 2 Min News | The Daily News Now!",
+      "feed": "https://feeds.fastcast.ai/denver-nuggets-the-daily-news-now.xml",
+      "publisher": "The Daily News Now!",
+      "language": "en",
+      "country": "",
+      "category": "Sports",
+      "artwork": "https://image.fastcast.ai/new-podcasts/denver-nuggets-the-daily-news-now.jpg",
+      "briefing": true,
+      "featured": true,
+      "priority": 2
+    },
+    {
+      "title": "South Carolina Gamecocks Basketball News Today | 2 Min News | The Daily News Now!",
+      "feed": "https://feeds.fastcast.ai/south-carolina-gamecocks-basketball-news-today-2-min-news-th.xml",
+      "publisher": "The Daily News Now!",
+      "language": "en",
+      "country": "",
+      "category": "Sports",
+      "artwork": "https://image.fastcast.ai/new-podcasts/south-carolina-gamecocks-basketball-news-today-2-min-news-th.jpg",
+      "briefing": true,
+      "featured": true,
+      "priority": 3
+    },
+    {
+      "title": "Chicago Bears News Today | 2 Min News | The Daily News Now!",
+      "feed": "https://feeds.fastcast.ai/chicago-bears-daily-news-now.xml",
+      "publisher": "The Daily News Now!",
+      "language": "en",
+      "country": "",
+      "category": "Sports",
+      "artwork": "https://image.fastcast.ai/new-podcasts/chicago-bears-daily-news-now.jpg",
+      "briefing": true,
+      "featured": true,
+      "priority": 4
+    },
+    {
+      "title": "Sacramento Kings News Today | 2 Min News | The Daily News Now!",
+      "feed": "https://feeds.fastcast.ai/sacramento-kings-the-daily-news-now.xml",
+      "publisher": "The Daily News Now!",
+      "language": "en",
+      "country": "",
+      "category": "Sports",
+      "artwork": "https://image.fastcast.ai/new-podcasts/sacramento-kings-the-daily-news-now.jpg",
+      "briefing": true,
+      "featured": true,
+      "priority": 5
+    },
+    {
+      "title": "College Basketball News Today | 2 Min News | The Daily News Now!",
+      "feed": "https://feeds.fastcast.ai/college-basketball-news-today-2-min-news-the-daily-news-now.xml",
+      "publisher": "The Daily News Now!",
+      "language": "en",
+      "country": "",
+      "category": "Sports",
+      "artwork": "https://image.fastcast.ai/new-podcasts/college-basketball-news-today-2-min-news-the-daily-news-now.jpg",
+      "briefing": true,
+      "featured": true,
+      "priority": 6
+    },
+    {
+      "title": "Tampa Bay Buccaneers News Today | 2 Min News | The Daily News Now!",
+      "feed": "https://feeds.fastcast.ai/tamba-bay-buccaneers-the-daily-news-now.xml",
+      "publisher": "The Daily News Now!",
+      "language": "en",
+      "country": "",
+      "category": "Sports",
+      "artwork": "https://image.fastcast.ai/new-podcasts/tamba-bay-buccaneers-the-daily-news-now.jpg",
+      "briefing": true,
+      "featured": true,
+      "priority": 7
+    },
+    {
+      "title": "Miami Dolphins News Today | 2 Min News | The Daily News Now!",
+      "feed": "https://feeds.fastcast.ai/miami-dolphins-daily-news-now.xml",
+      "publisher": "The Daily News Now!",
+      "language": "en",
+      "country": "",
+      "category": "Sports",
+      "artwork": "https://image.fastcast.ai/new-podcasts/miami-dolphins-daily-news-now.jpg",
+      "briefing": true,
+      "featured": true,
+      "priority": 8
+    },
+    {
+      "title": "Los Angeles Clippers News Today | 2 Min News | The Daily News Now!",
+      "feed": "https://feeds.fastcast.ai/los-angeles-clippers-the-daily-news-now.xml",
+      "publisher": "The Daily News Now!",
+      "language": "en",
+      "country": "",
+      "category": "Sports",
+      "artwork": "https://image.fastcast.ai/new-podcasts/los-angeles-clippers-the-daily-news-now.jpg",
+      "briefing": true,
+      "featured": true,
+      "priority": 9
+    },
+    {
+      "title": "National Weather Service - SUMTER COUNTY AND THE VILLAGES FLORIDA FORECAST - by WARN",
+      "feed": "https://www.omnycontent.com/d/playlist/8fc2c4ad-bb66-4b15-bc51-a97800079141/fab872b2-dc63-4c52-8958-b47c00e666a8/6bced31f-450e-4035-a549-b47c00e66aab/podcast.rss",
+      "publisher": "Weather Alert Radio Network",
+      "language": "en-us",
+      "country": "",
+      "category": "Weather",
+      "artwork": "https://www.omnycontent.com/d/playlist/8fc2c4ad-bb66-4b15-bc51-a97800079141/fab872b2-dc63-4c52-8958-b47c00e666a8/6bced31f-450e-4035-a549-b47c00e66aab/image.jpg?t=1783087647&size=Large",
+      "briefing": true,
+      "featured": true,
+      "priority": 0
+    },
+    {
+      "title": "National Weather Service - COASTAL JEFFERSON COUNTY FLORIDA FORECAST - by WARN",
+      "feed": "https://www.omnycontent.com/d/playlist/8fc2c4ad-bb66-4b15-bc51-a97800079141/ccae750f-83e3-4899-8828-b47b00dbe405/ee2a074b-4904-41b3-9652-b47b00df1d55/podcast.rss",
+      "publisher": "Weather Alert Radio Network",
+      "language": "en-us",
+      "country": "",
+      "category": "Weather",
+      "artwork": "https://www.omnycontent.com/d/playlist/8fc2c4ad-bb66-4b15-bc51-a97800079141/ccae750f-83e3-4899-8828-b47b00dbe405/ee2a074b-4904-41b3-9652-b47b00df1d55/image.jpg?t=1782999199&size=Large",
+      "briefing": true,
+      "featured": true,
+      "priority": 1
+    },
+    {
+      "title": "National Weather Service - SOUTHWESTERN COLUMBIA COUNTY FLORIDA FORECAST - by WARN",
+      "feed": "https://www.omnycontent.com/d/playlist/8fc2c4ad-bb66-4b15-bc51-a97800079141/5a22fbfd-9329-4817-904f-b47d00b990ba/521bc2f7-375c-4f07-b64c-b47d00be0f51/podcast.rss",
+      "publisher": "Weather Alert Radio Network",
+      "language": "en-us",
+      "country": "",
+      "category": "Weather",
+      "artwork": "https://www.omnycontent.com/d/playlist/8fc2c4ad-bb66-4b15-bc51-a97800079141/5a22fbfd-9329-4817-904f-b47d00b990ba/521bc2f7-375c-4f07-b64c-b47d00be0f51/image.jpg?t=1783164720&size=Large",
+      "briefing": true,
+      "featured": true,
+      "priority": 2
+    },
+    {
+      "title": "National Weather Service - APALACHICOLA AND COASTAL FRANKLIN COUNTY FLORIDA FORECAST - by WARN",
+      "feed": "https://www.omnycontent.com/d/playlist/8fc2c4ad-bb66-4b15-bc51-a97800079141/ccae750f-83e3-4899-8828-b47b00dbe405/dee69276-ab48-4eaf-bd1f-b47b00de1fdb/podcast.rss",
+      "publisher": "Weather Alert Radio Network",
+      "language": "en-us",
+      "country": "",
+      "category": "Weather",
+      "artwork": "https://www.omnycontent.com/d/playlist/8fc2c4ad-bb66-4b15-bc51-a97800079141/ccae750f-83e3-4899-8828-b47b00dbe405/dee69276-ab48-4eaf-bd1f-b47b00de1fdb/image.jpg?t=1782999027&size=Large",
+      "briefing": true,
+      "featured": true,
+      "priority": 3
+    },
+    {
+      "title": "National Weather Service - WESTERN HAMILTON COUNTY FLORIDA FORECAST - by WARN",
+      "feed": "https://www.omnycontent.com/d/playlist/8fc2c4ad-bb66-4b15-bc51-a97800079141/8ef89f70-b0de-4799-9638-b47b0109fb35/5cf83ba1-943f-45b4-b00c-b47b01194490/podcast.rss",
+      "publisher": "Weather Alert Radio Network",
+      "language": "en-us",
+      "country": "",
+      "category": "Weather",
+      "artwork": "https://www.omnycontent.com/d/playlist/8fc2c4ad-bb66-4b15-bc51-a97800079141/8ef89f70-b0de-4799-9638-b47b0109fb35/5cf83ba1-943f-45b4-b00c-b47b01194490/image.jpg?t=1783011888&size=Large",
+      "briefing": true,
+      "featured": true,
+      "priority": 4
+    },
+    {
+      "title": "National Weather Service - INLAND TAYLOR COUNTY FLORIDA FORECAST - by WARN",
+      "feed": "https://www.omnycontent.com/d/playlist/8fc2c4ad-bb66-4b15-bc51-a97800079141/4144b58b-45b1-4ec9-a2d1-b47d00b4c236/e92739ba-f602-4925-8794-b47d00b4c70a/podcast.rss",
+      "publisher": "Weather Alert Radio Network",
+      "language": "en-us",
+      "country": "",
+      "category": "Weather",
+      "artwork": "https://www.omnycontent.com/d/playlist/8fc2c4ad-bb66-4b15-bc51-a97800079141/4144b58b-45b1-4ec9-a2d1-b47d00b4c236/e92739ba-f602-4925-8794-b47d00b4c70a/image.jpg?t=1783163049&size=Large",
+      "briefing": true,
+      "featured": true,
+      "priority": 5
+    },
+    {
+      "title": "National Weather Service - SOUTHERN LIBERTY COUNTY FLORIDA FORECAST - by WARN",
+      "feed": "https://www.omnycontent.com/d/playlist/8fc2c4ad-bb66-4b15-bc51-a97800079141/9f1e92e3-c85d-4a0e-816d-b47a00dbb2c9/eae3f9f4-1f87-49a0-8674-b47a00dd905e/podcast.rss",
+      "publisher": "Weather Alert Radio Network",
+      "language": "en-us",
+      "country": "",
+      "category": "Weather",
+      "artwork": "https://www.omnycontent.com/d/playlist/8fc2c4ad-bb66-4b15-bc51-a97800079141/9f1e92e3-c85d-4a0e-816d-b47a00dbb2c9/eae3f9f4-1f87-49a0-8674-b47a00dd905e/image.jpg?t=1782912402&size=Large",
+      "briefing": true,
+      "featured": true,
+      "priority": 6
+    },
+    {
+      "title": "National Weather Service - WASHINGTON COUNTY FLORIDA FORECAST - by WARN",
+      "feed": "https://www.omnycontent.com/d/playlist/8fc2c4ad-bb66-4b15-bc51-a97800079141/ab1f2c3c-f153-46d2-8e43-b475012685e1/fb8204fd-9a0b-45da-a5be-b475012b643f/podcast.rss",
+      "publisher": "Weather Alert Radio Network",
+      "language": "en-us",
+      "country": "",
+      "category": "Weather",
+      "artwork": "https://www.omnycontent.com/d/playlist/8fc2c4ad-bb66-4b15-bc51-a97800079141/ab1f2c3c-f153-46d2-8e43-b475012685e1/fb8204fd-9a0b-45da-a5be-b475012b643f/image.jpg?t=1782497471&size=Large",
+      "briefing": true,
+      "featured": true,
+      "priority": 7
+    },
+    {
+      "title": "National Weather Service - INLAND HERNANDO COUNTY FLORIDA FORECAST - by WARN",
+      "feed": "https://www.omnycontent.com/d/playlist/8fc2c4ad-bb66-4b15-bc51-a97800079141/fab872b2-dc63-4c52-8958-b47c00e666a8/13d7675e-1cd5-4dd6-8a8a-b47c00ea5692/podcast.rss",
+      "publisher": "Weather Alert Radio Network",
+      "language": "en-us",
+      "country": "",
+      "category": "Weather",
+      "artwork": "https://www.omnycontent.com/d/playlist/8fc2c4ad-bb66-4b15-bc51-a97800079141/fab872b2-dc63-4c52-8958-b47c00e666a8/13d7675e-1cd5-4dd6-8a8a-b47c00ea5692/image.jpg?t=1783088056&size=Large",
+      "briefing": true,
+      "featured": true,
+      "priority": 8
+    },
+    {
+      "title": "National Weather Service - JACKSON COUNTY FLORIDA FORECAST - by WARN",
+      "feed": "https://www.omnycontent.com/d/playlist/8fc2c4ad-bb66-4b15-bc51-a97800079141/ab1f2c3c-f153-46d2-8e43-b475012685e1/4fcc87f9-d6e6-4fd7-ae9e-b475012a0f07/podcast.rss",
+      "publisher": "Weather Alert Radio Network",
+      "language": "en-us",
+      "country": "",
+      "category": "Weather",
+      "artwork": "https://www.omnycontent.com/d/playlist/8fc2c4ad-bb66-4b15-bc51-a97800079141/ab1f2c3c-f153-46d2-8e43-b475012685e1/4fcc87f9-d6e6-4fd7-ae9e-b475012a0f07/image.jpg?t=1782497167&size=Large",
+      "briefing": true,
+      "featured": true,
+      "priority": 9
+    },
+    {
+      "title": "Entertainment & Celebrity News Today | 2 Min News | The Daily News Now!",
+      "feed": "https://feeds.fastcast.ai/entertainment-news-daily-news-now-1.xml",
+      "publisher": "The Daily News Now!",
+      "language": "en",
+      "country": "",
+      "category": "More",
+      "artwork": "https://image.fastcast.ai/new-podcasts/entertainment-news-daily-news-now.jpg",
+      "briefing": true,
+      "featured": true,
+      "priority": 0
+    },
+    {
+      "title": "Daily Tech Headlines",
+      "feed": "https://feeds.acast.com/public/shows/30ae66f3-cf9b-4b0b-8f96-9f360b545ece",
+      "publisher": "Sarah Lane, Robb Dunewood and Jenn Cutter",
+      "language": "en",
+      "country": "",
+      "category": "More",
+      "artwork": "https://assets.pippa.io/shows/619570402eacc3a36070252c/1e111bad-e968-444a-b26b-9a07855179c5.png",
+      "briefing": true,
+      "featured": true,
+      "priority": 1
+    },
+    {
+      "title": "Trucking Technology News Today | 2 Min News | The Daily News Now!",
+      "feed": "https://feeds.fastcast.ai/trucking-technology-news-today.xml",
+      "publisher": "The Daily News Now!",
+      "language": "en",
+      "country": "",
+      "category": "More",
+      "artwork": "https://image.fastcast.ai/new-podcasts/trucking-technology-news-today.jpg",
+      "briefing": true,
+      "featured": true,
+      "priority": 2
+    },
+    {
+      "title": "Les émissions culturelles d'Inter",
+      "feed": "https://radiofrance-podcast.net/podcast09/podcast_6a3c263d-92d3-48ac-8cb5-9cfd002acd74.xml",
+      "publisher": "France Inter",
+      "language": "fr",
+      "country": "FR",
+      "category": "More",
+      "artwork": "https://www.radiofrance.fr/s3/cruiser-production-eu3/2026/03/3f7908ab-3282-45ba-93fa-549900d555ae/1400x1400_sc_les-emissions-culturelles.jpg?1797095541368",
+      "briefing": true,
+      "featured": true,
+      "priority": 3
+    },
+    {
+      "title": "Travel Tech News Today | 2 Min News | The Daily News Now!",
+      "feed": "https://feeds.fastcast.ai/travel-tech-news-today.xml",
+      "publisher": "The Daily News Now!",
+      "language": "en",
+      "country": "",
+      "category": "More",
+      "artwork": "https://image.fastcast.ai/new-podcasts/travel-tech-news-today.jpg",
+      "briefing": true,
+      "featured": true,
+      "priority": 4
+    },
+    {
+      "title": "ABC Entertainment Update",
+      "feed": "https://feeds.megaphone.fm/ESP2016172459",
+      "publisher": "ABC News",
+      "language": "en",
+      "country": "US",
+      "category": "More",
+      "artwork": "",
+      "briefing": true,
+      "featured": true,
+      "priority": 5
+    },
+    {
+      "title": "WSJ Tech News Briefing",
+      "feed": "https://video-api.shdsvc.dowjones.io/api/podcasts/feed/the%20wall%20street%20journal%20tech%20talk",
+      "publisher": "The Wall Street Journal",
+      "language": "en",
+      "country": "US",
+      "category": "More",
+      "artwork": "",
+      "briefing": true,
+      "featured": true,
+      "priority": 6
+    },
+    {
+      "title": "UK Tech Headlines",
+      "feed": "https://uktechheadlines.co.uk/feed.xml",
+      "publisher": "Podmorphic",
+      "language": "en",
+      "country": "",
+      "category": "More",
+      "artwork": "https://uktechheadlines.co.uk/media/0eab88f1-07f1-4c89-9646-e25bb33f1d17.png",
+      "briefing": true,
+      "featured": true,
+      "priority": 7
+    },
+    {
+      "title": "Khoresht-e Tech - خورشت تکنولوژی",
+      "feed": "https://sbs-ondemand.streamguys1.com/khoresht-e-tech/",
+      "publisher": "SBS",
+      "language": "fa",
+      "country": "AU",
+      "category": "More",
+      "artwork": "https://sbs-rss.streamguys1.com/sbs/20230808122244-SBS-Podcasts_Khoresht-etechupdate2023_3000x3000px-mediumboldv1.jpg",
+      "briefing": true,
+      "featured": true,
+      "priority": 8
+    },
+    {
+      "title": "Gotta Be Kidding Me: Real science. Fake-sounding headlines.",
+      "feed": "https://media.rss.com/gotta-be-kidding-me/feed.xml",
+      "publisher": "You Gotta Be Freakin' Kidding Me",
+      "language": "en",
+      "country": "",
+      "category": "More",
+      "artwork": "https://media.rss.com/gotta-be-kidding-me/podcast_cover_20260626_010600_b655dbd85ae9745bad95bec7101d1a7d.png",
+      "briefing": true,
+      "featured": true,
+      "priority": 9
+    }
+  ]
+}

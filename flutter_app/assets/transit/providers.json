@@ -1,0 +1,23 @@
+[
+  {
+    "id": "halifax",
+    "bounds": [44.48, -64.02, 44.99, -63.16],
+    "name": "Halifax Transit",
+    "type": "gtfs-rt",
+    "licence": "Open Government Licence – Halifax",
+    "catalogue": "https://mobilitydatabase.org/feeds/gtfs/mdb-734",
+    "tripUpdates": "https://gtfs.halifax.ca/realtime/TripUpdate/TripUpdates.pb",
+    "alerts": "https://gtfs.halifax.ca/realtime/Alert/Alerts.pb",
+    "website": "https://www.halifax.ca/transportation/halifax-transit/service-disruptions",
+    "stops": "halifax.json"
+  },
+  {
+    "id": "toronto-roads",
+    "bounds": [43.56, -79.64, 43.86, -79.11],
+    "name": "City of Toronto",
+    "type": "arcgis-road-closures",
+    "licence": "Open Government Licence – Toronto",
+    "website": "https://open.toronto.ca/dataset/road-restrictions/",
+    "endpoint": "https://gis.toronto.ca/arcgis/rest/services/cot_geospatial2/MapServer/5/query"
+  }
+]

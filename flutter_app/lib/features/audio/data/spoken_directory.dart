@@ -15,6 +15,7 @@ import '../domain/spoken_search.dart';
 import '../domain/spoken_show.dart';
 import 'audio_catalogue_db.dart';
 import 'published_audio.dart';
+import 'remote_audio_catalogue.dart';
 
 class SpokenFeed {
   const SpokenFeed(this.show, this.episodes);
@@ -42,6 +43,7 @@ class SpokenDirectory {
   });
 
   final BoundedHttp http;
+  late final RemoteAudioCatalogue _remote = RemoteAudioCatalogue(http);
   final DocumentStore store;
   final AssetBundle assets;
   final PublishedAudio published;
@@ -64,31 +66,15 @@ class SpokenDirectory {
   Future<List<SpokenShow>> catalogue() => _catalogue ??= _readCatalogue();
 
   Future<List<SpokenShow>> _readCatalogue() async {
-    final Object? bundled = jsonDecode(
-      await assets.loadString('assets/audio/catalogue-v1.json'),
+    final root = asMap(
+      jsonDecode(await assets.loadString('assets/audio/default-stations.json')),
     );
-    final Object? popular = jsonDecode(
-      await assets.loadString('assets/audio/popular-podcasts.json'),
-    );
-    final Map<String, Object?> featured = asMap(asMap(popular)['featured']);
-    final Object? records = asMap(bundled)['sources'];
-    final Map<String, SpokenShow> shows = <String, SpokenShow>{};
-
-    if (records is List<Object?>) {
-      for (final Map<String, Object?> entry
-          in records.whereType<Map<String, Object?>>()) {
-        final Object? alias = featured[entry['title']];
-        final List<Object?> values = alias is List<Object?>
-            ? alias
-            : <Object?>[];
-        final bool isBrief = entry['briefing'] == true;
-        final String rawCat = entry['category'] as String? ?? '';
-        final SpokenShow? show = SpokenShow.fromJson(<String, Object?>{
-          ...entry,
-          if (isBrief) 'category': normalizeNewsBriefCategory(rawCat),
-          if (values.length > 1) 'priority': values[1],
-          if (values.isNotEmpty) 'featured': true,
-        }, keywords: values.firstOrNull as String? ?? '');
+    final shows = <String, SpokenShow>{};
+    for (final key in ['podcasts', 'newsBriefs']) {
+      final records = root[key];
+      if (records is! List<Object?>) continue;
+      for (final row in records.whereType<Map<String, Object?>>()) {
+        final show = SpokenShow.fromJson(row);
         if (show != null) shows.putIfAbsent(show.id, () => show);
       }
     }
@@ -222,10 +208,28 @@ class SpokenDirectory {
     if (page == 0 && curatedFirst.isNotEmpty) {
       onBundled?.call(curatedFirst.take(_pageSize).toList());
     }
-    final AudioCatalogueDb? database =
-        catalogueDb ?? await openCatalogue?.call();
+    final discovery =
+        text.trim().isNotEmpty ||
+        effectiveCountry.isNotEmpty ||
+        effectiveLanguage.isNotEmpty;
+    final remote = discovery && shouldFetchRemote?.call() != false
+        ? await _remote.search(
+            kind: briefings ? 'brief' : 'podcast',
+            query: searchText,
+            language: normalizeLanguageCode(effectiveLanguage),
+            country: effectiveCountry,
+            category: category,
+            page: page,
+          )
+        : null;
+    final AudioCatalogueDb? database = discovery && remote == null
+        ? catalogueDb ?? await openCatalogue?.call()
+        : null;
     final List<SpokenShow> dbRows = database == null
-        ? const <SpokenShow>[]
+        ? (remote?.items ?? const <Map<String, Object?>>[])
+              .map(SpokenShow.fromJson)
+              .whereType<SpokenShow>()
+              .toList()
         : await queryDb(database, page);
     final List<SpokenShow> localInitial = _dedupeShows(<SpokenShow>[
       ...curatedFirst,
@@ -238,7 +242,10 @@ class SpokenDirectory {
     }
 
     if (page > 0 || shouldFetchRemote?.call() == false) {
-      return SpokenPage(localInitial, hasMore: dbRows.length == _pageSize);
+      return SpokenPage(
+        localInitial,
+        hasMore: remote?.hasMore ?? dbRows.length == _pageSize,
+      );
     }
     final Future<Map<String, Object?>> settings = published.providers();
     final List<SpokenShow> configured = page == 0
@@ -259,14 +266,14 @@ class SpokenDirectory {
       ...curatedMerged,
       ...dbRows.where((SpokenShow show) => !published.isBlocked(show, blocked)),
     ]);
-    final bool dbHasMore = dbRows.length >= _pageSize;
+    final bool dbHasMore = remote?.hasMore ?? dbRows.length >= _pageSize;
 
     final bool needAppleFallback =
         !briefings &&
         page == 0 &&
         text.trim().length >= 2 &&
         providers['apple'] != false &&
-        local.length < _pageSize;
+        (remote == null || dbRows.length < _pageSize);
     if (!needAppleFallback || shouldFetchRemote?.call() == false) {
       return SpokenPage(local, hasMore: dbHasMore);
     }

@@ -13,6 +13,7 @@ import '../domain/audio_normalization.dart';
 import '../domain/radio_station.dart';
 import 'audio_catalogue_db.dart';
 import 'published_audio.dart';
+import 'remote_audio_catalogue.dart';
 
 class StationPage {
   const StationPage(this.stations, {this.hasMore = false});
@@ -33,6 +34,7 @@ class RadioDirectory {
   });
 
   final BoundedHttp http;
+  late final RemoteAudioCatalogue _remote = RemoteAudioCatalogue(http);
   final DocumentStore store;
   final AssetBundle assets;
   final PublishedAudio published;
@@ -47,35 +49,9 @@ class RadioDirectory {
 
   Future<List<RadioStation>> _loadBundled() => _bundled ??= () async {
     final Object? bundled = jsonDecode(
-      await assets.loadString('assets/audio/curated-radio.json'),
+      await assets.loadString('assets/audio/default-stations.json'),
     );
-    final List<RadioStation> list = <RadioStation>[];
-    list.addAll(_rows(bundled).map(RadioStation.fromJson));
-    final Uri rpArt = Uri.https('radioparadise.com', '/apple-touch-icon.png');
-    for (final String mix in <String>[
-      'aac-128',
-      'rock-128',
-      'mellow-128',
-      'global-128',
-      'serenity',
-    ]) {
-      list.add(
-        RadioStation(
-          AudioItem(
-            id: 'rp_$mix',
-            title: 'Radio Paradise · $mix',
-            publisher: 'Radio Paradise',
-            streams: <Uri>[Uri.https('stream.radioparadise.com', '/$mix.m3u')],
-            live: true,
-            artwork: rpArt,
-          ),
-          country: 'US',
-          genre: 'Music',
-          language: 'English',
-        ),
-      );
-    }
-    return list;
+    return _rows(asMap(bundled)['radio']).map(RadioStation.fromJson).toList();
   }();
 
   Future<List<RadioStation>> bundled(RadioFilter filter) async {
@@ -140,8 +116,29 @@ class RadioDirectory {
     if (page == 0 && first.isNotEmpty) {
       onBundled?.call(first.take(_pageSize).toList());
     }
-    final AudioCatalogueDb? database =
-        catalogueDb ?? await openCatalogue?.call();
+    final bool discovery =
+        filter.query.isNotEmpty ||
+        filter.category.isNotEmpty ||
+        filter.country.isNotEmpty ||
+        filter.language.isNotEmpty ||
+        filter.languageCode.isNotEmpty;
+    final remote = discovery && shouldFetchRemote?.call() != false
+        ? await _remote.search(
+            kind: 'radio',
+            query: filter.query,
+            language: normalizeLanguageCode(
+              filter.languageCode.isNotEmpty
+                  ? filter.languageCode
+                  : filter.language,
+            ),
+            country: filter.country,
+            category: filter.category,
+            page: page,
+          )
+        : null;
+    final AudioCatalogueDb? database = discovery && remote == null
+        ? catalogueDb ?? await openCatalogue?.call()
+        : null;
     final List<RadioStation> dbRows = database != null
         ? await database.searchRadio(
             filters:
@@ -159,13 +156,19 @@ class RadioDirectory {
             limit: _pageSize,
             offset: page * _pageSize,
           )
-        : const <RadioStation>[];
+        : [
+            for (final row in remote?.items ?? const <Map<String, Object?>>[])
+              RadioStation.fromJson(row),
+          ];
+    if (!discovery && page > 0) {
+      return StationPage([], hasMore: false);
+    }
     List<RadioStation> localPage = deduplicateStations(<RadioStation>[
       ...first,
       ...dbRows,
     ]);
-    final bool dbHasMore = dbRows.length >= _pageSize;
-    if (page == 0) onBundled?.call(localPage);
+    final bool dbHasMore = remote?.hasMore ?? dbRows.length >= _pageSize;
+    if (page == 0) onBundled?.call(localPage.take(_pageSize).toList());
 
     if (page == 0 && shouldFetchRemote?.call() == true) {
       final configured = await published.stations();
@@ -178,7 +181,7 @@ class RadioDirectory {
       }
     }
     final bool needOnlineFallback =
-        database == null || localPage.length < _pageSize;
+        discovery && (remote == null || dbRows.length < _pageSize);
     if (!needOnlineFallback || shouldFetchRemote?.call() == false) {
       return StationPage(localPage, hasMore: dbHasMore);
     }

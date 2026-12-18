@@ -35,7 +35,7 @@ class BoundedHttp {
     int limit = 2 * 1024 * 1024,
     Map<String, String> headers = const <String, String>{},
     bool prefixOnly = false,
-    Map<String, Object?>? jsonQuery,
+    Object? jsonQuery,
     Duration? deadline,
   }) async {
     if (url.host.isEmpty ||

@@ -81,6 +81,21 @@ class DailyRepository {
   Future<Object?> _asset(String file) async =>
       jsonDecode(await assets.loadString('assets/daily/$file'));
 
+  Future<List<LocationReading>> canadianCities() async =>
+      ((await _asset('weather-geomet-sites.json')) as List<Object?>)
+          .whereType<List<Object?>>()
+          .where((row) => row.length >= 5)
+          .map(
+            (row) => LocationReading(
+              latitude: (row[2]! as num).toDouble(),
+              longitude: (row[3]! as num).toDouble(),
+              country: 'CA',
+              region: row[1]! as String,
+              city: row[0]! as String,
+            ),
+          )
+          .toList(growable: false);
+
   Future<DailyForecast?> weather(LocationReading point) async {
     switch ((point.country ?? '').toUpperCase()) {
       case 'CA':

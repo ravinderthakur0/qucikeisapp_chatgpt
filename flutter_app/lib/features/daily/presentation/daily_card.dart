@@ -5,7 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/models/news_article.dart';
 import '../../../core/platform/platform_services.dart';
 import 'dashboard.dart' as design;
-import 'market.dart';
+import 'economy.dart';
+import 'travel.dart';
+import '../data/travel_repository.dart';
+import '../data/economy_repository.dart';
 import '../../audio/data/quickies_audio_handler.dart';
 import '../../audio/data/spoken_directory.dart';
 import '../../news/domain/story_cluster.dart';
@@ -41,6 +44,14 @@ class DailyCard extends StatefulWidget {
 
 class _DailyCardState extends State<DailyCard> {
   Timer? _clock;
+  late final TravelRepository _travel = TravelRepository(
+    widget.repository.http,
+    widget.repository.assets,
+  );
+  late final EconomyRepository _economy = EconomyRepository(
+    widget.repository.http,
+    widget.repository.store,
+  );
   bool _visible = false;
   @override
   void didChangeDependencies() {
@@ -51,6 +62,7 @@ class _DailyCardState extends State<DailyCard> {
     _clock?.cancel();
     if (visible) {
       _updateTime();
+      WidgetsBinding.instance.addPostFrameCallback((_) => _restoreWeather());
       _clock = Timer.periodic(
         const Duration(minutes: 1),
         (_) => setState(_updateTime),
@@ -70,6 +82,7 @@ class _DailyCardState extends State<DailyCard> {
   String? _city;
   bool _weatherUnavailable = false;
   bool _locating = false;
+  LocationReading? _weatherLocation;
   bool _briefingLoading = false;
   Set<String> _briefingIds = <String>{};
 
@@ -77,47 +90,142 @@ class _DailyCardState extends State<DailyCard> {
   void initState() {
     super.initState();
     _content = widget.repository.read(_now);
+    widget.settings.addListener(_restoreWeather);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted &&
-          widget.settings.automaticWeather &&
-          widget.settings.dailyEnabled('Weather')) {
-        unawaited(_location(requestPermission: false));
-      }
+      if (mounted) _restoreWeather();
     });
   }
 
   @override
   void dispose() {
     _clock?.cancel();
+    widget.settings.removeListener(_restoreWeather);
     super.dispose();
   }
 
-  Future<void> _location({bool requestPermission = true}) async {
-    if (_locating) return;
-    setState(() => _locating = true);
+  void _restoreWeather() {
+    if (!mounted ||
+        !_visible ||
+        !widget.settings.automaticWeather ||
+        !widget.settings.dailyEnabled('Weather'))
+      return;
+    final position = widget.settings.savedLocation;
+    if (position == null && _weatherLocation != null) {
+      setState(() {
+        _weatherLocation = null;
+        _weather = null;
+        _locating = false;
+      });
+    }
+    if (position != null &&
+        (_weatherLocation?.latitude != position.latitude ||
+            _weatherLocation?.longitude != position.longitude ||
+            _weatherLocation?.city != position.city)) {
+      unawaited(_loadWeather(position));
+    }
+  }
+
+  Future<void> _saveWeatherLocation(
+    LocationReading position, {
+    required bool automatic,
+  }) async {
+    final regions = await NewsRegion.all(widget.repository.assets);
+    if (!mounted) return;
+    final place = NewsRegion.detected(
+      regions,
+      position.country,
+      position.region,
+    );
+    if (place == null) return;
+    await widget.settings.chooseRegion(
+      place,
+      automatic: automatic,
+      location: position,
+    );
+    await widget.settings.setAutomaticWeather(true);
+  }
+
+  Future<void> _enableLocation() async {
     try {
-      final LocationReading? position = await widget.platform
-          .foregroundLocation(requestPermission: requestPermission);
-      if (!mounted ||
-          position == null ||
-          !_visible ||
-          !widget.settings.dailyEnabled('Weather')) {
-        return;
-      }
-      _city = position.city;
-      if (requestPermission) await widget.settings.setAutomaticWeather(true);
-      final DailyForecast? forecast = await widget.repository.weather(position);
-      if (mounted) {
-        setState(() {
-          _weather = forecast;
-          _weatherUnavailable = forecast == null;
-        });
+      final position = await widget.platform.foregroundLocation();
+      if (position != null && mounted) {
+        await _saveWeatherLocation(position, automatic: true);
       }
     } on Exception {
       if (mounted) setState(() => _weatherUnavailable = true);
-    } finally {
-      if (mounted) setState(() => _locating = false);
     }
+  }
+
+  Future<void> _chooseWeatherCity() async {
+    final choices = await widget.repository.canadianCities();
+    if (!mounted) return;
+    var query = '';
+    final selected = await showDialog<LocationReading>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Choose a Canadian city'),
+          content: SizedBox(
+            width: 360,
+            height: 320,
+            child: Column(
+              children: [
+                TextField(
+                  decoration: const InputDecoration(
+                    labelText: 'City or province',
+                  ),
+                  onChanged: (value) =>
+                      setDialogState(() => query = value.trim().toLowerCase()),
+                ),
+                Expanded(
+                  child: ListView(
+                    children: [
+                      for (final place
+                          in choices
+                              .where(
+                                (item) => '${item.city} ${item.region}'
+                                    .toLowerCase()
+                                    .contains(query),
+                              )
+                              .take(30))
+                        ListTile(
+                          title: Text(place.city ?? ''),
+                          subtitle: Text(place.region ?? ''),
+                          onTap: () => Navigator.pop(context, place),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (selected != null && mounted) {
+      await _saveWeatherLocation(selected, automatic: false);
+    }
+  }
+
+  Future<void> _loadWeather(LocationReading position) async {
+    _weatherLocation = position;
+    setState(() {
+      _locating = true;
+      _city = position.city;
+      _weather = null;
+    });
+    DailyForecast? forecast;
+    try {
+      forecast = await widget.repository.weather(position);
+    } on Exception {
+      // A saved location remains selectable when its provider is unavailable.
+    }
+    if (!mounted || !identical(_weatherLocation, position)) return;
+    setState(() {
+      _locating = false;
+      _weather = forecast;
+      _weatherUnavailable = forecast == null;
+    });
   }
 
   Future<void> _briefing() async {
@@ -218,15 +326,24 @@ class _DailyCardState extends State<DailyCard> {
             return design.DailyCard(
               now: _now,
               showWeather: prefs.dailyEnabled('Weather'),
-              weatherPrompt: TextButton(
-                onPressed: _locating ? null : () => _location(),
-                child: Text(
-                  _locating
-                      ? 'Finding a nearby forecast…'
-                      : _weatherUnavailable
-                      ? 'Weather unavailable · Retry'
-                      : 'Enable Location Access',
-                ),
+              weatherPrompt: Wrap(
+                alignment: WrapAlignment.center,
+                children: [
+                  if (prefs.savedLocation case final LocationReading position
+                      when _weatherUnavailable)
+                    TextButton(
+                      onPressed: () => _loadWeather(position),
+                      child: const Text('Retry forecast'),
+                    ),
+                  TextButton(
+                    onPressed: _locating ? null : _chooseWeatherCity,
+                    child: const Text('Choose city'),
+                  ),
+                  TextButton(
+                    onPressed: _locating ? null : _enableLocation,
+                    child: const Text('Use device location'),
+                  ),
+                ],
               ),
               data: design.DailyCardData(
                 dateLabel: dates.formatFullDate(_now),
@@ -264,8 +381,17 @@ class _DailyCardState extends State<DailyCard> {
                     ? editorial.data?.motivation
                     : null,
               ),
-              markets: prefs.dailyEnabled('Market snapshot')
-                  ? MarketsCard(settings: prefs, platform: widget.platform)
+              travel: switch (prefs.savedLocation) {
+                final place? when prefs.dailyEnabled('Travel & Transit') =>
+                  TravelCard(
+                    repository: _travel,
+                    location: place,
+                    platform: widget.platform,
+                  ),
+                _ => null,
+              },
+              economy: prefs.dailyEnabled('Economy at a Glance')
+                  ? EconomyCard(repository: _economy)
                   : null,
               onContinue: widget.onContinue,
               onStoryTap: (slot) =>

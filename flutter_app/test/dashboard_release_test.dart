@@ -6,7 +6,7 @@ import 'package:quickies/core/models/news_article.dart';
 import 'package:quickies/features/news/domain/story_cluster.dart';
 import 'package:quickies/features/news/data/news_sources.dart';
 import 'package:quickies/features/daily/presentation/dashboard.dart';
-import 'package:quickies/features/daily/presentation/market.dart';
+import 'package:quickies/features/daily/data/economy_repository.dart';
 import 'package:quickies/features/research/data/research_prompt.dart';
 import 'package:quickies/features/research/presentation/research_button.dart';
 import 'package:quickies/features/settings/data/reader_settings.dart';
@@ -142,44 +142,51 @@ void main() {
       expect(find.text(provider.label), findsNothing);
     }
   });
-  testWidgets('market selection uses existing store and market links', (
-    tester,
-  ) async {
+  test(
+    'Canada economy uses dated observations and calculates the inverse rate',
+    () {
+      final rates = EconomyRepository.parseRates({
+        'observations': [
+          {
+            'd': '2026-12-16',
+            'FXUSDCAD': {'v': '1.40'},
+            'FXINRCAD': {'v': '0.02'},
+            'V39079': {'v': '2.75'},
+          },
+        ],
+      });
+      expect(rates.map((row) => row.value), [
+        '1.4000 CAD per USD',
+        '50.00 INR per CAD',
+        '2.75%',
+      ]);
+      expect(EconomyRepository.parseRates({'observations': []}), isEmpty);
+    },
+  );
+
+  test('selected city and its coordinates survive a restart', () async {
     sqfliteFfiInit();
-    final store = await tester.runAsync(
-      () => QuickiesStore.open(
-        factory: databaseFactoryFfi,
-        filename: inMemoryDatabasePath,
+    final store = await QuickiesStore.open(
+      factory: databaseFactoryFfi,
+      filename: inMemoryDatabasePath,
+    );
+    addTearDown(store.database.close);
+    final settings = ReaderSettings(store);
+    await settings.chooseRegion(
+      const NewsRegion('CA-NS', 'Nova Scotia', 'CA'),
+      location: const LocationReading(
+        country: 'CA',
+        region: 'Nova Scotia',
+        city: 'Halifax',
+        latitude: 44.65,
+        longitude: -63.58,
       ),
     );
-    final settings = ReaderSettings(store!);
-    final platform = _Platform();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SizedBox(
-            width: 330,
-            child: MarketsCard(settings: settings, platform: platform),
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('TSX'));
-    await tester.pump();
-    expect(platform.opened?.host, 'finance.yahoo.com');
-    await tester.tap(find.byIcon(Icons.add_rounded));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'apple');
-    await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('AAPL'));
-    await tester.pumpAndSettle();
-    expect(settings.marketSymbols, ['AAPL']);
-    await tester.runAsync(() async {
-      await settings.setMarketSymbols(['AAPL', 'MSFT', 'GOOG', 'NVDA']);
-      final other = ReaderSettings(store);
-      await other.load();
-      expect(other.marketSymbols, ['AAPL', 'MSFT', 'GOOG']);
-      await store.database.close();
-    });
+    final restored = ReaderSettings(store);
+    await restored.load();
+    expect(restored.regionLabel, 'Nova Scotia');
+    expect(restored.savedLocation?.city, 'Halifax');
+    expect(restored.savedLocation?.longitude, -63.58);
+    expect(restored.usesManualLocation, isTrue);
   });
 }

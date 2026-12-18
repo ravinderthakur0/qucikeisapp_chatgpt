@@ -107,8 +107,19 @@ class ProfileScreen extends StatelessWidget {
             onChanged: (bool enabled) async {
               if (!enabled) {
                 await settings.setAutomaticWeather(false);
-              } else if (await platform.foregroundLocation() != null) {
+              } else if (settings.savedLocation != null) {
                 await settings.setAutomaticWeather(true);
+              } else {
+                await showRegionPicker(
+                  context,
+                  regions,
+                  settings,
+                  news,
+                  platform,
+                );
+                if (settings.savedLocation != null) {
+                  await settings.setAutomaticWeather(true);
+                }
               }
             },
           ),
@@ -206,9 +217,7 @@ class ProfileScreen extends StatelessWidget {
             children: <Widget>[
               for (final String section in dailySections)
                 SwitchListTile(
-                  title: Text(
-                    section == 'Market snapshot' ? 'Markets' : section,
-                  ),
+                  title: Text(section),
                   contentPadding: EdgeInsets.zero,
                   value: settings.dailyEnabled(section),
                   onChanged: (bool value) => settings.setDaily(section, value),
@@ -393,7 +402,7 @@ Future<void> showRegionPicker(
       await settings.chooseRegion(
         picked,
         automatic: detected != null,
-        city: detected?.city,
+        location: detected,
       );
     }
   }

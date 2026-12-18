@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/quickies_theme.dart';
-import '../data/audio_preparation.dart';
 import '../data/quickies_audio_handler.dart';
 import '../data/radio_directory.dart';
 import '../data/spoken_directory.dart';
@@ -16,7 +15,6 @@ class QuickiesAudioScreen extends StatefulWidget {
     this.radio,
     this.spoken,
     this.filters,
-    this.preparation,
     super.key,
   });
 
@@ -24,7 +22,6 @@ class QuickiesAudioScreen extends StatefulWidget {
   final SpokenDirectory? spoken;
   final QuickiesAudioHandler player;
   final AudioFilterOptions? filters;
-  final AudioPreparationController? preparation;
 
   @override
   State<QuickiesAudioScreen> createState() => _QuickiesAudioScreenState();
@@ -62,25 +59,6 @@ class _QuickiesAudioScreenState extends State<QuickiesAudioScreen> {
           ],
         ),
       ),
-      if (widget.preparation case final AudioPreparationController prep)
-        ListenableBuilder(
-          listenable: prep,
-          builder: (BuildContext context, Widget? child) {
-            if (prep.error != null) {
-              return TextButton(
-                onPressed: prep.retry,
-                child: const Text('Retry full catalogue'),
-              );
-            }
-            return !prep.ready && prep.progress > 0
-                ? LinearProgressIndicator(
-                    value: prep.progress,
-                    minHeight: 2,
-                    semanticsLabel: 'Opening audio catalogue',
-                  )
-                : const SizedBox.shrink();
-          },
-        ),
       Expanded(
         child: IndexedStack(
           index: _tab,
@@ -123,6 +101,7 @@ class _QuickiesAudioScreenState extends State<QuickiesAudioScreen> {
           ],
         ),
       ),
+      QuickiesMiniPlayer(player: widget.player),
     ],
   );
 
