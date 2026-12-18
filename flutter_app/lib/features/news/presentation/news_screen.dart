@@ -11,6 +11,7 @@ import '../ads/demo_feed_ad.dart';
 import '../domain/article_links.dart';
 import '../domain/reader_ranking.dart';
 import '../domain/story_cluster.dart';
+import '../data/news_repository.dart';
 import 'news_controller.dart';
 import 'story_reading_card.dart';
 import 'report_article_dialog.dart';
@@ -25,6 +26,81 @@ typedef ResearchButtonBuilder = Widget Function(
   StoryCluster story,
   bool visible,
 );
+
+class _FirstNewsProgress extends StatelessWidget {
+  const _FirstNewsProgress({required this.stage});
+
+  final NewsLoadStage stage;
+
+  static const List<String> _labels = [
+    'Identifying your region',
+    'Connecting to news sources',
+    'Retrieving latest articles',
+    'Preparing your feed',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return Center(
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 300),
+        margin: const EdgeInsets.all(20),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        decoration: BoxDecoration(
+          color: const Color(0xFF151515),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFF333333)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (int index = 0; index < _labels.length; index++)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                child: Row(
+                  children: [
+                    SizedBox.square(
+                      dimension: 16,
+                      child: index < stage.index
+                          ? const Icon(
+                              Icons.check,
+                              color: Colors.white,
+                              size: 16,
+                            )
+                          : index == stage.index && !reduceMotion
+                          ? const CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Color(0xFFB80000),
+                            )
+                          : Icon(
+                              Icons.circle,
+                              size: 6,
+                              color: index == stage.index
+                                  ? const Color(0xFFB80000)
+                                  : Colors.white38,
+                            ),
+                    ),
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: Text(
+                        _labels[index],
+                        style: TextStyle(
+                          color: index <= stage.index
+                              ? Colors.white
+                              : Colors.white54,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class NewsScreen extends StatefulWidget {
   const NewsScreen({
@@ -115,7 +191,10 @@ class _NewsScreenState extends State<NewsScreen> {
                     duration: const Duration(milliseconds: 190),
                     curve: Curves.easeOut,
                   );
-                  if (name == 'Local' && widget.controller.region == null) {
+                  if (name == 'Local' &&
+                      (widget.controller.region == null ||
+                          widget.controller.region ==
+                              widget.controller.selection.country)) {
                     widget.onChooseRegion();
                   }
                 },
@@ -140,8 +219,17 @@ class _NewsScreenState extends State<NewsScreen> {
         if (widget.controller.refreshing &&
             widget.controller
                 .section(widget.categories[_activeCategory])
-                .isEmpty)
-          const LinearProgressIndicator(minHeight: 2),
+                .isNotEmpty)
+          const LinearProgressIndicator(minHeight: 2, color: Color(0xFFB80000)),
+        if (!widget.controller.refreshing &&
+            !widget.controller.identifyingRegion &&
+            widget.categories[_activeCategory] == 'My Feed' &&
+            widget.controller.section('My Feed').isEmpty &&
+            widget.dailyIntro != null)
+          TextButton(
+            onPressed: () => widget.controller.refresh(force: true),
+            child: const Text('News unavailable · Try again'),
+          ),
         Expanded(
           child: PageView.builder(
             controller: _categories,
@@ -158,6 +246,21 @@ class _NewsScreenState extends State<NewsScreen> {
     ),
   );
 
+  Set<Uri> _upcoming = {};
+
+  void _prefetch(List<StoryCluster> stories, int start) {
+    final Set<Uri> next = stories
+        .skip(start)
+        .take(2)
+        .map((story) => story.lead.imageUrl)
+        .whereType<Uri>()
+        .toSet();
+    for (final Uri url in next.difference(_upcoming)) {
+      unawaited(CachedArtwork.preload(url));
+    }
+    _upcoming = next;
+  }
+
   Widget _feed(BuildContext context, String category, int index) {
     final List<StoryCluster> stories = widget.controller.section(category);
     final bool myFeed = category == 'My Feed';
@@ -169,24 +272,40 @@ class _NewsScreenState extends State<NewsScreen> {
         !_adSlotClosed &&
         _ad.ready &&
         stories.length > DemoFeedAd.articleInterval;
+    final bool waiting =
+        widget.controller.refreshing || widget.controller.identifyingRegion;
+    if (stories.isEmpty &&
+        waiting &&
+        category == widget.categories[_activeCategory]) {
+      return _FirstNewsProgress(
+        stage:
+            widget.controller.stage ??
+            (widget.controller.identifyingRegion
+                ? NewsLoadStage.region
+                : NewsLoadStage.sources),
+      );
+    }
     if (stories.isEmpty && !intro) {
-      final String status = widget.controller.refreshing
-          ? 'Refreshing news…'
-          : 'No articles in this category yet.';
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Text(status, style: const TextStyle(color: Colors.white)),
+            const Text(
+              'No articles in this category yet.',
+              style: TextStyle(color: Colors.white),
+            ),
             TextButton(
-              onPressed: widget.controller.refreshing
-                  ? null
-                  : () => widget.controller.refresh(force: true),
+              onPressed: () => widget.controller.refresh(force: true),
               child: const Text('Refresh feed'),
             ),
           ],
         ),
       );
+    }
+    if (TickerMode.valuesOf(context).enabled &&
+        category == widget.categories[_activeCategory]) {
+      final int position = (_positions[category] ?? 0) - introCount;
+      _prefetch(stories, position < 0 ? 0 : position + 1);
     }
     final PageController page = _pages.putIfAbsent(
       category,
@@ -218,12 +337,7 @@ class _NewsScreenState extends State<NewsScreen> {
             );
             if (category == widget.categories[_activeCategory]) {
               widget.controller.viewed(category, index);
-              for (final StoryCluster upcoming
-                  in stories.skip(index + 1).take(2)) {
-                if (upcoming.lead.imageUrl case final Uri image) {
-                  unawaited(CachedArtwork.preload(image));
-                }
-              }
+              _prefetch(stories, index + 1);
             }
           }
         },

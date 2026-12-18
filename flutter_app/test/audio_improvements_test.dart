@@ -357,6 +357,12 @@ void main() {
       drawing.dispose();
       final MockClient client = MockClient((http.Request req) async {
         hits++;
+        if (req.url.path == '/show.xml') {
+          return http.Response(
+            '<rss xmlns:itunes="urn:itunes"><channel><itunes:image href="/logo.png"/><item><title>Episode</title></item></channel></rss>',
+            200,
+          );
+        }
         if (req.url.path.contains('fail')) {
           return http.Response('Not found', 404);
         }
@@ -384,6 +390,30 @@ void main() {
       expect(await cache.getOrFetchThumbnail(badUrl), isNull);
       expect(await cache.getOrFetchThumbnail(badUrl), isNull);
       expect(hits, 2);
+
+      final Uri feed = Uri.parse('https://cdn.example.com/show.xml');
+      expect(await cache.getOrFetchThumbnail(feed, fromFeed: true), isNotNull);
+      expect(hits, 3);
+      final AudioArtworkCache reopened = AudioArtworkCache.forTest(
+        client: client,
+        cacheDir: cacheDir,
+      );
+      addTearDown(reopened.dispose);
+      expect(
+        await reopened.getOrFetchThumbnail(feed, fromFeed: true),
+        isNotNull,
+      );
+      expect(await reopened.getOrFetchThumbnail(okUrl), first);
+      expect(reopened.cachedMemoryThumbnail(feed, fromFeed: true), first);
+      expect(hits, 3);
+      expect(
+        await reopened.getOrFetchThumbnail(
+          Uri.parse('https://cdn.example.com/offscreen.png'),
+          priority: () => 0,
+        ),
+        isNull,
+      );
+      expect(hits, 3);
     },
   );
 

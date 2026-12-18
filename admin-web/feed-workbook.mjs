@@ -1,12 +1,18 @@
 import { categories, publicHttps, regions, requiredText } from "./validation.mjs";
 
 import { usRegions } from "./regions-us.mjs";
+import { indiaRegions } from "./regions-in.mjs";
 
-export const feedCategories = [...categories, "US"];
-export const feedRegions = { ...regions, ...usRegions };
-export const feedAreas = [["national", "Canada · Nationwide"], ["US", "United States · Nationwide"],
-  ...Object.entries(regions), ...Object.entries(usRegions)];
-export const countryForRegion = region => region === "US" || region.startsWith("US-") ? "United States" : "Canada";
+export const feedCategories = [...categories, "National", "US"];
+export const feedRegions = { ...regions, ...indiaRegions, ...usRegions };
+export const feedAreas = [["national", "Canada · Nationwide"], ...Object.entries(regions),
+  ["IN", "India · Nationwide"], ...Object.entries(indiaRegions),
+  ["US", "United States · Nationwide"], ...Object.entries(usRegions)];
+export const countryForRegion = region => {
+  if (region === "US" || region.startsWith("US-")) return "United States";
+  if (region === "IN" || region.startsWith("IN-")) return "India";
+  return "Canada";
+};
 const headers = ["Feed ID", "Country", "Province, territory or state", "City", "Category", "Publisher", "RSS URL", "Enabled"];
 const legacyHeaders = headers.filter(heading => heading !== "Country").map(heading =>
   heading === "Province, territory or state" ? "Province or territory" : heading);
@@ -49,14 +55,14 @@ const normalized = value => asText(value).toLocaleLowerCase("en-CA");
 
 function regionCode(country, raw) {
   const countryName = normalized(country);
-  const us = ["united states", "us", "usa", "u.s."].includes(countryName);
-  if (!us && !["canada", "ca"].includes(countryName)) return null;
+  const selected = ["united states", "us", "usa", "u.s."].includes(countryName) ? "US"
+    : ["india", "in"].includes(countryName) ? "IN"
+    : ["canada", "ca"].includes(countryName) ? "national" : null;
+  if (!selected) return null;
   const value = normalized(raw);
-  if (["", "national", "nationwide"].includes(value)) return us ? "US" : "national";
-  return regionNames.find(([code, label]) => {
-    return code.startsWith("US-") === us &&
-      [normalized(code), normalized(code.replace(/^US-/, "")), normalized(label)].includes(value);
-  })?.[0];
+  if (["", "national", "nationwide"].includes(value)) return selected;
+  return regionNames.find(([code, label]) => countryForRegion(code) === countryForRegion(selected) &&
+    [normalized(code), normalized(code.replace(/^(US|IN)-/, "")), normalized(label)].includes(value))?.[0];
 }
 
 function enabledValue(raw) {
@@ -103,7 +109,7 @@ export function parseFeedWorkbook(xlsx, bytes) {
       const city = asText(cityValue);
       const category = feedCategories.find(candidate => normalized(candidate) === normalized(categoryValue));
       if (id && !/^[a-zA-Z0-9_-]{1,80}$/.test(id)) throw new Error("Invalid feed ID.");
-      if (!region) throw new Error("Choose Canada or the United States and a region in that country.");
+      if (!region) throw new Error("Choose Canada, India or the United States and a region in that country.");
       if (city.length > 100 || (!feedRegions[region] && city)) throw new Error("Cities are optional and apply only to province, territory or state feeds.");
       if (!category) throw new Error("Choose an existing news category.");
       const url = publicHttps(urlValue);
@@ -133,7 +139,9 @@ export function mergeWorkbookFeeds(groups, imported) {
     }
     const sameSource = existing?.url === row.url;
     const verified = sameSource && (existing.enabled !== false || Boolean(existing.validation));
-    const enabled = row.enabled && Boolean(verified);
+    const usage = sameSource ? existing.usagePermission ?? "" : "unverified";
+    const permitted = usage === "approved" || usage === "" && Boolean(existing?.enabled);
+    const enabled = row.enabled && Boolean(verified) && permitted;
     if (row.enabled && !enabled) pending.push(row.row);
     const feed = {
       id: existing?.id ?? row.id, publisher: row.publisher, category: row.category, city: row.city,
@@ -141,6 +149,9 @@ export function mergeWorkbookFeeds(groups, imported) {
       region: feedRegions[row.region] ?? countryForRegion(row.region),
       country: countryForRegion(row.region),
       validation: sameSource ? existing.validation ?? "" : "",
+      language: sameSource ? existing.language ?? "" : "",
+      usagePermission: usage,
+      healthStatus: sameSource ? existing.healthStatus ?? "" : "unverified",
     };
     const index = list.findIndex(entry => entry.id === feed.id);
     if (index < 0) list.push(feed);

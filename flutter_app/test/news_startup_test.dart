@@ -65,6 +65,58 @@ void main() {
   });
 
   test(
+    'merges admin overrides with native sources and respects disabled rows',
+    () async {
+      final QuickiesStore store = await QuickiesStore.open(
+        factory: databaseFactoryFfi,
+        filename: inMemoryDatabasePath,
+      );
+      addTearDown(store.database.close);
+      Map<String, Object?> row(String id, String url, {bool enabled = true}) =>
+          {
+            'mapValue': {
+              'fields': {
+                'id': {'stringValue': id},
+                'url': {'stringValue': url},
+                'publisher': {'stringValue': 'From the admin'},
+                'enabled': {'booleanValue': enabled},
+              },
+            },
+          };
+      final client = MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'fields': {
+              'sources': {
+                'arrayValue': {
+                  'values': [
+                    row(
+                      'old-fast',
+                      'https://reader.example.com/fast/',
+                      enabled: false,
+                    ),
+                    row('slow', 'https://reader.example.com/replacement'),
+                  ],
+                },
+              },
+            },
+          }),
+          200,
+        ),
+      );
+      addTearDown(client.close);
+      final sources = NewsSources(BoundedHttp(client), _Feeds(), store);
+      final published = await sources.forScope('CA', force: false);
+      expect(published.map((source) => source.url.path), [
+        '/replacement',
+        '/off',
+      ]);
+      expect(published.first.publisher, 'From the admin');
+      expect(published.last.category, 'Sports');
+    },
+  );
+
+  test(
     'publishes before slow RSS completes and requests only selected sources',
     () async {
       final QuickiesStore store = await QuickiesStore.open(
@@ -90,6 +142,11 @@ void main() {
           <item><title>Headline $index</title>
             <link>https://reader.example.com/$index</link>
             <pubDate>${now.subtract(Duration(minutes: index)).toIso8601String()}</pubDate>
+            ${index == 20
+              ? '<category>Politics</category>'
+              : index == 21
+              ? '<category>Sports</category>'
+              : ''}
             <media:thumbnail url="https://reader.example.com/broken.png"/>
             <enclosure url="https://reader.example.com/cover.png" type="image/png"/>
           </item>
@@ -126,8 +183,10 @@ void main() {
       );
       final Completer<void> first = Completer<void>();
       final List<NewsArticle> received = [];
+      final Set<NewsLoadStage> stages = {};
       final Future<RefreshReport> refresh = repository.refresh(
         selection,
+        onStage: stages.add,
         onArticles: (articles) {
           received.addAll(articles);
           if (!first.isCompleted) first.complete();
@@ -135,6 +194,11 @@ void main() {
       );
       await first.future.timeout(const Duration(seconds: 5));
       expect(slow.isCompleted, isFalse);
+      expect(stages.toList(), [
+        NewsLoadStage.sources,
+        NewsLoadStage.articles,
+        NewsLoadStage.preparing,
+      ]);
       expect(received.first.imageUrl?.path, '/cover.png');
       slow.complete(http.Response('<rss><channel/></rss>', 200));
       expect((await refresh).affected, 10);
@@ -148,6 +212,18 @@ void main() {
         ),
         isFalse,
       );
+      const NewsSelection topical = NewsSelection(
+        categories: <String>[
+          'My Feed',
+          'Local',
+          'National',
+          'Politics',
+          'Sports',
+        ],
+      );
+      expect((await repository.refresh(topical, tab: 'Politics')).affected, 1);
+      expect((await repository.refresh(topical, tab: 'Sports')).affected, 1);
+      expect(hits.where((Uri url) => url.path == '/fast'), hasLength(1));
     },
   );
 }

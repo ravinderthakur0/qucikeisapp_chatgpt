@@ -23,6 +23,7 @@ class NewsController extends ChangeNotifier {
   final Map<String, List<String>> _readingOrder = {};
   final Map<String, NewsArticle> _articles = {};
   final Set<String> _checkedEditorial = {};
+  final Map<String, DateTime> _lastRefresh = {};
   NewsSelection selection = const NewsSelection();
   String remoteResearch = '';
   List<ReaderAnnouncement> announcements = [];
@@ -35,11 +36,25 @@ class NewsController extends ChangeNotifier {
   String _active = 'My Feed';
   int _generation = 0;
   bool _pending = false;
+  bool _readerVisible = true;
   bool refreshing = false;
+  bool identifyingRegion = false;
+  NewsLoadStage? stage;
+
+  void setIdentifyingRegion(bool value) {
+    identifyingRegion = value;
+    _notify();
+  }
+
   RefreshReport? report;
   bool _disposed = false;
   Timer? _retry;
-  bool _retried = false;
+  int _retryCount = 0;
+  static const List<Duration> _retryDelays = <Duration>[
+    Duration(seconds: 4),
+    Duration(seconds: 12),
+    Duration(seconds: 25),
+  ];
 
   List<StoryCluster> section(String category) =>
       _sections.putIfAbsent(category, () => _computeSection(category));
@@ -107,7 +122,8 @@ class NewsController extends ChangeNotifier {
     regionLabel = label;
     additionalRegions = following;
     if (!changed) return;
-    if (changed) _checkedEditorial.clear();
+    _checkedEditorial.clear();
+    _lastRefresh.clear();
     _limits.clear();
     _readingOrder.clear();
     _sections.clear();
@@ -119,12 +135,32 @@ class NewsController extends ChangeNotifier {
     if (_active == category || !selection.categories.contains(category)) return;
     _active = category;
     _invalidate();
-    if (section(category).length < 10) unawaited(refresh());
+    if (!identifyingRegion) refreshIfStale();
+  }
+
+  void setReaderVisible(bool visible) {
+    if (_readerVisible == visible) return;
+    _readerVisible = visible;
+    if (visible) {
+      refreshIfStale();
+    } else {
+      _pending = false;
+      _invalidate();
+    }
+  }
+
+  void refreshIfStale() {
+    if (!_readerVisible || identifyingRegion || _disposed) return;
+    final DateTime? last = _lastRefresh[_active];
+    if (last == null ||
+        DateTime.now().difference(last) >= const Duration(minutes: 15)) {
+      unawaited(refresh());
+    }
   }
 
   void _invalidate() {
     _generation++;
-    _retried = false;
+    _retryCount = 0;
     _retry?.cancel();
     _notify();
   }
@@ -141,23 +177,25 @@ class NewsController extends ChangeNotifier {
       _sections.remove(category);
       _notify();
     }
-    if (section(category).length < (_limits[category] ?? 10) && !_retried) {
+    if (section(category).length < (_limits[category] ?? 10) && !refreshing) {
       unawaited(refresh());
     }
   }
 
   Future<void> refresh({bool force = false}) async {
-    if (_disposed) return;
+    if (_disposed || !_readerVisible && !force) return;
     if (refreshing) {
       if (_runningGeneration != _generation) _pending = true;
       return;
     }
+    if (force) _retryCount = 0;
     final int generation = _generation;
     _runningGeneration = generation;
     final String tab = _active;
     final NewsSelection plan = selection;
     bool current() => !_disposed && generation == _generation;
     refreshing = true;
+    stage = NewsLoadStage.sources;
     _retry?.cancel();
     _notify();
     unawaited(_editorial(plan, tab, current));
@@ -171,7 +209,21 @@ class NewsController extends ChangeNotifier {
         existing: _articles.values,
         onArticles: _merge,
         isCurrent: current,
+        onStage: (NewsLoadStage value) {
+          if (current() && value.index > (stage?.index ?? -1)) {
+            stage = value;
+            if (section(tab).isEmpty) _notify();
+          }
+        },
       );
+      if (current() && report?.busy == true) {
+        final List<NewsArticle> cached = await repository.cached();
+        if (current()) _merge(cached);
+      } else if (current() &&
+          (report?.failures ?? 0) == 0 &&
+          section(tab).isNotEmpty) {
+        _lastRefresh[tab] = DateTime.now();
+      }
     } on Exception {
       if (current()) {
         state = LoadFailed<List<NewsArticle>>(
@@ -181,13 +233,17 @@ class NewsController extends ChangeNotifier {
       }
     } finally {
       refreshing = false;
+      stage = null;
       _notify();
       if (_pending && !_disposed) {
         _pending = false;
         unawaited(refresh());
-      } else if (current() && !_retried && section(tab).isEmpty) {
-        _retried = true;
-        _retry = Timer(const Duration(seconds: 4), () => unawaited(refresh()));
+      } else if (current() &&
+          _retryCount < _retryDelays.length &&
+          (section(tab).isEmpty ||
+              report?.busy == true ||
+              ((report?.failures ?? 0) > 0 && (report?.affected ?? 0) == 0))) {
+        _retry = Timer(_retryDelays[_retryCount++], () => unawaited(refresh()));
       }
     }
   }
@@ -246,6 +302,11 @@ class NewsController extends ChangeNotifier {
   }
 
   String categoryLabel(String name) => switch (name) {
+    'National' => switch (selection.country) {
+      'IN' => 'India',
+      'US' => 'USA',
+      _ => 'Canada',
+    },
     _ when name.startsWith('Local:') =>
       additionalRegions[name.substring(6)] ?? name.substring(6),
     _ => name,

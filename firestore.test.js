@@ -284,13 +284,16 @@ test("Portal: Google UID and verified email are all required; draft and config w
   await assertSucceeds(ref(admin).set(item));
   await assertSucceeds(local(admin).set({ sources: [], revision: 1 }));
   await assertSucceeds(local(guest).get());
-  for (const id of ["local-US", "local-US-CA", "local-US-WY"]) {
+  for (const id of ["local-US", "local-US-CA", "local-US-WY", "local-US-DC", "local-IN", "local-IN-PB", "local-IN-DH"]) {
     await assertSucceeds(admin.doc("public_config/" + id).set({ sources: [], revision: 1 }));
     await assertSucceeds(guest.doc("public_config/" + id).get());
     await assertFails(guest.doc("public_config/" + id).set({ sources: [], revision: 2 }));
   }
   await assertFails(admin.doc("public_config/local-US-ZZ").set({ sources: [], revision: 1 }));
   await assertFails(guest.doc("public_config/local-US-ZZ").get());
+  await assertFails(admin.doc("public_config/local-IN-ZZ").set({ sources: [], revision: 1 }));
+  await assertFails(guest.doc("public_config/local-IN-ZZ").get());
+  await assertFails(admin.doc("public_config/local-IN-PB").set({ sources: [] }));
   await assertFails(ref(guest).get());
   await assertFails(guest.collection("reader_content/NS/items").limit(100).get());
   for (const client of denied) {

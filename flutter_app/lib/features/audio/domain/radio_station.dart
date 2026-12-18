@@ -11,6 +11,7 @@ class RadioStation {
     this.genre = '',
     this.language = '',
     this.site,
+    this.alternateArtwork = const <Uri>[],
   });
 
   factory RadioStation.fromJson(Map<String, Object?> json) => RadioStation(
@@ -21,6 +22,12 @@ class RadioStation {
     genre: json['genre'] as String? ?? '',
     language: json['language'] as String? ?? '',
     site: parseWebUri(json['site']),
+    alternateArtwork:
+        (json['alternateArtwork'] as List<Object?>? ?? const <Object?>[])
+            .map(parseWebUri)
+            .whereType<Uri>()
+            .take(3)
+            .toList(),
   );
 
   final AudioItem item;
@@ -30,6 +37,7 @@ class RadioStation {
   final String genre;
   final String language;
   final Uri? site;
+  final List<Uri> alternateArtwork;
 
   String get subtitle => <String>[
     <String>[
@@ -48,6 +56,10 @@ class RadioStation {
     'genre': genre,
     'language': language,
     'site': site?.toString(),
+    if (alternateArtwork.isNotEmpty)
+      'alternateArtwork': alternateArtwork
+          .map((Uri url) => url.toString())
+          .toList(),
   };
 
   RadioStation mergingStreams(RadioStation other) => RadioStation(
@@ -65,6 +77,11 @@ class RadioStation {
     genre: genre.isEmpty ? other.genre : genre,
     language: language.isEmpty ? other.language : language,
     site: site ?? other.site,
+    alternateArtwork: (<Uri>{
+      ?other.item.artwork,
+      ...alternateArtwork,
+      ...other.alternateArtwork,
+    }..remove(item.artwork ?? other.item.artwork)).take(3).toList(),
   );
 }
 

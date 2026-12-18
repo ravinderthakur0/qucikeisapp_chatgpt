@@ -194,7 +194,8 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
           previous.country != next.country ||
           previous.region != next.region ||
           previous.city != next.city ||
-          !listEquals(previous.categories, next.categories);
+          !listEquals(previous.categories, next.categories) ||
+          !setEquals(previous.following.toSet(), next.following.toSet());
       previous = next;
       if (changed) unawaited(news.refresh());
     });
@@ -232,13 +233,17 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     _loaded = session;
     news.addListener(_maybeShowAnnouncement);
     _showPendingArticle();
-    if (settings.attemptedLocation || settings.usesManualLocation) {
-      unawaited(news.refresh());
-    }
+    final bool needsInitialLocation =
+        !settings.attemptedLocation && !settings.usesManualLocation;
+    if (needsInitialLocation) news.setIdentifyingRegion(true);
+    // Start the default or saved feed even while Android asks about location.
+    // A newly detected country invalidates this request through settings.
+    unawaited(news.refresh());
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await _detectLocation();
-      if (mounted && !settings.usesManualLocation && news.report == null) {
-        unawaited(news.refresh());
+      try {
+        await _detectLocation();
+      } finally {
+        if (mounted && needsInitialLocation) news.setIdentifyingRegion(false);
       }
     });
     return session;
@@ -328,10 +333,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _maybeShowAnnouncement();
-      final QuickiesSession? session = _loaded;
-      if (session != null && session.news.section('My Feed').isEmpty) {
-        unawaited(session.news.refresh());
-      }
+      _loaded?.news.refreshIfStale();
     }
   }
 
@@ -438,6 +440,7 @@ class _Reader extends StatelessWidget {
       builder: (BuildContext context, Widget? _) => QuickiesApp(
         navigatorKey: navigator,
         onTabChanged: (QuickiesTab tab) {
+          session.news.setReaderVisible(tab == QuickiesTab.news);
           if (tab == QuickiesTab.audio && !session.audioPrep.ready) {
             unawaited(session.audioPrep.open());
           }

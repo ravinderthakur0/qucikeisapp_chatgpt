@@ -55,6 +55,7 @@ class _RadioScreenState extends State<RadioScreen> {
   int _visibleCount = 10;
   final ScrollController _scroll = ScrollController();
   bool _inFlight = false;
+  bool _visible = true;
   int? _queued;
   String _query = '';
   String _category = '';
@@ -66,10 +67,13 @@ class _RadioScreenState extends State<RadioScreen> {
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(() {
-      if (_scroll.position.extentAfter < 190) _showMore();
-    });
     unawaited(_initLoad());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visible = TickerMode.valuesOf(context).enabled;
   }
 
   @override
@@ -133,6 +137,8 @@ class _RadioScreenState extends State<RadioScreen> {
       final StationPage result = await widget.directory.search(
         _filter,
         page,
+        shouldFetchRemote: () =>
+            mounted && _visible && generation == _generation,
         onBundled: (List<RadioStation> items) {
           if (mounted && generation == _generation && !append) {
             setState(() => _stations = items);
@@ -218,6 +224,7 @@ class _RadioScreenState extends State<RadioScreen> {
   }
 
   void _showMore() {
+    if (!_visible) return;
     final int count = _query.isEmpty && _category.isEmpty && _language.isEmpty
         ? deduplicateStations(<RadioStation>[..._recent, ..._stations]).length
         : _stations.length;
@@ -471,7 +478,9 @@ class _RadioScreenState extends State<RadioScreen> {
                   dimension: 38,
                   child: CachedArtwork(
                     url: row.item.artwork,
+                    alternateArtwork: row.alternateArtwork,
                     sourceId: row.item.id,
+                    publisherSite: row.site,
                     logo: true,
                     fit: BoxFit.contain,
                     fallback: const Icon(

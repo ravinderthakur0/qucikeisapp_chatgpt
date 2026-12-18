@@ -48,16 +48,20 @@ class _SpokenScreenState extends State<SpokenScreen> {
   int _visibleCount = 10;
   final ScrollController _scroll = ScrollController();
   bool _inFlight = false;
+  bool _visible = true;
   int? _queued;
   bool _hasMore = false;
 
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(() {
-      if (_scroll.position.extentAfter < 190) _showMore();
-    });
     unawaited(_load(++_revision));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visible = TickerMode.valuesOf(context).enabled;
   }
 
   @override
@@ -98,6 +102,7 @@ class _SpokenScreenState extends State<SpokenScreen> {
         category: _category,
         language: _language,
         page: page,
+        shouldFetchRemote: () => mounted && _visible && revision == _revision,
         onBundled: (List<SpokenShow> local) {
           if (mounted && _revision == revision && !append) {
             setState(() {
@@ -143,6 +148,7 @@ class _SpokenScreenState extends State<SpokenScreen> {
   }
 
   void _showMore() {
+    if (!_visible) return;
     final int count = _shows.length;
     if (_loading || _inFlight || (!_hasMore && count <= _visibleCount)) return;
     setState(
@@ -491,7 +497,9 @@ class _SpokenShowRow extends StatelessWidget {
                   dimension: 38,
                   child: CachedArtwork(
                     url: display.artwork,
+                    alternateArtwork: display.alternateArtwork,
                     sourceId: display.id,
+                    feed: display.feed,
                     logo: true,
                     fallback: Icon(
                       briefings
@@ -652,7 +660,9 @@ class _EpisodeScreenState extends State<_EpisodeScreen> {
                             dimension: 58,
                             child: CachedArtwork(
                               url: feed.show.artwork,
+                              alternateArtwork: feed.show.alternateArtwork,
                               sourceId: feed.show.id,
+                              feed: feed.show.feed,
                               logo: true,
                               fallback: const Icon(
                                 Icons.podcasts_outlined,

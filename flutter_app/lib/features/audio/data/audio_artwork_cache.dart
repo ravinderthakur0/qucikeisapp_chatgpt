@@ -2,37 +2,54 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:html/parser.dart' as html;
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
+import 'package:xml/xml.dart';
 
+import '../../../core/data/bounded_http.dart';
 import '../../../core/models/news_article.dart';
 
 class AudioArtworkCache {
-  AudioArtworkCache._({http.Client? client, Directory? cacheDir})
-    : _client = client ?? http.Client(),
-      _ownsClient = client == null,
-      _cacheDirOverride = cacheDir;
+  AudioArtworkCache._({
+    http.Client? client,
+    Directory? cacheDir,
+    this.maxCacheBytes = 100 * 1024 * 1024,
+  }) : _client = client ?? http.Client(),
+       _ownsClient = client == null,
+       _cacheDirOverride = cacheDir;
 
-  static final AudioArtworkCache instance = AudioArtworkCache._();
+  static final AudioArtworkCache instance = AudioArtworkCache._(
+    maxCacheBytes:
+        const int.fromEnvironment(
+          'QUICKIES_AUDIO_ARTWORK_CACHE_MB',
+          defaultValue: 100,
+        ).clamp(8, 256) *
+        1024 *
+        1024,
+  );
 
   factory AudioArtworkCache.forTest({
     http.Client? client,
     Directory? cacheDir,
-  }) => AudioArtworkCache._(client: client, cacheDir: cacheDir);
+    int maxCacheBytes = 100 * 1024 * 1024,
+  }) => AudioArtworkCache._(
+    client: client,
+    cacheDir: cacheDir,
+    maxCacheBytes: maxCacheBytes,
+  );
 
   static const MethodChannel _channel = MethodChannel(
     'online.quickies/artwork',
   );
   static const String _manifestAsset = 'assets/audio/artwork/manifest.json';
-  static const int maxCacheFiles = 1500;
-  static const int maxCacheBytes = 8 * 1024 * 1024;
+  final int maxCacheBytes;
   static const int _maxMemoryEntries = 350;
   static const int _maxConcurrentDownloads = 4;
 
@@ -52,8 +69,9 @@ class AudioArtworkCache {
       LinkedHashMap<String, Uint8List>();
   final Map<String, Future<Uint8List?>> _inFlight =
       <String, Future<Uint8List?>>{};
+  final Map<String, List<int Function()>> _interest = {};
   final Map<String, DateTime> _recentFailures = <String, DateTime>{};
-  final List<Completer<void>> _waiters = <Completer<void>>[];
+  final List<({Completer<bool> ready, int Function() priority})> _waiters = [];
   int _activeDownloads = 0;
   int _writesSincePrune = 0;
 
@@ -174,44 +192,84 @@ class AudioArtworkCache {
     return uri ?? source;
   }
 
-  Uint8List? cachedMemoryThumbnail(Uri url) {
-    final String key = _cacheKey(url);
+  Uint8List? cachedMemoryThumbnail(
+    Uri url, {
+    bool fromFeed = false,
+    bool fromSite = false,
+  }) {
+    final String key = _cacheKey(url, fromFeed: fromFeed, fromSite: fromSite);
     final Uint8List? hit = _memory.remove(key);
     if (hit != null) _memory[key] = hit;
     return hit;
   }
 
-  Future<Uint8List?> getOrFetchThumbnail(Uri url, {bool contain = false}) {
-    final String key = _cacheKey(url);
-    final Uint8List? mem = cachedMemoryThumbnail(url);
+  Future<Uint8List?> readThumbnail(
+    Uri url, {
+    bool fromFeed = false,
+    bool fromSite = false,
+  }) async {
+    final String key = _cacheKey(url, fromFeed: fromFeed, fromSite: fromSite);
+    final Uint8List? memory = _memory.remove(key);
+    if (memory != null) {
+      _memory[key] = memory;
+      return memory;
+    }
+    try {
+      final Directory dir = await _ensureDiskDir();
+      final File file = File(p.join(dir.path, '$key.thumb'));
+      if (!await file.exists()) return null;
+      final Uint8List bytes = await file.readAsBytes();
+      if (bytes.length <= 32) return null;
+      _putMemory(key, bytes);
+      unawaited(
+        file.setLastModified(DateTime.now()).catchError((Object _) => file),
+      );
+      return bytes;
+    } on Exception {
+      return null;
+    }
+  }
+
+  Future<Uint8List?> getOrFetchThumbnail(
+    Uri url, {
+    bool contain = false,
+    bool fromFeed = false,
+    bool fromSite = false,
+    int Function()? priority,
+  }) {
+    final String key = _cacheKey(url, fromFeed: fromFeed, fromSite: fromSite);
+    final Uint8List? mem = _memory[key];
     if (mem != null) return Future<Uint8List?>.value(mem);
     final DateTime? failedAt = _recentFailures[key];
     if (failedAt != null &&
         DateTime.now().difference(failedAt) < const Duration(minutes: 10)) {
       return Future<Uint8List?>.value(null);
     }
+    final interests = _interest.putIfAbsent(key, () => []);
+    interests.add(priority ?? () => 2);
+    int currentPriority() => interests.fold(0, (best, interest) {
+      final int value = interest();
+      return value > best ? value : best;
+    });
     return _inFlight.putIfAbsent(key, () async {
       try {
         final Directory dir = await _ensureDiskDir();
         final File diskFile = File(p.join(dir.path, '$key.thumb'));
-        if (await diskFile.exists()) {
-          final Uint8List bytes = await diskFile.readAsBytes();
-          if (bytes.length > 32) {
-            _putMemory(key, bytes);
-            unawaited(
-              diskFile
-                  .setLastModified(DateTime.now())
-                  .catchError((Object _) => diskFile),
-            );
-            return bytes;
-          }
-        }
+        final Uint8List? cached = await readThumbnail(
+          url,
+          fromFeed: fromFeed,
+          fromSite: fromSite,
+        );
+        if (cached != null) return cached;
         final Uint8List? downloaded = await _downloadAndCompress(
           url,
           contain: contain,
+          fromFeed: fromFeed,
+          fromSite: fromSite,
+          priority: currentPriority,
         );
         if (downloaded == null || downloaded.length <= 32) {
-          _recordFailure(key);
+          if (currentPriority() > 0) _recordFailure(key);
           return null;
         }
         _putMemory(key, downloaded);
@@ -232,6 +290,7 @@ class AudioArtworkCache {
         return null;
       } finally {
         _inFlight.remove(key);
+        _interest.remove(key);
       }
     });
   }
@@ -239,47 +298,58 @@ class AudioArtworkCache {
   Future<Uint8List?> _downloadAndCompress(
     Uri original, {
     required bool contain,
+    required bool fromFeed,
+    required bool fromSite,
+    required int Function() priority,
   }) async {
-    await _acquireSlot();
+    if (fromFeed || fromSite) {
+      if (!await _acquireSlot(priority)) return null;
+      final List<Uri> artwork;
+      try {
+        artwork = fromFeed
+            ? await _readFeedArtwork(original)
+            : await _readSiteArtwork(original);
+      } finally {
+        _releaseSlot();
+      }
+      for (final Uri url in artwork) {
+        if (priority() <= 0) break;
+        final Uint8List? image = await getOrFetchThumbnail(
+          url,
+          contain: contain,
+          priority: priority,
+        );
+        if (image != null) return image;
+      }
+      return null;
+    }
+    if (!await _acquireSlot(priority)) return null;
     try {
-      final List<Uri> candidates = <Uri>[
+      final List<Uri> candidates = <Uri>{
         ?preferredArtworkUri(original),
-        if (preferredArtworkUri(original) != original) original,
-      ];
+        original,
+      }.toList();
       for (final Uri target in candidates) {
+        if (priority() <= 0) return null;
         try {
-          final http.Request req = http.Request('GET', target);
-          req.headers['User-Agent'] = 'Quickies/2.1 (+https://quickies.online)';
-          req.headers['Accept'] = 'image/*,*/*;q=0.8';
-          final http.StreamedResponse res = await _client
-              .send(req)
-              .timeout(const Duration(seconds: 8));
-          if (res.statusCode < 200 || res.statusCode >= 300) {
-            await res.stream.listen(null).cancel();
+          final response =
+              await BoundedHttp(
+                _client,
+                timeout: const Duration(seconds: 6),
+              ).get(
+                target,
+                limit: 2 * 1024 * 1024,
+                deadline: const Duration(seconds: 8),
+                headers: const {'Accept': 'image/*,*/*;q=0.8'},
+              );
+          final String kind = (response.headers['content-type'] ?? '')
+              .toLowerCase();
+          if (kind.contains('text/html') ||
+              kind.contains('application/json') ||
+              kind.contains('xml')) {
             continue;
           }
-          final String ct = (res.headers['content-type'] ?? '').toLowerCase();
-          if (ct.contains('text/html') ||
-              ct.contains('application/json') ||
-              ct.contains('xml')) {
-            await res.stream.listen(null).cancel();
-            continue;
-          }
-          if ((res.contentLength ?? 0) > 2 * 1024 * 1024) {
-            await res.stream.listen(null).cancel();
-            continue;
-          }
-          final BytesBuilder builder = BytesBuilder(copy: false);
-          await for (final List<int> chunk in res.stream.timeout(
-            const Duration(seconds: 8),
-          )) {
-            if (builder.length + chunk.length > 2 * 1024 * 1024) {
-              builder.clear();
-              break;
-            }
-            builder.add(chunk);
-          }
-          final Uint8List raw = builder.takeBytes();
+          final Uint8List raw = response.bytes;
           if (raw.length < 32) continue;
           final Uint8List? thumbnail = await _thumbnail64(
             raw,
@@ -293,6 +363,88 @@ class AudioArtworkCache {
       return null;
     } finally {
       _releaseSlot();
+    }
+  }
+
+  Future<List<Uri>> _readSiteArtwork(Uri site) async {
+    try {
+      final payload =
+          await BoundedHttp(_client, timeout: const Duration(seconds: 5)).get(
+            site,
+            limit: 96 * 1024,
+            prefixOnly: true,
+            deadline: const Duration(seconds: 6),
+            headers: const {'Accept': 'text/html'},
+          );
+      final document = html.parse(
+        utf8.decode(payload.bytes, allowMalformed: true),
+      );
+      final head = document.head;
+      if (head == null) return const <Uri>[];
+      final Set<Uri> candidates = {};
+      for (final String selector in [
+        'link[rel="apple-touch-icon"]',
+        'link[rel~="icon"]',
+        'meta[property="og:image"]',
+      ]) {
+        final element = head.querySelector(selector);
+        final String? url =
+            element?.attributes['href'] ?? element?.attributes['content'];
+        if (url == null || url.trim().isEmpty) continue;
+        final Uri? candidate = parseWebUri(site.resolve(url.trim()).toString());
+        if (candidate != null) candidates.add(candidate);
+      }
+      return candidates.toList();
+    } on Exception {
+      return const <Uri>[];
+    }
+  }
+
+  Future<List<Uri>> _readFeedArtwork(Uri feed) async {
+    try {
+      final payload =
+          await BoundedHttp(_client, timeout: const Duration(seconds: 6)).get(
+            feed,
+            limit: 128 * 1024,
+            prefixOnly: true,
+            deadline: const Duration(seconds: 8),
+          );
+      final String xml = utf8.decode(payload.bytes, allowMalformed: true);
+      XmlElement root;
+      try {
+        root = XmlDocument.parse(xml).rootElement;
+      } on XmlException {
+        // Large feeds can be cut off in the first episode.
+        final int first =
+            RegExp(r'<(?:[\w-]+:)?(?:item|entry)\b').firstMatch(xml)?.start ??
+            -1;
+        if (first < 0) return const <Uri>[];
+        final String header = xml.substring(0, first);
+        final bool rss = RegExp(r'<channel\b').hasMatch(header);
+        final String suffix = rss ? '</channel></rss>' : '</feed>';
+        root = XmlDocument.parse('$header$suffix').rootElement;
+      }
+      final XmlElement channel =
+          root.childElements
+              .where((element) => element.name.local == 'channel')
+              .firstOrNull ??
+          root;
+      final Set<Uri> preferred = {};
+      final Set<Uri> other = {};
+      for (final XmlElement element in channel.childElements) {
+        final String? href = element.getAttribute('href');
+        final String? value = switch (element.name.local) {
+          'image' => href ?? element.getElement('url')?.innerText,
+          'logo' || 'icon' => element.innerText,
+          _ => null,
+        };
+        if (value == null || value.trim().isEmpty) continue;
+        final Uri? uri = parseWebUri(feed.resolve(value.trim()).toString());
+        if (uri != null) (href == null ? other : preferred).add(uri);
+      }
+      return <Uri>{...preferred, ...other}.take(3).toList();
+    } on Exception {
+      return const <Uri>[];
     }
   }
 
@@ -357,7 +509,7 @@ class AudioArtworkCache {
         totalBytes += stat.size;
         files.add(entity);
       }
-      if (files.length <= maxCacheFiles && totalBytes <= maxCacheBytes) return;
+      if (totalBytes <= maxCacheBytes) return;
       final List<(File, DateTime, int)> entries = <(File, DateTime, int)>[];
       for (final File f in files) {
         final FileStat stat = await f.stat();
@@ -367,12 +519,10 @@ class AudioArtworkCache {
         ((File, DateTime, int) a, (File, DateTime, int) b) =>
             a.$2.compareTo(b.$2),
       );
-      int count = entries.length;
       int bytes = totalBytes;
       for (final (File file, DateTime _, int size) in entries) {
-        if (count <= maxCacheFiles && bytes <= maxCacheBytes) break;
+        if (bytes <= maxCacheBytes) break;
         await file.delete().catchError((Object _) => file);
-        count--;
         bytes -= size;
       }
     } on Object {
@@ -395,29 +545,50 @@ class AudioArtworkCache {
     }
   }
 
-  String _cacheKey(Uri url) => sha256
-      .convert(utf8.encode(canonicalArticleUri(url).toString()))
-      .toString()
-      .substring(0, 24);
+  String _cacheKey(Uri url, {bool fromFeed = false, bool fromSite = false}) =>
+      sha256
+          .convert(
+            utf8.encode(
+              fromFeed
+                  ? 'feed:$url'
+                  : fromSite
+                  ? 'site:$url'
+                  : url.removeFragment().toString(),
+            ),
+          )
+          .toString()
+          .substring(0, 24);
 
-  Future<void> _acquireSlot() async {
-    while (_activeDownloads >= _maxConcurrentDownloads) {
-      final Completer<void> c = Completer<void>();
-      _waiters.add(c);
-      await c.future;
+  Future<bool> _acquireSlot(int Function() priority) async {
+    if (priority() <= 0) return false;
+    if (_activeDownloads < _maxConcurrentDownloads) {
+      _activeDownloads++;
+      return true;
     }
-    _activeDownloads++;
+    final ready = Completer<bool>();
+    _waiters.add((ready: ready, priority: priority));
+    return ready.future;
   }
 
   void _releaseSlot() {
-    if (_activeDownloads > 0) _activeDownloads--;
-    if (_waiters.isNotEmpty) {
-      _waiters.removeAt(0).complete();
+    _waiters.removeWhere((waiter) {
+      if (waiter.priority() > 0) return false;
+      waiter.ready.complete(false);
+      return true;
+    });
+    if (_waiters.isEmpty) {
+      _activeDownloads--;
+      return;
     }
+    int next = 0;
+    for (int i = 1; i < _waiters.length; i++) {
+      if (_waiters[i].priority() > _waiters[next].priority()) next = i;
+    }
+    _waiters.removeAt(next).ready.complete(true);
   }
 
   Map<String, String> _stringMap(Object? raw) {
-    if (raw is! Map<String, Object?>) return const <String, String>{};
+    if (raw is! Map<String, Object?>) return <String, String>{};
     return <String, String>{
       for (final MapEntry<String, Object?> e in raw.entries)
         if (e.value is String) e.key: e.value! as String,

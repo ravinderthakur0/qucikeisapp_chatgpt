@@ -85,29 +85,38 @@ class _QuickiesAudioScreenState extends State<QuickiesAudioScreen> {
         child: IndexedStack(
           index: _tab,
           children: <Widget>[
-            RadioScreen(
-              directory: radio,
-              player: widget.player,
-              favoriteList: _favorites(radio, spoken),
-              filters: filters,
-            ),
-            if (_visited.contains(1))
-              SpokenScreen(
-                briefings: true,
-                directory: spoken,
+            TickerMode(
+              enabled: _tab == 0,
+              child: RadioScreen(
+                directory: radio,
                 player: widget.player,
                 favoriteList: _favorites(radio, spoken),
                 filters: filters,
+              ),
+            ),
+            if (_visited.contains(1))
+              TickerMode(
+                enabled: _tab == 1,
+                child: SpokenScreen(
+                  briefings: true,
+                  directory: spoken,
+                  player: widget.player,
+                  favoriteList: _favorites(radio, spoken),
+                  filters: filters,
+                ),
               )
             else
               const SizedBox.shrink(),
             if (_visited.contains(2))
-              SpokenScreen(
-                briefings: false,
-                directory: spoken,
-                player: widget.player,
-                favoriteList: _favorites(radio, spoken),
-                filters: filters,
+              TickerMode(
+                enabled: _tab == 2,
+                child: SpokenScreen(
+                  briefings: false,
+                  directory: spoken,
+                  player: widget.player,
+                  favoriteList: _favorites(radio, spoken),
+                  filters: filters,
+                ),
               )
             else
               const SizedBox.shrink(),

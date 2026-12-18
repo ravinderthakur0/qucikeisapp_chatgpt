@@ -7,6 +7,7 @@ export const usRegions = {
   "US-CO": "Colorado",
   "US-CT": "Connecticut",
   "US-DE": "Delaware",
+  "US-DC": "Washington, DC",
   "US-FL": "Florida",
   "US-GA": "Georgia",
   "US-HI": "Hawaii",

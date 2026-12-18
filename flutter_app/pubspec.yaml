@@ -41,7 +41,7 @@ flutter:
   assets:
     - assets/news/
     - assets/audio/
-    - assets/audio/artwork/
+    - assets/audio/artwork/manifest.json
     - assets/research/
     - assets/daily/
   fonts:

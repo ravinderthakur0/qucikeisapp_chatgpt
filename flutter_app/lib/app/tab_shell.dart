@@ -36,6 +36,7 @@ class TabShell extends StatefulWidget {
 
 class _TabShellState extends State<TabShell> {
   QuickiesTab _tab = QuickiesTab.news;
+  final Set<QuickiesTab> _opened = {QuickiesTab.news};
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -47,7 +48,19 @@ class _TabShellState extends State<TabShell> {
           Expanded(
             child: IndexedStack(
               index: _tab.index,
-              children: <Widget>[widget.audio, widget.news, widget.profile],
+              children: <Widget>[
+                for (final (tab, child) in [
+                  (QuickiesTab.audio, widget.audio),
+                  (QuickiesTab.news, widget.news),
+                  (QuickiesTab.profile, widget.profile),
+                ])
+                  TickerMode(
+                    enabled: tab == _tab,
+                    child: _opened.contains(tab)
+                        ? child
+                        : const SizedBox.shrink(),
+                  ),
+              ],
             ),
           ),
           if (widget.miniPlayer case final Widget player) player,
@@ -72,7 +85,10 @@ class _TabShellState extends State<TabShell> {
                     selected: tab == _tab,
                     child: InkWell(
                       onTap: () {
-                        setState(() => _tab = tab);
+                        setState(() {
+                          _opened.add(tab);
+                          _tab = tab;
+                        });
                         widget.onTabChanged?.call(tab);
                       },
                       child: SizedBox(

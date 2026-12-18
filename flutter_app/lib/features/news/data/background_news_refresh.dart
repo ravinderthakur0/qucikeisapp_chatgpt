@@ -19,6 +19,7 @@ Future<void> scheduleBackgroundNewsRefresh() async {
       _refreshJob,
       _refreshJob,
       frequency: const Duration(hours: 1),
+      initialDelay: const Duration(hours: 1),
       existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
       constraints: Constraints(
         networkType: NetworkType.connected,

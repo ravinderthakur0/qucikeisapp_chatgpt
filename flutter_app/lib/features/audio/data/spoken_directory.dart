@@ -13,7 +13,6 @@ import '../domain/audio_filter_options.dart';
 import '../domain/audio_normalization.dart';
 import '../domain/spoken_search.dart';
 import '../domain/spoken_show.dart';
-import 'audio_artwork_cache.dart';
 import 'audio_catalogue_db.dart';
 import 'published_audio.dart';
 
@@ -65,7 +64,6 @@ class SpokenDirectory {
   Future<List<SpokenShow>> catalogue() => _catalogue ??= _readCatalogue();
 
   Future<List<SpokenShow>> _readCatalogue() async {
-    await AudioArtworkCache.instance.ensureManifestLoaded(assets);
     final Object? bundled = jsonDecode(
       await assets.loadString('assets/audio/catalogue-v1.json'),
     );
@@ -91,28 +89,7 @@ class SpokenDirectory {
           if (values.length > 1) 'priority': values[1],
           if (values.isNotEmpty) 'featured': true,
         }, keywords: values.firstOrNull as String? ?? '');
-        if (show != null) {
-          final Uri? art =
-              show.artwork ??
-              AudioArtworkCache.instance.fallbackArtworkUri(show.id);
-          final SpokenShow resolved = art == show.artwork
-              ? show
-              : SpokenShow(
-                  feed: show.feed,
-                  title: show.title,
-                  publisher: show.publisher,
-                  language: show.language,
-                  country: show.country,
-                  category: show.category,
-                  artwork: art,
-                  briefing: show.briefing,
-                  featured: show.featured,
-                  priority: show.priority,
-                  keywords: show.keywords,
-                  description: show.description,
-                );
-          shows.putIfAbsent(resolved.id, () => resolved);
-        }
+        if (show != null) shows.putIfAbsent(show.id, () => show);
       }
     }
 
@@ -159,6 +136,7 @@ class SpokenDirectory {
     String language = '',
     int page = 0,
     void Function(List<SpokenShow>)? onBundled,
+    bool Function()? shouldFetchRemote,
   }) async {
     final AudioFilterOptions effectiveFilters =
         filters ??
@@ -241,7 +219,9 @@ class SpokenDirectory {
             ),
           )
         : const <SpokenShow>[];
-    if (page == 0 && curatedFirst.isNotEmpty) onBundled?.call(curatedFirst);
+    if (page == 0 && curatedFirst.isNotEmpty) {
+      onBundled?.call(curatedFirst.take(_pageSize).toList());
+    }
     final AudioCatalogueDb? database =
         catalogueDb ?? await openCatalogue?.call();
     final List<SpokenShow> dbRows = database == null
@@ -257,7 +237,7 @@ class SpokenDirectory {
       onBundled(localInitial);
     }
 
-    if (page > 0) {
+    if (page > 0 || shouldFetchRemote?.call() == false) {
       return SpokenPage(localInitial, hasMore: dbRows.length == _pageSize);
     }
     final Future<Map<String, Object?>> settings = published.providers();
@@ -268,12 +248,10 @@ class SpokenDirectory {
     final Set<String> blocked = published.blocked(providers);
     final List<SpokenShow> curatedMerged = page == 0
         ? matching(
-            <String, SpokenShow>{
-              for (final SpokenShow show in bundled) show.id: show,
-              for (final SpokenShow show in configured) show.id: show,
-            }.values.where(
-              (SpokenShow show) => !published.isBlocked(show, blocked),
-            ),
+            _dedupeShows([
+              ...configured,
+              ...bundled,
+            ]).where((SpokenShow show) => !published.isBlocked(show, blocked)),
           )
         : const <SpokenShow>[];
 
@@ -289,7 +267,7 @@ class SpokenDirectory {
         text.trim().length >= 2 &&
         providers['apple'] != false &&
         local.length < _pageSize;
-    if (!needAppleFallback) {
+    if (!needAppleFallback || shouldFetchRemote?.call() == false) {
       return SpokenPage(local, hasMore: dbHasMore);
     }
 
@@ -305,7 +283,9 @@ class SpokenDirectory {
       ...local,
       ...matching(
         remote
-            .map((SpokenShow show) => known[show.id] ?? show)
+            .map(
+              (SpokenShow show) => _dedupeShows([?known[show.id], show]).single,
+            )
             .where((SpokenShow show) => !published.isBlocked(show, blocked)),
       ),
     ]);
@@ -318,7 +298,7 @@ class SpokenDirectory {
       final SpokenShow? existing = byId[show.id];
       if (existing == null) {
         byId[show.id] = show;
-      } else if (existing.artwork == null && show.artwork != null) {
+      } else {
         byId[show.id] = SpokenShow(
           feed: existing.feed,
           title: existing.title,
@@ -334,7 +314,12 @@ class SpokenDirectory {
           category: existing.category.isNotEmpty
               ? existing.category
               : show.category,
-          artwork: show.artwork,
+          artwork: existing.artwork ?? show.artwork,
+          alternateArtwork: (<Uri>{
+            ?show.artwork,
+            ...existing.alternateArtwork,
+            ...show.alternateArtwork,
+          }..remove(existing.artwork ?? show.artwork)).take(3).toList(),
           briefing: existing.briefing,
           featured: existing.featured || show.featured,
           priority: existing.priority,
@@ -533,6 +518,10 @@ class SpokenDirectory {
       country: source.country,
       category: source.category,
       artwork: source.artwork ?? art,
+      alternateArtwork: (<Uri>{
+        ?art,
+        ...source.alternateArtwork,
+      }..remove(source.artwork ?? art)).take(3).toList(),
       briefing: source.briefing,
       featured: source.featured,
       priority: source.priority,

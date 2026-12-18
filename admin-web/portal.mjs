@@ -102,7 +102,7 @@ const dateString = (value) => value ? new Date(value - new Date(value).getTimezo
 async function loadPanel() {
   const ticket = ++view;
   const kind = contentKinds[panel];
-  const regionNeeded = Boolean(kind);
+  const regionNeeded = Boolean(kind) || panel === "feeds";
   const list = Boolean(kind) || ["feeds", "radio", "briefs", "podcasts"].includes(panel);
   byId("panel-title").textContent = panels.find((button) => button.dataset.panel === panel).textContent;
   byId("region-label").hidden = !regionNeeded;
@@ -111,7 +111,7 @@ async function loadPanel() {
   results.replaceChildren();
   search.oninput = null;
   message("Loading…");
-  if (panel === "feeds") await showFeeds(ticket);
+  if (panel === "feeds") await showFeeds(ticket, area.value || national);
   else if (kind) await showContent(ticket, area.value, kind);
   else if (panel === "radio") await showRadio(ticket);
   else if (panel === "briefs" || panel === "podcasts") await showAudioSources(ticket, panel);
@@ -209,11 +209,10 @@ function workbookControls(ticket) {
   return controls;
 }
 
-async function showFeeds(ticket) {
-  const snapshots = await Promise.all(feedAreas.map(([code]) => getDoc(feedRef(code))));
+async function showFeeds(ticket, coverage) {
+  const snapshot = await getDoc(feedRef(coverage));
   if (ticket !== view) return;
-  const entries = feedAreas.flatMap(([code], index) =>
-    (snapshots[index].data()?.sources ?? sourceFallback(code)).map(feed => ({ ...feed, coverage: code })));
+  const entries = (snapshot.data()?.sources ?? sourceFallback(coverage)).map(feed => ({ ...feed, coverage }));
   function formFor(item = {}) {
     let checkedUrl = item.validation || item.enabled ? item.url : null;
     let validation = item.validation ?? "";
@@ -224,6 +223,11 @@ async function showFeeds(ticket) {
       field("coverage", "Country or region", feedAreas),
       field("city", "City subcategory (optional)", "text", { maxLength: 100, value: item.city ?? "" }),
       field("category", "News category", feedCategories.map(category => [category, category])),
+      field("language", "Language code (optional)", "text", { maxLength: 24, value: item.language ?? "" }),
+      field("priority", "Priority (0 is first)", "number", { min: 0, max: 100, value: item.priority ?? 50, required: true }),
+      field("usagePermission", "Feed and image usage", [
+        ["", "Legacy approval"], ["unverified", "Unverified"], ["approved", "Approved"], ["restricted", "Restricted"],
+      ]),
       field("enabled", "Enabled", "checkbox", { checked: item.enabled ?? false }),
       upload,
     ], item.id, async (values) => {
@@ -234,8 +238,15 @@ async function showFeeds(ticket) {
       const enabled = values.has("enabled");
       if (enabled && checkedUrl !== url) throw new Error("Test this URL and confirm the publisher and coverage before enabling.");
       const id = item.id ?? crypto.randomUUID();
+      const usagePermission = String(values.get("usagePermission") ?? "");
+      if (enabled && usagePermission !== "approved" && !(usagePermission === "" && item.enabled && item.url === url)) {
+        throw new Error("Confirm feed and image permissions before enabling this source.");
+      }
+      const language = String(values.get("language") ?? "").trim().toLowerCase();
+      if (!/^([a-z]{2,3}(-[a-z0-9]{2,8})*)?$/.test(language)) throw new Error("Enter a valid language code.");
       const entry = { id, url, publisher: requiredText(values.get("publisher"), 120), category: values.get("category"),
-        enabled, priority: item.priority ?? 50, region: feedRegions[region] ?? countryForRegion(region),
+        enabled, priority: Number(values.get("priority")), region: feedRegions[region] ?? countryForRegion(region),
+        language, usagePermission, healthStatus: checkedUrl === url && validation ? "verified" : "unverified",
         country: countryForRegion(region),
         city: feedRegions[region] ? String(values.get("city") ?? "").trim() : "",
         validation: checkedUrl === url ? validation : "" };
@@ -244,6 +255,7 @@ async function showFeeds(ticket) {
         if (items.some(other => other.id !== entry.id && other.url === entry.url)) throw new Error("This feed is already configured.");
         return upsert(entry)(items);
       }, fallback);
+      area.value = region;
       await loadPanel();
       message("Feed saved.");
     }, [
@@ -259,8 +271,9 @@ async function showFeeds(ticket) {
       }),
       action("Clear form", () => formFor()),
     ]);
-    form.elements.category.value = item.category ?? "Canada";
-    form.elements.coverage.value = item.coverage ?? national;
+    form.elements.category.value = item.category ?? "National";
+    form.elements.usagePermission.value = item.usagePermission ?? (item.enabled ? "" : "unverified");
+    form.elements.coverage.value = item.coverage ?? coverage;
     if (item.id) {
       form.elements.coverage.disabled = true;
       const coverage = el("input");
@@ -273,7 +286,9 @@ async function showFeeds(ticket) {
   formFor();
   const draw = () => listTable(entries.map((item) => ({
     values: [item.publisher, countryForRegion(item.coverage), feedRegions[item.coverage] ?? "Nationwide",
-      item.city ?? "", item.url, item.category, item.enabled ? "Enabled" : "Disabled", item.validation || "No recorded test"],
+      item.city ?? "", item.url, item.category, item.language ?? "", item.priority ?? 50,
+      item.enabled ? "Enabled" : "Disabled", item.usagePermission || "Legacy",
+      item.validation || "No recorded test"],
     buttons: () => [
       action("Edit", () => formFor(item)),
       action("Remove", async () => {
@@ -282,7 +297,7 @@ async function showFeeds(ticket) {
         await loadPanel();
       }),
     ],
-  })), ["Publisher", "Country", "Region", "City", "Feed URL", "News category", "Status", "Validation", "Actions"]);
+  })), ["Publisher", "Country", "Region", "City", "Feed URL", "News category", "Language", "Priority", "Status", "Usage", "Validation", "Actions"]);
   editor.prepend(workbookControls(ticket), el("p", entries.length + " configured · " + entries.filter((entry) => entry.enabled).length + " enabled"));
   search.oninput = draw;
   draw();
@@ -659,7 +674,7 @@ try {
     button.onclick = () => {
       panel = button.dataset.panel;
       panels.forEach((entry) => entry.setAttribute("aria-pressed", String(entry === button)));
-      options(area, allAreas);
+      options(area, panel === "feeds" ? feedAreas : allAreas);
       search.value = "";
       loadPanel().catch(report);
     };

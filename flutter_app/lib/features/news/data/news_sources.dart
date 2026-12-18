@@ -46,6 +46,11 @@ class NewsSelection {
           (!<String>{'CA', 'IN', 'US'}.contains(place) ||
               categories.contains(category));
     }
+    if (tab == 'National') {
+      return place == country &&
+          category != 'World' &&
+          (category == 'National' || categories.contains(category));
+    }
     return category == tab && (place == country || tab == 'World' && world);
   }
 
@@ -59,7 +64,14 @@ class NewsSelection {
       return following.contains(place) ? <String>{place} : <String>{};
     }
     return <String>{
-      country,
+      if (tab != 'My Feed' ||
+          categories.any(
+            (category) =>
+                category != 'My Feed' &&
+                category != 'Local' &&
+                !category.startsWith('Local:'),
+          ))
+        country,
       if ((tab == 'World' ||
               tab == 'My Feed' && categories.contains('World')) &&
           country != 'CA')
@@ -90,14 +102,76 @@ class NewsSources {
   Future<List<NewsSource>> forScope(String scope, {required bool force}) async {
     final List<NewsSource> bundled = await (_bundledFeeds ??= _bundled());
     final String? region = scope == 'CA' ? null : scope;
-    final List<NewsSource>? published = await _remote(
+    final List<Map<String, Object?>> published = await _remote(
       region == null ? 'rss' : 'local-$region',
-      region,
       force: force,
     );
-    return published ??
-        bundled.where((NewsSource item) => item.region == region).toList();
+    // Match the native reader: configured rows take precedence over the bundled
+    // catalogue. An explicit disabled or restricted row also shadows its seed.
+    final Set<String> blockedUrls = <String>{};
+    final Set<String> blockedIds = <String>{};
+    final List<NewsSource> configured = <NewsSource>[];
+    for (final Map<String, Object?> row in published) {
+      final Uri? uri = parseWebUri(row['url']);
+      final String? id = row['id'] is String ? row['id']! as String : null;
+      if (row['enabled'] == false ||
+          <String>{
+            'restricted',
+            'denied',
+            'pending',
+            'unverified',
+          }.contains(row['usagePermission']) ||
+          <String>{'restricted', 'retired'}.contains(row['healthStatus'])) {
+        if (uri != null) blockedUrls.add(_sourceKey(uri));
+        if (id != null && id.isNotEmpty) blockedIds.add(id);
+        continue;
+      }
+      if (uri == null) continue;
+      final String sourceId = id == null || id.isEmpty ? uri.toString() : id;
+      configured.add(
+        NewsSource(
+          id: region == null ? sourceId : '$region:$sourceId',
+          publisher: row['publisher'] is String
+              ? row['publisher']! as String
+              : uri.host,
+          url: uri,
+          category: normalizeNewsCategory(
+            row['category'] is String ? row['category']! as String : 'National',
+          ),
+          region: region,
+          city: row['city'] is String ? row['city']! as String : null,
+          language: row['language'] is String
+              ? row['language']! as String
+              : null,
+          priority: _priority(row),
+        ),
+      );
+    }
+    final Set<String> seenUrls = <String>{...blockedUrls};
+    final Set<String> configuredIds = <String>{
+      ...blockedIds,
+      for (final NewsSource source in configured)
+        region == null ? source.id : source.id.substring(region.length + 1),
+    };
+    return <NewsSource>[
+      for (final NewsSource source in configured)
+        if (!blockedIds.contains(
+              region == null
+                  ? source.id
+                  : source.id.substring(region.length + 1),
+            ) &&
+            seenUrls.add(_sourceKey(source.url)))
+          source,
+      for (final NewsSource source in bundled)
+        if (source.region == region &&
+            !configuredIds.contains(source.id) &&
+            seenUrls.add(_sourceKey(source.url)))
+          source,
+    ];
   }
+
+  static String _sourceKey(Uri url) =>
+      canonicalArticleUri(url).toString().replaceFirst(RegExp(r'/$'), '');
 
   Future<List<NewsSource>> _bundled() async {
     final Object? value = jsonDecode(
@@ -124,9 +198,8 @@ class NewsSources {
         .toList(growable: false);
   }
 
-  Future<List<NewsSource>?> _remote(
-    String key,
-    String? region, {
+  Future<List<Map<String, Object?>>> _remote(
+    String key, {
     required bool force,
   }) async {
     final String cacheKey = 'published-news:$key';
@@ -140,12 +213,12 @@ class NewsSources {
         cached == null ||
         now.difference(cached.updatedAt) >= const Duration(minutes: 15)) {
       try {
-        final Object? body = await http
-            .json(
-              Uri.parse('$firestoreRoot/public_config/$key'),
-              limit: 1024 * 1024,
-            )
-            .timeout(const Duration(seconds: 3));
+        final HttpPayload response = await http.get(
+          Uri.parse('$firestoreRoot/public_config/$key'),
+          limit: 1024 * 1024,
+          deadline: const Duration(milliseconds: 2500),
+        );
+        final Object? body = jsonDecode(utf8.decode(response.bytes));
         final Object? fresh = firestoreFields(asMap(body)['fields'])['sources'];
         if (fresh is List<Object?> &&
             fresh.length <= 400 &&
@@ -160,46 +233,9 @@ class NewsSources {
         // A transient provider failure leaves the last valid configuration in use.
       }
     }
-    if (entries is! List<Object?>) return null;
-    final List<Map<String, Object?>> rows =
-        entries.whereType<Map<String, Object?>>().toList()..sort(
-          (Map<String, Object?> a, Map<String, Object?> b) =>
-              _priority(a).compareTo(_priority(b)),
-        );
-    return rows
-        .map((Map<String, Object?> row) {
-          final Uri? uri = parseWebUri(row['url']);
-          if (uri == null ||
-              row['enabled'] == false ||
-              <String>{
-                'restricted',
-                'denied',
-                'pending',
-                'unverified',
-              }.contains(row['usagePermission']) ||
-              <String>{'restricted', 'retired'}.contains(row['healthStatus'])) {
-            return null;
-          }
-          final String id = row['id'] as String? ?? uri.toString();
-          return NewsSource(
-            id: region == null ? id : '$region:$id',
-            publisher: row['publisher'] as String? ?? uri.host,
-            url: uri,
-            category: normalizeNewsCategory(
-              row['category'] is String
-                  ? row['category']! as String
-                  : 'National',
-            ),
-            region: region,
-            city: row['city'] is String ? row['city']! as String : null,
-            language: row['language'] is String
-                ? row['language']! as String
-                : null,
-            priority: _priority(row),
-          );
-        })
-        .whereType<NewsSource>()
-        .toList();
+    return entries is List<Object?>
+        ? entries.whereType<Map<String, Object?>>().toList()
+        : const <Map<String, Object?>>[];
   }
 
   static int _priority(Map<String, Object?> row) =>

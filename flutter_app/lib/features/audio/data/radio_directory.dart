@@ -11,7 +11,6 @@ import '../../news/data/news_sources.dart';
 import '../domain/audio_filter_options.dart';
 import '../domain/audio_normalization.dart';
 import '../domain/radio_station.dart';
-import 'audio_artwork_cache.dart';
 import 'audio_catalogue_db.dart';
 import 'published_audio.dart';
 
@@ -47,37 +46,11 @@ class RadioDirectory {
   Future<List<RadioStation>> loadBundled() => _loadBundled();
 
   Future<List<RadioStation>> _loadBundled() => _bundled ??= () async {
-    await AudioArtworkCache.instance.ensureManifestLoaded(assets);
     final Object? bundled = jsonDecode(
       await assets.loadString('assets/audio/curated-radio.json'),
     );
     final List<RadioStation> list = <RadioStation>[];
-    for (final Map<String, Object?> row in _rows(bundled)) {
-      final RadioStation station = RadioStation.fromJson(row);
-      final Uri? fallbackArt =
-          station.item.artwork ??
-          AudioArtworkCache.instance.fallbackArtworkUri(station.item.id);
-      list.add(
-        fallbackArt == station.item.artwork
-            ? station
-            : RadioStation(
-                AudioItem(
-                  id: station.item.id,
-                  title: station.item.title,
-                  publisher: station.item.publisher,
-                  streams: station.item.streams,
-                  live: true,
-                  artwork: fallbackArt,
-                ),
-                city: station.city,
-                state: station.state,
-                country: station.country,
-                genre: station.genre,
-                language: station.language,
-                site: station.site,
-              ),
-      );
-    }
+    list.addAll(_rows(bundled).map(RadioStation.fromJson));
     final Uri rpArt = Uri.https('radioparadise.com', '/apple-touch-icon.png');
     for (final String mix in <String>[
       'aac-128',
@@ -156,6 +129,7 @@ class RadioDirectory {
     RadioFilter filter,
     int page, {
     void Function(List<RadioStation>)? onBundled,
+    bool Function()? shouldFetchRemote,
   }) async {
     final List<RadioStation> first = page == 0
         ? <RadioStation>[
@@ -163,7 +137,9 @@ class RadioDirectory {
             ...await _loadBundled(),
           ].where(filter.matches).toList()
         : const <RadioStation>[];
-    if (page == 0 && first.isNotEmpty) onBundled?.call(first);
+    if (page == 0 && first.isNotEmpty) {
+      onBundled?.call(first.take(_pageSize).toList());
+    }
     final AudioCatalogueDb? database =
         catalogueDb ?? await openCatalogue?.call();
     final List<RadioStation> dbRows = database != null
@@ -193,11 +169,14 @@ class RadioDirectory {
 
     final bool needOnlineFallback =
         database == null || localPage.length < _pageSize;
-    if (!needOnlineFallback) {
+    if (!needOnlineFallback || shouldFetchRemote?.call() == false) {
       return StationPage(localPage, hasMore: dbHasMore);
     }
 
     final Map<String, Object?> providers = await published.providers();
+    if (shouldFetchRemote?.call() == false) {
+      return StationPage(localPage, hasMore: dbHasMore);
+    }
     final int offset = page * _pageSize;
     final List<StationPage> others = await Future.wait(<Future<StationPage>>[
       if (providers['radioBrowser'] != false)

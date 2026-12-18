@@ -1,12 +1,25 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { makeFeedWorkbook, mergeWorkbookFeeds, parseFeedWorkbook } from "../admin-web/feed-workbook.mjs";
+import { feedAreas, makeFeedWorkbook, mergeWorkbookFeeds, parseFeedWorkbook } from "../admin-web/feed-workbook.mjs";
 
 const xlsx = createRequire(import.meta.url)("../admin-web/vendor/xlsx-0.20.3.mini.min.js");
 const source = { id: "ns-1", publisher: "Nova Scotia News", city: "Halifax", category: "Canada",
   url: "https://example.org/news.xml", enabled: true, validation: "Passed" };
 const workbookBytes = workbook => xlsx.write(workbook, { type: "array", bookType: "xlsx", compression: true });
+
+test("All reader subdivisions map to matching admin coverage areas", () => {
+  const rows = JSON.parse(readFileSync(new URL("../flutter_app/assets/news/regions.json", import.meta.url)));
+  const actual = new Map(feedAreas);
+  for (const [code, label, country] of rows) {
+    if (code !== country) assert.equal(actual.get(code), label);
+  }
+  const groups = new Map([["IN-PB", [{ ...source, city: "Ludhiana", category: "National" }]]]);
+  const [entry] = parseFeedWorkbook(xlsx, workbookBytes(makeFeedWorkbook(xlsx, groups)));
+  assert.equal(entry.region, "IN-PB");
+  assert.equal(entry.city, "Ludhiana");
+});
 
 test("Excel preserves the province, city, category and enabled state", () => {
   const groups = new Map([["NS", [source]], ["national", []]]);

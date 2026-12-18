@@ -42,12 +42,13 @@ service cloud.firestore {
     }
 
     function isUsState(region) {
-      return region.matches('US-(AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)');
+      return region.matches('US-(AL|AK|AZ|AR|CA|CO|CT|DC|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)');
     }
 
     function isLocalRssConfig(id) {
-      return id.matches('local-(AB|BC|MB|NB|NL|NS|ON|PE|QC|SK|NT|NU|YT|US)') ||
-        (id.matches('local-US-[A-Z]{2}') && isUsState(id.split('local-')[1]));
+      return id.matches('local-(AB|BC|MB|NB|NL|NS|ON|PE|QC|SK|NT|NU|YT|US|IN)') ||
+        (id.matches('local-US-[A-Z]{2}') && isUsState(id.split('local-')[1])) ||
+        id.matches('local-IN-(AP|AR|AS|BR|CG|GA|GJ|HR|HP|JH|KA|KL|MP|MH|MN|ML|MZ|NL|OD|PB|RJ|SK|TN|TS|TR|UP|UK|WB|AN|CH|DH|DL|JK|LA|LD|PY)');
     }
 
     function isReaderRegion(region) {
@@ -290,6 +291,12 @@ service cloud.firestore {
         incoming().enabled is bool && incoming().featured is bool;
     }
 
+    // Regional RSS public configuration contains editorial source metadata and a revision.
+    function isValidLocalRssConfig(data) {
+      return data.keys().hasOnly(['sources', 'revision']) && data.sources is list &&
+        data.sources.size() <= 400 && data.revision is int && data.revision > 0;
+    }
+
     match /public_config/{configId} {
       allow get: if configId in ['editorial', 'rss', 'radio', 'audio_directory'] || isLocalRssConfig(configId);
       allow create, update: if isPortalAdmin() && (
@@ -300,9 +307,7 @@ service cloud.firestore {
           (!('onlineRadios' in incoming()) || incoming().onlineRadios is bool) &&
           (!('icecast' in incoming()) || incoming().icecast is bool) &&
           incoming().blocked is list && incoming().blocked.size() <= 150) ||
-        (isLocalRssConfig(configId) &&
-          incoming().keys().hasOnly(['sources', 'revision']) && incoming().sources is list && incoming().sources.size() <= 400 &&
-          incoming().revision is int && incoming().revision > 0) ||
+        (isLocalRssConfig(configId) && isValidLocalRssConfig(incoming())) ||
         (configId == 'radio' && incoming().keys().hasOnly(['stations', 'revision']) && incoming().stations is list &&
           incoming().stations.size() <= 32 && incoming().revision is int && incoming().revision > 0)
       );
