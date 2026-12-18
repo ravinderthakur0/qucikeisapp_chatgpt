@@ -10,6 +10,7 @@ import os
 import re
 import sqlite3
 import sys
+import time
 import unicodedata
 from pathlib import Path
 from urllib.error import HTTPError
@@ -96,14 +97,19 @@ def local_stage(source, target, digest):
         existing = db.execute("SELECT value FROM migration WHERE key='source'").fetchone()
         if existing and existing[0] != digest:
             raise RuntimeError("The staging database belongs to another backup")
-        with db:
-            db.executemany("INSERT OR IGNORE INTO audio VALUES (?,?,?,?,?,?,?)",
-                           audio_rows(source))
-            db.executemany("INSERT OR REPLACE INTO migration VALUES (?,?)",
-                           [("source", digest), ("ready", "120308")])
+        if not existing or not db.execute("SELECT 1 FROM migration WHERE key='ready'").fetchone():
+            with db:
+                db.executemany("INSERT OR IGNORE INTO audio VALUES (?,?,?,?,?,?,?)",
+                               audio_rows(source))
+                db.executemany("INSERT OR REPLACE INTO migration VALUES (?,?)",
+                               [("source", digest), ("ready", "120308")])
         counts = list(db.execute("SELECT kind,count(*),"
                      "sum(json_extract(payload,'$.available')) FROM audio GROUP BY kind"))
-        print(json.dumps(counts))
+        if {kind: count for kind, count, _ in counts} != {
+            kind: expected for kind, (_, expected) in SOURCES.items()
+        }:
+            raise RuntimeError("Staging counts do not match the original database")
+        print(json.dumps(counts), flush=True)
 
 
 def api(token, path, body=None):
@@ -181,10 +187,10 @@ def remote_import(staged, account, database, state):
         if not progress:
             for statement in (ROOT / "schema.sql").read_text().split(";"):
                 if statement.strip() and not write(statement, 4):
-                    return
+                    return False
             if not write("INSERT OR IGNORE INTO migration VALUES ('source',"
                          + sql_literal(digest) + ")", 4):
-                return
+                return False
         destination = query("SELECT value FROM migration WHERE key='source'")[0]["results"]
         if destination != [{"value": digest}]:
             raise RuntimeError("Remote database belongs to a different source")
@@ -198,7 +204,7 @@ def remote_import(staged, account, database, state):
             if len(statement.encode()) > 95000:
                 raise RuntimeError("Reduce batch size for this snapshot")
             if not write(statement, len(rows) * INDEXED_WRITES):
-                return
+                return False
             last = rows[-1][0]
             with ledger:
                 ledger.execute("INSERT INTO progress VALUES(?,?,?) ON CONFLICT(database_id) "
@@ -207,8 +213,10 @@ def remote_import(staged, account, database, state):
         expected = {kind: count for kind, (_, count) in SOURCES.items()}
         if {row["kind"]: row["count"] for row in result} != expected:
             raise RuntimeError("Cloudflare catalogue counts do not match the backup")
-        if write("INSERT OR REPLACE INTO migration VALUES ('ready','120308')", 4):
-            print(json.dumps(result))
+        if not write("INSERT OR REPLACE INTO migration VALUES ('ready','120308')", 4):
+            return False
+        print(json.dumps(result), flush=True)
+        return True
 
 
 def main():
@@ -218,9 +226,13 @@ def main():
     parser.add_argument("--account")
     parser.add_argument("--database")
     parser.add_argument("--state", type=Path)
+    parser.add_argument("--continue-across-days", action="store_true",
+                        help="Wait for the next UTC budget and resume automatically")
     args = parser.parse_args()
     if any((args.account, args.database, args.state)) and not all((args.account, args.database, args.state)):
         parser.error("Remote upload requires --account, --database and --state")
+    if args.continue_across_days and not args.database:
+        parser.error("--continue-across-days requires a remote database")
     os.umask(0o077)
     with args.backup.open("rb") as handle:
         digest = hashlib.file_digest(handle, "sha256").hexdigest()
@@ -228,7 +240,15 @@ def main():
         source.row_factory = sqlite3.Row
         local_stage(source, args.staged, digest)
     if args.database:
-        remote_import(args.staged, args.account, args.database, args.state)
+        while not remote_import(args.staged, args.account, args.database, args.state):
+            if not args.continue_across_days:
+                break
+            now = datetime.datetime.now(datetime.timezone.utc)
+            reset = datetime.datetime.combine(
+                now.date() + datetime.timedelta(days=1),
+                datetime.time(0, 1, tzinfo=datetime.timezone.utc),
+            )
+            time.sleep((reset - now).total_seconds())
 
 
 if __name__ == "__main__":
