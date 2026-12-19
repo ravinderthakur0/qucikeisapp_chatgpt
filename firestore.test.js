@@ -350,5 +350,42 @@ test("RSS catalogue accepts expanded admin lists and keeps the size and access b
   await assertSucceeds(admin.doc("public_config/local-NS").set({ sources, revision: 1 }));
   await assertSucceeds(guest.doc("public_config/local-NS").get());
   await assertFails(guest.doc("public_config/rss").set({ sources: [] }));
+  const priority = {sources, revision:1};
+  await assertSucceeds(admin.doc("public_config/rss-CA").set(priority));
+  await assertSucceeds(guest.doc("public_config/rss-CA").get());
+  await assertFails(guest.doc("public_config/rss-CA").set(priority));
+  await assertFails(admin.doc("public_config/rss-CA").set({...priority,revision:0}));
+  await assertFails(guest.collection("rss_health").get());
+  await assertFails(guest.doc("rss_health/report").set({failures:0}));
+  await assertSucceeds(admin.collection("rss_health").get());
+  const {report}=require('./functions/rss-health');
+  const assert=require('node:assert/strict');
+  const codes=['CA','US','IN','GB','AU','NZ'];
+  const catalogues=codes.map(code=>JSON.parse(fs.readFileSync('flutter_app/assets/news/rss-'+code+'.json','utf8')));
+  const all=catalogues.flat();
+  assert.equal(new Set(all.map(r=>r.url)).size,1241);
+  assert.equal(all.filter(r=>r.low).length,467);
+  await assertSucceeds(admin.runTransaction(async tx=>{
+    const refs=codes.map(c=>admin.doc('public_config/rss-'+c));
+    await Promise.all(refs.map(ref=>tx.get(ref)));
+    refs.forEach((ref,i)=>tx.set(ref,{sources:catalogues[i],revision:2}));
+  }));
+  for(const [i,code] of codes.entries()){
+    assert.deepEqual((await guest.doc('public_config/rss-'+code).get()).data().sources,catalogues[i]);
+  }
+  const event={url:all[0].url,status:503,reason:'http',elapsedMs:40,received:0,accepted:0,imageRejected:0};
+  const send=(key,events)=>testEnv.withSecurityRulesDisabled(async ctx=>{
+    await report(ctx.firestore(),{country:'CA',batch:key.repeat(32),events},new Date());
+  });
+  await send('a',[event]);
+  await send('a',[event]);
+  await send('b',[{...event,status:200,reason:'',received:5,accepted:3,imageRejected:2}]);
+  const saved=(await admin.collection('rss_health').get()).docs;
+  assert.equal(saved.length,1);
+  const row=saved[0].data();
+  assert.deepEqual([row.failures,row.successes,row.consecutiveFailures,row.received,row.accepted,row.imageRejected],[1,1,0,5,3,2]);
+  assert.ok(row.lastSuccess);
+  await assert.rejects(send('c',[{...event,accepted:5000}]));
+
   await assertFails(admin.doc("public_config/rss").set({ sources: Array(401).fill(sources[0]) }));
 });

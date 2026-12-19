@@ -15,9 +15,11 @@ class QuickiesAudioScreen extends StatefulWidget {
     this.radio,
     this.spoken,
     this.filters,
+    this.country = '',
     super.key,
   });
 
+  final String country;
   final RadioDirectory? radio;
   final SpokenDirectory? spoken;
   final QuickiesAudioHandler player;
@@ -30,7 +32,12 @@ class QuickiesAudioScreen extends StatefulWidget {
 class _QuickiesAudioScreenState extends State<QuickiesAudioScreen> {
   int _tab = 0;
 
-  final Set<int> _visited = <int>{0};
+  final _pages = PageController();
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => _buildReady(
@@ -60,45 +67,46 @@ class _QuickiesAudioScreenState extends State<QuickiesAudioScreen> {
         ),
       ),
       Expanded(
-        child: IndexedStack(
-          index: _tab,
+        child: PageView(
+          controller: _pages,
+          onPageChanged: (index) => setState(() => _tab = index),
           children: <Widget>[
             TickerMode(
               enabled: _tab == 0,
               child: RadioScreen(
+                country: widget.country,
+                key: ValueKey(widget.country),
                 directory: radio,
                 player: widget.player,
                 favoriteList: _favorites(radio, spoken),
                 filters: filters,
               ),
             ),
-            if (_visited.contains(1))
-              TickerMode(
-                enabled: _tab == 1,
-                child: SpokenScreen(
-                  briefings: true,
-                  directory: spoken,
-                  player: widget.player,
-                  favoriteList: _favorites(radio, spoken),
-                  filters: filters,
-                ),
-              )
-            else
-              const SizedBox.shrink(),
-            if (_visited.contains(2))
-              TickerMode(
-                enabled: _tab == 2,
-                child: SpokenScreen(
-                  briefings: false,
-                  directory: spoken,
-                  player: widget.player,
-                  favoriteList: _favorites(radio, spoken),
-                  filters: filters,
-                ),
-              )
-            else
-              const SizedBox.shrink(),
-          ],
+
+            TickerMode(
+              enabled: _tab == 1,
+              child: SpokenScreen(
+                briefings: true,
+                country: widget.country,
+                key: ValueKey(widget.country),
+                directory: spoken,
+                player: widget.player,
+                favoriteList: _favorites(radio, spoken),
+                filters: filters,
+              ),
+            ),
+
+            TickerMode(
+              enabled: _tab == 2,
+              child: SpokenScreen(
+                briefings: false,
+                directory: spoken,
+                player: widget.player,
+                favoriteList: _favorites(radio, spoken),
+                filters: filters,
+              ),
+            ),
+          ].map((child) => _AudioPage(child: child)).toList(),
         ),
       ),
       QuickiesMiniPlayer(player: widget.player),
@@ -118,10 +126,17 @@ class _QuickiesAudioScreenState extends State<QuickiesAudioScreen> {
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
-          onTap: () => setState(() {
-            _visited.add(index);
-            _tab = index;
-          }),
+          onTap: () {
+            if ((_tab - index).abs() > 1) {
+              _pages.jumpToPage(index);
+            } else {
+              _pages.animateToPage(
+                index,
+                duration: const Duration(milliseconds: 190),
+                curve: Curves.easeOut,
+              );
+            }
+          },
           child: Container(
             constraints: const BoxConstraints(minHeight: 62),
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
@@ -342,4 +357,22 @@ class _Controls extends StatelessWidget {
 
   String _stamp(Duration time) =>
       '${time.inMinutes}:${(time.inSeconds % 60).toString().padLeft(2, '0')}';
+}
+
+class _AudioPage extends StatefulWidget {
+  const _AudioPage({required this.child});
+  final Widget child;
+  @override
+  State<_AudioPage> createState() => _AudioPageState();
+}
+
+class _AudioPageState extends State<_AudioPage>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
 }

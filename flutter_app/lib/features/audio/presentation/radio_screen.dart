@@ -33,9 +33,11 @@ class RadioScreen extends StatefulWidget {
     required this.player,
     required this.favoriteList,
     required this.filters,
+    this.country = '',
     super.key,
   });
 
+  final String country;
   final RadioDirectory directory;
   final QuickiesAudioHandler player;
   final Widget favoriteList;
@@ -64,16 +66,15 @@ class _RadioScreenState extends State<RadioScreen> {
   List<RadioStation> _saved = <RadioStation>[];
   List<RadioStation> _recent = <RadioStation>[];
 
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_initLoad());
-  }
-
+  bool _opened = false;
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _visible = TickerMode.valuesOf(context).enabled;
+    if (_visible && !_opened) {
+      _opened = true;
+      unawaited(_initLoad());
+    }
   }
 
   @override
@@ -118,6 +119,7 @@ class _RadioScreenState extends State<RadioScreen> {
   }
 
   RadioFilter get _filter => RadioFilter(
+    country: _query.trim().isEmpty ? widget.country : '',
     query: _query,
     category: _category,
     language: widget.filters.languageLabel(_language),

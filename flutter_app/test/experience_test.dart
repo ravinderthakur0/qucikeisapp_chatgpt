@@ -1,0 +1,309 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:quickies/app/quickies_runtime.dart';
+import 'package:quickies/core/data/bounded_http.dart';
+import 'package:quickies/core/data/quickies_store.dart';
+import 'package:quickies/core/platform/platform_services.dart';
+import 'package:quickies/features/audio/data/audio_preparation.dart';
+import 'package:quickies/features/audio/data/published_audio.dart';
+import 'package:quickies/features/audio/data/quickies_audio_handler.dart';
+import 'package:quickies/features/audio/data/radio_directory.dart';
+import 'package:quickies/features/audio/data/spoken_directory.dart';
+import 'package:quickies/features/audio/domain/audio_filter_options.dart';
+import 'package:quickies/features/audio/domain/radio_station.dart';
+import 'package:quickies/features/audio/presentation/radio_screen.dart';
+import 'package:quickies/features/audio/presentation/spoken_screen.dart';
+import 'package:quickies/features/daily/data/daily_repository.dart';
+import 'package:quickies/features/daily/presentation/daily_card.dart';
+import 'package:quickies/features/news/data/news_repository.dart';
+import 'package:quickies/features/news/data/news_sources.dart';
+import 'package:quickies/features/news/data/published_reader.dart';
+import 'package:quickies/features/news/presentation/news_controller.dart';
+import 'package:quickies/features/research/data/research_prompt.dart';
+import 'package:quickies/features/settings/data/reader_settings.dart';
+import 'package:quickies/features/settings/presentation/experience_screen.dart';
+
+class _Store extends Fake implements QuickiesStore {
+  @override
+  Future<void> prune(
+    String bucket, {
+    required int maxEntries,
+    required DateTime before,
+  }) async {}
+  @override
+  Future<void> delete(String bucket, String id) async {
+    data.remove('$bucket/$id');
+  }
+
+  final data = <String, StoredDocument>{};
+  @override
+  Future<StoredDocument?> get(String bucket, String id) async =>
+      data['$bucket/$id'];
+  @override
+  Future<void> put(String bucket, StoredDocument document) async {
+    data['$bucket/${document.id}'] = document;
+  }
+
+  @override
+  Future<List<StoredDocument>> read(String bucket, {int? limit}) async => [];
+  @override
+  Future<bool> beginWork(
+    String name,
+    String owner,
+    Duration expiresAfter,
+  ) async => true;
+  @override
+  Future<void> finishWork(String name, String owner) async {}
+}
+
+class _Player extends Fake implements QuickiesAudioHandler {
+  @override
+  final audible = ValueNotifier(false);
+  @override
+  final transport = ValueNotifier(const AudioSnapshot());
+  @override
+  ValueNotifier<AudioSnapshot> get snapshot => transport;
+}
+
+class _Sources extends NewsSources {
+  _Sources(super.http, super.bundle, super.store);
+  @override
+  Future<List<Map<String, Object?>>> priorityRows(
+    String country, {
+    bool force = false,
+  }) async => [
+    {
+      'publisher': 'Example',
+      'grade': 'A',
+      'country': 'CA',
+      'province': 'Nova Scotia',
+      'city': 'Halifax',
+      'category': 'Local',
+      'low': false,
+      'url': 'https://example.org/rss',
+    },
+  ];
+}
+
+class _Assets extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) => throw UnimplementedError();
+  @override
+  Future<String> loadString(String key, {bool cache = true}) async =>
+      key.endsWith('default-stations.json')
+      ? '{"radio":[{"id":"ca","title":"Toronto","country":"CA","streams":["https://example.org/ca"]},{"id":"us","title":"USA","country":"US","streams":["https://example.org/us"]},{"id":"ns","title":"Nova Scotia","state":"Nova Scotia","country":"CA","streams":["https://example.org/ns"]},{"id":"city","title":"Halifax","city":"Halifax","country":"CA","streams":["https://example.org/city"]}]}'
+      : '{}';
+}
+
+void main() {
+  testWidgets(
+    'First launch, offline recovery, preferences, refresh, swipes and reopening',
+    (tester) async {
+      tester.view.physicalSize = const Size(372, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final store = _Store();
+      final prefs = ReaderSettings(store);
+      final assets = _Assets();
+      var pending = Completer<void>();
+      int attempts = 0;
+      final client = MockClient((request) async {
+        if (request.url.host == 'example.org' && request.url.path == '/rss') {
+          attempts++;
+          await pending.future;
+        }
+        throw http.ClientException('Offline');
+      });
+      addTearDown(client.close);
+      final net = BoundedHttp(client);
+      final published = PublishedAudio(net, store);
+      final news = NewsController(
+        NewsRepository(store, net, _Sources(net, assets, store)),
+        PublishedReader(net, store),
+      );
+      addTearDown(news.dispose);
+      final radio = RadioDirectory(net, store, assets, published);
+      expect(
+        (await radio.prepareLocal(
+          'CA',
+          'Nova Scotia',
+          'Halifax',
+        )).map((s) => s.item.id),
+        ['city', 'ns', 'ca'],
+      );
+      final session = QuickiesSession(
+        store,
+        prefs,
+        news,
+        _Player(),
+        radio,
+        SpokenDirectory(net, store, assets, published),
+        DailyRepository(net, store, assets),
+        const ResearchInstructions({}, ''),
+        const [
+          NewsRegion('NS', 'Nova Scotia', 'CA'),
+          NewsRegion('ON', 'Ontario', 'CA'),
+        ],
+        const AudioFilterOptions({}, {}),
+        AudioPreparationController(assets: assets),
+      );
+      prefs.addListener(
+        () => news.configure(
+          NewsSelection(
+            scoped: true,
+            categories: prefs.categories,
+            region: prefs.region,
+            province: prefs.regionLabel,
+            cities: prefs.cities,
+          ),
+          prefs.regionLabel,
+          {},
+        ),
+      );
+      Widget app() => QuickiesReader(
+        session: session,
+        platform: const MethodChannelPlatformServices(),
+        navigator: GlobalKey<NavigatorState>(),
+      );
+      Future<void> tap(String label) async {
+        await tester.tap(
+          ['Audio', 'Profile'].contains(label)
+              ? find.bySemanticsLabel(label)
+              : find.text(label).first,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+      }
+
+      Future<void> finish() async {
+        for (
+          int i = 0;
+          i < 12 && find.byType(ExperienceScreen).evaluate().isNotEmpty;
+          i++
+        ) {
+          await tester.pump(const Duration(milliseconds: 250));
+        }
+        expect(find.byType(ExperienceScreen), findsNothing);
+        expect(find.byType(DailyCard), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+
+      await tester.pumpWidget(app());
+      await tap('Canada');
+      await tap('Continue');
+      await tap('Nova Scotia');
+      await tap('Continue');
+      await tap('World');
+      await tester.dragUntilVisible(
+        find.text('Halifax'),
+        find.byType(ListView),
+        const Offset(0, -160),
+      );
+      await tester.pumpAndSettle();
+      await tap('Halifax');
+      await tap('Get started');
+      expect(find.text('Making it yours.'), findsOneWidget);
+      expect(find.text('Bringing your neighbourhood closer.'), findsOneWidget);
+      expect(find.byType(DailyCard), findsOneWidget);
+      expect(attempts, 1);
+      pending.complete();
+      await tester.pump();
+      for (
+        var i = 0;
+        i < 8 && find.text('Welcome to Quickies.').evaluate().isEmpty;
+        i++
+      ) {
+        await tester.pump(const Duration(milliseconds: 130));
+      }
+      expect(find.text('Welcome to Quickies.'), findsOneWidget);
+      expect(find.text('100%'), findsOneWidget);
+      await finish();
+      expect(attempts, 2);
+      expect(prefs.categories, isNot(contains('World')));
+      final reopened = RadioDirectory(net, store, assets, published)
+        ..localRevision = prefs.rssRevision;
+      final page = await reopened.search(
+        const RadioFilter(country: 'CA'),
+        0,
+        shouldFetchRemote: () => false,
+      );
+      expect(page.stations.map((row) => row.item.id), ['city', 'ns', 'ca']);
+      await tap('Profile');
+      for (final label in [
+        'Theme',
+        'Saved Articles',
+        'Change Region',
+        'Dashboard',
+        'Refresh Feed',
+        'About Quickies',
+      ]) {
+        expect(find.text(label), findsOneWidget);
+      }
+      await tap('Dashboard');
+      await tap('Weather');
+      expect(prefs.dailyEnabled('Weather'), isFalse);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tap('Change Region');
+      await tap('Continue');
+      await tap('Continue');
+      expect(find.text('15 selected'), findsOneWidget);
+      await tap('Save changes');
+      expect(find.byType(ExperienceScreen), findsOneWidget);
+      await finish();
+      final revision = prefs.rssRevision;
+      await tap('Profile');
+      await tap('Refresh Feed');
+      expect(find.byType(ExperienceScreen), findsOneWidget);
+      await finish();
+      expect(prefs.rssRevision, revision);
+      expect(prefs.cities, ['Halifax']);
+      expect(prefs.dailyEnabled('Weather'), isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await prefs.load();
+      await tester.pumpWidget(app());
+      await tester.pump();
+      expect(find.byType(ExperienceScreen), findsNothing);
+      expect(find.byType(DailyCard), findsOneWidget);
+      for (var i = 0; i < 6; i++) {
+        await tester.dragFrom(const Offset(305, 380), const Offset(-290, 0));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text(prefs.categories[6]).hitTestable(), findsOneWidget);
+      pending = Completer<void>();
+      await tap('Profile');
+      await tap('Refresh Feed');
+      expect(find.byType(ExperienceScreen), findsOneWidget);
+      await tester.pump(const Duration(seconds: 8));
+      await finish();
+      expect(find.text('My Feed').hitTestable(), findsOneWidget);
+      pending.complete();
+      await tester.pump();
+      await tap('Audio');
+      for (final (index, dx) in [
+        (1, -290.0),
+        (2, -290.0),
+        (1, 290.0),
+        (0, 290.0),
+      ]) {
+        await tester.dragFrom(const Offset(188, 360), Offset(dx, 0));
+        await tester.pumpAndSettle();
+        if (index == 0) {
+          expect(find.byType(RadioScreen), findsOneWidget);
+        } else {
+          expect(
+            tester.widget<SpokenScreen>(find.byType(SpokenScreen)).briefings,
+            index == 1,
+          );
+        }
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+}

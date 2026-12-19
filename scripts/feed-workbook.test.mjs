@@ -1,3 +1,4 @@
+import {stagePriority,readPriorityWorkbook,exportPriority,priorityAreas,countries,mergePriority} from "../admin-web/prioritized.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
@@ -11,7 +12,7 @@ const workbookBytes = workbook => xlsx.write(workbook, { type: "array", bookType
 
 test("All reader subdivisions map to matching admin coverage areas", () => {
   const rows = JSON.parse(readFileSync(new URL("../flutter_app/assets/news/regions.json", import.meta.url)));
-  const actual = new Map(feedAreas);
+  const actual = new Map([...feedAreas,...priorityAreas]);
   for (const [code, label, country] of rows) {
     if (code !== country) assert.equal(actual.get(code), label);
   }
@@ -58,4 +59,21 @@ test("A U.S. state and the U.S. national catalogue stay separate from Canada", (
   assert.deepEqual(rows.map(row => [row.region, row.city, row.category]), [
     ["US-CA", "San Francisco", "US"], ["US", "", "US"], ["national", "", "Canada"],
   ]);
+});
+
+test('six-country priority workbook retains every primary and low-priority URL after reimport',()=>{
+ const groups=Object.fromEntries(Object.values(countries).map(c=>[c,JSON.parse(readFileSync(new URL('../flutter_app/assets/news/rss-'+c+'.json',import.meta.url)))]));
+ const book=xlsx.read(workbookBytes(exportPriority(xlsx,groups)),{type:'array'});
+ const parsed=readPriorityWorkbook(xlsx,book);
+ assert.deepEqual(parsed,groups);
+ const staged=stagePriority({},parsed);
+ assert.ok(Object.values(staged).flat().every(r=>r.enabled===false && r.usagePermission==='unverified'));
+ staged.CA[0].enabled=true;
+ staged.CA[0].usagePermission='approved';
+ assert.deepEqual(stagePriority(staged,parsed),staged);
+ const all=Object.values(parsed).flat();
+ assert.equal(all.filter(r=>r.low).length,467);
+ assert.equal(all.filter(r=>!r.low).length,774);
+ assert.deepEqual(mergePriority(all,all),all);
+ assert.equal(mergePriority([{...all[0],enabled:false}],all)[0].enabled,false);
 });

@@ -1,0 +1,1662 @@
+[
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "BBC News Top Stories",
+  "url": "https://feeds.bbci.co.uk/news/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Sky News Home",
+  "url": "https://feeds.skynews.com/feeds/rss/home.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Independent",
+  "url": "https://www.independent.co.uk/rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Daily Mirror",
+  "url": "https://www.mirror.co.uk/?service=rss",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Sun",
+  "url": "https://www.thesun.co.uk/feed/",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Evening Standard",
+  "url": "https://www.standard.co.uk/rss",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "HuffPost UK",
+  "url": "https://www.huffingtonpost.co.uk/feeds/index.xml",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "BBC News UK",
+  "url": "https://feeds.bbci.co.uk/news/uk/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Sky News UK",
+  "url": "https://feeds.skynews.com/feeds/rss/uk.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Independent UK",
+  "url": "https://www.independent.co.uk/news/uk/rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "World",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "BBC News World",
+  "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "World",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Sky News World",
+  "url": "https://feeds.skynews.com/feeds/rss/world.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "World",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Independent World",
+  "url": "https://www.independent.co.uk/news/world/rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "BBC News Politics",
+  "url": "https://feeds.bbci.co.uk/news/politics/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Sky News Politics",
+  "url": "https://feeds.skynews.com/feeds/rss/politics.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "BBC News Business",
+  "url": "https://feeds.bbci.co.uk/news/business/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Sky News Business",
+  "url": "https://feeds.skynews.com/feeds/rss/business.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Financial Times",
+  "url": "https://www.ft.com/rss/home/uk",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "City A.M.",
+  "url": "https://www.cityam.com/feed/",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "This is Money",
+  "url": "https://www.thisismoney.co.uk/money/index.rss",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Tech",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "BBC News Technology",
+  "url": "https://feeds.bbci.co.uk/news/technology/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Tech",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Sky News Technology",
+  "url": "https://feeds.skynews.com/feeds/rss/technology.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Tech",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Register",
+  "url": "https://www.theregister.com/headlines.atom",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Tech",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "TechRadar UK",
+  "url": "https://www.techradar.com/rss",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Science",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "BBC News Science",
+  "url": "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "BBC Sport",
+  "url": "https://feeds.bbci.co.uk/sport/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "BBC Sport Football",
+  "url": "https://feeds.bbci.co.uk/sport/football/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "BBC Sport Cricket",
+  "url": "https://feeds.bbci.co.uk/sport/cricket/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "BBC Sport Rugby Union",
+  "url": "https://feeds.bbci.co.uk/sport/rugby-union/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Sky Sports News",
+  "url": "https://www.skysports.com/rss/12040",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Independent Sport",
+  "url": "https://www.independent.co.uk/sport/rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "talkSPORT",
+  "url": "https://talksport.com/feed/",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Entertainment",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "BBC Entertainment & Arts",
+  "url": "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Entertainment",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Sky News Entertainment",
+  "url": "https://feeds.skynews.com/feeds/rss/entertainment.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Entertainment",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Digital Spy",
+  "url": "https://www.digitalspy.com/rss/all.xml/",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Entertainment",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "NME",
+  "url": "https://www.nme.com/feed",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Lifestyle",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "BBC Good Food",
+  "url": "https://www.bbcgoodfood.com/feed",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Lifestyle",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Country Life",
+  "url": "https://www.countrylife.co.uk/feed",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Independent Voices",
+  "url": "https://www.independent.co.uk/voices/rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Health",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "BBC News Health",
+  "url": "https://feeds.bbci.co.uk/news/health/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Immigration",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Free Movement UK",
+  "url": "https://freemovement.org.uk/feed/",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Property Industry Eye",
+  "url": "https://propertyindustryeye.com/feed/",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "London",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BBC News London",
+  "url": "https://feeds.bbci.co.uk/news/england/london/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "London",
+  "province": "England",
+  "country": "GB",
+  "publisher": "MyLondon",
+  "url": "https://www.mylondon.news/?service=rss",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "London",
+  "province": "England",
+  "country": "GB",
+  "publisher": "Londonist",
+  "url": "https://londonist.com/feed",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Brighton",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BBC News Sussex",
+  "url": "https://feeds.bbci.co.uk/news/england/sussex/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Oxford",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BBC News Oxford",
+  "url": "https://feeds.bbci.co.uk/news/england/oxford/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Reading",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BBC News Berkshire",
+  "url": "https://feeds.bbci.co.uk/news/england/berkshire/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Southampton",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BBC News Hampshire",
+  "url": "https://feeds.bbci.co.uk/news/england/hampshire/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Canterbury",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BBC News Kent",
+  "url": "https://feeds.bbci.co.uk/news/england/kent/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Manchester",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BBC News Manchester",
+  "url": "https://feeds.bbci.co.uk/news/england/manchester/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Manchester",
+  "province": "England",
+  "country": "GB",
+  "publisher": "Manchester Evening News",
+  "url": "https://www.manchestereveningnews.co.uk/?service=rss",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Liverpool",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BBC News Merseyside",
+  "url": "https://feeds.bbci.co.uk/news/england/merseyside/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Liverpool",
+  "province": "England",
+  "country": "GB",
+  "publisher": "Liverpool Echo",
+  "url": "https://www.liverpoolecho.co.uk/?service=rss",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Preston",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BBC News Lancashire",
+  "url": "https://feeds.bbci.co.uk/news/england/lancashire/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Carlisle",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BBC News Cumbria",
+  "url": "https://feeds.bbci.co.uk/news/england/cumbria/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Birmingham",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BBC News Birmingham",
+  "url": "https://feeds.bbci.co.uk/news/england/birmingham_and_black_country/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Birmingham",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BirminghamLive",
+  "url": "https://www.birminghammail.co.uk/?service=rss",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Nottingham",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BBC News Nottingham",
+  "url": "https://feeds.bbci.co.uk/news/england/nottingham/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Leicester",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BBC News Leicester",
+  "url": "https://feeds.bbci.co.uk/news/england/leicester/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Coventry",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BBC News Coventry",
+  "url": "https://feeds.bbci.co.uk/news/england/coventry_and_warwickshire/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Newcastle",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BBC News Tyne & Wear",
+  "url": "https://feeds.bbci.co.uk/news/england/tyne/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Newcastle",
+  "province": "England",
+  "country": "GB",
+  "publisher": "ChronicleLive",
+  "url": "https://www.chroniclelive.co.uk/?service=rss",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Bristol",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BBC News Bristol",
+  "url": "https://feeds.bbci.co.uk/news/england/bristol/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Bristol",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BristolLive",
+  "url": "https://www.bristolpost.co.uk/?service=rss",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Exeter",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BBC News Devon",
+  "url": "https://feeds.bbci.co.uk/news/england/devon/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Truro",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BBC News Cornwall",
+  "url": "https://feeds.bbci.co.uk/news/england/cornwall/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Cambridge",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BBC News Cambridgeshire",
+  "url": "https://feeds.bbci.co.uk/news/england/cambridgeshire/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Norwich",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BBC News Norfolk",
+  "url": "https://feeds.bbci.co.uk/news/england/norfolk/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Edinburgh",
+  "province": "Scotland",
+  "country": "GB",
+  "publisher": "BBC News Scotland",
+  "url": "https://feeds.bbci.co.uk/news/scotland/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Glasgow",
+  "province": "Scotland",
+  "country": "GB",
+  "publisher": "Daily Record",
+  "url": "https://www.dailyrecord.co.uk/news/?service=rss",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Glasgow",
+  "province": "Scotland",
+  "country": "GB",
+  "publisher": "Glasgow Times",
+  "url": "https://www.glasgowtimes.co.uk/news/rss/",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Edinburgh",
+  "province": "Scotland",
+  "country": "GB",
+  "publisher": "Edinburgh Live",
+  "url": "https://www.edinburghlive.co.uk/?service=rss",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Inverness",
+  "province": "Scotland",
+  "country": "GB",
+  "publisher": "BBC Highlands & Islands",
+  "url": "https://feeds.bbci.co.uk/news/scotland/highlands_and_islands/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Cardiff",
+  "province": "Wales",
+  "country": "GB",
+  "publisher": "BBC News Wales",
+  "url": "https://feeds.bbci.co.uk/news/wales/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Cardiff",
+  "province": "Wales",
+  "country": "GB",
+  "publisher": "WalesOnline",
+  "url": "https://www.walesonline.co.uk/?service=rss",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Swansea",
+  "province": "Wales",
+  "country": "GB",
+  "publisher": "BBC South West Wales",
+  "url": "https://feeds.bbci.co.uk/news/wales/south_west_wales/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Wrexham",
+  "province": "Wales",
+  "country": "GB",
+  "publisher": "BBC North East Wales",
+  "url": "https://feeds.bbci.co.uk/news/wales/north_east_wales/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Cardiff",
+  "province": "Wales",
+  "country": "GB",
+  "publisher": "Nation.Cymru",
+  "url": "https://nation.cymru/feed/",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Belfast",
+  "province": "Northern Ireland",
+  "country": "GB",
+  "publisher": "BBC News Northern Ireland",
+  "url": "https://feeds.bbci.co.uk/news/northern_ireland/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Belfast",
+  "province": "Northern Ireland",
+  "country": "GB",
+  "publisher": "Belfast Telegraph",
+  "url": "https://www.belfasttelegraph.co.uk/rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Belfast",
+  "province": "Northern Ireland",
+  "country": "GB",
+  "publisher": "Belfast Live",
+  "url": "https://www.belfastlive.co.uk/?service=rss",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Derry",
+  "province": "Northern Ireland",
+  "country": "GB",
+  "publisher": "Derry Journal",
+  "url": "https://www.derryjournal.com/rss",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Belfast",
+  "province": "Northern Ireland",
+  "country": "GB",
+  "publisher": "The Irish News",
+  "url": "https://www.irishnews.com/arc/outboundfeeds/rss/",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Conversation UK",
+  "url": "https://theconversation.com/uk/articles.atom",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Byline Times",
+  "url": "https://bylinetimes.com/feed/",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Novara Media",
+  "url": "https://novaramedia.com/feed/",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Canary",
+  "url": "https://www.thecanary.co/feed/",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Press Gazette",
+  "url": "https://pressgazette.co.uk/feed/",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Cycling Weekly",
+  "url": "https://www.cyclingweekly.com/feeds/all",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Auto Express",
+  "url": "https://www.autoexpress.co.uk/rss",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Education",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "BBC News Education",
+  "url": "https://feeds.bbci.co.uk/news/education/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "BBC Business Economy",
+  "url": "https://feeds.bbci.co.uk/news/business/economy/rss.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian UK",
+  "url": "https://www.theguardian.com/uk/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Telegraph",
+  "url": "https://www.telegraph.co.uk/rss.xml",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian UK News",
+  "url": "https://www.theguardian.com/uk-news/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Telegraph UK",
+  "url": "https://www.telegraph.co.uk/news/uknews/rss.xml",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Daily Express UK",
+  "url": "https://feeds.feedburner.com/daily-express-uk-news",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "World",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian World",
+  "url": "https://www.theguardian.com/world/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian Politics",
+  "url": "https://www.theguardian.com/politics/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Politics.co.uk",
+  "url": "https://www.politics.co.uk/feed/",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Spectator",
+  "url": "https://www.spectator.co.uk/feed/",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian Business",
+  "url": "https://www.theguardian.com/uk/business/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Telegraph Business",
+  "url": "https://www.telegraph.co.uk/business/rss.xml",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Tech",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian Tech",
+  "url": "https://www.theguardian.com/uk/technology/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Science",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian Science",
+  "url": "https://www.theguardian.com/science/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Science",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "New Scientist",
+  "url": "https://www.newscientist.com/feed/home/",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian Sport",
+  "url": "https://www.theguardian.com/uk/sport/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian Football",
+  "url": "https://www.theguardian.com/football/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Telegraph Sport",
+  "url": "https://www.telegraph.co.uk/sport/rss.xml",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Entertainment",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian Culture",
+  "url": "https://www.theguardian.com/uk/culture/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Lifestyle",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian Life & Style",
+  "url": "https://www.theguardian.com/uk/lifeandstyle/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Lifestyle",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Telegraph Lifestyle",
+  "url": "https://www.telegraph.co.uk/lifestyle/rss.xml",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Lifestyle",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Time Out London",
+  "url": "https://www.timeout.com/london/rss",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian Opinion",
+  "url": "https://www.theguardian.com/uk/commentisfree/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Environment",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian Environment",
+  "url": "https://www.theguardian.com/uk/environment/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Environment",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Carbon Brief",
+  "url": "https://www.carbonbrief.org/feed/",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Environment",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Sky News Climate",
+  "url": "https://feeds.skynews.com/feeds/rss/climate.xml",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "GOV.UK News",
+  "url": "https://www.gov.uk/search/news-and-communications.atom",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "UK Parliament Bills",
+  "url": "https://bills.parliament.uk/rss/allbills.rss",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Bank of England News",
+  "url": "https://www.bankofengland.co.uk/rss/news",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Health",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian Society",
+  "url": "https://www.theguardian.com/society/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Immigration",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian Immigration",
+  "url": "https://www.theguardian.com/uk/immigration/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian Housing",
+  "url": "https://www.theguardian.com/society/housing/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "UK Defence Journal",
+  "url": "https://ukdefencejournal.org.uk/feed/",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Ministry of Defence UK",
+  "url": "https://www.gov.uk/government/organisations/ministry-of-defence.atom",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "Derby",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BBC News Derby",
+  "url": "https://feeds.bbci.co.uk/news/england/derby/rss.xml",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "Leeds",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BBC News Leeds",
+  "url": "https://feeds.bbci.co.uk/news/england/leeds/rss.xml",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "Leeds",
+  "province": "England",
+  "country": "GB",
+  "publisher": "Yorkshire Evening Post",
+  "url": "https://www.yorkshireeveningpost.co.uk/rss",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "Sheffield",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BBC News Sheffield",
+  "url": "https://feeds.bbci.co.uk/news/england/sheffield/rss.xml",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "York",
+  "province": "England",
+  "country": "GB",
+  "publisher": "BBC News York",
+  "url": "https://feeds.bbci.co.uk/news/england/york/rss.xml",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "Edinburgh",
+  "province": "Scotland",
+  "country": "GB",
+  "publisher": "The Scotsman",
+  "url": "https://www.scotsman.com/rss",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "Aberdeen",
+  "province": "Scotland",
+  "country": "GB",
+  "publisher": "Press and Journal",
+  "url": "https://www.pressandjournal.co.uk/feed/",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "Cardiff",
+  "province": "Wales",
+  "country": "GB",
+  "publisher": "Welsh Government News",
+  "url": "https://www.gov.wales/news/rss",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "London",
+  "province": "England",
+  "country": "GB",
+  "publisher": "The Guardian - London",
+  "url": "https://www.theguardian.com/uk-news/london/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "",
+  "province": "Scotland",
+  "country": "GB",
+  "publisher": "The Guardian - Scotland",
+  "url": "https://www.theguardian.com/uk-news/scotland/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "",
+  "province": "Wales",
+  "country": "GB",
+  "publisher": "The Guardian - Wales",
+  "url": "https://www.theguardian.com/uk-news/wales/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "",
+  "province": "Northern Ireland",
+  "country": "GB",
+  "publisher": "The Guardian - Northernireland",
+  "url": "https://www.theguardian.com/uk-news/northernireland/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "Manchester",
+  "province": "England",
+  "country": "GB",
+  "publisher": "The Guardian - Manchester",
+  "url": "https://www.theguardian.com/uk-news/manchester/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "Liverpool",
+  "province": "England",
+  "country": "GB",
+  "publisher": "The Guardian - Liverpool",
+  "url": "https://www.theguardian.com/uk-news/liverpool/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Health",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian - Health",
+  "url": "https://www.theguardian.com/society/health/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Education",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian - Education",
+  "url": "https://www.theguardian.com/education/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian - Economics",
+  "url": "https://www.theguardian.com/business/economics/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian - Premierleague",
+  "url": "https://www.theguardian.com/football/premierleague/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian - Championship",
+  "url": "https://www.theguardian.com/football/championship/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian - Womensfootball",
+  "url": "https://www.theguardian.com/football/womensfootball/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian - Arsenal",
+  "url": "https://www.theguardian.com/football/arsenal/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian - Liverpool",
+  "url": "https://www.theguardian.com/football/liverpool/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian - Manchester United",
+  "url": "https://www.theguardian.com/football/manchester-united/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian - Chelsea",
+  "url": "https://www.theguardian.com/football/chelsea/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Lifestyle",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian - Books",
+  "url": "https://www.theguardian.com/books/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Lifestyle",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian - Film",
+  "url": "https://www.theguardian.com/film/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Lifestyle",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian - Music",
+  "url": "https://www.theguardian.com/music/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Tech",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian - Artificialintelligenceai",
+  "url": "https://www.theguardian.com/technology/artificialintelligenceai/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Lifestyle",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian - Travel",
+  "url": "https://www.theguardian.com/travel/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Lifestyle",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian - Food",
+  "url": "https://www.theguardian.com/food/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Left Foot Forward",
+  "url": "https://leftfootforward.org/feed/",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Guido Fawkes",
+  "url": "https://order-order.com/feed/",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "PoliticsHome",
+  "url": "https://www.politicshome.com/rss",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Ferret",
+  "url": "https://theferret.scot/feed/",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Bristol Cable",
+  "url": "https://thebristolcable.org/feed/",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "Computer Weekly",
+  "url": "https://www.computerweekly.com/rss/All-Computer-Weekly-content.xml",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Grocer",
+  "url": "https://www.thegrocer.co.uk/XmlServers/navsectionRSS.aspx?navsectioncode=224",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "MoneySavingExpert",
+  "url": "https://www.moneysavingexpert.com/news/rss/",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Lifestyle",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "The Guardian Travel",
+  "url": "https://www.theguardian.com/uk/travel/rss",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Tech",
+  "city": "",
+  "province": "",
+  "country": "GB",
+  "publisher": "TechCrunch UK",
+  "url": "https://techcrunch.com/tag/uk/feed/",
+  "grade": "B",
+  "low": true
+ }
+]

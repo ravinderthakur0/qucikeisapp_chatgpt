@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/data/bounded_http.dart';
@@ -8,9 +9,42 @@ import '../../../core/models/catalogue.dart';
 import '../../../core/models/news_article.dart';
 import '../domain/reader_categories.dart';
 
+const rssCountries = {
+  'CA': 'Canada',
+  'US': 'USA',
+  'IN': 'India',
+  'GB': 'United Kingdom',
+  'AU': 'Australia',
+  'NZ': 'New Zealand',
+};
+const rssInterests = [
+  'Trending',
+  'Local',
+  'National',
+  'World',
+  'Politics',
+  'Business',
+  'Sports',
+  'Tech',
+  'Entertainment',
+  'Lifestyle',
+  'Health',
+  'Science',
+  'Environment',
+  'Education',
+  'Immigration',
+  'Crime',
+];
+
 class NewsSelection {
+  final bool scoped;
+  final String? province;
+  final List<String> cities;
   const NewsSelection({
     this.country = 'CA',
+    this.scoped = false,
+    this.province,
+    this.cities = const [],
     this.region,
     this.city,
     this.categories = CatalogueCategories.baseline,
@@ -23,7 +57,26 @@ class NewsSelection {
   final List<String> categories;
   final Iterable<String> following;
 
-  bool includes(String tab, String category, String? scope) {
+  bool includes(
+    String tab,
+    String category,
+    String? scope, [
+    String? sourceCity,
+  ]) {
+    if (scoped) {
+      if (!categories.contains(category) ||
+          !categories.contains(tab) ||
+          tab != 'My Feed' && category != tab) {
+        return false;
+      }
+      if (category != 'Local') return scope == country;
+      return scope != null &&
+          scope == region &&
+          region != country &&
+          (sourceCity == null ||
+              sourceCity.isEmpty ||
+              cities.contains(sourceCity));
+    }
     if (!categories.contains(tab)) return false;
     final String place = scope ?? 'CA';
     final domestic = domesticCategory(place);
@@ -72,6 +125,12 @@ class NewsSelection {
   }
 
   Set<String> scopes(String tab) {
+    if (scoped) {
+      return {
+        if (categories.contains(tab) && categories.any(rssInterests.contains))
+          country,
+      };
+    }
     if (!categories.contains(tab)) return <String>{};
     if (countryTabs[tab] case final String scope) return {scope};
     if (tab == 'Local') {
@@ -116,6 +175,99 @@ class NewsSources {
   static const String firestoreRoot =
       'https://firestore.googleapis.com/v1/projects/quickiesnewsapp/databases/'
       'ai-studio-android-quickies-bfc94563-431e-4789-b1a4-e04417eac82a/documents';
+
+  Future<List<Map<String, Object?>>> priorityRows(
+    String country, {
+    bool force = false,
+  }) async {
+    if (!rssCountries.containsKey(country)) return [];
+    final remote = await _remote('rss-$country', force: force);
+    final prior = kReleaseMode && remote.isEmpty
+        ? (await (_bundledFeeds ??= _bundled()))
+              .where(
+                (s) =>
+                    s.region == country || country == 'CA' && s.region == null,
+              )
+              .map((s) => s.url.toString())
+              .toSet()
+        : const <String>{};
+    // Never activate the test workbook as a release permission grant.
+    final rows = remote.isNotEmpty
+        ? remote
+        : (jsonDecode(
+            await bundle.loadString('assets/news/rss-$country.json'),
+          ) as List).whereType<Map<String, Object?>>();
+    return rows
+        .where(
+          (row) =>
+              row['country'] == country &&
+              (!kReleaseMode ||
+                  prior.contains(row['url']) ||
+                  row['enabled'] == true &&
+                      row['usagePermission'] == 'approved') &&
+              rssInterests.contains(row['category']) &&
+              row['enabled'] != false &&
+              !const {
+                'restricted',
+                'denied',
+                'pending',
+                'unverified',
+              }.contains(row['usagePermission']) &&
+              !const {'restricted', 'retired'}.contains(row['healthStatus']) &&
+              row['publisher'] is String &&
+              row['city'] is String &&
+              row['province'] is String &&
+              row['low'] is bool &&
+              const {'A', 'B', 'C'}.contains(row['grade']) &&
+              parseWebUri(row['url']) != null,
+        )
+        .toList();
+  }
+
+  static bool matchesProvince(
+    Map<String, Object?> row,
+    String? region,
+    String? label,
+  ) =>
+      row['province'] == label ||
+      region == 'US-DC' && row['province'] == 'District of Columbia';
+
+  Future<List<NewsSource>> selected(
+    NewsSelection s,
+    String tab, {
+    required bool force,
+  }) async {
+    final rows = await priorityRows(s.country, force: force);
+    final result = <NewsSource>[];
+    for (final row in rows) {
+      final category = row['category']! as String;
+      final city = row['city']! as String;
+      final local = category == 'Local';
+      if (local
+          ? !matchesProvince(row, s.region, s.province)
+          : city.isNotEmpty || row['province'] != '') {
+        continue;
+      }
+      final scope = local ? s.region : s.country;
+      if (!s.includes(tab, category, scope, city)) continue;
+      final url = parseWebUri(row['url'])!;
+      if(url.scheme!='https'||url.userInfo.isNotEmpty) continue;
+      result.add(
+        NewsSource(
+          id: 'rss-${s.country}:$url',
+          publisher: row['publisher']! as String,
+          url: url,
+          category: category,
+          city: city.isEmpty ? null : city,
+          region: scope,
+          priority: row['low'] == true
+              ? 3
+              : 'ABC'.indexOf(row['grade']! as String),
+        ),
+      );
+    }
+    return result;
+  }
 
   Future<List<NewsSource>> forScope(String scope, {required bool force}) async {
     final List<NewsSource> bundled = await (_bundledFeeds ??= _bundled());
@@ -217,6 +369,7 @@ class NewsSources {
         .toList(growable: false);
   }
 
+  final _nextAttempt = <String, DateTime>{};
   Future<List<Map<String, Object?>>> _remote(
     String key, {
     required bool force,
@@ -229,8 +382,10 @@ class NewsSources {
     );
     Object? entries = cached?.payload['sources'];
     if (force ||
-        cached == null ||
-        now.difference(cached.updatedAt) >= const Duration(minutes: 15)) {
+        (!(_nextAttempt[key]?.isAfter(now) ?? false) &&
+            (cached == null ||
+                now.difference(cached.updatedAt) >=
+                    const Duration(minutes: 15)))) {
       try {
         final HttpPayload response = await http.get(
           Uri.parse('$firestoreRoot/public_config/$key'),
@@ -240,7 +395,7 @@ class NewsSources {
         final Object? body = jsonDecode(utf8.decode(response.bytes));
         final Object? fresh = firestoreFields(asMap(body)['fields'])['sources'];
         if (fresh is List<Object?> &&
-            fresh.length <= 400 &&
+            fresh.length <= (key.startsWith('rss-') ? 1000 : 400) &&
             fresh.every((Object? row) => row is Map<String, Object?>)) {
           entries = fresh;
           await store.put(
@@ -249,6 +404,9 @@ class NewsSources {
           );
         }
       } on Exception {
+        if (key.startsWith('rss-')) {
+          _nextAttempt[key] = now.add(const Duration(minutes: 2));
+        }
         // A transient provider failure leaves the last valid configuration in use.
       }
     }

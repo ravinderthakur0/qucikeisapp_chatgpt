@@ -20,9 +20,11 @@ class SpokenScreen extends StatefulWidget {
     required this.player,
     required this.favoriteList,
     required this.filters,
+    this.country = '',
     super.key,
   });
 
+  final String country;
   final bool briefings;
   final SpokenDirectory directory;
   final QuickiesAudioHandler player;
@@ -52,16 +54,15 @@ class _SpokenScreenState extends State<SpokenScreen> {
   int? _queued;
   bool _hasMore = false;
 
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_load(++_revision));
-  }
-
+  bool _opened = false;
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _visible = TickerMode.valuesOf(context).enabled;
+    if (_visible && !_opened) {
+      _opened = true;
+      unawaited(_load(++_revision));
+    }
   }
 
   @override
@@ -99,6 +100,9 @@ class _SpokenScreenState extends State<SpokenScreen> {
       final SpokenPage result = await widget.directory.searchPage(
         _query,
         briefings: widget.briefings,
+        country: widget.briefings && _query.trim().isEmpty
+            ? widget.country
+            : '',
         category: _category,
         language: _language,
         page: page,
@@ -416,7 +420,9 @@ class _SpokenScreenState extends State<SpokenScreen> {
       final Locale locale = View.of(context).platformDispatcher.locale;
       await _play(
         awaiting: widget.directory.latestForLocale(
-          country: locale.countryCode ?? '',
+          country: widget.country.isEmpty
+              ? locale.countryCode ?? ''
+              : widget.country,
           language: _language.isNotEmpty ? _language : locale.languageCode,
         ),
       );

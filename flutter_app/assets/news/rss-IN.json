@@ -1,0 +1,2812 @@
+[
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "The Hindu",
+  "url": "https://www.thehindu.com/feeder/default.rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Times of India Top Stories",
+  "url": "https://timesofindia.indiatimes.com/rssfeedstopstories.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express",
+  "url": "https://indianexpress.com/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "India Today",
+  "url": "https://www.indiatoday.in/rss/home",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Mint",
+  "url": "https://www.livemint.com/rss/news",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "The Hindu National",
+  "url": "https://www.thehindu.com/news/national/feeder/default.rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Times of India India",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128936835.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express India",
+  "url": "https://indianexpress.com/section/india/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Hindustan Times India",
+  "url": "https://www.hindustantimes.com/feeds/rss/india-news/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "India Today Nation",
+  "url": "https://www.indiatoday.in/rss/1206578",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Business Standard India",
+  "url": "https://www.business-standard.com/rss/home_page_top_stories.rss",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "World",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "The Hindu International",
+  "url": "https://www.thehindu.com/news/international/feeder/default.rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "World",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Times of India World",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/296589292.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "World",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express World",
+  "url": "https://indianexpress.com/section/world/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "World",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Hindustan Times World",
+  "url": "https://www.hindustantimes.com/feeds/rss/world-news/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "World",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "India Today World",
+  "url": "https://www.indiatoday.in/rss/1206577",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Politics",
+  "url": "https://indianexpress.com/section/political-pulse/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Mint Politics",
+  "url": "https://www.livemint.com/rss/politics",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "India Today Politics",
+  "url": "https://www.indiatoday.in/rss/1206514",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Economic Times Markets",
+  "url": "https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Mint Markets",
+  "url": "https://www.livemint.com/rss/markets",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Mint Companies",
+  "url": "https://www.livemint.com/rss/companies",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "The Hindu Business",
+  "url": "https://www.thehindu.com/business/feeder/default.rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Times of India Business",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/1898055.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "NDTV Profit",
+  "url": "https://feeds.feedburner.com/ndtvprofit-latest",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Business Standard Markets",
+  "url": "https://www.business-standard.com/rss/markets-106.rss",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Tech",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "The Hindu Tech",
+  "url": "https://www.thehindu.com/sci-tech/technology/feeder/default.rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Tech",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Times of India Tech",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/66949542.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Tech",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Technology",
+  "url": "https://indianexpress.com/section/technology/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Tech",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Inc42",
+  "url": "https://inc42.com/feed/",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Tech",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "YourStory",
+  "url": "https://yourstory.com/feed",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Tech",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "MediaNama",
+  "url": "https://www.medianama.com/feed/",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Science",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "The Hindu Science",
+  "url": "https://www.thehindu.com/sci-tech/science/feeder/default.rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Science",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Times of India Science",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128672765.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "The Hindu Sport",
+  "url": "https://www.thehindu.com/sport/feeder/default.rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Times of India Sports",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/4719148.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Times of India Cricket",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/54829575.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Sports",
+  "url": "https://indianexpress.com/section/sports/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Hindustan Times Cricket",
+  "url": "https://www.hindustantimes.com/feeds/rss/cricket/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "ESPNcricinfo India",
+  "url": "https://www.espncricinfo.com/rss/content/story/feeds/6.xml",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Entertainment",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "The Hindu Entertainment",
+  "url": "https://www.thehindu.com/entertainment/feeder/default.rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Entertainment",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Times of India Entertainment",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/1081479906.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Entertainment",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Entertainment",
+  "url": "https://indianexpress.com/section/entertainment/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Entertainment",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Hindustan Times Entertainment",
+  "url": "https://www.hindustantimes.com/feeds/rss/entertainment/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Entertainment",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Bollywood Hungama",
+  "url": "https://www.bollywoodhungama.com/rss/news.xml",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Lifestyle",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "The Hindu Life & Style",
+  "url": "https://www.thehindu.com/life-and-style/feeder/default.rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Lifestyle",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Times of India Life & Style",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/2886704.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Lifestyle",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Lifestyle",
+  "url": "https://indianexpress.com/section/lifestyle/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Lifestyle",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Hindustan Times Lifestyle",
+  "url": "https://www.hindustantimes.com/feeds/rss/lifestyle/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Lifestyle",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Vogue India",
+  "url": "https://www.vogue.in/feed/rss",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Health",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "The Hindu Health",
+  "url": "https://www.thehindu.com/sci-tech/health/feeder/default.rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Health",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Times of India Health",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/3908999.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Health",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Health",
+  "url": "https://indianexpress.com/section/lifestyle/health/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "The Hindu Opinion",
+  "url": "https://www.thehindu.com/opinion/feeder/default.rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Opinion",
+  "url": "https://indianexpress.com/section/opinion/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Mint Opinion",
+  "url": "https://www.livemint.com/rss/opinion",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Environment",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "The Hindu Environment",
+  "url": "https://www.thehindu.com/sci-tech/energy-and-environment/feeder/default.rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "RBI Press Releases",
+  "url": "https://www.rbi.org.in/pressreleases_rss.xml",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Supreme Court / LiveLaw",
+  "url": "https://www.livelaw.in/google_feeds.xml",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Education",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "The Hindu Education",
+  "url": "https://www.thehindu.com/education/feeder/default.rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Education",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Times of India Education",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/913168846.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Education",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Education",
+  "url": "https://indianexpress.com/section/education/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Defence Review",
+  "url": "https://www.indiandefencereview.com/feed/",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Economic Times Real Estate",
+  "url": "https://realty.economictimes.indiatimes.com/rss/topstories",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Immigration",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Economic Times NRI",
+  "url": "https://economictimes.indiatimes.com/nri/rssfeeds/7771250.cms",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Immigration",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Times of India NRI",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/7098551.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "New Delhi",
+  "province": "Delhi",
+  "country": "IN",
+  "publisher": "The Hindu Delhi",
+  "url": "https://www.thehindu.com/news/cities/Delhi/feeder/default.rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "New Delhi",
+  "province": "Delhi",
+  "country": "IN",
+  "publisher": "Times of India Delhi",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128839596.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "New Delhi",
+  "province": "Delhi",
+  "country": "IN",
+  "publisher": "Indian Express Delhi",
+  "url": "https://indianexpress.com/section/cities/delhi/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "New Delhi",
+  "province": "Delhi",
+  "country": "IN",
+  "publisher": "Hindustan Times Delhi",
+  "url": "https://www.hindustantimes.com/feeds/rss/cities/delhi-news/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Mumbai",
+  "province": "Maharashtra",
+  "country": "IN",
+  "publisher": "The Hindu Mumbai",
+  "url": "https://www.thehindu.com/news/cities/mumbai/feeder/default.rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Mumbai",
+  "province": "Maharashtra",
+  "country": "IN",
+  "publisher": "Times of India Mumbai",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128838597.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Mumbai",
+  "province": "Maharashtra",
+  "country": "IN",
+  "publisher": "Indian Express Mumbai",
+  "url": "https://indianexpress.com/section/cities/mumbai/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Mumbai",
+  "province": "Maharashtra",
+  "country": "IN",
+  "publisher": "Hindustan Times Mumbai",
+  "url": "https://www.hindustantimes.com/feeds/rss/cities/mumbai-news/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Mumbai",
+  "province": "Maharashtra",
+  "country": "IN",
+  "publisher": "Mid-Day Mumbai",
+  "url": "https://www.mid-day.com/Resources/midday/rss/mumbai-news.xml",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Pune",
+  "province": "Maharashtra",
+  "country": "IN",
+  "publisher": "Times of India Pune",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128821991.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Pune",
+  "province": "Maharashtra",
+  "country": "IN",
+  "publisher": "Indian Express Pune",
+  "url": "https://indianexpress.com/section/cities/pune/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Pune",
+  "province": "Maharashtra",
+  "country": "IN",
+  "publisher": "Hindustan Times Pune",
+  "url": "https://www.hindustantimes.com/feeds/rss/cities/pune-news/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Nagpur",
+  "province": "Maharashtra",
+  "country": "IN",
+  "publisher": "Times of India Nagpur",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/442002.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Bengaluru",
+  "province": "Karnataka",
+  "country": "IN",
+  "publisher": "The Hindu Bengaluru",
+  "url": "https://www.thehindu.com/news/cities/bangalore/feeder/default.rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Bengaluru",
+  "province": "Karnataka",
+  "country": "IN",
+  "publisher": "Times of India Bengaluru",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128833038.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Bengaluru",
+  "province": "Karnataka",
+  "country": "IN",
+  "publisher": "Indian Express Bengaluru",
+  "url": "https://indianexpress.com/section/cities/bangalore/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Bengaluru",
+  "province": "Karnataka",
+  "country": "IN",
+  "publisher": "Hindustan Times Bengaluru",
+  "url": "https://www.hindustantimes.com/feeds/rss/cities/bengaluru-news/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Chennai",
+  "province": "Tamil Nadu",
+  "country": "IN",
+  "publisher": "The Hindu Chennai",
+  "url": "https://www.thehindu.com/news/cities/chennai/feeder/default.rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Chennai",
+  "province": "Tamil Nadu",
+  "country": "IN",
+  "publisher": "Times of India Chennai",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/2950623.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Coimbatore",
+  "province": "Tamil Nadu",
+  "country": "IN",
+  "publisher": "The Hindu Coimbatore",
+  "url": "https://www.thehindu.com/news/cities/Coimbatore/feeder/default.rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Hyderabad",
+  "province": "Telangana",
+  "country": "IN",
+  "publisher": "The Hindu Hyderabad",
+  "url": "https://www.thehindu.com/news/cities/Hyderabad/feeder/default.rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Hyderabad",
+  "province": "Telangana",
+  "country": "IN",
+  "publisher": "Times of India Hyderabad",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128816011.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Hyderabad",
+  "province": "Telangana",
+  "country": "IN",
+  "publisher": "Telangana Today",
+  "url": "https://telanganatoday.com/feed",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Kolkata",
+  "province": "West Bengal",
+  "country": "IN",
+  "publisher": "The Hindu Kolkata",
+  "url": "https://www.thehindu.com/news/cities/kolkata/feeder/default.rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Kolkata",
+  "province": "West Bengal",
+  "country": "IN",
+  "publisher": "Times of India Kolkata",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128830821.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Kolkata",
+  "province": "West Bengal",
+  "country": "IN",
+  "publisher": "Indian Express Kolkata",
+  "url": "https://indianexpress.com/section/cities/kolkata/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Kolkata",
+  "province": "West Bengal",
+  "country": "IN",
+  "publisher": "Hindustan Times Kolkata",
+  "url": "https://www.hindustantimes.com/feeds/rss/cities/kolkata-news/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Ahmedabad",
+  "province": "Gujarat",
+  "country": "IN",
+  "publisher": "Times of India Ahmedabad",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128821153.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Ahmedabad",
+  "province": "Gujarat",
+  "country": "IN",
+  "publisher": "Indian Express Ahmedabad",
+  "url": "https://indianexpress.com/section/cities/ahmedabad/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Surat",
+  "province": "Gujarat",
+  "country": "IN",
+  "publisher": "Times of India Surat",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/3942660.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Jaipur",
+  "province": "Rajasthan",
+  "country": "IN",
+  "publisher": "Times of India Jaipur",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/3012544.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Lucknow",
+  "province": "Uttar Pradesh",
+  "country": "IN",
+  "publisher": "Times of India Lucknow",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128819658.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Lucknow",
+  "province": "Uttar Pradesh",
+  "country": "IN",
+  "publisher": "Indian Express Lucknow",
+  "url": "https://indianexpress.com/section/cities/lucknow/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Lucknow",
+  "province": "Uttar Pradesh",
+  "country": "IN",
+  "publisher": "Hindustan Times Lucknow",
+  "url": "https://www.hindustantimes.com/feeds/rss/cities/lucknow-news/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Noida",
+  "province": "Uttar Pradesh",
+  "country": "IN",
+  "publisher": "Hindustan Times Noida",
+  "url": "https://www.hindustantimes.com/feeds/rss/cities/noida-news/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Chandigarh",
+  "province": "Chandigarh",
+  "country": "IN",
+  "publisher": "Times of India Chandigarh",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128816762.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Chandigarh",
+  "province": "Chandigarh",
+  "country": "IN",
+  "publisher": "Indian Express Chandigarh",
+  "url": "https://indianexpress.com/section/cities/chandigarh/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Chandigarh",
+  "province": "Chandigarh",
+  "country": "IN",
+  "publisher": "Hindustan Times Chandigarh",
+  "url": "https://www.hindustantimes.com/feeds/rss/cities/chandigarh-news/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Kochi",
+  "province": "Kerala",
+  "country": "IN",
+  "publisher": "The Hindu Kochi",
+  "url": "https://www.thehindu.com/news/cities/Kochi/feeder/default.rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Thiruvananthapuram",
+  "province": "Kerala",
+  "country": "IN",
+  "publisher": "The Hindu Thiruvananthapuram",
+  "url": "https://www.thehindu.com/news/cities/Thiruvananthapuram/feeder/default.rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Kochi",
+  "province": "Kerala",
+  "country": "IN",
+  "publisher": "Onmanorama Kerala",
+  "url": "https://www.onmanorama.com/news/kerala.feeds.onmrss.xml",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Bhopal",
+  "province": "Madhya Pradesh",
+  "country": "IN",
+  "publisher": "Times of India Bhopal",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/3942695.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Indore",
+  "province": "Madhya Pradesh",
+  "country": "IN",
+  "publisher": "Times of India Indore",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/3942690.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Patna",
+  "province": "Bihar",
+  "country": "IN",
+  "publisher": "Times of India Patna",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128817995.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Patna",
+  "province": "Bihar",
+  "country": "IN",
+  "publisher": "Hindustan Times Patna",
+  "url": "https://www.hindustantimes.com/feeds/rss/cities/patna-news/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Bhubaneswar",
+  "province": "Odisha",
+  "country": "IN",
+  "publisher": "Times of India Bhubaneswar",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/4118215.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Guwahati",
+  "province": "Assam",
+  "country": "IN",
+  "publisher": "Times of India Guwahati",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/4118245.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Panaji",
+  "province": "Goa",
+  "country": "IN",
+  "publisher": "Times of India Goa",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/3012535.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Srinagar",
+  "province": "Jammu and Kashmir",
+  "country": "IN",
+  "publisher": "Greater Kashmir",
+  "url": "https://www.greaterkashmir.com/feed",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Visakhapatnam",
+  "province": "Andhra Pradesh",
+  "country": "IN",
+  "publisher": "The Hindu Visakhapatnam",
+  "url": "https://www.thehindu.com/news/cities/Visakhapatnam/feeder/default.rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Amritsar",
+  "province": "Punjab",
+  "country": "IN",
+  "publisher": "Indian Express Amritsar",
+  "url": "https://indianexpress.com/section/cities/amritsar/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Vadodara",
+  "province": "Gujarat",
+  "country": "IN",
+  "publisher": "Indian Express Vadodara",
+  "url": "https://indianexpress.com/section/cities/baroda/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Bhopal",
+  "province": "Madhya Pradesh",
+  "country": "IN",
+  "publisher": "Indian Express Bhopal",
+  "url": "https://indianexpress.com/section/cities/bhopal/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Bhubaneswar",
+  "province": "Odisha",
+  "country": "IN",
+  "publisher": "Indian Express Bhubaneswar",
+  "url": "https://indianexpress.com/section/cities/bhubaneswar/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Chennai",
+  "province": "Tamil Nadu",
+  "country": "IN",
+  "publisher": "Indian Express Chennai",
+  "url": "https://indianexpress.com/section/cities/chennai/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Hyderabad",
+  "province": "Telangana",
+  "country": "IN",
+  "publisher": "Indian Express Hyderabad",
+  "url": "https://indianexpress.com/section/cities/hyderabad/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Jaipur",
+  "province": "Rajasthan",
+  "country": "IN",
+  "publisher": "Indian Express Jaipur",
+  "url": "https://indianexpress.com/section/cities/jaipur/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Jalandhar",
+  "province": "Punjab",
+  "country": "IN",
+  "publisher": "Indian Express Jalandhar",
+  "url": "https://indianexpress.com/section/cities/jalandhar/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Jammu",
+  "province": "Jammu and Kashmir",
+  "country": "IN",
+  "publisher": "Indian Express Jammu",
+  "url": "https://indianexpress.com/section/cities/jammu/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Ludhiana",
+  "province": "Punjab",
+  "country": "IN",
+  "publisher": "Indian Express Ludhiana",
+  "url": "https://indianexpress.com/section/cities/ludhiana/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Mangaluru",
+  "province": "Karnataka",
+  "country": "IN",
+  "publisher": "Indian Express Mangaluru",
+  "url": "https://indianexpress.com/section/cities/mangaluru/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Mysuru",
+  "province": "Karnataka",
+  "country": "IN",
+  "publisher": "Indian Express Mysuru",
+  "url": "https://indianexpress.com/section/cities/mysuru/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Nagpur",
+  "province": "Maharashtra",
+  "country": "IN",
+  "publisher": "Indian Express Nagpur",
+  "url": "https://indianexpress.com/section/cities/nagpur/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Nashik",
+  "province": "Maharashtra",
+  "country": "IN",
+  "publisher": "Indian Express Nashik",
+  "url": "https://indianexpress.com/section/cities/nashik/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Navi Mumbai",
+  "province": "Maharashtra",
+  "country": "IN",
+  "publisher": "Indian Express Navi Mumbai",
+  "url": "https://indianexpress.com/section/cities/navi-mumbai/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "",
+  "province": "Arunachal Pradesh",
+  "country": "IN",
+  "publisher": "Indian Express Arunachal Pradesh",
+  "url": "https://indianexpress.com/section/north-east-india/arunachal-pradesh/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "",
+  "province": "Assam",
+  "country": "IN",
+  "publisher": "Indian Express Assam",
+  "url": "https://indianexpress.com/section/north-east-india/assam/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "",
+  "province": "Manipur",
+  "country": "IN",
+  "publisher": "Indian Express Manipur",
+  "url": "https://indianexpress.com/section/north-east-india/manipur/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "",
+  "province": "Meghalaya",
+  "country": "IN",
+  "publisher": "Indian Express Meghalaya",
+  "url": "https://indianexpress.com/section/north-east-india/meghalaya/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "",
+  "province": "Mizoram",
+  "country": "IN",
+  "publisher": "Indian Express Mizoram",
+  "url": "https://indianexpress.com/section/north-east-india/mizoram/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "",
+  "province": "Nagaland",
+  "country": "IN",
+  "publisher": "Indian Express Nagaland",
+  "url": "https://indianexpress.com/section/north-east-india/nagaland/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "",
+  "province": "Kerala",
+  "country": "IN",
+  "publisher": "Indian Express Kerala",
+  "url": "https://indianexpress.com/section/india/kerala/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Business",
+  "url": "https://indianexpress.com/section/business/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Aviation",
+  "url": "https://indianexpress.com/section/business/aviation/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Banking And Finance",
+  "url": "https://indianexpress.com/section/business/banking-and-finance/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Budget",
+  "url": "https://indianexpress.com/section/business/budget/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Commodities",
+  "url": "https://indianexpress.com/section/business/commodities/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Companies",
+  "url": "https://indianexpress.com/section/business/companies/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Economy",
+  "url": "https://indianexpress.com/section/business/economy/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Market",
+  "url": "https://indianexpress.com/section/business/market/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Insurance",
+  "url": "https://indianexpress.com/section/insurance/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Asian Games",
+  "url": "https://indianexpress.com/section/sports/asian-games/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Badminton",
+  "url": "https://indianexpress.com/section/sports/badminton/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Basketball",
+  "url": "https://indianexpress.com/section/sports/basketball/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Chess",
+  "url": "https://indianexpress.com/section/sports/chess/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Commonwealth Games",
+  "url": "https://indianexpress.com/section/sports/commonwealth-games/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Cricket",
+  "url": "https://indianexpress.com/section/sports/cricket/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Cricket World Cup",
+  "url": "https://indianexpress.com/section/sports/cricket-world-cup/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Ipl",
+  "url": "https://indianexpress.com/section/sports/ipl/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Motor Sport",
+  "url": "https://indianexpress.com/section/sports/motor-sport/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Tech",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Artificial Intelligence",
+  "url": "https://indianexpress.com/section/technology/artificial-intelligence/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Tech",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Laptops",
+  "url": "https://indianexpress.com/section/technology/laptops/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Tech",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Mobile Tabs",
+  "url": "https://indianexpress.com/section/technology/mobile-tabs/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Education",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Exams",
+  "url": "https://indianexpress.com/section/education/exams/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Education",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Jobs",
+  "url": "https://indianexpress.com/section/jobs/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Education",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Bank Jobs",
+  "url": "https://indianexpress.com/section/jobs/bank-jobs/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Education",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Defence Jobs",
+  "url": "https://indianexpress.com/section/jobs/defence-jobs/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Entertainment",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Bigg Boss",
+  "url": "https://indianexpress.com/section/entertainment/bigg-boss/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Entertainment",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Bollywood",
+  "url": "https://indianexpress.com/section/entertainment/bollywood/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Entertainment",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Box Office Collection",
+  "url": "https://indianexpress.com/section/entertainment/bollywood/box-office-collection/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Entertainment",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Malayalam",
+  "url": "https://indianexpress.com/section/entertainment/malayalam/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Entertainment",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Movie Review",
+  "url": "https://indianexpress.com/section/entertainment/movie-review/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Lifestyle",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Art And Culture",
+  "url": "https://indianexpress.com/section/lifestyle/art-and-culture/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Lifestyle",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Fashion",
+  "url": "https://indianexpress.com/section/lifestyle/fashion/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Lifestyle",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Feelings",
+  "url": "https://indianexpress.com/section/lifestyle/feelings/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Lifestyle",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Destination Of The Week",
+  "url": "https://indianexpress.com/section/lifestyle/destination-of-the-week/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Lifestyle",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Books And Literature",
+  "url": "https://indianexpress.com/section/books-and-literature/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Columns",
+  "url": "https://indianexpress.com/section/opinion/columns/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Editorials",
+  "url": "https://indianexpress.com/section/opinion/editorials/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express 40 Years Ago",
+  "url": "https://indianexpress.com/section/opinion/40-years-ago/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Idea Exchange",
+  "url": "https://indianexpress.com/section/idea-exchange/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Explained",
+  "url": "https://indianexpress.com/section/explained/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Everyday Explainers",
+  "url": "https://indianexpress.com/section/explained/everyday-explainers/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Explained Law",
+  "url": "https://indianexpress.com/section/explained/explained-law/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Express Exclusive",
+  "url": "https://indianexpress.com/section/express-exclusive/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Long Reads",
+  "url": "https://indianexpress.com/section/long-reads/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Live News",
+  "url": "https://indianexpress.com/section/live-news/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express News Briefs",
+  "url": "https://indianexpress.com/section/news-briefs/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express News Today",
+  "url": "https://indianexpress.com/section/news-today/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Environment",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Climate Change",
+  "url": "https://indianexpress.com/section/world/climate-change/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Environment",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Explained Climate",
+  "url": "https://indianexpress.com/section/explained/explained-climate/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Health",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Explained Health",
+  "url": "https://indianexpress.com/section/explained/explained-health/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Science",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Explained Sci Tech",
+  "url": "https://indianexpress.com/section/explained/explained-sci-tech/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Elections",
+  "url": "https://indianexpress.com/elections/feed/",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Gurugram",
+  "province": "Haryana",
+  "country": "IN",
+  "publisher": "Times of India Gurugram",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/6547154.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Noida",
+  "province": "Uttar Pradesh",
+  "country": "IN",
+  "publisher": "Times of India Noida",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/8021716.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Thane",
+  "province": "Maharashtra",
+  "country": "IN",
+  "publisher": "Times of India Thane",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/3831863.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Bhubaneswar",
+  "province": "Odisha",
+  "country": "IN",
+  "publisher": "Times of India Bhubaneswar",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/4118235.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Prayagraj",
+  "province": "Uttar Pradesh",
+  "country": "IN",
+  "publisher": "Times of India Prayagraj",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/3947060.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Kanpur",
+  "province": "Uttar Pradesh",
+  "country": "IN",
+  "publisher": "Times of India Kanpur",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/3947067.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Varanasi",
+  "province": "Uttar Pradesh",
+  "country": "IN",
+  "publisher": "Times of India Varanasi",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/3947071.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Ludhiana",
+  "province": "Punjab",
+  "country": "IN",
+  "publisher": "Times of India Ludhiana",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/3947051.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Coimbatore",
+  "province": "Tamil Nadu",
+  "country": "IN",
+  "publisher": "Times of India Coimbatore",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/7503091.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Thiruvananthapuram",
+  "province": "Kerala",
+  "country": "IN",
+  "publisher": "Times of India Thiruvananthapuram",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/878156304.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Mysuru",
+  "province": "Karnataka",
+  "country": "IN",
+  "publisher": "Times of India Mysuru",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/3942693.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Rajkot",
+  "province": "Gujarat",
+  "country": "IN",
+  "publisher": "Times of India Rajkot",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/3942663.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Environment",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Times of India Environment",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/2647163.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Tech",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Times of India Auto",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/74317216.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Lifestyle",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Times of India Astrology",
+  "url": "https://timesofindia.indiatimes.com/rssfeeds/65857041.cms",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Hindustan Times Sports",
+  "url": "https://www.hindustantimes.com/feeds/rss/sports/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Hindustan Times Sports/World Chess Championship",
+  "url": "https://www.hindustantimes.com/feeds/rss/sports/world-chess-championship/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Hindustan Times Business",
+  "url": "https://www.hindustantimes.com/feeds/rss/business/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Hindustan Times Real Estate",
+  "url": "https://www.hindustantimes.com/feeds/rss/real-estate/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Immigration",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Hindustan Times Nri",
+  "url": "https://www.hindustantimes.com/feeds/rss/nri/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Lifestyle",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Hindustan Times Htcity",
+  "url": "https://www.hindustantimes.com/feeds/rss/htcity/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Education",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Hindustan Times Education",
+  "url": "https://www.hindustantimes.com/feeds/rss/education/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Tech",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Hindustan Times Technology",
+  "url": "https://www.hindustantimes.com/feeds/rss/technology/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Lifestyle",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Hindustan Times Astrology",
+  "url": "https://www.hindustantimes.com/feeds/rss/astrology/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Hindustan Times Latest",
+  "url": "https://www.hindustantimes.com/feeds/rss/latest/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Hindustan Times Cities",
+  "url": "https://www.hindustantimes.com/feeds/rss/cities/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Hindustan Times Trending",
+  "url": "https://www.hindustantimes.com/feeds/rss/trending/rssfeed.xml",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Business Standard Latest",
+  "url": "https://www.business-standard.com/rss/latest.rss",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Scroll Articles",
+  "url": "https://feeds.feedburner.com/ScrollinArticles.rss",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Onmanorama India",
+  "url": "https://www.onmanorama.com/news/india.feeds.onmrss.xml",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Frontline",
+  "url": "https://frontline.thehindu.com/feeder/default.rss",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "The Better India",
+  "url": "https://www.thebetterindia.com/feed/",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "ABP Live India",
+  "url": "https://news.abplive.com/news/india/feed",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Dainik Bhaskar Hindi",
+  "url": "https://www.bhaskar.com/rss-v1--category-1061.xml",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Divya Bhaskar Gujarati",
+  "url": "https://divyabhaskar.co.in/rss-v1--category-969.xml",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Mathrubhumi Malayalam",
+  "url": "https://www.mathrubhumi.com/rss",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Kanal en-IN general",
+  "url": "https://thekanal.in/en-IN/feeds/category/general/rss.xml",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Kanal en-IN finance-78320",
+  "url": "https://thekanal.in/en-IN/feeds/category/sector/finance-78320/rss.xml",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Kanal en-IN banking-7203",
+  "url": "https://thekanal.in/en-IN/feeds/category/sector/finance-78320/banking-7203/rss.xml",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Kanal ta-IN general",
+  "url": "https://thekanal.in/ta-IN/feeds/category/general/rss.xml",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Kanal ta-IN finance-78320",
+  "url": "https://thekanal.in/ta-IN/feeds/category/sector/finance-78320/rss.xml",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Kanal ta-IN banking-7203",
+  "url": "https://thekanal.in/ta-IN/feeds/category/sector/finance-78320/banking-7203/rss.xml",
+  "grade": "B",
+  "low": false
+ },
+ {
+  "category": "Local",
+  "city": "Puducherry",
+  "province": "Puducherry",
+  "country": "IN",
+  "publisher": "The Hindu",
+  "url": "https://www.thehindu.com/news/cities/puducherry/feeder/default.rss",
+  "grade": "A",
+  "low": false
+ },
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "NDTV Top Stories",
+  "url": "https://feeds.feedburner.com/ndtvnews-top-stories",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Hindustan Times Top News",
+  "url": "https://www.hindustantimes.com/feeds/rss/top-news/rssfeed.xml",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "The Print",
+  "url": "https://theprint.in/feed/",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Scroll.in",
+  "url": "https://scroll.in/feed",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Deccan Herald",
+  "url": "https://www.deccanherald.com/rss-feed/",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Firstpost",
+  "url": "https://www.firstpost.com/rss/india.xml",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "The Wire",
+  "url": "https://thewire.in/feed",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "NDTV India News",
+  "url": "https://feeds.feedburner.com/ndtvnews-india-news",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "News18 India",
+  "url": "https://www.news18.com/commonfeeds/v1/eng/rss/india.xml",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "The Tribune India",
+  "url": "https://www.tribuneindia.com/rss/feed?catId=2",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "DNA India",
+  "url": "https://www.dnaindia.com/feeds/india.xml",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "World",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "NDTV World",
+  "url": "https://feeds.feedburner.com/ndtvnews-world-news",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "News18 Politics",
+  "url": "https://www.news18.com/commonfeeds/v1/eng/rss/politics.xml",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "The Print Politics",
+  "url": "https://theprint.in/category/politics/feed/",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Economic Times Top Stories",
+  "url": "https://economictimes.indiatimes.com/rssfeedstopstories.cms",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Moneycontrol Latest News",
+  "url": "https://www.moneycontrol.com/rss/latestnews.xml",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Financial Express",
+  "url": "https://www.financialexpress.com/feed/",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Tech",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "NDTV Gadgets 360",
+  "url": "https://www.gadgets360.com/rss/feeds",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Science",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Down To Earth Science",
+  "url": "https://www.downtoearth.org.in/rss",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Science",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "ISRO News",
+  "url": "https://www.isro.gov.in/media_isro/rss.xml",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "NDTV Sports",
+  "url": "https://feeds.feedburner.com/ndtvsports-latest",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Sportskeeda Cricket",
+  "url": "https://www.sportskeeda.com/cricket/feed",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Cricbuzz News",
+  "url": "https://www.cricbuzz.com/cb-rss/news",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "News18 Sports",
+  "url": "https://www.news18.com/commonfeeds/v1/eng/rss/sports.xml",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Entertainment",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "NDTV Movies",
+  "url": "https://feeds.feedburner.com/ndtvmovies-latest",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Environment",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Mongabay India",
+  "url": "https://india.mongabay.com/feed/",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Environment",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Down To Earth Environment",
+  "url": "https://www.downtoearth.org.in/rss/environment",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "PIB Press Releases",
+  "url": "https://pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "The Print Defence",
+  "url": "https://theprint.in/category/defence/feed/",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Business",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Housing.com News",
+  "url": "https://housing.com/news/feed/",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "Bengaluru",
+  "province": "Karnataka",
+  "country": "IN",
+  "publisher": "Deccan Herald Bengaluru",
+  "url": "https://www.deccanherald.com/rss/bengaluru.rss",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "Chennai",
+  "province": "Tamil Nadu",
+  "country": "IN",
+  "publisher": "The News Minute Tamil Nadu",
+  "url": "https://www.thenewsminute.com/rss.xml",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "Jaipur",
+  "province": "Rajasthan",
+  "country": "IN",
+  "publisher": "Hindustan Times Jaipur",
+  "url": "https://www.hindustantimes.com/feeds/rss/cities/jaipur-news/rssfeed.xml",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "Amritsar",
+  "province": "Punjab",
+  "country": "IN",
+  "publisher": "The Tribune Punjab",
+  "url": "https://www.tribuneindia.com/rss/feed?catId=16",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "Sports",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Indian Express Olympics",
+  "url": "https://indianexpress.com/section/olympics/feed/",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Times of India Latest",
+  "url": "https://timesofindia.indiatimes.com/rssfeedmostrecent.cms",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Politics",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Hindustan Times Politics",
+  "url": "https://www.hindustantimes.com/feeds/rss/politics/rssfeed.xml",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Trending",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "NDTV Latest",
+  "url": "https://feeds.feedburner.com/ndtvnews-latest",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Firstpost India",
+  "url": "https://www.firstpost.com/commonfeeds/v1/mfp/rss/india.xml",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Aaj Tak Hindi",
+  "url": "https://www.aajtak.in/rssfeeds?id=home",
+  "grade": "B",
+  "low": true
+ },
+ {
+  "category": "National",
+  "city": "",
+  "province": "",
+  "country": "IN",
+  "publisher": "Amar Ujala Hindi",
+  "url": "https://www.amarujala.com/rss/breaking-news.xml",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "",
+  "province": "Chhattisgarh",
+  "country": "IN",
+  "publisher": "Amar Ujala",
+  "url": "https://www.amarujala.com/rss/chhattisgarh.xml",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "",
+  "province": "Himachal Pradesh",
+  "country": "IN",
+  "publisher": "Amar Ujala",
+  "url": "https://www.amarujala.com/rss/himachal-pradesh.xml",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "",
+  "province": "Jharkhand",
+  "country": "IN",
+  "publisher": "Amar Ujala",
+  "url": "https://www.amarujala.com/rss/jharkhand.xml",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "",
+  "province": "Sikkim",
+  "country": "IN",
+  "publisher": "Amar Ujala",
+  "url": "https://www.amarujala.com/rss/sikkim.xml",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "",
+  "province": "Tripura",
+  "country": "IN",
+  "publisher": "Amar Ujala",
+  "url": "https://www.amarujala.com/rss/tripura.xml",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "",
+  "province": "Uttarakhand",
+  "country": "IN",
+  "publisher": "Amar Ujala",
+  "url": "https://www.amarujala.com/rss/uttarakhand.xml",
+  "grade": "A",
+  "low": true
+ },
+ {
+  "category": "Local",
+  "city": "",
+  "province": "Andaman and Nicobar Islands",
+  "country": "IN",
+  "publisher": "Andaman Sheekha",
+  "url": "https://andamansheekha.com/feed/",
+  "grade": "B",
+  "low": true
+ }
+]

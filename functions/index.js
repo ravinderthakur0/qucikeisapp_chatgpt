@@ -212,3 +212,9 @@ exports.readPopularity = onCall(common, async request => {
     return [record.id, Math.min(1, Math.log1p(value) / 10)];
   }));
 });
+
+const {report:reportHealth}=require('./rss-health');
+exports.reportRssHealth=onCall(common, async request=>{
+  try { return await reportHealth(store(),request.data, Timestamp.now()); }
+  catch { throw new HttpsError('failed-precondition','RSS report unavailable'); }
+});

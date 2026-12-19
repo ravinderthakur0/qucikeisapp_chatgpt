@@ -45,6 +45,95 @@ class RadioDirectory {
   final Map<String, String> _icecastCursors = <String, String>{};
   Future<List<RadioStation>>? _bundled;
 
+  List<RadioStation> _nearby = const [];
+  int _preparation = 0;
+  int localRevision = 0;
+  static const _localKey = 'setup:local-radio';
+
+  Future<List<RadioStation>> _localDefaults() async {
+    if (_preparation != 0 || localRevision == 0) return _nearby;
+    final saved = await store.get(Buckets.providerCache, _localKey);
+    if (saved == null ||
+        saved.payload['revision'] != localRevision ||
+        DateTime.now().difference(saved.updatedAt) > const Duration(days: 7)) {
+      return const [];
+    }
+    if (_preparation == 0) {
+      _nearby = _rows(saved.payload['stations'])
+          .map(RadioStation.fromJson)
+          .take(_pageSize)
+          .toList();
+      _preparation++;
+    }
+    return _nearby;
+  }
+
+  Future<List<RadioStation>> prepareLocal(
+    String country,
+    String? province,
+    String? city,
+  ) async {
+    final request = ++_preparation;
+    final curated = await _loadBundled();
+    final revision = localRevision;
+    final rows = <RadioStation>[
+      ...curated.where((s) => s.country.toUpperCase() == country),
+    ];
+    if (request == _preparation) _nearby = rows.take(_pageSize).toList();
+    final options = filters;
+    try {
+      final db = catalogueDb ?? await openCatalogue?.call();
+      if (db != null && options != null) {
+        for (final term in <String>{?city, ?province, ''}) {
+          if (request != _preparation) return [];
+          rows.addAll(
+            await db.searchRadio(
+              filters: options,
+              country: country,
+              query: term,
+              limit: _pageSize,
+            ),
+          );
+        }
+      }
+    } on Exception {
+      // Curated stations remain usable when the offline directory is unavailable.
+    }
+    bool matches(String? label, RadioStation station) {
+      if (label == null || label.trim().isEmpty) return false;
+      return [
+        station.city,
+        station.state,
+        station.item.title,
+      ].any((text) => text.toLowerCase().contains(label.toLowerCase()));
+    }
+
+    final best = deduplicateStations(
+      [
+        ...rows.where((s) => matches(city, s)),
+        ...rows.where((s) => matches(province, s)),
+        ...rows,
+      ].where((s) => s.item.streams.isNotEmpty),
+    ).take(_pageSize).toList();
+    if (request == _preparation && revision == localRevision) {
+      _nearby = best;
+      if (revision > 0) {
+        try {
+          await store.put(
+            Buckets.providerCache,
+            StoredDocument(_localKey, {
+              'revision': revision,
+              'stations': [for (final row in best) row.toJson()],
+            }, DateTime.now()),
+          );
+        } on Exception {
+          // Memory results can still be used with storage full.
+        }
+      }
+    }
+    return best;
+  }
+
   Future<List<RadioStation>> loadBundled() => _loadBundled();
 
   Future<List<RadioStation>> _loadBundled() => _bundled ??= () async {
@@ -109,12 +198,17 @@ class RadioDirectory {
   }) async {
     final List<RadioStation> first = page == 0
         ? <RadioStation>[
+            if (filter.query.isEmpty &&
+                filter.category.isEmpty &&
+                filter.languageCode.isEmpty &&
+                filter.country.isNotEmpty)
+              ...await _localDefaults(),
             ...await local(Buckets.manualStations),
             ...await _loadBundled(),
           ].where(filter.matches).toList()
         : const <RadioStation>[];
     if (page == 0 && first.isNotEmpty) {
-      onBundled?.call(first.take(_pageSize).toList());
+      onBundled?.call(deduplicateStations(first).take(_pageSize).toList());
     }
     final bool discovery =
         filter.query.isNotEmpty ||
@@ -163,9 +257,14 @@ class RadioDirectory {
     if (!discovery && page > 0) {
       return StationPage([], hasMore: false);
     }
+    final filteredRows = dbRows.where(
+      (s) =>
+          filter.country.isEmpty ||
+          s.country.toUpperCase() == filter.country.toUpperCase(),
+    );
     List<RadioStation> localPage = deduplicateStations(<RadioStation>[
       ...first,
-      ...dbRows,
+      ...filteredRows,
     ]);
     final bool dbHasMore = remote?.hasMore ?? dbRows.length >= _pageSize;
     if (page == 0) onBundled?.call(localPage.take(_pageSize).toList());
@@ -176,7 +275,7 @@ class RadioDirectory {
         localPage = deduplicateStations([
           ...first,
           ...configured.where(filter.matches),
-          ...dbRows,
+          ...filteredRows,
         ]);
       }
     }

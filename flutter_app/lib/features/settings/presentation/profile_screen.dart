@@ -5,137 +5,105 @@ import '../../../core/platform/platform_services.dart';
 import '../../news/presentation/news_controller.dart';
 import '../../news/ads/demo_feed_ad.dart';
 import '../data/reader_settings.dart';
+import 'setup_glass.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
     required this.settings,
     required this.news,
-    required this.regions,
     required this.platform,
+    required this.onChangeRegion,
+    required this.onRefresh,
     super.key,
   });
-
   final ReaderSettings settings;
   final NewsController news;
-  final List<NewsRegion> regions;
   final PlatformServices platform;
+  final VoidCallback onChangeRegion, onRefresh;
 
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge(<Listenable>[settings, news]),
-    builder: (BuildContext context, Widget? child) => ListView(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
-      children: <Widget>[
-        const ListTile(title: Text('Profile', style: TextStyle(fontSize: 22))),
-        const ListTile(
-          leading: Icon(Icons.person_outline),
-          title: Text('Guest reader'),
-        ),
-        if (DemoFeedAd.enabled)
-          ValueListenableBuilder<bool>(
-            valueListenable: DemoFeedAd.privacyRequired,
-            builder: (_, required, child) => required
-                ? const ListTile(
-                    title: Text('Ad privacy options'),
-                    onTap: DemoFeedAd.privacyOptions,
-                  )
-                : const SizedBox.shrink(),
-          ),
-        SwitchListTile(
-          title: const Text('Dark reading theme'),
-          value: settings.darkReading,
-          onChanged: settings.setDarkReading,
-        ),
-        ListTile(
-          leading: const Icon(Icons.bookmark_outline),
-          title: const Text('Saved Articles'),
-          subtitle: Text('${news.saved.length} saved'),
-          onTap: () => _bookmarks(context),
-        ),
-        ListTile(
-          leading: const Icon(Icons.settings_outlined),
-          title: const Text('Preferences'),
-          onTap: () => Navigator.of(
-            context,
-          ).push<void>(MaterialPageRoute<void>(builder: (_) => _preferences())),
-        ),
-        ListTile(
-          leading: const Icon(Icons.refresh),
-          title: Text(news.refreshing ? 'Refreshing feeds…' : 'Refresh feeds'),
-          subtitle: news.report == null
-              ? null
-              : Text(
-                  '${news.report!.affected} new articles · ${news.report!.failures} unavailable feeds',
+  Widget _row(IconData icon, String label, VoidCallback tap, {bool? value}) {
+    return ListTile(
+      minTileHeight: 56,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+      leading: Icon(icon, size: 21),
+      horizontalTitleGap: 12,
+      minLeadingWidth: 22,
+      title: Text(
+        label,
+        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+      ),
+      trailing: value == null
+          ? const Icon(Icons.chevron_right_rounded, size: 22)
+          : Switch.adaptive(
+              value: value,
+              onChanged: (_) => tap(),
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+      onTap: tap,
+    );
+  }
+
+  Widget _panel(
+    BuildContext context,
+    String title,
+    List<Widget> rows, {
+    bool back = false,
+  }) => SetupCanvas(
+    child: ListView(
+      padding: EdgeInsets.zero,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 16),
+          child: Row(
+            children: [
+              if (back) const BackButton(),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -.8,
+                  ),
                 ),
-          onTap: news.refreshing ? null : () => news.refresh(force: true),
+              ),
+            ],
+          ),
         ),
-        ListTile(
-          leading: const Icon(Icons.info_outline),
-          title: const Text('About Quickies'),
-          onTap: () => _about(context),
+        SetupGlass(
+          child: Material(
+            color: Colors.transparent,
+            child: Column(
+              children: [
+                for (final row in rows) ...[
+                  if (row != rows.first)
+                    const Divider(height: 1, indent: 50, endIndent: 16),
+                  row,
+                ],
+              ],
+            ),
+          ),
         ),
       ],
     ),
   );
 
-  Widget _preferences() => Scaffold(
-    appBar: AppBar(title: const Text('Preferences')),
-    body: ListenableBuilder(
-      listenable: settings,
-      builder: (BuildContext context, Widget? child) => ListView(
-        children: <Widget>[
-          ListTile(
-            leading: const Icon(Icons.location_on_outlined),
-            title: const Text('Local news region'),
-            subtitle: Text(settings.regionLabel ?? 'Choose a region'),
-            onTap: () =>
-                showRegionPicker(context, regions, settings, news, platform),
-          ),
-          ListTile(
-            leading: const Icon(Icons.filter_list),
-            title: const Text('Manage feed categories'),
-            onTap: () => _categories(context),
-          ),
-          ListTile(
-            leading: const Icon(Icons.view_day_outlined),
-            title: const Text('Quickies Daily'),
-            onTap: () => _daily(context),
-          ),
-          SwitchListTile(
-            title: const Text('Reduce audio motion'),
-            value: settings.reduceMotion,
-            onChanged: settings.setReduceMotion,
-          ),
-          SwitchListTile(
-            title: const Text('Automatic weather'),
-            value: settings.automaticWeather,
-            onChanged: (bool enabled) async {
-              if (!enabled) {
-                await settings.setAutomaticWeather(false);
-              } else if (settings.savedLocation != null) {
-                await settings.setAutomaticWeather(true);
-              } else {
-                await showRegionPicker(
-                  context,
-                  regions,
-                  settings,
-                  news,
-                  platform,
-                );
-                if (settings.savedLocation != null) {
-                  await settings.setAutomaticWeather(true);
-                }
-              }
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.auto_awesome_outlined),
-            title: const Text('Research instructions'),
-            onTap: () => _research(context),
-          ),
-        ],
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: settings,
+    builder: (context, _) => _panel(context, 'Settings', [
+      _row(
+        Icons.dark_mode_outlined,
+        'Theme',
+        () => settings.setDarkReading(!settings.darkReading),
+        value: settings.darkReading,
       ),
-    ),
+      _row(Icons.bookmark_outline, 'Saved Articles', () => _bookmarks(context)),
+      _row(Icons.location_on_outlined, 'Change Region', onChangeRegion),
+      _row(Icons.dashboard_outlined, 'Dashboard', () => _daily(context)),
+      _row(Icons.refresh, 'Refresh Feed', onRefresh),
+      _row(Icons.info_outline, 'About Quickies', () => _about(context)),
+    ]),
   );
 
   void _bookmarks(BuildContext context) => Navigator.of(context).push<void>(
@@ -166,77 +134,30 @@ class ProfileScreen extends StatelessWidget {
     ),
   );
 
-  void _categories(BuildContext context) => Navigator.of(context).push<void>(
+  void _daily(BuildContext context) => Navigator.of(context).push<void>(
     MaterialPageRoute<void>(
       builder: (_) => Scaffold(
-        appBar: AppBar(title: const Text('Feed categories')),
         body: ListenableBuilder(
           listenable: settings,
-          builder: (BuildContext context, Widget? child) => ReorderableListView(
-            onReorderItem: settings.reorder,
-            header: ListTile(
-              leading: const Icon(Icons.add_location_alt_outlined),
-              title: const Text('Add local news region'),
-              onTap: () => showRegionPicker(
-                context,
-                regions,
-                settings,
-                news,
-                platform,
-                addRegion: true,
+          builder: (context, _) => _panel(context, 'Dashboard', [
+            for (final section in dailySections)
+              _row(
+                switch (section) {
+                  'Weather' => Icons.cloud_outlined,
+                  'Market snapshot' => Icons.show_chart_rounded,
+                  'Audio briefing' => Icons.headphones_outlined,
+                  'Around you' => Icons.near_me_outlined,
+                  'Holidays and festivals' => Icons.event_outlined,
+                  _ => Icons.format_quote_rounded,
+                },
+                section == 'Market snapshot' ? 'Markets' : section,
+                () =>
+                    settings.setDaily(section, !settings.dailyEnabled(section)),
+                value: settings.dailyEnabled(section),
               ),
-            ),
-            children: <Widget>[
-              for (final String name in settings.orderedCategories)
-                SwitchListTile(
-                  key: ValueKey<String>(name),
-                  title: Text(news.categoryLabel(name)),
-                  value: !settings.hiddenCategories.contains(name),
-                  secondary: name.startsWith('Local:')
-                      ? IconButton(
-                          icon: const Icon(Icons.delete_outline),
-                          tooltip: 'Remove region',
-                          onPressed: () =>
-                              settings.removeRegion(name.substring(6)),
-                        )
-                      : null,
-                  onChanged: (bool visible) =>
-                      settings.setVisible(name, visible),
-                ),
-            ],
-          ),
+          ], back: true),
         ),
       ),
-    ),
-  );
-
-  Future<void> _daily(BuildContext context) => showDialog<void>(
-    context: context,
-    builder: (BuildContext context) => AlertDialog(
-      title: const Text('Quickies Daily'),
-      content: SingleChildScrollView(
-        child: ListenableBuilder(
-          listenable: settings,
-          builder: (BuildContext context, Widget? child) => Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              for (final String section in dailySections)
-                SwitchListTile(
-                  title: Text(section),
-                  contentPadding: EdgeInsets.zero,
-                  value: settings.dailyEnabled(section),
-                  onChanged: (bool value) => settings.setDaily(section, value),
-                ),
-            ],
-          ),
-        ),
-      ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Done'),
-        ),
-      ],
     ),
   );
 
@@ -283,6 +204,21 @@ class ProfileScreen extends StatelessWidget {
               subtitle: Text('News, radio, and podcasts'),
             ),
             ListTile(
+              leading: const Icon(Icons.auto_awesome_outlined),
+              title: const Text('Research instructions'),
+              onTap: () => _research(context),
+            ),
+            if (DemoFeedAd.enabled)
+              ValueListenableBuilder<bool>(
+                valueListenable: DemoFeedAd.privacyRequired,
+                builder: (_, required, _) => required
+                    ? const ListTile(
+                        title: Text('Ad privacy options'),
+                        onTap: DemoFeedAd.privacyOptions,
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ListTile(
               title: const Text('Open-source licences'),
               onTap: () => showLicensePage(context: context),
             ),
@@ -305,112 +241,6 @@ class ProfileScreen extends StatelessWidget {
       ),
     ),
   );
-}
-
-Future<void> showRegionPicker(
-  BuildContext context,
-  List<NewsRegion> regions,
-  ReaderSettings settings,
-  NewsController news,
-  PlatformServices platform, {
-  bool addRegion = false,
-}) async {
-  String query = '';
-  LocationReading? detected;
-  final Iterable<NewsRegion> choices = addRegion
-      ? regions.where(
-          (NewsRegion region) =>
-              region.code != settings.region &&
-              region.code != settings.country &&
-              !settings.additionalRegions.contains(region.code),
-        )
-      : regions;
-  final NewsRegion? picked = await showModalBottomSheet<NewsRegion>(
-    context: context,
-    isScrollControlled: true,
-    builder: (BuildContext context) => SafeArea(
-      child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * .70,
-        child: StatefulBuilder(
-          builder: (BuildContext context, StateSetter change) => Column(
-            children: <Widget>[
-              ListTile(
-                title: Text(
-                  addRegion ? 'Add local news region' : 'Choose your region',
-                ),
-              ),
-              if (!addRegion)
-                TextButton(
-                  onPressed: () async {
-                    final LocationReading? location = await platform
-                        .foregroundLocation();
-                    if (!context.mounted) return;
-                    final NewsRegion? match = NewsRegion.detected(
-                      regions,
-                      location?.country,
-                      location?.region,
-                    );
-                    if (match == null) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Location unavailable. Choose your country or region below.',
-                          ),
-                        ),
-                      );
-                    } else {
-                      detected = location;
-                      Navigator.pop(context, match);
-                    }
-                  },
-                  child: const Text('Use my location'),
-                ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: TextField(
-                  decoration: const InputDecoration(
-                    labelText: 'Search regions',
-                  ),
-                  onChanged: (String text) =>
-                      change(() => query = text.toLowerCase()),
-                ),
-              ),
-              Expanded(
-                child: ListView(
-                  children: <Widget>[
-                    for (final NewsRegion region in choices.where(
-                      (NewsRegion item) =>
-                          item.label.toLowerCase().contains(query) ||
-                          item.code.toLowerCase().contains(query),
-                    ))
-                      ListTile(
-                        title: Text(region.label),
-                        subtitle: Text(region.country),
-                        trailing: region.code == settings.region
-                            ? const Icon(Icons.check)
-                            : null,
-                        onTap: () => Navigator.pop(context, region),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-  if (picked != null) {
-    if (addRegion) {
-      await settings.addRegion(picked.code);
-    } else {
-      await settings.chooseRegion(
-        picked,
-        automatic: detected != null,
-        location: detected,
-      );
-    }
-  }
 }
 
 Map<String, String> selectedRegionalLabels(

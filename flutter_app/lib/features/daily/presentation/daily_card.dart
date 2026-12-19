@@ -15,6 +15,7 @@ import '../data/daily_repository.dart';
 class DailyCard extends StatefulWidget {
   const DailyCard({
     required this.repository,
+    this.onPrepared,
     required this.settings,
     required this.platform,
     required this.briefings,
@@ -25,6 +26,7 @@ class DailyCard extends StatefulWidget {
     super.key,
   });
 
+  final VoidCallback? onPrepared;
   final DailyRepository repository;
   final ReaderSettings settings;
   final PlatformServices platform;
@@ -39,6 +41,10 @@ class DailyCard extends StatefulWidget {
 }
 
 class _DailyCardState extends State<DailyCard> {
+  static final _markets = {
+    'S&P/TSX': Uri.https('finance.yahoo.com', '/quote/^GSPTSE/'),
+    'S&P 500': Uri.https('finance.yahoo.com', '/quote/^GSPC/'),
+  };
   Timer? _clock;
   bool _visible = false;
   @override
@@ -94,7 +100,7 @@ class _DailyCardState extends State<DailyCard> {
   void _restoreWeather() {
     if (!mounted ||
         !_visible ||
-        !widget.settings.automaticWeather ||
+        !widget.settings.setupComplete && !widget.settings.automaticWeather ||
         !widget.settings.dailyEnabled('Weather')) {
       return;
     }
@@ -306,9 +312,18 @@ class _DailyCardState extends State<DailyCard> {
     final stories = widget.localStories.map((s) => s.lead).toList()
       ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
     final weather = _weather;
+    final markets = prefs.dailyEnabled('Market snapshot') ? _markets : null;
     return FutureBuilder<DailyEditorial>(
       future: _content,
       builder: (context, editorial) {
+        final prepared = widget.onPrepared;
+        if (prepared != null &&
+            editorial.connectionState == ConnectionState.done &&
+            !_locating) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && !_locating && _visible) prepared();
+          });
+        }
         return ValueListenableBuilder<AudioSnapshot>(
           valueListenable: widget.audio.transport,
           builder: (context, state, child) {
@@ -371,6 +386,9 @@ class _DailyCardState extends State<DailyCard> {
                     : null,
               ),
               onContinue: widget.onContinue,
+              onMarketTap: markets == null
+                  ? null
+                  : (label) => widget.platform.openLink(markets[label]!),
               onStoryTap: (slot) =>
                   widget.onRead(stories.firstWhere((s) => s.id == slot.id)),
               onAudioTap: prefs.dailyEnabled('Audio briefing')

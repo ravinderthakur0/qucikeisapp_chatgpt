@@ -8,6 +8,10 @@ import '../../../core/models/catalogue.dart';
 import '../../../core/models/news_article.dart';
 import '../domain/reader_categories.dart';
 
+class DecodeCounts {
+  int received = 0, missing = 0;
+}
+
 class RssDecoder {
   const RssDecoder();
 
@@ -16,6 +20,7 @@ class RssDecoder {
     NewsSource source,
     DateTime now, {
     Map<String, List<Uri>>? imageOptions,
+    DecodeCounts? counts,
   }) {
     final XmlDocument document = XmlDocument.parse(raw);
     if (!<String>{
@@ -34,13 +39,17 @@ class RssDecoder {
               <String>{'item', 'entry'}.contains(element.name.local),
         );
     for (final XmlElement entry in entries.take(150)) {
+      counts?.received++;
       final String headline = cleanFeedText(
         _firstText(entry, <String>['title']),
       );
       final Uri? url = _articleLink(entry, source.url);
       if (headline.isEmpty || url == null) continue;
       final List<Uri> images = _images(entry, url).take(4).toList();
-      if (images.isEmpty) continue;
+      if (images.isEmpty) {
+        counts?.missing++;
+        continue;
+      }
       final DateTime? published = feedDate(
         _firstText(entry, <String>['pubDate', 'published', 'updated', 'date']),
       );
@@ -71,8 +80,9 @@ class RssDecoder {
         publisher: source.publisher,
         url: url,
         imageUrl: images.first,
-        category:
-            countryTabs.containsKey(normalizeNewsCategory(source.category))
+        category: source.id.startsWith('rss-')
+            ? source.category
+            : countryTabs.containsKey(normalizeNewsCategory(source.category))
             ? categorizeArticle(headline, summary, categories, source.category)
             : normalizeNewsCategory(source.category),
         region: source.region,
@@ -221,6 +231,12 @@ String cleanFeedText(String raw) {
     RegExp(r'<(script|style)\b[^>]*>[\s\S]*?</\1>', caseSensitive: false),
     ' ',
   );
-  final String plain = html.parseFragment(clean).text ?? '';
-  return plain.replaceAll(RegExp(r'[\s\u200b\ufeff\ufffc]+'), ' ').trim();
+  var plain = html.parseFragment(clean).text ?? '';
+  if (RegExp(
+    r'&(?:#x?[0-9a-f]+|[a-z]+);',
+    caseSensitive: false,
+  ).hasMatch(plain)) {
+    plain = html.parseFragment(plain.replaceAll('<', '&lt;')).text ?? '';
+  }
+  return plain.replaceAll(RegExp(r'[\s\u200b\ufeff\ufffc\ufffd]+'), ' ').trim();
 }

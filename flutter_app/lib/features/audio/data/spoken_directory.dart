@@ -63,6 +63,8 @@ class SpokenDirectory {
   SpokenShow enriched(SpokenShow show) => _enriched[show.id] ?? show;
   SpokenFeed? cachedFeed(SpokenShow show) => _feedMemory[show.id]?.$1;
 
+  String preferredCountry = '';
+
   Future<List<SpokenShow>> catalogue() => _catalogue ??= _readCatalogue();
 
   Future<List<SpokenShow>> _readCatalogue() async {
@@ -164,6 +166,14 @@ class SpokenDirectory {
         if (score > 0) found.add((show, score));
       }
       found.sort(((SpokenShow, int) a, (SpokenShow, int) b) {
+        if (!briefings &&
+            text.trim().isEmpty &&
+            category.isEmpty &&
+            preferredCountry.isNotEmpty) {
+          final localA = a.$1.country.toUpperCase() == preferredCountry;
+          final localB = b.$1.country.toUpperCase() == preferredCountry;
+          if (localA != localB) return localA ? -1 : 1;
+        }
         final int relevance = b.$2.compareTo(a.$2);
         if (relevance != 0) return relevance;
         if (a.$1.featured != b.$1.featured) return a.$1.featured ? -1 : 1;
@@ -229,6 +239,11 @@ class SpokenDirectory {
         ? (remote?.items ?? const <Map<String, Object?>>[])
               .map(SpokenShow.fromJson)
               .whereType<SpokenShow>()
+              .where(
+                (s) =>
+                    effectiveCountry.isEmpty ||
+                    s.country.toUpperCase() == effectiveCountry.toUpperCase(),
+              )
               .toList()
         : await queryDb(database, page);
     final List<SpokenShow> localInitial = _dedupeShows(<SpokenShow>[
@@ -368,11 +383,8 @@ class SpokenDirectory {
             language: language,
           )
         : <SpokenShow>[];
-    if (all.isEmpty && language.isNotEmpty) {
-      all = await search('', briefings: true, language: language);
-    }
     if (all.isEmpty) {
-      all = await search('', briefings: true);
+      all = await search('', briefings: true, country: country);
     }
     final Map<String, SpokenShow> eligible = <String, SpokenShow>{
       for (final SpokenShow item in all) item.id: item,

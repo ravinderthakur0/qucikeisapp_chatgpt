@@ -1,3 +1,4 @@
+import {readPriorityWorkbook,stagePriority,countries,exportPriority} from './prioritized.mjs';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {
   getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut,
@@ -130,7 +131,7 @@ async function changeList(ref, property, operation, fallback = []) {
     const data = snapshot.data();
     const current = data?.[property] ?? fallback;
     const updated = operation(current);
-    const maximum = property === "sources" ? 400 : 32;
+    const maximum = ref.id.startsWith('rss-') ? 1000 : property === "sources" ? 400 : 32;
     if (updated.length > maximum) throw new Error("A list can contain up to " + maximum + " entries.");
     const payload = ref.id === "rss" ? { [property]: updated } : { [property]: updated, revision: (data?.revision ?? 0) + 1 };
     transaction.set(ref, payload);
@@ -144,6 +145,35 @@ const sourceFallback = (region) => region === national ? builtInFeeds : [];
 function workbookControls(ticket) {
   const controls = el("div");
   controls.className = "workbook-controls";
+  const picker=el('select');
+  options(picker,Object.entries(countries).map(([name,code])=>[code,name]));
+  async function review(){
+    const ref=configRef('rss-'+picker.value);
+    const snap=await getDoc(ref);
+    if(ticket!==view)return;
+    const rows=snap.data()?.sources??[];
+    const draw=()=>listTable(rows.map(item=>({
+      values:[item.publisher,item.province,item.city,item.category,item.url,item.low?'Low':item.grade,item.usagePermission,item.enabled?'Enabled':'Disabled'],
+      buttons:()=>[action(item.enabled?'Disable':'Test & enable',async()=>{
+        let fields={enabled:false};
+        if(!item.enabled){
+          const validation=await checkFeed(publicHttps(item.url));
+          if(!confirm(validation+' · '+item.publisher+' · '+item.country+' '+item.province+' '+item.city+' · '+item.category+'\nConfirm publisher, coverage and authorization for commercial feed and image use.'))return;
+          fields={enabled:true,usagePermission:'approved',validation,healthStatus:'verified'};
+        }
+        await changeList(ref,'sources',current=>{
+          const row=current.find(s=>s.url===item.url);
+          if(!row||row.publisher!==item.publisher||row.enabled!==item.enabled||row.category!==item.category||row.province!==item.province||row.city!==item.city)throw Error('Reload to review changes.');
+          return current.map(s=>s.url===item.url?{...s,...fields}:s);
+        },[]);
+        await review();
+      })]
+    })),['Publisher','Region','City','Category','URL','Order','Usage','Status','Actions']);
+    search.oninput=draw;
+    draw();
+    message(rows.length+' prioritized sources · '+rows.filter(r=>r.enabled).length+' enabled');
+  }
+  controls.append(picker,action('Review prioritized sources',review),action('Return to legacy feeds',loadPanel));
   const note = el("p");
   const upload = el("input");
   upload.type = "file";
@@ -152,6 +182,24 @@ function workbookControls(ticket) {
   label.append(upload);
   const apply = action("Apply workbook", async () => {
     if (!parsed) return;
+    if (!Array.isArray(parsed)) {
+      const groups = parsed;
+      await runTransaction(db, async tx=>{
+        const refs = Object.keys(groups).map(country=>configRef('rss-'+country));
+        const snapshots = await Promise.all(refs.map(ref=>tx.get(ref)));
+        const previousGroups=Object.fromEntries(snapshots.map((s,i)=>[refs[i].id.slice(4),s.data()?.sources??[]]));
+        const staged=stagePriority(previousGroups,groups);
+        snapshots.forEach((snap,i)=>{
+          const previous=snap.data();
+          const sources=staged[refs[i].id.slice(4)];
+          if(sources.length>1000) throw Error('Country document exceeds the feed limit.');
+          tx.set(refs[i],{sources,revision:(previous?.revision??0)+1});
+        });
+      });
+      await loadPanel();
+      message('Updated six country catalogues. Previous rows retained. Review pending sources before enabling.');
+      return;
+    }
     const entries = parsed;
     const result = await runTransaction(db, async transaction => {
       const requested = new Set(entries.map(row => row.region));
@@ -188,7 +236,18 @@ function workbookControls(ticket) {
         throw new Error("Choose an .xlsx workbook under 2 MB.");
       }
       const xlsx = await loadWorkbookLibrary();
-      const imported = parseFeedWorkbook(xlsx, await file.arrayBuffer());
+      const bytes=await file.arrayBuffer();
+      const book=xlsx.read(bytes,{type:'array'});
+      if(book.SheetNames.includes('Defected RSS')){
+        const groups=readPriorityWorkbook(xlsx,book);
+        if(ticket!==view || upload.files[0]!==file)return;
+        parsed=groups;
+        const rows=Object.values(groups).flat();
+        note.textContent=rows.filter(r=>!r.low).length+' primary and '+rows.filter(r=>r.low).length+' low-priority sources. Apply to update six countries. New sources start disabled.';
+        apply.hidden=false;
+        return;
+      }
+      const imported = parseFeedWorkbook(xlsx, bytes);
       if (ticket !== view || upload.files[0] !== file) return;
       parsed = imported;
       note.textContent = parsed.length + " feeds across " + new Set(parsed.map(entry => entry.region)).size +
@@ -205,6 +264,26 @@ function workbookControls(ticket) {
     const groups = new Map(feedAreas.map(([code], index) =>
       [code, snapshots[index].data()?.sources ?? sourceFallback(code)]));
     xlsx.writeFile(makeFeedWorkbook(xlsx, groups), "Quickies-RSS-Feeds.xlsx", { bookType: "xlsx", compression: true });
+  }), action('Export prioritized RSS', async()=>{
+   const xlsx=await loadWorkbookLibrary();
+   const groups=Object.fromEntries(await Promise.all(Object.values(countries).map(async code=>{
+     const snap=await getDoc(configRef('rss-'+code));
+     if(!snap.exists()) throw Error('Import the six-country workbook first.');
+     return [code,snap.data().sources];
+   })));
+   xlsx.writeFile(exportPriority(xlsx,groups),'Quickies_RSS_Prioritized.xlsx',{bookType:'xlsx',compression:true});
+ }), action('Export RSS health (.txt)', async ()=>{
+    const snapshot=await getDocs(collection(db,'rss_health'));
+    const fields=['publisher','url','country','category','status','reason','elapsedMs','successes','failures','consecutiveFailures','lastSuccess','received','accepted','imageRejected'];
+    const report=[fields.join('\t'),...snapshot.docs.map(doc=>{
+      const row=doc.data();
+      return fields.map(key=>String(row[key]?.toDate?.().toISOString()??row[key]??'').replace(/[\t\r\n]/g,' ')).join('\t');
+    })].join('\n');
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(new Blob([report],{type:'text/plain;charset=utf-8'}));
+    link.download='Quickies-RSS-health.txt';
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   }), label, apply, note);
   return controls;
 }

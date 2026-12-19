@@ -1,5 +1,36 @@
 # International RSS coverage and rollout
 
+## 18 December 2026 · Priority workbook (local integration)
+
+The six country sheets and Defected RSS from Quickies_RSS_Prioritized.xlsx were compared row for row with the Flutter seeds. Coverage audit is informational. These counts describe input URLs, not reachable, licensed or enabled feeds.
+
+| Country | Primary | Low priority |
+| --- | ---: | ---: |
+| Canada | 85 | 37 |
+| USA | 253 | 86 |
+| India | 233 | 48 |
+| United Kingdom | 93 | 73 |
+| Australia | 72 | 108 |
+| New Zealand | 38 | 115 |
+| Total | 774 | 467 |
+
+All 1,241 URLs are distinct. Two US rows (USA Today Top Stories and Scientific American) use HTTP. Retain them for review without weakening platform transport policy. Do not infer usage rights from a class or successful download.
+
+### Operations and rollout
+
+- No production write or deployment was made. Review the Firestore rules prototype, admin hosting, existing named database and reportRssHealth callable before approving deployment. Preserve old public_config/rss and local-* for legacy clients.
+- In the admin RSS section use Excel workbook and Apply workbook. This writes public_config/rss-{CA,US,IN,GB,AU,NZ} atomically. New URLs are staged disabled for review. Matching URLs retain their status unless reassigned or republished. Missing URLs remain stored. Use Review prioritized sources to test and authorize or disable a feed. Export prioritized RSS includes the six primary sheets and Defected RSS. The old workbook and editor address legacy clients only.
+- Prepare approved coverage before rolling out the new reader. The app reads only the selected country document, cached for 15 minutes. A country document supersedes the seed even if all its feeds are disabled. In debug, the workbook seeds allow technical testing without backend rollout. Release requires enabled, approved rows. If no document exists, only matching prior nationwide defaults qualify as a release fallback. Some countries will have no release coverage until enabled.
+- The App Check callable resolves source metadata from the country document and aggregates attempts by URL under rss_health. Only portal admins can read the export. Readers cannot write health documents directly. The TXT export is tab-delimited. A response status of zero means no HTTP response was available. Counts represent observed client attempts, not independent uptime measurements. Repeated batches are suppressed for the most recent 64 IDs per URL. No location coordinates, user identifiers or article bodies are sent.
+- Register the Flutter test and release applications in the existing Firebase project and configure the platform App Check providers before enabling reports. Provide QUICKIES_FIREBASE_APP_ID, QUICKIES_FIREBASE_SENDER_ID and QUICKIES_FIREBASE_API_KEY through the approved private build configuration, with QUICKIES_RSS_REPORTS=true. Never put private credentials in source. Verify App Check and review write volume, privacy and quotas before rollout. No new paid service was enabled.
+- Without activation or connectivity, the local SQLite outbox is limited to 100 batches of up to 25 observations and seven days. Uninstall can discard unsent data. Server aggregates survive app removal. Delivery requires a successful upload and is not guaranteed for abandoned sessions.
+
+### Reader behavior
+
+Setup stores one country, one subdivision, optional cities and up to 16 interests. Old follows are retained but inactive in this mode. Local accepts province-wide feeds and selected cities. World still requires the selected country. The dashboard uses the scoped Local section. Radio and briefing defaults use the chosen country. Explicit audio searches remain available worldwide. Audio uses its existing catalogue taxonomy.
+
+Three workers consume A, B, C, one retry pass and then low priority. Authorization failures and rate limits do not trigger immediate retries. Per-host Retry-After and the existing conditional requests, article deduplication, image checks and persistent cache remain active. Technical validation used synthetic feeds and the demo Firestore emulator. Device GPS, live publisher availability, commercial permissions, production reports and physical-device behavior remain unverified.
+
 Checkpoint on December 17, 2026, on Flutter `main` from `faad79d0d101e672f83791e69dab4b9a75d0fa84`. This is a local working-tree change.
 
 ## Registry and existing feeds

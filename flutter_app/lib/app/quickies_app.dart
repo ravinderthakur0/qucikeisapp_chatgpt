@@ -10,7 +10,9 @@ class QuickiesApp extends StatelessWidget {
     this.news = const MigrationScreen(label: 'My Feed'),
     this.profile = const MigrationScreen(label: 'Profile'),
     this.audioPlaying,
-    this.reduceMotion = false,
+    this.homeRevision = 0,
+    this.cover,
+    this.showReader = true,
     this.navigatorKey,
     this.onTabChanged,
     this.onHomePressed,
@@ -22,7 +24,9 @@ class QuickiesApp extends StatelessWidget {
   final Widget news;
   final Widget profile;
   final ValueListenable<bool>? audioPlaying;
-  final bool reduceMotion;
+  final int homeRevision;
+  final Widget? cover;
+  final bool showReader;
   final GlobalKey<NavigatorState>? navigatorKey;
   final ValueChanged<QuickiesTab>? onTabChanged;
   final ValueChanged<bool>? onHomePressed;
@@ -36,14 +40,27 @@ class QuickiesApp extends StatelessWidget {
     theme: quickiesTheme(Brightness.light),
     darkTheme: quickiesTheme(Brightness.dark),
     themeMode: theme,
-    home: TabShell(
-      audio: audio,
-      news: news,
-      profile: profile,
-      audioPlaying: audioPlaying,
-      reduceMotion: reduceMotion,
-      onTabChanged: onTabChanged,
-      onHomePressed: onHomePressed,
+    home: Stack(
+      fit: StackFit.expand,
+      children: [
+        if (showReader)
+          ExcludeSemantics(
+            excluding: cover != null,
+            child: IgnorePointer(
+              ignoring: cover != null,
+              child: TabShell(
+                audio: audio,
+                news: news,
+                profile: profile,
+                audioPlaying: audioPlaying,
+                homeRevision: homeRevision,
+                onTabChanged: onTabChanged,
+                onHomePressed: onHomePressed,
+              ),
+            ),
+          ),
+        ?cover,
+      ],
     ),
   );
 }

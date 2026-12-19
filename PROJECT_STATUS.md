@@ -1,5 +1,10 @@
 # Quickies Android development status
 
+## 18 December 2026 · Flutter reader integration
+
+Local work on quickies/dashboard-ai-insights, base and rollback reference 4b6fa42. Added editable six-country onboarding, 16-topic filtering, workbook import and export, a staged refresh queue and admin health reporting. Workbook comparison confirmed 774 primary and 467 low-priority URLs. The demo Firestore emulator accepted all six documents and retained counters across transactions. Flutter analysis passed, along with 33 Flutter tests, 13 admin tests, 9 rules tests and 4 backend policy tests. The Android debug APK built and its packaged six JSON files contained all 1,241 distinct URLs. No push, deployment, release, production data change or owner device approval. See [rollout and limitations](flutter_app/RSS_COVERAGE.md) for publisher review, App Check and activation requirements.
+
+
 The development branch is `quickies-ui-polish`, based on `e5ecdd0`. The published signed APK remains available on the [latest release](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/latest/download/Quickies.apk). Main-branch APK automation retains the existing application ID, version scheme and signing certificate.
 
 - The branch keeps the home icon, playback pulse, overlapping article photo panels, grouped reactions and quiet bookmark/favourite interactions. Article reports let readers pick a reason, save a local copy and choose a recipient in Android's share sheet. RSS and existing Room rows use the same text cleanup.

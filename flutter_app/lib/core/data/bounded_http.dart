@@ -5,7 +5,8 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 class HttpFailure implements Exception {
-  const HttpFailure(this.status);
+  const HttpFailure(this.status, [this.retryAfter]);
+  final String? retryAfter;
 
   final int status;
 }
@@ -70,7 +71,7 @@ class BoundedHttp {
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         await response.stream.listen(null).cancel();
-        throw HttpFailure(response.statusCode);
+        throw HttpFailure(response.statusCode, response.headers['retry-after']);
       }
       if (!prefixOnly && (response.contentLength ?? 0) > limit) {
         await response.stream.listen(null).cancel();

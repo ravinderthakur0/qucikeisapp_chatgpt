@@ -32,6 +32,10 @@ import '../features/research/data/research_prompt.dart';
 import '../features/research/presentation/research_button.dart';
 import '../features/settings/data/reader_settings.dart';
 import '../features/settings/presentation/profile_screen.dart';
+import '../features/settings/presentation/rss_setup.dart';
+import '../features/settings/presentation/experience_screen.dart';
+import '../features/settings/data/experience_preparation.dart';
+
 import 'quickies_app.dart';
 import 'tab_shell.dart';
 
@@ -174,6 +178,9 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
       news.configure(
         NewsSelection(
           country: settings.country,
+          scoped: settings.setupComplete,
+          province: settings.regionLabel,
+          cities: settings.cities,
           region: settings.region,
           city: settings.city,
           categories: settings.categories,
@@ -190,18 +197,28 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
 
     configureNews();
     news.hidden = settings.hiddenArticles.toSet();
+    var revision = settings.rssRevision;
     NewsSelection previous = news.selection;
     settings.addListener(() {
       configureNews();
       final NewsSelection next = news.selection;
       final bool changed =
+          previous.scoped != next.scoped ||
+          !listEquals(previous.cities, next.cities) ||
           previous.country != next.country ||
           previous.region != next.region ||
           previous.city != next.city ||
           !listEquals(previous.categories, next.categories) ||
           !setEquals(previous.following.toSet(), next.following.toSet());
       previous = next;
-      if (changed) unawaited(news.refresh());
+      final setupChanged = revision != settings.rssRevision;
+      revision = settings.rssRevision;
+      if (changed && settings.setupComplete) {
+        if (!setupChanged) unawaited(news.refresh());
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _showPendingArticle(),
+        );
+      }
     });
     final PublishedAudio audioConfig = PublishedAudio(network, store);
     final AudioPreparationController audioPrep = AudioPreparationController(
@@ -234,8 +251,11 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
       audioFilters,
       audioPrep,
     );
+    session.radio.localRevision = settings.rssRevision;
+    session.spoken.preferredCountry = settings.country;
     _loaded = session;
     news.addListener(_maybeShowAnnouncement);
+    if (!settings.setupComplete) return session;
     _showPendingArticle();
     final bool needsInitialLocation =
         !settings.usesManualLocation && settings.savedLocation == null;
@@ -336,6 +356,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _maybeShowAnnouncement();
+      if (_loaded?.settings.setupComplete != true) return;
       _loaded?.news.refreshIfStale();
       unawaited(_detectLocation());
     }
@@ -368,7 +389,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     builder: (BuildContext context, AsyncSnapshot<QuickiesSession> snapshot) {
       final QuickiesSession? session = snapshot.data;
       if (session != null) {
-        return _Reader(
+        return QuickiesReader(
           session: session,
           platform: _platform,
           navigator: _navigator,
@@ -425,8 +446,9 @@ class QuickiesSession {
   final AudioPreparationController audioPrep;
 }
 
-class _Reader extends StatefulWidget {
-  const _Reader({
+class QuickiesReader extends StatefulWidget {
+  const QuickiesReader({
+    super.key,
     required this.session,
     required this.platform,
     required this.navigator,
@@ -437,11 +459,42 @@ class _Reader extends StatefulWidget {
   final GlobalKey<NavigatorState> navigator;
 
   @override
-  State<_Reader> createState() => _ReaderState();
+  State<QuickiesReader> createState() => _ReaderState();
 }
 
-class _ReaderState extends State<_Reader> {
+class _ReaderState extends State<QuickiesReader> {
   final _news = GlobalKey<NewsScreenState>();
+  bool _editing = false;
+  int _homeRevision = 0;
+  ExperiencePreparation? _preparation;
+
+  void _edit() => setState(() => _editing = true);
+
+  void _prepare({bool force = false}) {
+    if (_preparation != null) return;
+    final session = widget.session;
+    final progress = ExperiencePreparation(session.settings.categories.skip(1));
+    setState(() {
+      _editing = false;
+      _homeRevision++;
+      _preparation = progress;
+    });
+    unawaited(
+      progress.run(
+        news: session.news,
+        settings: session.settings,
+        radio: session.radio,
+        spoken: session.spoken,
+        force: force,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _preparation?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -451,6 +504,31 @@ class _ReaderState extends State<_Reader> {
     return ListenableBuilder(
       listenable: settings,
       builder: (BuildContext context, Widget? _) => QuickiesApp(
+        showReader: settings.setupComplete,
+        homeRevision: _homeRevision,
+        cover: !settings.setupComplete || _editing
+            ? RssSetup(
+                settings: settings,
+                regions: session.regions,
+                sources: session.news.repository.sources,
+                platform: platform,
+                onSaved: _prepare,
+                onCancel: settings.setupComplete
+                    ? () => setState(() => _editing = false)
+                    : null,
+              )
+            : _preparation == null
+            ? null
+            : ExperienceScreen(
+                progress: _preparation!,
+                onComplete: () {
+                  final completed = _preparation;
+                  setState(() => _preparation = null);
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    completed?.dispose();
+                  });
+                },
+              ),
         navigatorKey: widget.navigator,
         onHomePressed: (reselected) => _news.currentState?.openHome(reselected),
         onTabChanged: (QuickiesTab tab) {
@@ -459,59 +537,20 @@ class _ReaderState extends State<_Reader> {
         news: Builder(
           builder: (BuildContext context) => NewsScreen(
             key: _news,
+            selectionRevision: _homeRevision,
             controller: session.news,
             platform: platform,
             readingDark: settings.darkReading,
             beforeNarration: session.player.pause,
             categories: settings.categories,
             onRequestLocal: () async {
-              if (settings.region != null &&
-                  settings.region != settings.country) {
-                return;
-              }
-              final previous = settings.region;
-              LocationReading? location;
-              try {
-                location = await platform.foregroundLocation(
-                  requestPermission: false,
-                );
-              } on Exception {
-                location = null;
-              }
-              if (!context.mounted || previous != settings.region) return;
-              final place = location == null
-                  ? null
-                  : NewsRegion.detected(
-                      session.regions,
-                      location.country,
-                      location.region,
-                    );
-              if (place != null && place.code != place.country) {
-                await settings.chooseRegion(
-                  place,
-                  automatic: true,
-                  location: location,
-                );
-              } else if (context.mounted) {
-                await showRegionPicker(
-                  context,
-                  session.regions,
-                  settings,
-                  session.news,
-                  platform,
-                );
-              }
+              if (settings.region == null) _edit();
             },
-            onChooseRegion: () => showRegionPicker(
-              context,
-              session.regions,
-              settings,
-              session.news,
-              platform,
-            ),
+            onChooseRegion: _edit,
             onHide: (article) => unawaited(settings.hideArticle(article.id)),
             dailyIntro: (_, next, read) => DailyCard(
               repository: session.daily,
+              onPrepared: _preparation?.dashboardRendered,
               settings: settings,
               platform: platform,
               briefings: session.spoken,
@@ -538,6 +577,8 @@ class _ReaderState extends State<_Reader> {
           ),
         ),
         audio: QuickiesAudioScreen(
+          key: ValueKey(settings.rssRevision),
+          country: settings.country,
           player: session.player,
           radio: session.radio,
           spoken: session.spoken,
@@ -546,11 +587,11 @@ class _ReaderState extends State<_Reader> {
         profile: ProfileScreen(
           settings: settings,
           news: session.news,
-          regions: session.regions,
+          onChangeRegion: _edit,
+          onRefresh: () => _prepare(force: true),
           platform: platform,
         ),
         audioPlaying: session.player.audible,
-        reduceMotion: settings.reduceMotion,
       ),
     );
   }

@@ -1,0 +1,408 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/experience_preparation.dart';
+import 'setup_glass.dart';
+
+const topicMessages = {
+  'Trending': 'Catching up on what everyone’s talking about.',
+  'Local': 'Bringing your neighbourhood closer.',
+  'National': 'Following the stories shaping your country.',
+  'World': 'Bringing the world a little closer.',
+  'Politics': 'Following decisions that affect you.',
+  'Business': 'Keep up with a changing economy.',
+  'Sports': 'Never miss the moments that matter.',
+  'Tech': 'Discover what tomorrow looks like.',
+  'Entertainment': 'Finding new releases and familiar faces.',
+  'Lifestyle': 'Gathering ideas for everyday life.',
+  'Health': 'Following developments in health and care.',
+  'Science': 'Exploring the latest discoveries.',
+  'Environment': 'One planet. A world of stories.',
+  'Education': 'Keeping up with schools and learning.',
+  'Immigration': 'Tracking changes across borders.',
+  'Crime': 'Following public safety and justice.',
+};
+
+class ExperienceScreen extends StatefulWidget {
+  const ExperienceScreen({
+    required this.progress,
+    required this.onComplete,
+    super.key,
+  });
+  final ExperiencePreparation progress;
+  final VoidCallback onComplete;
+  @override
+  State<ExperienceScreen> createState() => _ExperienceScreenState();
+}
+
+class _ExperienceScreenState extends State<ExperienceScreen>
+    with TickerProviderStateMixin {
+  late final pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  );
+  late final welcome = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1250),
+  );
+  final expanded = <int, bool>{};
+
+  @override
+  void initState() {
+    super.initState();
+    widget.progress.addListener(_changed);
+    if (widget.progress.ready) {
+      welcome.forward();
+    }
+    welcome.addStatusListener((status) {
+      if (status == AnimationStatus.completed && mounted) widget.onComplete();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      pulse.stop();
+    } else if (!pulse.isAnimating && !widget.progress.ready) {
+      pulse.repeat(reverse: true);
+    }
+  }
+
+  void _changed() {
+    if (widget.progress.ready) {
+      pulse.stop();
+      welcome.forward();
+    }
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    widget.progress.removeListener(_changed);
+    pulse.dispose();
+    welcome.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.progress;
+    final tint = setupTint(context);
+    final percent = (p.fraction * 100).floor();
+    final active = p.topics.entries.where((e) => e.value.active > 0);
+    final summary = p.total == 0
+        ? (p.topics.isEmpty
+              ? 'No interests selected'
+              : p.planned
+              ? 'No matching sources'
+              : p.newsDone
+              ? 'Checking for updates in the background'
+              : 'Finding your sources')
+        : '${p.processed} of ${p.total} feeds checked';
+    Widget stage(
+      int id,
+      String label,
+      bool done,
+      String detail, {
+      List<Widget> items = const [],
+    }) {
+      final open = expanded[id] ?? (id == 0 && !done);
+      final running = !done && (id != 3 || p.finishing);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListTile(
+            minTileHeight: 52,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+            leading: SizedBox.square(
+              dimension: 20,
+              child: done
+                  ? Icon(Icons.check_circle_rounded, color: tint, size: 20)
+                  : running
+                  ? CircularProgressIndicator(strokeWidth: 2, color: tint)
+                  : const Icon(Icons.circle_outlined, size: 19),
+            ),
+            title: Text(
+              label,
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+            ),
+            trailing: Icon(
+              open ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+              size: 19,
+            ),
+            onTap: () => setState(() => expanded[id] = !open),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 210),
+            alignment: Alignment.topCenter,
+            child: open || id == 0
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          detail,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        if (open) ...items,
+                      ],
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ],
+      );
+    }
+
+    final entries = expanded[0] == true
+        ? [
+            ...active,
+            ...p.topics.entries.where(
+              (e) => e.value.active == 0 && !e.value.complete,
+            ),
+          ]
+        : active.toList();
+    return PopScope(
+      canPop: false,
+      child: FadeTransition(
+        opacity: Tween<double>(begin: 1, end: 0).animate(
+          welcome.drive(
+            CurveTween(curve: const Interval(.76, 1, curve: Curves.easeOut)),
+          ),
+        ),
+        child: Scaffold(
+          body: SetupCanvas(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SetupHeader(step: 3),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.only(top: 18, bottom: 8),
+                    children: [
+                      Center(
+                        child: RepaintBoundary(
+                          child: AnimatedBuilder(
+                            animation: Listenable.merge([pulse, welcome]),
+                            builder: (context, _) {
+                              final t = Curves.easeOut.transform(pulse.value);
+                              final ring = Curves.easeOut.transform(
+                                (welcome.value * 2).clamp(0.0, 1.0),
+                              );
+                              return SizedBox.square(
+                                dimension: 82,
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    for (final size in [54.0, 66.0])
+                                      Transform.scale(
+                                        scale: 1 + .1 * t + .36 * ring,
+                                        child: Container(
+                                          width: size,
+                                          height: size,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            border: Border.all(
+                                              color: tint.withValues(
+                                                alpha: (1 - ring) * .28,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    Transform.scale(
+                                      scale: 1 + .09 * t,
+                                      child: Container(
+                                        width: 46,
+                                        height: 46,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: tint.withValues(alpha: .14),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: tint.withValues(
+                                                alpha: .14,
+                                              ),
+                                              blurRadius: 18,
+                                            ),
+                                          ],
+                                        ),
+                                        child: AnimatedSwitcher(
+                                          duration: const Duration(
+                                            milliseconds: 280,
+                                          ),
+                                          child: Icon(
+                                            p.ready
+                                                ? Icons.done_rounded
+                                                : Icons.auto_awesome_rounded,
+                                            key: ValueKey(p.ready),
+                                            color: tint,
+                                            size: 26,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 240),
+                        child: Text(
+                          p.ready ? 'Welcome to Quickies.' : 'Making it yours.',
+                          key: ValueKey(p.ready),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 30,
+                            letterSpacing: -1,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Good things are coming together.',
+                        textAlign: TextAlign.center,
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 20,
+                          horizontal: 6,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: LinearProgressIndicator(
+                                value: p.fraction,
+                                color: tint,
+                                minHeight: 5,
+                                borderRadius: BorderRadius.circular(8),
+                                backgroundColor: tint.withValues(alpha: .14),
+                              ),
+                            ),
+                            SizedBox(
+                              width: 52,
+                              child: Text(
+                                '$percent%',
+                                textAlign: TextAlign.end,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      SetupGlass(
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: Column(
+                            children: [
+                              stage(
+                                0,
+                                'Personalized News',
+                                p.newsDone,
+                                p.newsDone && p.processed < p.total
+                                    ? '$summary · Continuing in the background'
+                                    : summary,
+                                items: [
+                                  if (p.completedTopics > 0)
+                                    Text('${p.completedTopics} topics checked'),
+                                  for (final entry in entries)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 10),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  entry.key,
+                                                  style: const TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ),
+                                              Text(
+                                                entry.value.total > 0
+                                                    ? '${entry.value.done}/${entry.value.total}'
+                                                    : p.planned
+                                                    ? 'Unavailable'
+                                                    : 'Queued',
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall,
+                                              ),
+                                            ],
+                                          ),
+                                          if (entry.value.active > 0) ...[
+                                            Text(
+                                              topicMessages[entry.key] ??
+                                                  'Finding the latest stories.',
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall,
+                                            ),
+                                            const SizedBox(height: 5),
+                                            LinearProgressIndicator(
+                                              value: entry.value.total == 0
+                                                  ? null
+                                                  : entry.value.done /
+                                                        entry.value.total,
+                                              color: tint,
+                                              minHeight: 2,
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              const Divider(height: 1),
+                              stage(
+                                1,
+                                'Local Radio',
+                                p.radioDone,
+                                p.radioDone
+                                    ? '${p.stations} stations ready'
+                                    : 'Finding stations near you.',
+                              ),
+                              const Divider(height: 1),
+                              stage(
+                                2,
+                                'Popular Podcasts and News Briefs',
+                                p.spokenDone,
+                                p.spokenDone
+                                    ? '${p.shows} shows and briefings ready'
+                                    : 'Preparing shows and artwork.',
+                              ),
+                              const Divider(height: 1),
+                              stage(
+                                3,
+                                'Final Touches',
+                                p.ready,
+                                'Dashboard, weather, markets and your first stories.',
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -143,6 +143,7 @@ class DailyCard extends StatelessWidget {
     required this.now,
     this.onAudioTap,
     this.onStoryTap,
+    this.onMarketTap,
     this.onContinue,
     required this.showWeather,
     required this.weatherPrompt,
@@ -156,6 +157,7 @@ class DailyCard extends StatelessWidget {
   final VoidCallback? onAudioTap;
   final ValueChanged<DailyNewsSlot>? onStoryTap;
   final VoidCallback? onContinue;
+  final ValueChanged<String>? onMarketTap;
 
   @override
   Widget build(BuildContext context) {
@@ -295,6 +297,32 @@ class DailyCard extends StatelessWidget {
                   Divider(color: primaryText.withValues(alpha: 0.1)),
                 ],
                 const SizedBox(height: 8),
+                if (onMarketTap != null) ...[
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    children: [
+                      const Text(
+                        'Markets',
+                        style: TextStyle(
+                          color: QuickiesColors.red,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      for (final label in ['S&P/TSX', 'S&P 500'])
+                        TextButton.icon(
+                          onPressed: () => onMarketTap!(label),
+                          label: Text(label),
+                          icon: const Icon(Icons.open_in_new_rounded, size: 14),
+                          style: TextButton.styleFrom(
+                            foregroundColor: primaryText,
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                          ),
+                        ),
+                    ],
+                  ),
+                  Divider(color: primaryText.withValues(alpha: .1)),
+                ],
                 for (final holiday in data.holidays)
                   ListTile(
                     dense: true,

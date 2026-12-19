@@ -12,6 +12,7 @@ import '../domain/article_links.dart';
 import '../domain/reader_ranking.dart';
 import '../domain/story_cluster.dart';
 import 'news_controller.dart';
+import '../data/news_repository.dart';
 import 'story_reading_card.dart';
 import 'report_article_dialog.dart';
 
@@ -33,6 +34,7 @@ class NewsScreen extends StatefulWidget {
     required this.onChooseRegion,
     this.onRequestLocal,
     this.readingDark = false,
+    this.selectionRevision = 0,
     this.dailyIntro,
     this.researchButton,
     this.categories = CatalogueCategories.baseline,
@@ -46,6 +48,7 @@ class NewsScreen extends StatefulWidget {
   final VoidCallback onChooseRegion;
   final VoidCallback? onRequestLocal;
   final bool readingDark;
+  final int selectionRevision;
   final DailyIntroBuilder? dailyIntro;
   final ResearchButtonBuilder? researchButton;
   final List<String> categories;
@@ -57,6 +60,22 @@ class NewsScreen extends StatefulWidget {
 }
 
 class NewsScreenState extends State<NewsScreen> {
+  final _labels = <String, GlobalKey>{};
+  void _revealCategory() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final label = _labels[widget.categories[_activeCategory]]?.currentContext;
+      if (label != null) {
+        Scrollable.ensureVisible(
+          label,
+          alignment: .5,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
   final PageController _categories = PageController();
   final Map<String, PageController> _pages = <String, PageController>{};
   final Map<String, int> _positions = <String, int>{};
@@ -77,9 +96,9 @@ class NewsScreenState extends State<NewsScreen> {
     } else {
       if (last == null ||
           !widget.categories.contains(last.category) ||
-          !widget.controller.section(last.category).any(
-            (story) => story.id == last.id,
-          )) {
+          !widget.controller
+              .section(last.category)
+              .any((story) => story.id == last.id)) {
         return;
       }
       category = last.category;
@@ -116,12 +135,23 @@ class NewsScreenState extends State<NewsScreen> {
   @override
   void didUpdateWidget(NewsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_activeCategory >= widget.categories.length ||
+    if (oldWidget.selectionRevision != widget.selectionRevision ||
+        _activeCategory >= widget.categories.length ||
         oldWidget.categories[_activeCategory] !=
             widget.categories[_activeCategory]) {
       _activeCategory = 0;
+      _revealCategory();
+      _passed = 0;
+      _positions.clear();
+      _lastStory = null;
+      _homeDestination = null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _categories.hasClients) _categories.jumpToPage(0);
+        if (!mounted) return;
+        if (_categories.hasClients) _categories.jumpToPage(0);
+        for (final page in _pages.values) {
+          if (page.hasClients) page.jumpToPage(0);
+        }
+        widget.controller.select('My Feed');
       });
     }
   }
@@ -145,52 +175,54 @@ class NewsScreenState extends State<NewsScreen> {
       children: <Widget>[
         SizedBox(
           height: 46,
-          child: ListView.builder(
+          child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 8),
-            itemCount: widget.categories.length,
-            itemBuilder: (BuildContext context, int index) {
-              final String name = widget.categories[index];
-              final String label = widget.controller.categoryLabel(name);
-              return InkWell(
-                onTap: () {
-                  if (_activeCategory == index) {
-                    if (name == 'Local') widget.onRequestLocal?.call();
-                    return;
-                  }
-                  if ((_activeCategory - index).abs() > 1) {
-                    _categories.jumpToPage(index);
-                  } else {
-                    _categories.animateToPage(
-                      index,
-                      duration: const Duration(milliseconds: 190),
-                      curve: Curves.easeOut,
-                    );
-                  }
-                },
-                onLongPress: name == 'Local' ? widget.onChooseRegion : null,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Center(
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        color: index == _activeCategory
-                            ? QuickiesColors.active
-                            : QuickiesColors.muted,
+            child: Row(
+              children: List.generate(widget.categories.length, (int index) {
+                final String name = widget.categories[index];
+                final String label = widget.controller.categoryLabel(name);
+                return InkWell(
+                  key: _labels.putIfAbsent(name, () => GlobalKey()),
+                  onTap: () {
+                    if (_activeCategory == index) {
+                      if (name == 'Local') widget.onRequestLocal?.call();
+                      return;
+                    }
+                    if ((_activeCategory - index).abs() > 1) {
+                      _categories.jumpToPage(index);
+                    } else {
+                      _categories.animateToPage(
+                        index,
+                        duration: const Duration(milliseconds: 190),
+                        curve: Curves.easeOut,
+                      );
+                    }
+                  },
+                  onLongPress: name == 'Local' ? widget.onChooseRegion : null,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Center(
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          color: index == _activeCategory
+                              ? QuickiesColors.active
+                              : QuickiesColors.muted,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              }),
+            ),
           ),
         ),
         if (widget.categories[_activeCategory] == 'My Feed' &&
+            !widget.controller.refreshing &&
             widget.dailyIntro != null &&
-            widget.controller.section('My Feed').isEmpty &&
-            widget.controller.canRetry('My Feed'))
-          _retry(),
+            widget.controller.section('My Feed').isEmpty)
+          _status('My Feed'),
         Expanded(
           child: NotificationListener<ScrollEndNotification>(
             onNotification: (event) {
@@ -212,6 +244,7 @@ class NewsScreenState extends State<NewsScreen> {
               controller: _categories,
               onPageChanged: (int page) {
                 setState(() => _activeCategory = page);
+                _revealCategory();
               },
               itemCount: widget.categories.length,
               itemBuilder: (BuildContext context, int index) =>
@@ -236,6 +269,39 @@ class NewsScreenState extends State<NewsScreen> {
       unawaited(CachedArtwork.preload(url));
     }
     _upcoming = next;
+  }
+
+  Widget _status(String tab) {
+    final controller = widget.controller;
+    if (controller.selection.scoped && widget.categories.length == 1) {
+      return const Text('Choose interests in Settings to see news.');
+    }
+    if (controller.canRetry(tab)) return _retry();
+    if (!controller.refreshing || !controller.selection.scoped) {
+      return const SizedBox.shrink();
+    }
+    final text = switch (controller.stage) {
+      NewsLoadStage.preparing => 'Checking article images',
+      NewsLoadStage.articles => 'Retrieving news',
+      _ => 'Connecting to sources',
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const SizedBox.square(
+            dimension: 14,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: Color(0xffb80000),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(text, style: const TextStyle(fontSize: 13)),
+        ],
+      ),
+    );
   }
 
   Widget _retry() => TextButton(
@@ -270,9 +336,8 @@ class NewsScreenState extends State<NewsScreen> {
     final slots = feedAdSlots(stories.length, introCount, interval ?? 0, ready);
     int articleIndex(int slot) =>
         slot - introCount - slots.keys.where((key) => key < slot).length;
-    final showRetry = stories.isEmpty && widget.controller.canRetry(category);
     if (stories.isEmpty && !intro) {
-      return showRetry ? Center(child: _retry()) : const SizedBox.expand();
+      return Center(child: _status(category));
     }
     if (TickerMode.valuesOf(context).enabled &&
         category == widget.categories[_activeCategory]) {
@@ -327,7 +392,11 @@ class NewsScreenState extends State<NewsScreen> {
         widget.readingDark ? Brightness.dark : Brightness.light,
       ),
       child: PageView.builder(
-        key: PageStorageKey<String>('reader:$category'),
+        key: PageStorageKey<String>(
+          widget.selectionRevision == 0
+              ? 'reader:$category'
+              : 'reader:${widget.selectionRevision}:$category',
+        ),
         scrollDirection: Axis.vertical,
         controller: page,
         itemCount: stories.length + introCount + slots.length,
