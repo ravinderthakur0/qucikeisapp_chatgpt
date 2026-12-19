@@ -98,7 +98,9 @@ class ReaderSettings extends ChangeNotifier {
     final int millis => DateTime.fromMillisecondsSinceEpoch(millis),
     _ => null,
   };
-  bool get needsPreparation => setupComplete && _data['rssPreparing'] == true;
+  bool get needsPreparation =>
+      setupComplete &&
+      (_data['rssPreparing'] == true || _data['rssAvailable'] is! List);
   List<String> get visibleCategories {
     if (_data['rssAvailable'] is! List || needsPreparation) return categories;
     final available = _strings('rssAvailable').toSet();

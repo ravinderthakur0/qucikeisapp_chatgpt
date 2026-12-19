@@ -482,9 +482,12 @@ class _ReaderState extends State<QuickiesReader> {
   @override
   void initState() {
     super.initState();
-    if (widget.session.settings.needsPreparation) {
+    final settings = widget.session.settings;
+    if (settings.needsPreparation) {
+      final progress = ExperiencePreparation(settings.categories.skip(1));
+      _preparation = progress;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _prepare();
+        if (mounted) _runPreparation(progress, force: false);
       });
     }
   }
@@ -493,13 +496,17 @@ class _ReaderState extends State<QuickiesReader> {
 
   void _prepare({bool force = false}) {
     if (_preparation != null) return;
-    final session = widget.session;
-    final progress = ExperiencePreparation(session.settings.categories.skip(1));
+    final progress = ExperiencePreparation(widget.session.settings.categories.skip(1));
     setState(() {
       _editing = false;
       _homeRevision++;
       _preparation = progress;
     });
+    _runPreparation(progress, force: force);
+  }
+
+  void _runPreparation(ExperiencePreparation progress, {required bool force}) {
+    final session = widget.session;
     unawaited(
       progress.run(
         news: session.news,

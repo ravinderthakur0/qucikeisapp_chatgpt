@@ -105,6 +105,26 @@ class _Assets extends CachingAssetBundle {
 }
 
 void main() {
+  test('Existing setup requires one preparation pass without losing interests', () async {
+    final store = _Store();
+    await store.put(
+      Buckets.preferences,
+      StoredDocument('reader', {
+        'rssSetup': true,
+        'rssRevision': 1,
+        'rssInterests': ['World', 'Health'],
+      }, DateTime.now()),
+    );
+    final prefs = ReaderSettings(store);
+    addTearDown(prefs.dispose);
+    await prefs.load();
+    expect(prefs.needsPreparation, isTrue);
+    await prefs.finishPreparation(['World']);
+    expect(prefs.needsPreparation, isFalse);
+    expect(prefs.categories, ['My Feed', 'World', 'Health']);
+    expect(prefs.visibleCategories, ['My Feed', 'World']);
+  });
+
   testWidgets(
     'First launch, offline recovery, preferences, refresh, swipes and reopening',
     (tester) async {
