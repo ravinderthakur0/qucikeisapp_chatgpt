@@ -45,6 +45,7 @@ class RadioDirectory {
   final Future<AudioCatalogueDb?> Function()? openCatalogue;
   final AudioFilterOptions? filters;
   static const int _pageSize = 10;
+  static const int _localLimit = 30;
   final Map<String, String> _icecastCursors = <String, String>{};
   Future<List<RadioStation>>? _bundled;
 
@@ -64,7 +65,7 @@ class RadioDirectory {
     if (_preparation == 0) {
       _nearby = _rows(saved.payload['stations'])
           .map(RadioStation.fromJson)
-          .take(_pageSize)
+          .take(_localLimit)
           .toList();
       _preparation++;
     }
@@ -97,7 +98,7 @@ class RadioDirectory {
               filters: filters!,
               country: country,
               query: label,
-              limit: 30,
+              limit: _localLimit,
             ));
           }
         } on Exception catch (error) {
@@ -116,7 +117,7 @@ class RadioDirectory {
         (s) => s.item.streams.isNotEmpty &&
             s.country.toUpperCase() == country &&
             matches(label, isCity ? s.city : s.state),
-      )).take(_pageSize).toList();
+      )).take(_localLimit).toList();
     }
 
     final cityRows = await localRows(city, true);
@@ -139,7 +140,7 @@ class RadioDirectory {
         }
       }
     }
-    return best;
+    return best.take(_pageSize).toList();
   }
 
   Future<List<RadioStation>> loadBundled() => _loadBundled();
@@ -204,16 +205,17 @@ class RadioDirectory {
     void Function(List<RadioStation>)? onBundled,
     bool Function()? shouldFetchRemote,
   }) async {
-    if (page == 0 &&
-        filter.query.isEmpty &&
+    if (filter.query.isEmpty &&
         filter.category.isEmpty &&
         filter.language.isEmpty &&
         filter.languageCode.isEmpty &&
         filter.country.isNotEmpty) {
       final nearby = (await _localDefaults()).where(filter.matches).toList();
       if (nearby.isNotEmpty) {
-        onBundled?.call(nearby);
-        return StationPage(nearby);
+        final offset = page * _pageSize;
+        final rows = nearby.skip(offset).take(_pageSize).toList();
+        if (page == 0) onBundled?.call(rows);
+        return StationPage(rows, hasMore: nearby.length > offset + _pageSize);
       }
     }
     final List<RadioStation> first = page == 0

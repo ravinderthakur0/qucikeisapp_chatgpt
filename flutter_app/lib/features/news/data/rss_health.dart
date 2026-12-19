@@ -71,7 +71,7 @@ class RssHealth {
     List<Map<String, Object?>> events, {
     Map<String, Object?>? failure,
   }) async {
-    if (!enabled || events.isEmpty && failure == null) return;
+    if (events.isEmpty && failure == null) return;
     final random = Random.secure();
     final id = List.generate(
       16,

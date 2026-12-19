@@ -242,6 +242,12 @@ void main() {
       expect(prefs.needsPreparation, isFalse);
       expect(prefs.savedLocation?.city, 'Halifax');
       expect(find.text('World'), findsNothing);
+      final completedAttempts = attempts;
+      news.setReaderVisible(false);
+      news.setReaderVisible(true);
+      news.refreshIfStale();
+      await tester.pump();
+      expect(attempts, completedAttempts);
       final reopened = RadioDirectory(net, store, assets, published)
         ..localRevision = prefs.rssRevision;
       final page = await reopened.search(

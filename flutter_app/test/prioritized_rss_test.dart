@@ -163,6 +163,7 @@ void main() {
     bool offline = false;
     bool newStory = false;
     final client = MockClient((r) async {
+      if (r.url.host == 'firestore.googleapis.com') return http.Response('', 503);
       if (r.url.path == '/image.png') {
         return http.Response.bytes(
           png,
