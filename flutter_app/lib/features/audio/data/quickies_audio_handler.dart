@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../../../core/data/quickies_store.dart';
+import '../../news/data/rss_health.dart';
 import '../../../core/models/catalogue.dart';
 
 class AudioSnapshot {
@@ -33,7 +34,7 @@ class AudioSnapshot {
 }
 
 class QuickiesAudioHandler extends BaseAudioHandler {
-  QuickiesAudioHandler(this.store, {this.beforePlay}) {
+  QuickiesAudioHandler(this.store, {this.beforePlay, this.health}) {
     _events = _player.playerStateStream.listen((PlayerState state) {
       _broadcast();
       if (state.processingState == ProcessingState.completed &&
@@ -52,11 +53,16 @@ class QuickiesAudioHandler extends BaseAudioHandler {
       unawaited(_savePosition(item, position));
     });
     _failures = _player.errorStream.listen((PlayerException error) {
-      if (!_loading && _current != null) unawaited(_recover());
+      final item = _current;
+      if (!_loading && item != null) {
+        health?.failure('playback', item.live ? 'radio_stream' : 'spoken_stream', error);
+        unawaited(_recover());
+      }
     });
   }
 
   final DocumentStore store;
+  final RssHealth? health;
   final Future<void> Function()? beforePlay;
   final AudioPlayer _player = AudioPlayer();
   // Lists and Daily display transport state only. The player keeps full position updates.
@@ -90,12 +96,13 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   static Future<QuickiesAudioHandler> start(
     DocumentStore store, {
     Future<void> Function()? beforePlay,
+    RssHealth? health,
   }) async {
     final AudioSession session = await AudioSession.instance;
     await session.configure(const AudioSessionConfiguration.music());
     final QuickiesAudioHandler handler =
         await AudioService.init<QuickiesAudioHandler>(
-          builder: () => QuickiesAudioHandler(store, beforePlay: beforePlay),
+          builder: () => QuickiesAudioHandler(store, beforePlay: beforePlay, health: health),
           config: const AudioServiceConfig(
             androidNotificationChannelId: 'online.quickies.migration.audio',
             androidNotificationChannelName: 'Quickies audio',
@@ -183,7 +190,10 @@ class QuickiesAudioHandler extends BaseAudioHandler {
           }),
         );
         return;
-      } on Object {
+      } on Object catch (error) {
+        if (generation == _generation) {
+          health?.failure('playback', item.live ? 'radio_stream' : 'spoken_stream', error);
+        }
         continue;
       }
     }

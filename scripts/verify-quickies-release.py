@@ -47,6 +47,41 @@ def start():
     return int(match.group(1))
 
 
+def tap_label(label, *, attempts=10):
+    for _ in range(attempts):
+        for node in hierarchy().iter("node"):
+            if label not in (node.get("text"), node.get("content-desc")):
+                continue
+            left, top, right, bottom = map(int, re.findall(r"\d+", node.attrib["bounds"]))
+            if right > left and bottom > top:
+                adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+                return
+        time.sleep(.5)
+    raise RuntimeError(f"Offline setup did not show {label!r}")
+
+
+def complete_offline_setup():
+    if not any(
+        label in (node.get("text"), node.get("content-desc"))
+        for node in hierarchy().iter("node") for label in ("Canada", "Continue")
+    ):
+        return
+    tap_label("Canada")
+    tap_label("Continue")
+    window = adb("shell", "wm", "size")
+    width, height = [int(item) for item in re.findall(r"(\d+)x(\d+)", window)[-1]]
+    for _ in range(6):
+        if any("Nova Scotia" in (n.get("text"), n.get("content-desc"))
+               for n in hierarchy().iter("node")):
+            break
+        adb("shell", "input", "swipe", str(width // 2), str(height * 70 // 100),
+            str(width // 2), str(height * 40 // 100), "300")
+    tap_label("Nova Scotia")
+    tap_label("Continue")
+    tap_label("Get started")
+    tap_label("Enter App", attempts=25)
+
+
 def reopen_dashboard():
     # HOME destroys the Android render surface while preserving the reader.
     for _ in range(8):
@@ -84,6 +119,7 @@ adb("shell", "svc", "wifi", "disable")
 adb("shell", "svc", "data", "disable")
 adb("install", sys.argv[1])
 first = start()
+complete_offline_setup()
 repeat = [start() for _ in range(3)]
 reopen_dashboard()
 frames = scrolling()

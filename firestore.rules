@@ -305,6 +305,9 @@ service cloud.firestore {
         data.sources.size() > 0 && data.sources.size() <= 1000 &&
         data.revision is int && data.revision > 0;
     }
+    match /client_health/{failureId} {
+      allow get, list: if isPortalAdmin();
+    }
     match /rss_health/{feedId} {
       allow get, list: if isPortalAdmin();
     }

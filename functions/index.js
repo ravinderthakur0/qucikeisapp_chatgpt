@@ -213,8 +213,11 @@ exports.readPopularity = onCall(common, async request => {
   }));
 });
 
-const {report:reportHealth}=require('./rss-health');
+const {report:reportHealth,reportFailure}=require('./rss-health');
 exports.reportRssHealth=onCall(common, async request=>{
-  try { return await reportHealth(store(),request.data, Timestamp.now()); }
+  try {
+    const handler = request.data?.failure ? reportFailure : reportHealth;
+    return await handler(store(), request.data, Timestamp.now());
+  }
   catch { throw new HttpsError('failed-precondition','RSS report unavailable'); }
 });

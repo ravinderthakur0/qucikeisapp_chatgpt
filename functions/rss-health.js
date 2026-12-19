@@ -38,3 +38,38 @@ async function report(db, data, now) {
   });
 }
 module.exports={aggregate,report};
+
+const operations = new Set([
+  'rss_sync', 'radio_setup', 'radio_search', 'brief_search', 'podcast_search', 'playback',
+]);
+const providers = new Set([
+  'firestore_catalogue', 'reader', 'local_catalogue', 'radio_browser', 'online_radios', 'icecast',
+  'quickies_audio', 'apple', 'radio_stream', 'spoken_stream',
+]);
+async function reportFailure(db, {country, batch, failure}, now) {
+  if (!['CA', 'US', 'IN', 'GB', 'AU', 'NZ'].includes(country) ||
+      typeof batch !== 'string' || !/^[a-f0-9]{32}$/.test(batch) ||
+      !failure || Object.keys(failure).length !== 4) {
+    throw Error('Invalid failure batch');
+  }
+  const {operation, provider, reason, status} = failure;
+  if (!operations.has(operation) || !providers.has(provider) ||
+      !new Set(['timeout', 'rate_limited', 'http', 'invalid', 'unavailable']).has(reason) ||
+      !Number.isInteger(status) || status < 0 || status > 599) {
+    throw Error('Invalid failure observation');
+  }
+  const ref = db.doc('client_health/' + digest([country, operation, provider, reason, status].join('|')));
+  await db.runTransaction(async tx => {
+    const previous = (await tx.get(ref)).data() || {};
+    const batches = previous.batches || [];
+    if (batches.includes(batch)) return;
+    tx.set(ref, {
+      country, operation, provider, reason, status,
+      lastAttempt: now,
+      count: (previous.count || 0) + 1,
+      batches: [batch, ...batches].slice(0, 64),
+    });
+  });
+  return {ok: true};
+}
+module.exports.reportFailure = reportFailure;

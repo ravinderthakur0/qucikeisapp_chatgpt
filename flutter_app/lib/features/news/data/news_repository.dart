@@ -182,7 +182,7 @@ class NewsRepository {
       scopes.addAll(scopes.sublist(0, start));
       scopes.removeRange(0, start);
     }
-    final health = RssHealth(store, http);
+    final health = sources.health ?? RssHealth(store, http);
     final reports = <Map<String, Object?>>[];
     Future<void> saveReports() async {
       if (reports.isEmpty) return;
@@ -203,7 +203,7 @@ class NewsRepository {
       if (!current() || full()) break;
       final List<NewsSource> candidates =
           selection.scoped
-                ? await sources.selected(selection, tab, force: force)
+                ? await sources.selected(selection, tab, force: force || progress != null)
                 : (await sources.forScope(scope, force: force)).where((
                     NewsSource source,
                   ) {
@@ -283,7 +283,7 @@ class NewsRepository {
               ))?.payload['until'];
               if (time is int && time > DateTime.now().millisecondsSinceEpoch) {
                 if (current()) {
-                  progress?.finished(source.category, failed: false);
+                  progress?.finished(source.category, failed: true);
                 }
                 continue;
               }
@@ -401,6 +401,9 @@ class NewsRepository {
                   if (current()) onArticles?.call(<NewsArticle>[valid]);
                 }
               }
+              if (scoped && status != 304 && !usable && reason.isEmpty) {
+                reason = rejected > 0 ? 'invalid' : 'empty';
+              }
               if (exhausted && usable && current()) {
                 await store.put(
                   Buckets.providerCache,
@@ -481,7 +484,7 @@ class NewsRepository {
         }
 
         await Future.wait(
-          List.generate(math.min(3, entries.length), (_) => worker()),
+          List.generate(math.min(progress == null ? 3 : 8, entries.length), (_) => worker()),
         );
         await saveReports();
       }

@@ -26,10 +26,12 @@ class ExperienceScreen extends StatefulWidget {
   const ExperienceScreen({
     required this.progress,
     required this.onComplete,
+    required this.onRetry,
     super.key,
   });
   final ExperiencePreparation progress;
   final VoidCallback onComplete;
+  final VoidCallback onRetry;
   @override
   State<ExperienceScreen> createState() => _ExperienceScreenState();
 }
@@ -53,9 +55,17 @@ class _ExperienceScreenState extends State<ExperienceScreen>
     if (widget.progress.ready) {
       welcome.forward();
     }
-    welcome.addStatusListener((status) {
-      if (status == AnimationStatus.completed && mounted) widget.onComplete();
-    });
+  }
+
+  @override
+  void didUpdateWidget(ExperienceScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.progress == widget.progress) return;
+    oldWidget.progress.removeListener(_changed);
+    widget.progress.addListener(_changed);
+    expanded.clear();
+    welcome.reset();
+    if (!MediaQuery.disableAnimationsOf(context)) pulse.repeat(reverse: true);
   }
 
   @override
@@ -73,6 +83,7 @@ class _ExperienceScreenState extends State<ExperienceScreen>
       pulse.stop();
       welcome.forward();
     }
+    if (widget.progress.failed) pulse.stop();
     setState(() {});
   }
 
@@ -269,6 +280,21 @@ class _ExperienceScreenState extends State<ExperienceScreen>
                         'Good things are coming together.',
                         textAlign: TextAlign.center,
                       ),
+                      if (p.ready || p.failed)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFFB80000),
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(18),
+                              ),
+                            ),
+                            onPressed: p.ready ? widget.onComplete : widget.onRetry,
+                            child: Text(p.ready ? 'Enter App' : 'Retry setup'),
+                          ),
+                        ),
                       Padding(
                         padding: const EdgeInsets.symmetric(
                           vertical: 20,

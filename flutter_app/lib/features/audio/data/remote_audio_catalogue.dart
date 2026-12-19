@@ -2,11 +2,13 @@ import 'dart:convert';
 
 import '../../../core/data/bounded_http.dart';
 import '../../news/data/news_sources.dart';
+import '../../news/data/rss_health.dart';
 
 class RemoteAudioCatalogue {
-  RemoteAudioCatalogue(this.http);
+  RemoteAudioCatalogue(this.http, {this.health});
 
   final BoundedHttp http;
+  final RssHealth? health;
   final Map<String, String?> _cursors = {};
   DateTime? _retryAfter;
 
@@ -30,6 +32,11 @@ class RemoteAudioCatalogue {
     final cursorKey = '$key/$page';
     final cursor = _cursors[cursorKey];
     if (page > 0 && cursor == null) return null;
+    final operation = switch (kind) {
+      'radio' => 'radio_search',
+      'brief' => 'brief_search',
+      _ => 'podcast_search',
+    };
     try {
       final response = await http.get(
         Uri.https('api.quickies.online', '/v1/search', {
@@ -41,7 +48,7 @@ class RemoteAudioCatalogue {
       );
       final data = asMap(jsonDecode(utf8.decode(response.bytes)));
       final rows = data['items'];
-      if (rows is! List<Object?>) return null;
+      if (rows is! List<Object?>) throw const FormatException();
       final next = data['nextCursor'];
       _cursors['$key/${page + 1}'] = next is String ? next : null;
       if (_cursors.length > 100) _cursors.remove(_cursors.keys.first);
@@ -50,13 +57,15 @@ class RemoteAudioCatalogue {
         hasMore: next is String,
       );
     } on HttpFailure catch (error) {
+      health?.failure(operation, 'quickies_audio', error);
       if (error.status == 429 || error.status >= 500) {
         _retryAfter = DateTime.now().add(
           Duration(seconds: error.status == 429 ? 60 : 120),
         );
       }
       return null;
-    } on Exception {
+    } on Exception catch (error) {
+      health?.failure(operation, 'quickies_audio', error);
       _retryAfter = DateTime.now().add(const Duration(seconds: 30));
       return null;
     }

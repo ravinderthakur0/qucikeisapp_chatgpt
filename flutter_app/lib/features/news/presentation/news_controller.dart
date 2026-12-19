@@ -180,6 +180,7 @@ class NewsController extends ChangeNotifier {
   void select(String category) {
     if (_active == category || !selection.categories.contains(category)) return;
     _active = category;
+    if (_preparing || _quiet) return;
     _invalidate();
     if (!identifyingRegion) refreshIfStale();
   }
@@ -196,7 +197,7 @@ class NewsController extends ChangeNotifier {
   }
 
   void refreshIfStale() {
-    if (!_readerVisible || identifyingRegion || _disposed) return;
+    if (!_readerVisible || identifyingRegion || _disposed || _preparing || _quiet) return;
     final DateTime? last = _lastRefresh[_active];
     if (last == null ||
         DateTime.now().difference(last) >= Duration(minutes: _refreshMinutes)) {
@@ -229,8 +230,17 @@ class NewsController extends ChangeNotifier {
   }
 
   Completer<void>? _idle;
+  bool _preparing = false;
+  DateTime? _quietUntil;
+  bool get _quiet => _quietUntil?.isAfter(DateTime.now()) ?? false;
+
+  void holdPreparedFeed([DateTime? since]) {
+    _quietUntil = (since ?? DateTime.now()).add(const Duration(minutes: 10));
+  }
 
   Future<void> prepareFeed(FeedProgress progress, {required bool force}) async {
+    _preparing = true;
+    report = null;
     _pending = false;
     _readerVisible = true;
     _active = 'My Feed';
@@ -239,13 +249,26 @@ class NewsController extends ChangeNotifier {
     _sections.clear();
     _invalidate();
     final generation = _generation;
-    await _idle?.future;
-    if (_disposed || generation != _generation) return;
-    await refresh(force: force, progress: progress);
+    try {
+      await _idle?.future;
+      for (var attempt = 0; !_disposed && generation == _generation; attempt++) {
+        await refresh(force: force, progress: progress);
+        if (report?.busy != true) break;
+        if (attempt >= 60) throw StateError('News storage is busy');
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
+      _publish?.cancel();
+      _publish = null;
+      _updateState();
+    } finally {
+      _preparing = false;
+      holdPreparedFeed();
+    }
   }
 
   Future<void> refresh({bool force = false, FeedProgress? progress}) async {
     if (_disposed ||
+        progress == null && (_preparing || _quiet && !force) ||
         !_readerVisible && !force ||
         selection.scoped && selection.categories.length == 1) {
       return;
@@ -267,9 +290,13 @@ class NewsController extends ChangeNotifier {
     _retry = null;
     if (section(tab).isEmpty) _notify();
     if (force) _configuration = null;
-    unawaited(_configuration ??= _loadConfiguration());
-    if (!plan.scoped || plan.country == 'CA') {
-      unawaited(_editorial(plan, tab, current));
+    final configuration = _configuration ??= _loadConfiguration();
+    final editorial = !plan.scoped || plan.country == 'CA'
+        ? _editorial(plan, tab, current)
+        : Future<void>.value();
+    if (progress == null) {
+      unawaited(configuration);
+      unawaited(editorial);
     }
     try {
       final int goal = (_limits[tab] ?? 10) - section(tab).length;
@@ -289,6 +316,7 @@ class NewsController extends ChangeNotifier {
           }
         },
       );
+      if (progress != null) await Future.wait([configuration, editorial]);
       if (current() && report?.busy == true) {
         final List<NewsArticle> cached = await repository.cached();
         if (current()) _merge(cached);
@@ -297,7 +325,8 @@ class NewsController extends ChangeNotifier {
           section(tab).isNotEmpty) {
         _lastRefresh[tab] = DateTime.now();
       }
-    } on Exception {
+    } on Exception catch (error) {
+      repository.sources.health?.failure('rss_sync', 'reader', error);
       if (current()) {
         state = LoadFailed<List<NewsArticle>>(
           'News is temporarily unavailable.',
@@ -310,10 +339,11 @@ class NewsController extends ChangeNotifier {
       idle.complete();
       stage = null;
       if (current() && canRetry(tab)) _notify();
-      if (_pending && !_disposed) {
+      if (_pending && !_disposed && !_preparing) {
         _pending = false;
         unawaited(refresh());
       } else if (current() &&
+          !_preparing &&
           (!plan.scoped || report?.busy == true) &&
           _retryCount < _retryDelays.length &&
           (section(tab).isEmpty ||

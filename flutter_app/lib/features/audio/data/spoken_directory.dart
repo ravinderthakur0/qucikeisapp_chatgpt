@@ -8,6 +8,7 @@ import '../../../core/data/quickies_store.dart';
 import '../../../core/models/catalogue.dart';
 import '../../../core/models/news_article.dart';
 import '../../news/data/news_sources.dart';
+import '../../news/data/rss_health.dart';
 import '../../news/data/rss_decoder.dart';
 import '../domain/audio_filter_options.dart';
 import '../domain/audio_normalization.dart';
@@ -40,10 +41,12 @@ class SpokenDirectory {
     this.catalogueDb,
     this.filters,
     this.openCatalogue,
+    this.health,
   });
 
   final BoundedHttp http;
-  late final RemoteAudioCatalogue _remote = RemoteAudioCatalogue(http);
+  final RssHealth? health;
+  late final RemoteAudioCatalogue _remote = RemoteAudioCatalogue(http, health: health);
   final DocumentStore store;
   final AssetBundle assets;
   final PublishedAudio published;
@@ -64,6 +67,20 @@ class SpokenDirectory {
   SpokenFeed? cachedFeed(SpokenShow show) => _feedMemory[show.id]?.$1;
 
   String preferredCountry = '';
+  final _preparedDefaults = <(bool, String), SpokenPage>{};
+
+  Future<SpokenPage> prepareDefault({required bool briefings, required String country}) async {
+    final page = await searchPage(
+      '',
+      briefings: briefings,
+      country: country,
+      shouldFetchRemote: () => false,
+    );
+    _preparedDefaults[(briefings, country)] = page;
+    return page;
+  }
+
+  void resetPreparedDefaults() => _preparedDefaults.clear();
 
   Future<List<SpokenShow>> catalogue() => _catalogue ??= _readCatalogue();
 
@@ -126,6 +143,10 @@ class SpokenDirectory {
     void Function(List<SpokenShow>)? onBundled,
     bool Function()? shouldFetchRemote,
   }) async {
+    if (page == 0 && text.trim().isEmpty && category.isEmpty && language.isEmpty) {
+      final prepared = _preparedDefaults[(briefings, country)];
+      if (prepared != null) return prepared;
+    }
     final AudioFilterOptions effectiveFilters =
         filters ??
         const AudioFilterOptions(
@@ -424,7 +445,8 @@ class SpokenDirectory {
           Buckets.providerCache,
           StoredDocument(key, <String, Object?>{'apple': response}, now),
         );
-      } on Exception {
+      } on Exception catch (error) {
+        health?.failure('podcast_search', 'apple', error);
         _appleBackoff = now.add(const Duration(minutes: 1));
       }
     }

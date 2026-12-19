@@ -15,7 +15,6 @@ import '../data/daily_repository.dart';
 class DailyCard extends StatefulWidget {
   const DailyCard({
     required this.repository,
-    this.onPrepared,
     required this.settings,
     required this.platform,
     required this.briefings,
@@ -26,7 +25,6 @@ class DailyCard extends StatefulWidget {
     super.key,
   });
 
-  final VoidCallback? onPrepared;
   final DailyRepository repository;
   final ReaderSettings settings;
   final PlatformServices platform;
@@ -202,7 +200,7 @@ class _DailyCardState extends State<DailyCard> {
     }
   }
 
-  Future<void> _loadWeather(LocationReading position) async {
+  Future<void> _loadWeather(LocationReading position, {bool retry = false}) async {
     _weatherLocation = position;
     setState(() {
       _locating = true;
@@ -211,7 +209,7 @@ class _DailyCardState extends State<DailyCard> {
     });
     DailyForecast? forecast;
     try {
-      forecast = await widget.repository.weather(position);
+      forecast = await widget.repository.weather(position, retry: retry);
     } on Exception {
       // A saved location remains selectable when its provider is unavailable.
     }
@@ -316,14 +314,6 @@ class _DailyCardState extends State<DailyCard> {
     return FutureBuilder<DailyEditorial>(
       future: _content,
       builder: (context, editorial) {
-        final prepared = widget.onPrepared;
-        if (prepared != null &&
-            editorial.connectionState == ConnectionState.done &&
-            !_locating) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && !_locating && _visible) prepared();
-          });
-        }
         return ValueListenableBuilder<AudioSnapshot>(
           valueListenable: widget.audio.transport,
           builder: (context, state, child) {
@@ -336,7 +326,7 @@ class _DailyCardState extends State<DailyCard> {
                   if (prefs.savedLocation case final LocationReading position
                       when _weatherUnavailable)
                     TextButton(
-                      onPressed: () => _loadWeather(position),
+                      onPressed: () => _loadWeather(position, retry: true),
                       child: const Text('Retry forecast'),
                     ),
                   TextButton(

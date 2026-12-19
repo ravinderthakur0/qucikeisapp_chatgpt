@@ -42,7 +42,11 @@ void quickiesBackgroundNews() {
       store = await QuickiesStore.open();
       settings = ReaderSettings(store);
       await settings.load();
-      if (!settings.setupComplete || settings.categories.length == 1) {
+      final prepared = settings.feedPreparedAt;
+      if (!settings.setupComplete || settings.needsPreparation ||
+          settings.categories.length == 1 ||
+          prepared != null &&
+              DateTime.now().difference(prepared) < const Duration(minutes: 10)) {
         return true;
       }
       final BoundedHttp http = BoundedHttp(client);

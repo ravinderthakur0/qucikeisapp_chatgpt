@@ -8,6 +8,7 @@ import '../../../core/data/quickies_store.dart';
 import '../../../core/models/catalogue.dart';
 import '../../../core/models/news_article.dart';
 import '../domain/reader_categories.dart';
+import 'rss_health.dart';
 
 const rssCountries = {
   'CA': 'Canada',
@@ -165,11 +166,12 @@ class NewsSelection {
 }
 
 class NewsSources {
-  NewsSources(this.http, this.bundle, this.store);
+  NewsSources(this.http, this.bundle, this.store, {this.health});
 
   final BoundedHttp http;
   final AssetBundle bundle;
   final DocumentStore store;
+  final RssHealth? health;
   Future<List<NewsSource>>? _bundledFeeds;
 
   static const String firestoreRoot =
@@ -403,8 +405,9 @@ class NewsSources {
             StoredDocument(cacheKey, <String, Object?>{'sources': fresh}, now),
           );
         }
-      } on Exception {
+      } on Exception catch (error) {
         if (key.startsWith('rss-')) {
+          health?.failure('rss_sync', 'firestore_catalogue', error);
           _nextAttempt[key] = now.add(const Duration(minutes: 2));
         }
         // A transient provider failure leaves the last valid configuration in use.

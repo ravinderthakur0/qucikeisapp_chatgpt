@@ -1,8 +1,7 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 
 import '../../../core/models/catalogue.dart';
+import '../../daily/data/daily_repository.dart';
 import '../../../core/widgets/cached_artwork.dart';
 import '../../audio/data/audio_artwork_cache.dart';
 import '../../audio/data/radio_directory.dart';
@@ -24,8 +23,6 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
     : topics = {for (final name in interests) name: TopicProgress()};
 
   final Map<String, TopicProgress> topics;
-  final _firstPage = Completer<void>();
-  final _dashboard = Completer<void>();
   bool _closed = false;
   bool planned = false;
   bool newsDone = false;
@@ -33,6 +30,7 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
   bool spokenDone = false;
   bool finishing = false;
   bool ready = false;
+  bool failed = false;
   int stations = 0;
   int shows = 0;
   int cards = 0;
@@ -85,35 +83,26 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
     final t = topics[category];
     if (t == null) return;
     if (t.active > 0) t.active--;
-    if (cards >= 10 && !_firstPage.isCompleted) {
-      _firstPage.complete();
-    }
     if (failed) t.failed++;
     t.done++;
     _update();
   }
 
-  void dashboardRendered() {
-    if (!_dashboard.isCompleted) _dashboard.complete();
-  }
-
-  Future<void> _optional(Future<void> Function() work, int seconds) async {
-    try {
-      await work().timeout(Duration(seconds: seconds));
-    } on Exception {
-      // A slow or unavailable provider may finish after the dashboard opens.
-    }
-  }
-
   Future<void> _artwork(Iterable<Uri?> urls) async {
-    await Future.wait(
-      urls.whereType<Uri>().toSet().take(3).map((url) async {
+    final pending = urls.whereType<Uri>().toSet().iterator;
+    await Future.wait(List.generate(4, (_) async {
+      while (!_closed && pending.moveNext()) {
         await AudioArtworkCache.instance.getOrFetchThumbnail(
-          url,
+          pending.current,
           priority: () => _closed ? 0 : 1,
         );
-      }),
-    );
+      }
+    }));
+  }
+
+  void fail() {
+    failed = true;
+    _update();
   }
 
   Future<void> run({
@@ -121,63 +110,69 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
     required ReaderSettings settings,
     required RadioDirectory radio,
     required SpokenDirectory spoken,
+    required DailyRepository daily,
     required bool force,
   }) async {
     void countCards() {
-      if (_closed) return;
-      cards = news.section('My Feed').length;
-      if (cards >= 10 && planned && !_firstPage.isCompleted) {
-        _firstPage.complete();
-      }
+      if (!_closed) cards = news.section('My Feed').length;
     }
 
     news.addListener(countCards);
     try {
       await Future.wait([
         () async {
-          final sync = news.prepareFeed(this, force: force);
-          countCards();
-          await _optional(() => Future.any([sync, _firstPage.future]), 8);
+          await news.prepareFeed(this, force: force);
           countCards();
           newsDone = true;
           _update();
         }(),
         () async {
-          await _optional(() async {
-            radio.localRevision = settings.rssRevision;
-            final rows = await radio.prepareLocal(
-              settings.country,
-              settings.regionLabel,
-              settings.city ?? settings.savedLocation?.city,
-            );
-            if (radioDone || _closed) return;
-            stations = rows.length;
-            await _artwork(rows.map((row) => row.item.artwork));
-          }, 4);
+          radio.localRevision = settings.rssRevision;
+          final rows = await radio.prepareLocal(
+            settings.country,
+            settings.regionLabel,
+            settings.city ?? settings.savedLocation?.city,
+          );
+          stations = rows.length;
+          await _artwork(rows.map((row) => row.item.artwork));
           radioDone = true;
           _update();
         }(),
         () async {
-          await _optional(() async {
-            spoken.preferredCountry = settings.country;
-            final pages = await Future.wait([
-              for (final briefs in [false, true])
-                spoken.searchPage(
-                  '',
-                  briefings: briefs,
-                  country: briefs ? settings.country : '',
-                  shouldFetchRemote: () => false,
-                ),
-            ]);
-            if (spokenDone || _closed) return;
-            shows = pages.fold(0, (n, p) => n + p.shows.take(10).length);
-            await Future.wait([
-              for (final page in pages)
-                _artwork(page.shows.map((s) => s.artwork)),
-            ]);
-          }, 4);
+          spoken.preferredCountry = settings.country;
+          spoken.resetPreparedDefaults();
+          final pages = await Future.wait([
+            for (final briefs in [false, true])
+              spoken.searchPage(
+                '',
+                briefings: briefs,
+                country: briefs ? settings.country : '',
+                shouldFetchRemote: () => false,
+              ),
+          ]);
+          shows = pages.fold(0, (n, p) => n + p.shows.take(10).length);
+          await _artwork(pages.expand((page) => page.shows.take(10)).map((s) => s.artwork));
           spokenDone = true;
           _update();
+        }(),
+        () async {
+          var location = settings.savedLocation;
+          if (location == null && settings.country == 'CA') {
+            final cities = await daily.canadianCities();
+            final local = cities.where(
+              (city) => city.region?.toUpperCase() == settings.region?.split('-').last.toUpperCase(),
+            );
+            location = local.where(
+              (city) => city.city?.toLowerCase() == settings.city?.toLowerCase(),
+            ).firstOrNull ?? local.firstOrNull;
+            if (location != null) {
+              await settings.chooseRegion(null, location: location);
+            }
+          }
+          if (location != null && settings.dailyEnabled('Weather')) {
+            await daily.prepareWeather(location);
+          }
+          await daily.read(DateTime.now());
         }(),
       ]);
     } finally {
@@ -186,17 +181,21 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
     if (_closed) return;
     finishing = true;
     _update();
-    final images = news
-        .section('My Feed')
-        .take(2)
-        .map((s) => s.lead.imageUrl)
-        .whereType<Uri>();
-    await _optional(() async {
-      await Future.wait([
-        _dashboard.future,
-        for (final url in images) CachedArtwork.preload(url),
-      ]);
-    }, 2);
+    final available = settings.categories.where(
+      (name) => name != 'My Feed' && news.section(name).isNotEmpty,
+    ).toList();
+    final images = [
+      for (final name in ['My Feed', ...available])
+        for (final story in news.section(name)) story.lead.imageUrl,
+    ].whereType<Uri>().toSet().iterator;
+    await Future.wait(List.generate(6, (_) async {
+      while (!_closed && images.moveNext()) {
+        await CachedArtwork.preload(images.current);
+      }
+    }));
+    if (_closed) return;
+    await settings.finishPreparation(available);
+    news.holdPreparedFeed();
     ready = true;
     _update();
   }

@@ -59,6 +59,8 @@ class _Store extends Fake implements QuickiesStore {
   ) async => true;
   @override
   Future<void> finishWork(String name, String owner) async {}
+  @override
+  Future<bool> renewWork(String name, String owner) async => true;
 }
 
 class _Player extends Fake implements QuickiesAudioHandler {
@@ -97,6 +99,8 @@ class _Assets extends CachingAssetBundle {
   Future<String> loadString(String key, {bool cache = true}) async =>
       key.endsWith('default-stations.json')
       ? '{"radio":[{"id":"ca","title":"Toronto","country":"CA","streams":["https://example.org/ca"]},{"id":"us","title":"USA","country":"US","streams":["https://example.org/us"]},{"id":"ns","title":"Nova Scotia","state":"Nova Scotia","country":"CA","streams":["https://example.org/ns"]},{"id":"city","title":"Halifax","city":"Halifax","country":"CA","streams":["https://example.org/city"]}]}'
+      : key.endsWith('weather-geomet-sites.json')
+      ? '[["Halifax","NS",44.65,-63.57,"fixture"]]'
       : '{}';
 }
 
@@ -135,7 +139,12 @@ void main() {
           'Nova Scotia',
           'Halifax',
         )).map((s) => s.item.id),
-        ['city', 'ns', 'ca'],
+        ['city'],
+      );
+      expect(
+        (await radio.prepareLocal('CA', 'Nova Scotia', 'Dartmouth'))
+            .map((s) => s.item.id),
+        ['ns'],
       );
       final session = QuickiesSession(
         store,
@@ -184,11 +193,13 @@ void main() {
       Future<void> finish() async {
         for (
           int i = 0;
-          i < 12 && find.byType(ExperienceScreen).evaluate().isNotEmpty;
+          i < 110 && find.text('Enter App').evaluate().isEmpty;
           i++
         ) {
           await tester.pump(const Duration(milliseconds: 250));
         }
+        expect(find.text('Enter App'), findsOneWidget);
+        await tap('Enter App');
         expect(find.byType(ExperienceScreen), findsNothing);
         expect(find.byType(DailyCard), findsOneWidget);
         expect(tester.takeException(), isNull);
@@ -199,7 +210,6 @@ void main() {
       await tap('Continue');
       await tap('Nova Scotia');
       await tap('Continue');
-      await tap('World');
       await tester.dragUntilVisible(
         find.text('Halifax'),
         find.byType(ListView),
@@ -212,6 +222,8 @@ void main() {
       expect(find.text('Bringing your neighbourhood closer.'), findsOneWidget);
       expect(find.byType(DailyCard), findsOneWidget);
       expect(attempts, 1);
+      expect(find.text('Enter App'), findsNothing);
+      expect(prefs.needsPreparation, isTrue);
       pending.complete();
       await tester.pump();
       for (
@@ -225,7 +237,11 @@ void main() {
       expect(find.text('100%'), findsOneWidget);
       await finish();
       expect(attempts, 2);
-      expect(prefs.categories, isNot(contains('World')));
+      expect(prefs.categories, contains('World'));
+      expect(prefs.visibleCategories, ['My Feed']);
+      expect(prefs.needsPreparation, isFalse);
+      expect(prefs.savedLocation?.city, 'Halifax');
+      expect(find.text('World'), findsNothing);
       final reopened = RadioDirectory(net, store, assets, published)
         ..localRevision = prefs.rssRevision;
       final page = await reopened.search(
@@ -233,7 +249,7 @@ void main() {
         0,
         shouldFetchRemote: () => false,
       );
-      expect(page.stations.map((row) => row.item.id), ['city', 'ns', 'ca']);
+      expect(page.stations.map((row) => row.item.id), ['city']);
       await tap('Profile');
       for (final label in [
         'Theme',
@@ -253,7 +269,7 @@ void main() {
       await tap('Change Region');
       await tap('Continue');
       await tap('Continue');
-      expect(find.text('15 selected'), findsOneWidget);
+      expect(find.text('16 selected'), findsOneWidget);
       await tap('Save changes');
       expect(find.byType(ExperienceScreen), findsOneWidget);
       await finish();
@@ -275,12 +291,13 @@ void main() {
         await tester.dragFrom(const Offset(305, 380), const Offset(-290, 0));
         await tester.pumpAndSettle();
       }
-      expect(find.text(prefs.categories[6]).hitTestable(), findsOneWidget);
+      expect(find.text('World'), findsNothing);
       pending = Completer<void>();
       await tap('Profile');
       await tap('Refresh Feed');
       expect(find.byType(ExperienceScreen), findsOneWidget);
       await tester.pump(const Duration(seconds: 8));
+      expect(find.text('Enter App'), findsNothing);
       await finish();
       expect(find.text('My Feed').hitTestable(), findsOneWidget);
       pending.complete();

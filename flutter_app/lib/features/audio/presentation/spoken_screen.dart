@@ -106,7 +106,9 @@ class _SpokenScreenState extends State<SpokenScreen> {
         category: _category,
         language: _language,
         page: page,
-        shouldFetchRemote: () => mounted && _visible && revision == _revision,
+        shouldFetchRemote: () =>
+            mounted && _visible && revision == _revision &&
+            (append || _query.trim().isNotEmpty || _category.isNotEmpty || _language.isNotEmpty),
         onBundled: (List<SpokenShow> local) {
           if (mounted && _revision == revision && !append) {
             setState(() {

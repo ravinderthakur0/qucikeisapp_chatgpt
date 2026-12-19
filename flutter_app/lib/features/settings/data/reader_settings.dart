@@ -94,6 +94,29 @@ class ReaderSettings extends ChangeNotifier {
   }
 
   bool get setupComplete => _data['rssSetup'] == true;
+  DateTime? get feedPreparedAt => switch (_data['rssPreparedAt']) {
+    final int millis => DateTime.fromMillisecondsSinceEpoch(millis),
+    _ => null,
+  };
+  bool get needsPreparation => setupComplete && _data['rssPreparing'] == true;
+  List<String> get visibleCategories {
+    if (_data['rssAvailable'] is! List || needsPreparation) return categories;
+    final available = _strings('rssAvailable').toSet();
+    return categories.where((name) => name == 'My Feed' || available.contains(name)).toList();
+  }
+
+  Future<void> finishPreparation(Iterable<String> available) async {
+    final next = <String, Object?>{
+      ..._data,
+      'rssPreparing': false,
+      'rssPreparedAt': DateTime.now().millisecondsSinceEpoch,
+      'rssAvailable': available.toList(),
+    };
+    await store.put(Buckets.preferences, StoredDocument(_id, next, DateTime.now()));
+    _data.addAll(next);
+    notifyListeners();
+  }
+
   List<String> get cities => _strings('rssCities');
   int get rssRevision => _data['rssRevision'] as int? ?? 0;
   Future<void> saveSetup(
@@ -102,9 +125,16 @@ class ReaderSettings extends ChangeNotifier {
     List<String> cities,
     LocationReading? location,
   ) async {
+    final locationRegion = location?.region?.trim().toLowerCase();
+    final inSelectedRegion = location?.country == place.country &&
+        (locationRegion == place.label.toLowerCase() ||
+            locationRegion == place.code.split('-').last.toLowerCase());
+    if (!inSelectedRegion) location = null;
     final next = <String, Object?>{
       ..._data,
       'rssSetup': true,
+      'rssPreparing': true,
+      'rssAvailable': null,
       'rssRevision': rssRevision + 1,
       'country': place.country,
       'region': place.code,

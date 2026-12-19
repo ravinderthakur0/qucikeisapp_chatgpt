@@ -24,6 +24,7 @@ import '../features/daily/data/daily_repository.dart';
 import '../features/daily/presentation/daily_card.dart';
 import '../features/news/data/news_repository.dart';
 import '../features/news/data/news_sources.dart';
+import '../features/news/data/rss_health.dart';
 import '../features/news/data/published_reader.dart';
 import '../features/news/domain/article_links.dart';
 import '../features/news/presentation/news_controller.dart';
@@ -152,13 +153,14 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     }
     final ReaderSettings settings = ReaderSettings(store);
     await settings.load();
+    final health = RssHealth(store, network)..country = settings.country;
     final NewsController news = NewsController(
-      NewsRepository(store, network, NewsSources(network, rootBundle, store)),
+      NewsRepository(store, network, NewsSources(network, rootBundle, store, health: health)),
       PublishedReader(network, store),
     );
     final results = await (
       NewsRegion.all(rootBundle),
-      QuickiesAudioHandler.start(store, beforePlay: _platform.stopReading),
+      QuickiesAudioHandler.start(store, beforePlay: _platform.stopReading, health: health),
       AudioFilterOptions.load(rootBundle),
       ResearchInstructions.load(rootBundle),
       news.load(),
@@ -171,6 +173,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
       _,
     ) = results;
     void configureNews() {
+      health.country = settings.country;
       final Map<String, String> following = selectedRegionalLabels(
         settings,
         regions,
@@ -196,6 +199,9 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     }
 
     configureNews();
+    if (settings.feedPreparedAt case final DateTime prepared) {
+      news.holdPreparedFeed(prepared);
+    }
     news.hidden = settings.hiddenArticles.toSet();
     var revision = settings.rssRevision;
     NewsSelection previous = news.selection;
@@ -236,6 +242,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
         audioConfig,
         filters: audioFilters,
         openCatalogue: audioPrep.open,
+        health: health,
       ),
       SpokenDirectory(
         network,
@@ -244,6 +251,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
         audioConfig,
         filters: audioFilters,
         openCatalogue: audioPrep.open,
+        health: health,
       ),
       DailyRepository(network, store, rootBundle),
       research,
@@ -255,7 +263,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     session.spoken.preferredCountry = settings.country;
     _loaded = session;
     news.addListener(_maybeShowAnnouncement);
-    if (!settings.setupComplete) return session;
+    if (!settings.setupComplete || settings.needsPreparation) return session;
     _showPendingArticle();
     final bool needsInitialLocation =
         !settings.usesManualLocation && settings.savedLocation == null;
@@ -356,7 +364,8 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _maybeShowAnnouncement();
-      if (_loaded?.settings.setupComplete != true) return;
+      if (_loaded?.settings.setupComplete != true ||
+          _loaded?.settings.needsPreparation == true) return;
       _loaded?.news.refreshIfStale();
       unawaited(_detectLocation());
     }
@@ -468,6 +477,16 @@ class _ReaderState extends State<QuickiesReader> {
   int _homeRevision = 0;
   ExperiencePreparation? _preparation;
 
+  @override
+  void initState() {
+    super.initState();
+    if (widget.session.settings.needsPreparation) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _prepare();
+      });
+    }
+  }
+
   void _edit() => setState(() => _editing = true);
 
   void _prepare({bool force = false}) {
@@ -485,8 +504,12 @@ class _ReaderState extends State<QuickiesReader> {
         settings: session.settings,
         radio: session.radio,
         spoken: session.spoken,
+        daily: session.daily,
         force: force,
-      ),
+      ).onError<Object>((error, _) {
+        session.news.repository.sources.health?.failure('rss_sync', 'reader', error);
+        progress.fail();
+      }),
     );
   }
 
@@ -521,7 +544,14 @@ class _ReaderState extends State<QuickiesReader> {
             ? null
             : ExperienceScreen(
                 progress: _preparation!,
+                onRetry: () {
+                  final failed = _preparation;
+                  _preparation = null;
+                  _prepare(force: true);
+                  WidgetsBinding.instance.addPostFrameCallback((_) => failed?.dispose());
+                },
                 onComplete: () {
+                  session.news.holdPreparedFeed();
                   final completed = _preparation;
                   setState(() => _preparation = null);
                   WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -542,7 +572,7 @@ class _ReaderState extends State<QuickiesReader> {
             platform: platform,
             readingDark: settings.darkReading,
             beforeNarration: session.player.pause,
-            categories: settings.categories,
+            categories: settings.visibleCategories,
             onRequestLocal: () async {
               if (settings.region == null) _edit();
             },
@@ -550,7 +580,6 @@ class _ReaderState extends State<QuickiesReader> {
             onHide: (article) => unawaited(settings.hideArticle(article.id)),
             dailyIntro: (_, next, read) => DailyCard(
               repository: session.daily,
-              onPrepared: _preparation?.dashboardRendered,
               settings: settings,
               platform: platform,
               briefings: session.spoken,

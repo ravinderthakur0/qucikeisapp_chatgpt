@@ -96,7 +96,35 @@ class DailyRepository {
           )
           .toList(growable: false);
 
-  Future<DailyForecast?> weather(LocationReading point) async {
+  final _weatherRequests = <(String?, double, double), Future<DailyForecast?>>{};
+  ({(String?, double, double) key, DailyForecast? value, DateTime until})? _preparedWeather;
+
+  Future<DailyForecast?> prepareWeather(LocationReading point) async {
+    final value = await weather(point);
+    _preparedWeather = (
+      key: (point.country, point.latitude, point.longitude),
+      value: value,
+      until: DateTime.now().add(const Duration(minutes: 10)),
+    );
+    return value;
+  }
+
+  Future<DailyForecast?> weather(LocationReading point, {bool retry = false}) async {
+    final key = (point.country, point.latitude, point.longitude);
+    final prepared = _preparedWeather;
+    if (!retry && prepared != null && prepared.key == key &&
+        prepared.until.isAfter(DateTime.now())) return prepared.value;
+    if (retry) _preparedWeather = null;
+    return _weatherRequests.putIfAbsent(key, () async {
+      try {
+        return await _weather(point);
+      } finally {
+        _weatherRequests.remove(key);
+      }
+    });
+  }
+
+  Future<DailyForecast?> _weather(LocationReading point) async {
     switch ((point.country ?? '').toUpperCase()) {
       case 'CA':
         return _canada(point);
