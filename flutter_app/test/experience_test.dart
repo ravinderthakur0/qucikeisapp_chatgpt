@@ -9,7 +9,6 @@ import 'package:quickies/app/quickies_runtime.dart';
 import 'package:quickies/core/data/bounded_http.dart';
 import 'package:quickies/core/data/quickies_store.dart';
 import 'package:quickies/core/platform/platform_services.dart';
-import 'package:quickies/features/audio/data/audio_preparation.dart';
 import 'package:quickies/features/audio/data/published_audio.dart';
 import 'package:quickies/features/audio/data/quickies_audio_handler.dart';
 import 'package:quickies/features/audio/data/radio_directory.dart';
@@ -169,12 +168,12 @@ void main() {
           'Nova Scotia',
           'Halifax',
         )).map((s) => s.item.id),
-        ['city'],
+        ['city', 'ns', 'ca', 'us'],
       );
       expect(
         (await radio.prepareLocal('CA', 'Nova Scotia', 'Dartmouth'))
             .map((s) => s.item.id),
-        ['ns'],
+        ['ns', 'ca', 'city', 'us'],
       );
       final session = QuickiesSession(
         store,
@@ -190,7 +189,6 @@ void main() {
           NewsRegion('ON', 'Ontario', 'CA'),
         ],
         const AudioFilterOptions({}, {}),
-        AudioPreparationController(assets: assets),
       );
       prefs.addListener(
         () => news.configure(
@@ -294,7 +292,7 @@ void main() {
         0,
         shouldFetchRemote: () => false,
       );
-      expect(page.stations.map((row) => row.item.id), ['city']);
+      expect(page.stations.map((row) => row.item.id), ['city', 'ns', 'ca', 'us']);
       await tap('Profile');
       for (final label in [
         'Theme',

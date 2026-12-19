@@ -191,7 +191,7 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
     ).toList();
     final images = [
       for (final name in ['My Feed', ...available])
-        for (final story in news.section(name)) story.lead.imageUrl,
+        for (final story in news.section(name).take(3)) story.lead.imageUrl,
     ].whereType<Uri>().toSet().iterator;
     await Future.wait(List.generate(6, (_) async {
       while (!_closed && images.moveNext()) {

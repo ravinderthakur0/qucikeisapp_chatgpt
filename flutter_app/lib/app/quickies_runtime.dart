@@ -13,7 +13,6 @@ import '../core/models/news_article.dart';
 import '../core/platform/mobile_services.dart';
 import '../core/widgets/cached_artwork.dart';
 import '../core/platform/platform_services.dart';
-import '../features/audio/data/audio_preparation.dart';
 import '../features/audio/data/published_audio.dart';
 import '../features/audio/data/quickies_audio_handler.dart';
 import '../features/audio/data/radio_directory.dart';
@@ -229,9 +228,6 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
       }
     });
     final PublishedAudio audioConfig = PublishedAudio(network, store);
-    final AudioPreparationController audioPrep = AudioPreparationController(
-      assets: rootBundle,
-    );
     final QuickiesSession session = QuickiesSession(
       store,
       settings,
@@ -243,7 +239,6 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
         rootBundle,
         audioConfig,
         filters: audioFilters,
-        openCatalogue: audioPrep.open,
         health: health,
       ),
       SpokenDirectory(
@@ -252,14 +247,12 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
         rootBundle,
         audioConfig,
         filters: audioFilters,
-        openCatalogue: audioPrep.open,
         health: health,
       ),
       DailyRepository(network, store, rootBundle),
       research,
       regions,
       audioFilters,
-      audioPrep,
     );
     session.radio.localRevision = settings.rssRevision;
     session.spoken.preferredCountry = settings.country;
@@ -365,6 +358,11 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
   }
 
   @override
+  void didHaveMemoryPressure() {
+    _loaded?.news.repository.memoryPressure();
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _maybeShowAnnouncement();
@@ -388,7 +386,6 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     if (session != null) {
       session.news.dispose();
       session.settings.dispose();
-      session.audioPrep.dispose();
       unawaited(
         session.player.close().whenComplete(() async {
           await session.news.ranking.flush();
@@ -446,7 +443,6 @@ class QuickiesSession {
     this.research,
     this.regions,
     this.audioFilters,
-    this.audioPrep,
   );
 
   final QuickiesStore store;
@@ -459,7 +455,6 @@ class QuickiesSession {
   final ResearchInstructions research;
   final List<NewsRegion> regions;
   final AudioFilterOptions audioFilters;
-  final AudioPreparationController audioPrep;
 }
 
 class QuickiesReader extends StatefulWidget {

@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/theme/quickies_theme.dart';
+
 // Only reserve a page once its ad is ready. Missing anchors leave consecutive articles.
 Map<int, T> feedAdSlots<T>(
   int articleCount,
@@ -26,7 +28,8 @@ class DemoFeedAd extends ChangeNotifier {
   static const bool enabled = demo || _production;
   static const primaryAndroidUnit = 'ca-app-pub-7539401624128726/4267008795';
   static const alternateAndroidUnit = 'ca-app-pub-7539401624128726/7709512394';
-  DemoFeedAd({this.useAlternateAndroidUnit = false});
+  DemoFeedAd({required this.colors, this.useAlternateAndroidUnit = false});
+  final ColorScheme colors;
   final bool useAlternateAndroidUnit;
 
   static Future<bool>? _consent;
@@ -85,6 +88,13 @@ class DemoFeedAd extends ChangeNotifier {
         request: const AdRequest(),
         nativeTemplateStyle: NativeTemplateStyle(
           templateType: TemplateType.medium,
+          mainBackgroundColor: colors.surface,
+          primaryTextStyle: NativeTemplateTextStyle(textColor: colors.onSurface, size: 20),
+          secondaryTextStyle: NativeTemplateTextStyle(textColor: colors.onSurfaceVariant, size: 15),
+          tertiaryTextStyle: NativeTemplateTextStyle(textColor: colors.onSurfaceVariant, size: 13),
+          callToActionTextStyle: NativeTemplateTextStyle(
+            textColor: Colors.white, backgroundColor: QuickiesColors.red,
+          ),
         ),
         listener: NativeAdListener(
           onAdLoaded: (Ad loaded) {
@@ -111,12 +121,20 @@ class DemoFeedAd extends ChangeNotifier {
     }
   }
 
-  Widget buildAd() {
-    final NativeAd ad = _ready!;
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 400, maxHeight: 400),
-        child: SizedBox.expand(child: AdWidget(ad: ad)),
+  Widget buildAd(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400, maxHeight: 400),
+            child: SizedBox.expand(child: AdWidget(ad: _ready!)),
+          ),
+        ),
       ),
     );
   }

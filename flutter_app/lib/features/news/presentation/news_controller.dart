@@ -20,7 +20,6 @@ class NewsController extends ChangeNotifier {
   final PublishedReader published;
   final ReaderRanking ranking;
   final Map<String, List<StoryCluster>> _sections = {};
-  final Map<String, int> _limits = {};
   final Map<String, List<String>> _readingOrder = {};
   final Map<String, NewsArticle> _articles = {};
   final Set<String> _checkedEditorial = {};
@@ -127,7 +126,7 @@ class NewsController extends ChangeNotifier {
           ]
         : stories;
     final List<String>? order = _readingOrder[tab];
-    if (order == null) return ranked.take(_limits[tab] ?? 10).toList();
+    if (order == null) return ranked;
     final Map<String, StoryCluster> byId = {
       for (final StoryCluster story in ranked) story.id: story,
     };
@@ -135,7 +134,7 @@ class NewsController extends ChangeNotifier {
       for (final String id in order)
         if (byId.remove(id) case final StoryCluster item) item,
       ...byId.values,
-    ].take(_limits[tab] ?? 10).toList();
+    ];
   }
 
   Future<void> load() async {
@@ -171,7 +170,6 @@ class NewsController extends ChangeNotifier {
     }
     _checkedEditorial.clear();
     _lastRefresh.clear();
-    _limits.clear();
     _readingOrder.clear();
     _sections.clear();
     if (value.scoped || !value.categories.contains(_active)) {
@@ -221,15 +219,7 @@ class NewsController extends ChangeNotifier {
     _readingOrder[category] = stories
         .map((StoryCluster story) => story.id)
         .toList();
-    if (category != _active || index < stories.length - 3) return;
-    if (index >= (_limits[category] ?? 10) - 3) {
-      _limits[category] = (_limits[category] ?? 10) + 10;
-      _sections.remove(category);
-      _notify();
-    }
-    if (section(category).length < (_limits[category] ?? 10) && !refreshing) {
-      unawaited(refresh());
-    }
+
   }
 
   Completer<void>? _idle;
@@ -248,7 +238,6 @@ class NewsController extends ChangeNotifier {
     _readerVisible = true;
     _active = 'My Feed';
     _readingOrder.clear();
-    _limits.clear();
     _sections.clear();
     _invalidate();
     final generation = _generation;
@@ -302,12 +291,10 @@ class NewsController extends ChangeNotifier {
       unawaited(editorial);
     }
     try {
-      final int goal = (_limits[tab] ?? 10) - section(tab).length;
       report = await repository.refresh(
         plan,
         tab: tab,
         force: force,
-        limit: force || goal <= 0 ? 10 : goal,
         existing: _articles.values,
         progress: progress,
         onArticles: (articles) => _merge(articles, incremental: true),

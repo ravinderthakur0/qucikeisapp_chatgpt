@@ -14,7 +14,6 @@ import '../domain/audio_filter_options.dart';
 import '../domain/audio_normalization.dart';
 import '../domain/spoken_search.dart';
 import '../domain/spoken_show.dart';
-import 'audio_catalogue_db.dart';
 import 'published_audio.dart';
 import 'remote_audio_catalogue.dart';
 
@@ -38,20 +37,16 @@ class SpokenDirectory {
     this.store,
     this.assets,
     this.published, {
-    this.catalogueDb,
     this.filters,
-    this.openCatalogue,
     this.health,
   });
 
   final BoundedHttp http;
   final RssHealth? health;
-  late final RemoteAudioCatalogue _remote = RemoteAudioCatalogue(http, health: health);
+  late final RemoteAudioCatalogue _remote = RemoteAudioCatalogue(http, store: store, health: health);
   final DocumentStore store;
   final AssetBundle assets;
   final PublishedAudio published;
-  final AudioCatalogueDb? catalogueDb;
-  final Future<AudioCatalogueDb?> Function()? openCatalogue;
   final AudioFilterOptions? filters;
   static const int _pageSize = 10;
   Future<List<SpokenShow>>? _catalogue;
@@ -76,8 +71,14 @@ class SpokenDirectory {
       country: country,
       shouldFetchRemote: () => false,
     );
-    _preparedDefaults[(briefings, country)] = page;
-    return page;
+    var defaults = page.shows;
+    if (briefings && defaults.length < _pageSize && country.isNotEmpty) {
+      final other = await searchPage('', briefings: true, shouldFetchRemote: () => false);
+      defaults = _dedupeShows([...defaults, ...other.shows]);
+    }
+    final head = SpokenPage(defaults.take(12).toList(), hasMore: defaults.length > 12);
+    _preparedDefaults[(briefings, country)] = head;
+    return head;
   }
 
   void resetPreparedDefaults() => _preparedDefaults.clear();
@@ -119,14 +120,6 @@ class SpokenDirectory {
       final String lang = normalizeLanguageCode(show.language);
       if (lang.isNotEmpty) languages.add(lang);
     }
-    if (catalogueDb != null) {
-      final ({Set<String> countries, Set<String> languages}) dbFilters =
-          await catalogueDb!.availableFilters(
-            briefings ? 'news_briefs' : 'podcasts',
-          );
-      countries.addAll(dbFilters.countries);
-      languages.addAll(dbFilters.languages);
-    }
     return base.filtered(
       allowedCountries: countries,
       allowedLanguages: languages,
@@ -146,6 +139,19 @@ class SpokenDirectory {
     if (page == 0 && text.trim().isEmpty && category.isEmpty && language.isEmpty) {
       final prepared = _preparedDefaults[(briefings, country)];
       if (prepared != null) return prepared;
+    }
+    final defaults = text.trim().isEmpty && category.isEmpty && language.isEmpty;
+    if (defaults && page > 0) {
+      final selected = await catalogue();
+      final tail = selected.where((show) =>
+          show.briefing == briefings &&
+          (country.isEmpty || show.country.toUpperCase() == country.toUpperCase())).toList();
+      final prepared = _preparedDefaults[(briefings, country)];
+      final ids = prepared?.shows.map((show) => show.id).toSet();
+      final remaining = ids == null ? tail.skip(12) : tail.where((show) => !ids.contains(show.id));
+      final offset = (page - 1) * _pageSize;
+      return SpokenPage(remaining.skip(offset).take(_pageSize).toList(),
+          hasMore: remaining.length > offset + _pageSize);
     }
     final AudioFilterOptions effectiveFilters =
         filters ??
@@ -204,28 +210,6 @@ class SpokenDirectory {
       return found.map(((SpokenShow, int) row) => row.$1).toList();
     }
 
-    Future<List<SpokenShow>> queryDb(AudioCatalogueDb database, int pageIndex) {
-      return briefings
-          ? database.searchNewsBriefs(
-              filters: effectiveFilters,
-              query: text,
-              category: category,
-              language: language,
-              country: country,
-              limit: _pageSize,
-              offset: pageIndex * _pageSize,
-            )
-          : database.searchPodcasts(
-              filters: effectiveFilters,
-              query: text,
-              category: category,
-              language: language,
-              country: country,
-              limit: _pageSize,
-              offset: pageIndex * _pageSize,
-            );
-    }
-
     final Set<String> knownBlocks = published.blocked(
       await published.cachedProviders(),
     );
@@ -253,23 +237,16 @@ class SpokenDirectory {
             page: page,
           )
         : null;
-    final AudioCatalogueDb? database = discovery &&
-            (remote == null || !remote.complete || remote.items.length < _pageSize)
-        ? catalogueDb ?? await openCatalogue?.call()
-        : null;
-    final dbRows = <SpokenShow>[
-      ...(remote?.items ?? const <Map<String, Object?>>[])
-          .map(SpokenShow.fromJson)
-          .whereType<SpokenShow>()
-          .where((s) => effectiveCountry.isEmpty ||
-              s.country.toUpperCase() == effectiveCountry.toUpperCase()),
-      if (database != null) ...await queryDb(database, page),
-    ];
+    final apiRows = (remote?.items ?? const <Map<String, Object?>>[])
+        .map(SpokenShow.fromJson)
+        .whereType<SpokenShow>()
+        .where((show) => effectiveCountry.isEmpty ||
+            show.country.toUpperCase() == effectiveCountry.toUpperCase());
     final List<SpokenShow> localInitial = _dedupeShows(<SpokenShow>[
-      ...curatedFirst,
-      ...dbRows.where(
+      ...apiRows.where(
         (SpokenShow show) => !published.isBlocked(show, knownBlocks),
       ),
+      ...curatedFirst,
     ]);
     if (page == 0 && onBundled != null) {
       onBundled(localInitial);
@@ -278,8 +255,7 @@ class SpokenDirectory {
     if (page > 0 || shouldFetchRemote?.call() == false) {
       return SpokenPage(
         localInitial,
-        hasMore: (remote?.hasMore ?? false) ||
-            (database != null && dbRows.length >= _pageSize),
+        hasMore: remote?.hasMore ?? false,
       );
     }
     final Future<Map<String, Object?>> settings = published.providers();
@@ -298,17 +274,17 @@ class SpokenDirectory {
         : const <SpokenShow>[];
 
     final List<SpokenShow> local = _dedupeShows(<SpokenShow>[
+      ...apiRows.where((SpokenShow show) => !published.isBlocked(show, blocked)),
       ...curatedMerged,
-      ...dbRows.where((SpokenShow show) => !published.isBlocked(show, blocked)),
     ]);
-    final bool dbHasMore = remote?.hasMore ?? dbRows.length >= _pageSize;
+    final bool dbHasMore = remote?.hasMore ?? false;
 
     final bool needAppleFallback =
         !briefings &&
         page == 0 &&
         text.trim().length >= 2 &&
         providers['apple'] != false &&
-        local.length < _pageSize;
+        apiRows.length < _pageSize;
     if (!needAppleFallback || shouldFetchRemote?.call() == false) {
       return SpokenPage(local, hasMore: dbHasMore);
     }

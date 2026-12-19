@@ -12,6 +12,7 @@ import '../../../core/models/catalogue.dart';
 import '../../../core/models/news_article.dart';
 import '../domain/reader_categories.dart';
 import 'news_sources.dart';
+import 'feed_scan_pool.dart';
 import 'rss_decoder.dart';
 import 'rss_health.dart';
 
@@ -65,7 +66,14 @@ class NewsRepository {
   final Map<Uri, ({DateTime time, Future<HttpPayload> response})> _downloads =
       {};
   final Map<Uri, Future<bool>> _images = {};
-  String? _nextMyFeedScope;
+  final _inFlight = <Uri, Future<HttpPayload>>{};
+  FeedScanPool? _activePool;
+
+  void memoryPressure() {
+    _downloads.clear();
+    _images.clear();
+    _activePool?.pressure();
+  }
 
   Future<List<NewsArticle>> cached() => _articles(Buckets.articles);
   Future<List<NewsArticle>> bookmarks() => _articles(Buckets.bookmarks);
@@ -93,7 +101,6 @@ class NewsRepository {
     NewsSelection selection, {
     String tab = 'My Feed',
     bool force = false,
-    int limit = 10,
     Iterable<NewsArticle>? existing,
     void Function(List<NewsArticle> articles)? onArticles,
     bool Function()? isCurrent,
@@ -125,7 +132,6 @@ class NewsRepository {
         selection,
         tab,
         force,
-        limit,
         existing,
         onArticles,
         isCurrent ?? () => true,
@@ -134,6 +140,7 @@ class NewsRepository {
         progress,
       );
     } finally {
+      _activePool = null;
       await store.finishWork(work, owner);
     }
   }
@@ -142,7 +149,6 @@ class NewsRepository {
     NewsSelection selection,
     String tab,
     bool force,
-    int limit,
     Iterable<NewsArticle>? existing,
     void Function(List<NewsArticle>)? onArticles,
     bool Function() selected,
@@ -150,9 +156,11 @@ class NewsRepository {
     void Function(NewsLoadStage)? onStage,
     FeedProgress? progress,
   ) async {
-    final DateTime deadline = DateTime.now().add(const Duration(seconds: 25));
-    bool current() =>
-        selected() && (selection.scoped || DateTime.now().isBefore(deadline));
+    bool current() => selected();
+    final pool = _activePool = FeedScanPool(
+      maximum: progress == null ? 8 : 28,
+      initial: progress == null ? 3 : 6,
+    );
     onStage?.call(NewsLoadStage.sources);
     final DateTime now = DateTime.now();
     final DateTime cutoff = now.subtract(const Duration(days: 7));
@@ -177,11 +185,6 @@ class NewsRepository {
             .toList()
           ..sort();
     final String readScope = '$tab:${topics.join(',')}';
-    final int start = scopes.indexOf(_nextMyFeedScope ?? '');
-    if (tab == 'My Feed' && !force && start > 0) {
-      scopes.addAll(scopes.sublist(0, start));
-      scopes.removeRange(0, start);
-    }
     final health = sources.health ?? RssHealth(store, http);
     final reports = <Map<String, Object?>>[];
     Future<void> saveReports() async {
@@ -198,9 +201,8 @@ class NewsRepository {
     int completed = 0;
     int failed = 0;
     int added = 0;
-    bool full() => !selection.scoped && added >= limit;
     for (final String scope in scopes) {
-      if (!current() || full()) break;
+      if (!current()) break;
       final List<NewsSource> candidates =
           selection.scoped
                 ? await sources.selected(selection, tab, force: force || progress != null)
@@ -259,20 +261,20 @@ class NewsRepository {
           ? [
               for (int rank = 0; rank < 3; rank++)
                 candidates.where((s) => s.priority == rank).toList(),
-              retry,
               candidates.where((s) => s.priority == 3).toList(),
+              retry,
             ]
-          : [candidates];
+          : [candidates, retry];
       for (final entries in phases) {
         final retrying = identical(entries, retry);
         if (entries.isNotEmpty && current()) {
           onStage?.call(NewsLoadStage.articles);
         }
-        int next = 0;
-        Future<void> worker() async {
-          while (current() && !full() && next < entries.length) {
-            final NewsSource source = entries[next++];
-            if (!current()) return;
+        if (retrying && entries.isNotEmpty) {
+          await Future<void>.delayed(const Duration(seconds: 1));
+        }
+        Future<void> worker(NewsSource source) async {
+          if (!current()) return;
             progress?.started(source.category);
             final cooldown = 'rss-backoff:${source.url.host}';
             final scoped = selection.scoped;
@@ -285,12 +287,13 @@ class NewsRepository {
                 if (current()) {
                   progress?.finished(source.category, failed: true);
                 }
-                continue;
+                return;
               }
             }
             int received = 0, accepted = 0, rejected = 0, status = 0;
             String reason = '';
             Stopwatch? clock;
+            DateTime? retryAt;
             final String key = scoped
                 ? 'rss-v5:$scope:${source.region}:${source.city}:${source.category}:${source.url}'
                 : 'rss-v4:$scope:$readScope:${source.url}:${source.category}';
@@ -300,12 +303,11 @@ class NewsRepository {
                 key,
               );
               if (!current() ||
-                  full() ||
                   !force &&
                       stamp != null &&
                       now.difference(stamp.updatedAt) <
                           const Duration(minutes: 15)) {
-                continue;
+                return;
               }
               if (!await allowed() || !current()) return;
               clock = Stopwatch()..start();
@@ -315,7 +317,6 @@ class NewsRepository {
                 retrying || force && forced.add(source.url),
               );
               if (!current()) return;
-              clock.stop();
               status = response.status;
               bool exhausted = true;
               bool usable = response.status == 304;
@@ -330,17 +331,10 @@ class NewsRepository {
                 received = counts.received;
                 rejected = counts.missing;
                 if (scoped && received == 0) reason = 'empty';
-                final DateTime validationDeadline = DateTime.now().add(
-                  const Duration(seconds: 7),
-                );
+                final validRows = <NewsArticle>[];
+                final stagedKeys = <String>{};
                 for (final NewsArticle article in parsed) {
-                  if (scoped && accepted >= 3 && added >= limit) {
-                    exhausted = false;
-                    break;
-                  }
-                  if (!current() ||
-                      full() ||
-                      DateTime.now().isAfter(validationDeadline)) {
+                  if (!current()) {
                     exhausted = false;
                     break;
                   }
@@ -352,7 +346,7 @@ class NewsRepository {
                   )) {
                     continue;
                   }
-                  if (knownKeys.contains(cacheKey(article))) {
+                  if (knownKeys.contains(cacheKey(article)) || stagedKeys.contains(cacheKey(article))) {
                     usable = true;
                     continue;
                   }
@@ -361,7 +355,7 @@ class NewsRepository {
                     onStage?.call(NewsLoadStage.preparing);
                   }
                   for (final Uri image in options[article.id] ?? <Uri>[]) {
-                    if (!current() || full()) break;
+                    if (!current()) break;
                     try {
                       if (scoped && !await allowed()) {
                         return;
@@ -376,7 +370,7 @@ class NewsRepository {
                       exhausted = false;
                     }
                   }
-                  if (!current() || full()) {
+                  if (!current()) {
                     exhausted = false;
                     break;
                   }
@@ -384,21 +378,23 @@ class NewsRepository {
                     rejected++;
                     continue;
                   }
-                  if (!knownKeys.add(cacheKey(valid))) {
-                    continue;
-                  }
                   usable = true;
-                  accepted++;
-                  if (counted.add(valid.id)) added++;
-                  await store.put(
-                    Buckets.articles,
-                    StoredDocument(
-                      cacheKey(valid),
-                      valid.toJson(),
-                      valid.publishedAt,
-                    ),
-                  );
-                  if (current()) onArticles?.call(<NewsArticle>[valid]);
+                  if (stagedKeys.add(cacheKey(valid))) validRows.add(valid);
+                }
+                final stored = validRows.where((row) => knownKeys.add(cacheKey(row))).toList();
+                if (stored.isNotEmpty) {
+                  try {
+                    await store.putMany(Buckets.articles, [
+                      for (final row in stored)
+                        StoredDocument(cacheKey(row), row.toJson(), row.publishedAt),
+                    ]);
+                  } on Exception {
+                    knownKeys.removeAll(stored.map(cacheKey));
+                    rethrow;
+                  }
+                  accepted = stored.length;
+                  added += stored.where((article) => counted.add(article.id)).length;
+                  if (current()) onArticles?.call(stored);
                 }
               }
               if (scoped && status != 304 && !usable && reason.isEmpty) {
@@ -434,6 +430,10 @@ class NewsRepository {
                 } on Exception {
                   /* delay seconds or absent */
                 }
+                retryAt = until;
+                if (until.difference(DateTime.now()) <= const Duration(seconds: 12)) {
+                  pool.delayHost(source.url.host, until);
+                }
                 await store.put(
                   Buckets.providerCache,
                   StoredDocument(cooldown, {
@@ -451,16 +451,22 @@ class NewsRepository {
                   : 'network';
             } finally {
               if (clock != null && current()) {
+                clock.stop();
+                final temporary = status == 408 || status == 425 || status >= 500 ||
+                    reason == 'network' || reason == 'timeout';
+                final shortBackoff = retryAt != null &&
+                    retryAt.difference(DateTime.now()) <= const Duration(seconds: 12);
+                pool.observe(clock.elapsed,
+                  congested: temporary || status == 429,
+                );
                 completed++;
                 if (reason.isNotEmpty) {
                   failed++;
-                  if (scoped &&
-                      !retrying &&
-                      source.priority != 3 &&
-                      reason != 'blocked' &&
-                      reason != 'rate_limited') {
-                    retry.add(source);
-                    progress?.scheduledRetry(source.category);
+                  if (!retrying && (temporary || (status == 429 && shortBackoff))) {
+                    if (retryAt == null || shortBackoff) {
+                      retry.add(source);
+                      progress?.scheduledRetry(source.category);
+                    }
                   }
                 }
                 if (scoped) {
@@ -480,21 +486,20 @@ class NewsRepository {
                 progress?.finished(source.category, failed: reason.isNotEmpty);
               }
             }
-          }
         }
 
-        await Future.wait(
-          List.generate(math.min(progress == null ? 3 : 8, entries.length), (_) => worker()),
+        await pool.run(
+          entries,
+          hostOf: (source) => source.url.host,
+          work: worker,
+          isCurrent: current,
         );
         await saveReports();
-      }
-      if (tab == 'My Feed' && (full() || !current())) {
-        _nextMyFeedScope = scopes[(scopes.indexOf(scope) + 1) % scopes.length];
       }
     }
     if (selection.scoped) unawaited(health.flush());
     if (current() && added > 0) {
-      await store.prune(Buckets.articles, maxEntries: 3500, before: cutoff);
+      await store.prune(Buckets.articles, maxEntries: 20000, before: cutoff);
     }
     return RefreshReport(added, completed, failed);
   }
@@ -510,6 +515,11 @@ class NewsRepository {
     StoredDocument? stamp,
     bool force,
   ) async {
+    final running = _inFlight[url];
+    if (running != null) {
+      final result = await running;
+      if (result.status != 304 || stamp != null) return result;
+    }
     final DateTime now = DateTime.now();
     final existing = _downloads[url];
     if (!force &&
@@ -537,6 +547,7 @@ class NewsRepository {
       },
     );
     _downloads[url] = (time: now, response: response);
+    _inFlight[url] = response;
     try {
       return await response;
     } on Exception {
@@ -544,6 +555,8 @@ class NewsRepository {
         _downloads.remove(url);
       }
       rethrow;
+    } finally {
+      if (identical(_inFlight[url], response)) _inFlight.remove(url);
     }
   }
 

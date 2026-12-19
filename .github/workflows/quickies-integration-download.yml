@@ -1,7 +1,7 @@
 name: Quickies integration downloads
 on:
   push:
-    branches: [quickies/integration-fixes]
+    branches: [quickies/integration-fixes, quickies/final-preparation]
 
 permissions:
   contents: read
@@ -37,17 +37,19 @@ jobs:
       - name: Build isolated APK with Google test ads
         working-directory: flutter_app
         run: |
-          sed -i '/^        applicationId = /s/"$/.integrationtest"/' android/app/build.gradle.kts
+          sed -i '/^        applicationId = /s/"$/.finaltest"/' android/app/build.gradle.kts
           sed -i 's/android:label="Quickies Migration"/android:label="Quickies Integration Test"/' android/app/src/main/AndroidManifest.xml
           flutter build apk --release --no-pub --target-platform android-arm64 --dart-define=QUICKIES_DEMO_ADS=true
           cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/Quickies.apk"
           unzip -tq "$RUNNER_TEMP/Quickies.apk"
+          python3 -c 'import sys, zipfile; names = zipfile.ZipFile(sys.argv[1]).namelist(); assert not any(n.endswith("quickies_audio.db.gz") for n in names); assert any(n.endswith("default-stations.json") for n in names)' "$RUNNER_TEMP/Quickies.apk"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: Quickies-APK
           path: ${{ runner.temp }}/Quickies.apk
           if-no-files-found: error
   ios:
+    if: github.ref_name == 'quickies/integration-fixes'
     runs-on: macos-26
     timeout-minutes: 40
     steps:

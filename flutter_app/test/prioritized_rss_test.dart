@@ -233,7 +233,7 @@ void main() {
     expect(progress.processed, 5);
     expect(progress.topics['National']!.failed, 2);
     expect(progress.topics['Local']!.total, 0);
-    expect(hits, ['a', 'b', 'c', 'a', 'low']);
+    expect(hits, ['a', 'b', 'c', 'low', 'a']);
     expect(received.map((r) => r.category), everyElement('National'));
     expect(received.length, 3);
     final day = (await store.read('client-health-daily')).single;

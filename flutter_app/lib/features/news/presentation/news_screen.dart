@@ -80,8 +80,8 @@ class NewsScreenState extends State<NewsScreen> {
   final Map<String, PageController> _pages = <String, PageController>{};
   final Map<String, int> _positions = <String, int>{};
   int _activeCategory = 0;
-  final Map<int, DemoFeedAd> _ads = {};
-  int _passed = 0;
+  final _ads = <String, Map<int, DemoFeedAd>>{};
+  final _passed = <String, int>{};
 
   ({String category, String id})? _lastStory;
   ({String category, String? id})? _homeDestination;
@@ -116,20 +116,40 @@ class NewsScreenState extends State<NewsScreen> {
     }
   }
 
-  void _requestAd(int after) {
+  void _requestAd(String category, int after) {
     if (!mounted ||
         !TickerMode.valuesOf(context).enabled ||
-        _ads.containsKey(after) ||
-        after <= _passed ||
-        widget.categories[_activeCategory] != 'My Feed') {
+        widget.categories[_activeCategory] != category ||
+        after <= (_passed[category] ?? 0)) {
       return;
     }
-    final ad = DemoFeedAd(useAlternateAndroidUnit: widget.controller.useAlternateAndroidAd);
-    _ads[after] = ad;
+    final ads = _ads.putIfAbsent(category, () => {});
+    if (ads.containsKey(after)) return;
+    final colors = quickiesTheme(
+      widget.readingDark ? Brightness.dark : Brightness.light,
+    ).colorScheme;
+    final ad = DemoFeedAd(
+      useAlternateAndroidUnit: widget.controller.useAlternateAndroidAd,
+      colors: colors,
+    );
+    ads[after] = ad;
     ad.addListener(() {
-      if (mounted && after > _passed) setState(() {});
+      if (mounted && after > (_passed[category] ?? 0) &&
+          widget.categories[_activeCategory] == category) {
+        setState(() {});
+      }
     });
     unawaited(ad.preload());
+  }
+
+  void _clearAds() {
+    for (final category in _ads.values) {
+      for (final ad in category.values) {
+        ad.dispose();
+      }
+    }
+    _ads.clear();
+    _passed.clear();
   }
 
   @override
@@ -141,7 +161,7 @@ class NewsScreenState extends State<NewsScreen> {
             widget.categories[_activeCategory]) {
       _activeCategory = 0;
       _revealCategory();
-      _passed = 0;
+      _clearAds();
       _positions.clear();
       _lastStory = null;
       _homeDestination = null;
@@ -158,9 +178,7 @@ class NewsScreenState extends State<NewsScreen> {
 
   @override
   void dispose() {
-    for (final ad in _ads.values) {
-      ad.dispose();
-    }
+    _clearAds();
     _categories.dispose();
     for (final PageController pager in _pages.values) {
       pager.dispose();
@@ -316,21 +334,26 @@ class NewsScreenState extends State<NewsScreen> {
     final int introCount = intro ? 1 : 0;
     final ready = <int, DemoFeedAd>{};
     final interval = widget.controller.adFrequency;
-    if (myFeed && DemoFeedAd.enabled && interval != null) {
-      for (int after = interval; after < stories.length; after += interval) {
-        final ad = _ads[after];
-        if (ad != null && ad.ready && (after > _passed || ad.placed)) {
+    final passed = _passed[category] ?? 0;
+    if (DemoFeedAd.enabled && interval != null) {
+      final ads = _ads[category] ?? const <int, DemoFeedAd>{};
+      for (final entry in ads.entries) {
+        final ad = entry.value;
+        if (entry.key < stories.length &&
+            entry.key % interval == 0 &&
+            ad.ready &&
+            (entry.key > passed || ad.placed)) {
           ad.placed = true;
-          ready[after] = ad;
-        } else if (ad == null &&
-            after > _passed &&
-            after <= _passed + interval &&
-            index == _activeCategory) {
-          final target = after;
-          WidgetsBinding.instance.addPostFrameCallback(
-            (_) => _requestAd(target),
-          );
+          ready[entry.key] = ad;
         }
+      }
+      final next = (passed ~/ interval + 1) * interval;
+      if (next < stories.length &&
+          !ads.containsKey(next) &&
+          index == _activeCategory) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _requestAd(category, next),
+        );
       }
     }
     final slots = feedAdSlots(stories.length, introCount, interval ?? 0, ready);
@@ -403,10 +426,9 @@ class NewsScreenState extends State<NewsScreen> {
         onPageChanged: (int slot) {
           setState(() {
             _positions[category] = slot;
-            if (myFeed &&
-                !slots.containsKey(slot) &&
-                articleIndex(slot) + 1 > _passed) {
-              _passed = articleIndex(slot) + 1;
+            if (!slots.containsKey(slot) &&
+                articleIndex(slot) + 1 > (_passed[category] ?? 0)) {
+              _passed[category] = articleIndex(slot) + 1;
             }
           });
           if (slots.containsKey(slot)) return;
@@ -457,7 +479,7 @@ class NewsScreenState extends State<NewsScreen> {
             );
           }
           if (slots[slot] case final DemoFeedAd ad) {
-            return KeyedSubtree(key: ObjectKey(ad), child: ad.buildAd());
+            return KeyedSubtree(key: ObjectKey(ad), child: ad.buildAd(context));
           }
           final StoryCluster story = stories[articleIndex(slot)];
           final NewsArticle article = story.lead;

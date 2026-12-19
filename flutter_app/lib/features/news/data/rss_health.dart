@@ -16,6 +16,10 @@ class RssHealth {
   final BoundedHttp http;
   static const bucket = 'client-health-daily';
   static const enabled = bool.fromEnvironment('QUICKIES_RSS_REPORTS');
+  static const reporter = String.fromEnvironment(
+    'QUICKIES_RSS_REPORT_URL',
+    defaultValue: 'https://us-central1-quickiesnewsapp.cloudfunctions.net/reportRssHealth',
+  );
   static Future<void>? _ready;
   static bool _flushing = false;
   static DateTime? _nextAttempt;
@@ -143,7 +147,7 @@ class RssHealth {
           ..sort((a, b) => (a.key as String).compareTo(b.key as String));
         for (var i = 0; i < entries.length; i += 25) {
           await http.get(
-            Uri.https('us-central1-quickiesnewsapp.cloudfunctions.net', '/reportRssHealth'),
+            Uri.parse(reporter),
             headers: {'X-Firebase-AppCheck': token},
             jsonQuery: {'data': {'summary': {
               'country': row.payload['country'],
