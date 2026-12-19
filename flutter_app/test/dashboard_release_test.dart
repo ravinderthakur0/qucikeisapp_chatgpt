@@ -7,6 +7,7 @@ import 'package:quickies/features/news/domain/story_cluster.dart';
 import 'package:quickies/features/news/presentation/story_reading_card.dart';
 import 'package:quickies/features/news/data/news_sources.dart';
 import 'package:quickies/features/daily/presentation/dashboard.dart';
+import 'package:quickies/features/daily/data/daily_repository.dart';
 import 'package:quickies/features/daily/data/economy_repository.dart';
 import 'package:quickies/features/research/data/research_prompt.dart';
 import 'package:quickies/features/research/presentation/research_button.dart';
@@ -29,6 +30,30 @@ class _Platform extends MethodChannelPlatformServices {
 }
 
 void main() {
+  test('Global weather uses timestamped forecasts and an attribution', () {
+    final now = DateTime.utc(2026, 12, 19, 12);
+    final weather = DailyRepository.parseGlobalForecast(
+      {
+        'properties': {
+          'timeseries': [
+            {
+              'time': now.toIso8601String(),
+              'data': {
+                'instant': {'details': {'air_temperature': 7}},
+                'next_1_hours': {'summary': {'symbol_code': 'rain'}},
+              },
+            },
+          ],
+        },
+      },
+      const LocationReading(latitude: 51.5, longitude: -.12, city: 'London'),
+      now,
+    );
+    expect(weather?.temperature, 7);
+    expect(weather?.condition, 'Rain');
+    expect(weather?.attribution, contains('MET Norway'));
+  });
+
   test('only ready ad slots count, after complete story intervals', () {
     expect(feedAdSlots(15, 1, 5, {5: 'first', 10: 'second', 15: 'end'}), {
       6: 'first',

@@ -1,5 +1,7 @@
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { defineBoolean, defineSecret, defineString } = require("firebase-functions/params");
+const { onDocumentWritten } = require("firebase-functions/v2/firestore");
+const { getMessaging } = require("firebase-admin/messaging");
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
 const { readFileSync } = require("node:fs");
@@ -213,11 +215,33 @@ exports.readPopularity = onCall(common, async request => {
   }));
 });
 
-const {report:reportHealth,reportFailure}=require('./rss-health');
+const {report:reportHealth,reportFailure,reportSummary}=require('./rss-health');
 exports.reportRssHealth=onCall(common, async request=>{
   try {
+    if (request.data?.summary) return await reportSummary(store(), request.data.summary, Timestamp.now());
     const handler = request.data?.failure ? reportFailure : reportHealth;
     return await handler(store(), request.data, Timestamp.now());
   }
   catch { throw new HttpsError('failed-precondition','RSS report unavailable'); }
+});
+
+exports.notifyRssRevision = onDocumentWritten({
+  document: 'public_config/{catalogue}',
+  database: 'ai-studio-android-quickies-bfc94563-431e-4789-b1a4-e04417eac82a',
+  region: 'us-central1',
+  maxInstances: 2,
+}, async event => {
+  const country = /^rss-(CA|US|IN|GB|AU|NZ)$/.exec(event.params.catalogue)?.[1];
+  const revision = event.data?.after.data()?.revision;
+  const previous = event.data?.before.data()?.revision || 0;
+  if (!country || !Number.isSafeInteger(revision) || revision <= previous) return;
+  await getMessaging(app).send({
+    topic: 'rss-' + country,
+    data: {kind: 'rss_revision', country, revision: String(revision)},
+    android: {priority: 'normal', collapseKey: 'rss-' + country},
+    apns: {
+      headers: {'apns-push-type': 'background', 'apns-priority': '5', 'apns-collapse-id': 'rss-' + country},
+      payload: {aps: {contentAvailable: true}},
+    },
+  });
 });

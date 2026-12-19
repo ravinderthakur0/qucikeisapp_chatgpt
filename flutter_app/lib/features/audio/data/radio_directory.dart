@@ -251,30 +251,26 @@ class RadioDirectory {
             page: page,
           )
         : null;
-    final AudioCatalogueDb? database = discovery && remote == null
+    final AudioCatalogueDb? database = discovery &&
+            (remote == null || !remote.complete || remote.items.length < _pageSize)
         ? catalogueDb ?? await openCatalogue?.call()
         : null;
-    final List<RadioStation> dbRows = database != null
-        ? await database.searchRadio(
-            filters:
-                filters ??
-                const AudioFilterOptions(
-                  <String, List<AudioChoice>>{},
-                  <String, List<AudioChoice>>{},
-                ),
-            query: filter.query,
-            category: filter.category,
-            language: filter.languageCode.isNotEmpty
-                ? filter.languageCode
-                : filter.language,
-            country: filter.country,
-            limit: _pageSize,
-            offset: page * _pageSize,
-          )
-        : [
-            for (final row in remote?.items ?? const <Map<String, Object?>>[])
-              RadioStation.fromJson(row),
-          ];
+    final dbRows = <RadioStation>[
+      for (final row in remote?.items ?? const <Map<String, Object?>>[])
+        RadioStation.fromJson(row),
+      if (database != null)
+        ...await database.searchRadio(
+          filters: filters ?? const AudioFilterOptions({}, {}),
+          query: filter.query,
+          category: filter.category,
+          language: filter.languageCode.isNotEmpty
+              ? filter.languageCode
+              : filter.language,
+          country: filter.country,
+          limit: _pageSize,
+          offset: page * _pageSize,
+        ),
+    ];
     if (!discovery && page > 0) {
       return StationPage([], hasMore: false);
     }
@@ -287,7 +283,8 @@ class RadioDirectory {
       ...first,
       ...filteredRows,
     ]);
-    final bool dbHasMore = remote?.hasMore ?? dbRows.length >= _pageSize;
+    final bool dbHasMore = (remote?.hasMore ?? false) ||
+        (database != null && dbRows.length >= _pageSize);
     if (page == 0) onBundled?.call(localPage.take(_pageSize).toList());
 
     if (page == 0 && shouldFetchRemote?.call() == true) {
@@ -301,7 +298,7 @@ class RadioDirectory {
       }
     }
     final bool needOnlineFallback =
-        discovery && (remote == null || dbRows.length < _pageSize);
+        discovery && localPage.length < _pageSize;
     if (!needOnlineFallback || shouldFetchRemote?.call() == false) {
       return StationPage(localPage, hasMore: dbHasMore);
     }
@@ -367,6 +364,10 @@ class RadioDirectory {
     }
     try {
       final Object? value = await http.json(uri, limit: 512000);
+      health?.success(
+        'radio_search',
+        uri.host.endsWith('radio-browser.info') ? 'radio_browser' : 'online_radios',
+      );
       try {
         await store.put(
           Buckets.providerCache,

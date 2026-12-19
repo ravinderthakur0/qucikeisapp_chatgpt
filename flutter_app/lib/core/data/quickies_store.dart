@@ -143,6 +143,28 @@ class QuickiesStore implements DocumentStore {
     return rows.isEmpty ? null : _decode(rows.single);
   }
 
+  Future<void> updateDocument(
+    String bucket,
+    String id,
+    Map<String, Object?> Function(Map<String, Object?>?) change,
+  ) => database.transaction((transaction) async {
+    final rows = await transaction.query(
+      'documents',
+      columns: ['payload'],
+      where: 'bucket = ? AND id = ?',
+      whereArgs: [bucket, id],
+    );
+    final before = rows.isEmpty
+        ? null
+        : jsonDecode(rows.single['payload']! as String) as Map<String, Object?>;
+    await transaction.insert('documents', {
+      'bucket': bucket,
+      'id': id,
+      'payload': jsonEncode(change(before)),
+      'updated_at': DateTime.now().millisecondsSinceEpoch,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  });
+
   @override
   Future<void> put(String bucket, StoredDocument document) =>
       putMany(bucket, <StoredDocument>[document]);

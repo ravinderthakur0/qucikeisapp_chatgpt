@@ -73,3 +73,61 @@ async function reportFailure(db, {country, batch, failure}, now) {
   return {ok: true};
 }
 module.exports.reportFailure = reportFailure;
+
+const summaryReasons = new Set(['', 'timeout', 'rate_limited', 'http', 'invalid', 'empty', 'blocked', 'unavailable']);
+const summaryOperations = new Set([...operations, 'rss_feed', 'podcast_feed']);
+const summaryProviders = new Set([...providers, 'publisher', 'podcast_publisher']);
+
+async function reportSummary(db, summary, now) {
+  const {country, day, batch, entries} = summary || {};
+  const when = Date.parse(day + 'T00:00:00Z');
+  const current = now.toMillis();
+  if (!['CA','US','IN','GB','AU','NZ'].includes(country) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+      !Number.isFinite(when) || new Date(when).toISOString().slice(0, 10) !== day ||
+      current - when > 29 * 86400000 || current - when < 86400000 ||
+      typeof batch !== 'string' || !/^[a-f0-9]{32}-\d{1,4}$/.test(batch) ||
+      !Array.isArray(entries) || entries.length < 1 || entries.length > 25) {
+    throw Error('Invalid summary');
+  }
+
+  for (const row of entries) {
+    if (!row || !summaryOperations.has(row.operation) || !summaryProviders.has(row.provider) ||
+        !summaryReasons.has(row.reason) || !Number.isInteger(row.status) ||
+        row.status < 0 || row.status > 599 || !Number.isInteger(row.count) ||
+        row.count < 1 || row.count > 120000 ||
+        (row.operation === 'rss_feed' && (typeof row.source !== 'string' || row.source.length > 2000))) {
+      throw Error('Invalid summary observation');
+    }
+  }
+
+  const receipt = db.doc('client_health_receipts/' + digest([country, day, batch]));
+  const totals = db.doc('client_health_days/' + day + '-' + country);
+  return db.runTransaction(async tx => {
+    if ((await tx.get(receipt)).exists) return {ok:true};
+    const before = (await tx.get(totals)).data() || {};
+    const config = entries.some(row => row.operation === 'rss_feed')
+      ? (await tx.get(db.doc('public_config/rss-' + country))).data()
+      : null;
+    const feeds = new Map((config?.sources || []).map(source => [source.url, source]));
+    const counts = {...before.counts};
+    const feedFailures = {...before.feedFailures};
+    for (const row of entries) {
+      const source = row.operation === 'rss_feed' ? feeds.get(row.source) : null;
+      if (row.operation === 'rss_feed' && !source) continue;
+      const key = [row.operation, row.provider, row.reason || 'ok', row.status].join('|');
+      counts[key] = (counts[key] || 0) + row.count;
+      if (source && row.reason) {
+        const id = digest(row.source);
+        const past = feedFailures[id] || {publisher: source.publisher, url: source.url, reasons:{}};
+        const reason = row.reason + '/' + row.status;
+        past.reasons[reason] = (past.reasons[reason] || 0) + row.count;
+        feedFailures[id] = past;
+      }
+    }
+    tx.set(totals, {country, day, counts, feedFailures, updatedAt: now});
+    tx.set(receipt, {country, day, receivedAt: now});
+    return {ok:true};
+  });
+}
+module.exports.reportSummary = reportSummary;

@@ -113,7 +113,7 @@ class _RssSetupState extends State<RssSetup> {
   Future<void> next() async {
     FocusScope.of(context).unfocus();
     if (step == 0) {
-      _catalogue = widget.sources.priorityRows(country);
+      _catalogue = widget.sources.priorityRows(country, localOnly: true);
       setState(() {
         step++;
         query = '';
@@ -128,7 +128,7 @@ class _RssSetupState extends State<RssSetup> {
     try {
       final place = region!;
       if (step == 1) {
-        final rows = await (_catalogue ?? widget.sources.priorityRows(country));
+        final rows = await (_catalogue ?? widget.sources.priorityRows(country, localOnly: true));
         if (!mounted) return;
         available =
             rows

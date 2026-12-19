@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/models/news_article.dart';
 import '../../../core/state/load_state.dart';
+import '../ads/demo_feed_ad.dart';
 import '../data/news_repository.dart';
 import '../data/news_sources.dart';
 import '../data/published_reader.dart';
@@ -27,6 +28,7 @@ class NewsController extends ChangeNotifier {
   NewsSelection selection = const NewsSelection();
   String remoteResearch = '';
   int? adFrequency;
+  bool useAlternateAndroidAd = false;
   List<String>? externalProviders;
   int _refreshMinutes = 15;
   Future<void>? _configuration;
@@ -34,7 +36,8 @@ class NewsController extends ChangeNotifier {
     final fields = await published.editorial();
     if (_disposed) return;
     final frequency = fields['adFrequency'];
-    adFrequency = null;
+    adFrequency = fields.isEmpty && DemoFeedAd.demo ? 6 : null;
+    useAlternateAndroidAd = fields['androidNativeAdVariant'] == 'alternate';
     if (fields['adsEnabled'] == true &&
         frequency is int &&
         frequency >= 3 &&

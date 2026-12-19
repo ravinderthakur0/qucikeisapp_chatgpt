@@ -181,9 +181,14 @@ class NewsSources {
   Future<List<Map<String, Object?>>> priorityRows(
     String country, {
     bool force = false,
+    bool localOnly = false,
   }) async {
     if (!rssCountries.containsKey(country)) return [];
-    final remote = await _remote('rss-$country', force: force);
+    final remote = await _remote(
+      'rss-$country',
+      force: force,
+      localOnly: localOnly,
+    );
     final prior = kReleaseMode && remote.isEmpty
         ? (await (_bundledFeeds ??= _bundled()))
               .where(
@@ -372,9 +377,16 @@ class NewsSources {
   }
 
   final _nextAttempt = <String, DateTime>{};
+  final _countryRevisions = <String, int>{};
+  void noteRevision(String country, int revision) {
+    if (rssCountries.containsKey(country) && revision > (_countryRevisions[country] ?? 0)) {
+      _countryRevisions[country] = revision;
+    }
+  }
   Future<List<Map<String, Object?>>> _remote(
     String key, {
     required bool force,
+    bool localOnly = false,
   }) async {
     final String cacheKey = 'published-news:$key';
     final DateTime now = DateTime.now();
@@ -383,26 +395,49 @@ class NewsSources {
       cacheKey,
     );
     Object? entries = cached?.payload['sources'];
-    if (force ||
-        (!(_nextAttempt[key]?.isAfter(now) ?? false) &&
-            (cached == null ||
-                now.difference(cached.updatedAt) >=
-                    const Duration(minutes: 15)))) {
+    final priority = key.startsWith('rss-');
+    final requestedRevision = priority ? _countryRevisions[key.substring(4)] ?? 0 : 0;
+    final cachedRevision = cached?.payload['revision'];
+    final revisionChanged = requestedRevision > (cachedRevision is int ? cachedRevision : 0);
+    final ttl = priority ? const Duration(days: 1) : const Duration(minutes: 15);
+    if (!localOnly &&
+        (force ||
+            (!(_nextAttempt[key]?.isAfter(now) ?? false) &&
+                (revisionChanged ||
+                    cached == null ||
+                    now.difference(cached.updatedAt) >= ttl)))) {
       try {
+        final document = Uri.parse('$firestoreRoot/public_config/$key');
+        if (priority && !force && !revisionChanged && cached != null && cachedRevision is int) {
+          final stamp = await http.get(
+            document.replace(queryParameters: {'mask.fieldPaths': 'revision'}),
+            limit: 4096,
+            deadline: const Duration(milliseconds: 2500),
+          );
+          final fields = firestoreFields(asMap(jsonDecode(utf8.decode(stamp.bytes)))['fields']);
+          if (fields['revision'] == cachedRevision) {
+            await store.put(Buckets.providerCache, StoredDocument(cacheKey, cached.payload, now));
+            return (entries as List<Object?>).whereType<Map<String, Object?>>().toList();
+          }
+        }
         final HttpPayload response = await http.get(
-          Uri.parse('$firestoreRoot/public_config/$key'),
+          document,
           limit: 1024 * 1024,
           deadline: const Duration(milliseconds: 2500),
         );
         final Object? body = jsonDecode(utf8.decode(response.bytes));
-        final Object? fresh = firestoreFields(asMap(body)['fields'])['sources'];
+        final fields = firestoreFields(asMap(body)['fields']);
+        final Object? fresh = fields['sources'];
         if (fresh is List<Object?> &&
             fresh.length <= (key.startsWith('rss-') ? 1000 : 400) &&
             fresh.every((Object? row) => row is Map<String, Object?>)) {
           entries = fresh;
           await store.put(
             Buckets.providerCache,
-            StoredDocument(cacheKey, <String, Object?>{'sources': fresh}, now),
+            StoredDocument(cacheKey, <String, Object?>{
+              'sources': fresh,
+              'revision': fields['revision'],
+            }, now),
           );
         }
       } on Exception catch (error) {

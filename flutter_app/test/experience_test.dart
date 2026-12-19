@@ -42,6 +42,15 @@ class _Store extends Fake implements QuickiesStore {
 
   final data = <String, StoredDocument>{};
   @override
+  Future<void> updateDocument(
+    String bucket, String id,
+    Map<String, Object?> Function(Map<String, Object?>?) change,
+  ) async {
+    final key = '$bucket/$id';
+    data[key] = StoredDocument(id, change(data[key]?.payload), DateTime.now());
+  }
+
+  @override
   Future<StoredDocument?> get(String bucket, String id) async =>
       data['$bucket/$id'];
   @override
@@ -78,6 +87,7 @@ class _Sources extends NewsSources {
   Future<List<Map<String, Object?>>> priorityRows(
     String country, {
     bool force = false,
+    bool localOnly = false,
   }) async => [
     {
       'publisher': 'Example',

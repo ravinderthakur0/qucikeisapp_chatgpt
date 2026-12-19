@@ -144,13 +144,12 @@ class ProfileScreen extends StatelessWidget {
               _row(
                 switch (section) {
                   'Weather' => Icons.cloud_outlined,
-                  'Market snapshot' => Icons.show_chart_rounded,
                   'Audio briefing' => Icons.headphones_outlined,
                   'Around you' => Icons.near_me_outlined,
                   'Holidays and festivals' => Icons.event_outlined,
                   _ => Icons.format_quote_rounded,
                 },
-                section == 'Market snapshot' ? 'Markets' : section,
+                section,
                 () =>
                     settings.setDaily(section, !settings.dailyEnabled(section)),
                 value: settings.dailyEnabled(section),

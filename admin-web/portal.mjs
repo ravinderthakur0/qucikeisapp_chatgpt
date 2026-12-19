@@ -144,6 +144,7 @@ const sourceFallback = (region) => region === national ? builtInFeeds : [];
 
 function workbookControls(ticket) {
   const controls = el("div");
+  const reports = el("div");
   controls.className = "workbook-controls";
   const picker=el('select');
   options(picker,Object.entries(countries).map(([name,code])=>[code,name]));
@@ -284,7 +285,49 @@ function workbookControls(ticket) {
     link.download='Quickies-RSS-health.txt';
     link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),1000);
-  }), label, apply, note);
+  }), action('Failure reports', async () => {
+    const cutoff = days => new Date(Date.now() - (days - 1) * 86400000).toISOString().slice(0, 10);
+    const snapshot = await getDocs(query(collection(db, 'client_health_days'),
+      where('day', '>=', cutoff(90)), orderBy('day', 'desc'), limit(540)));
+    const rows = snapshot.docs.map(doc => doc.data());
+    reports.replaceChildren();
+    for (const days of [7, 30, 90]) {
+      const totals = new Map();
+      const feeds = new Map();
+      for (const row of rows.filter(row => row.day >= cutoff(days))) {
+        for (const [key, count] of Object.entries(row.counts || {})) {
+          totals.set(key, (totals.get(key) || 0) + count);
+        }
+        for (const feed of Object.values(row.feedFailures || {})) {
+          const previous = feeds.get(feed.url) || {publisher: feed.publisher, count: 0};
+          previous.count += Object.values(feed.reasons).reduce((n, count) => n + count, 0);
+          feeds.set(feed.url, previous);
+        }
+      }
+      const summary = [];
+      const services = new Map();
+      for (const [key, count] of totals) {
+        const [operation, provider, reason, status] = key.split('|');
+        const service = operation + ' / ' + provider;
+        const row = services.get(service) || {total:0, failures:0, reasons:[]};
+        row.total += count;
+        if (reason !== 'ok') {
+          row.failures += count;
+          row.reasons.push(reason + (status === '0' ? '' : ' ' + status) + ' × ' + count);
+        }
+        services.set(service, row);
+      }
+      for (const [name, row] of services) {
+        summary.push(name + '  ' + row.failures + '/' + row.total + ' failed (' +
+          (100 * row.failures / row.total).toFixed(1) + '%)  ' + row.reasons.join(', '));
+      }
+      for (const [url, feed] of [...feeds].sort((a,b) => b[1].count - a[1].count).slice(0, 20)) {
+        summary.push(feed.publisher + '  ' + feed.count + ' failures  ' + url);
+      }
+      reports.append(el('h3', 'Last ' + days + ' days'),
+        el('pre', summary.length ? summary.join('\n') : 'No uploaded observations.'));
+    }
+  }), label, apply, note, reports);
   return controls;
 }
 
@@ -485,6 +528,7 @@ async function showSettings(ticket, prompts) {
   const fields = prompts ? promptFields : [
     field("adsEnabled", "Enable AdMob native ads", "checkbox", { checked: current.adsEnabled ?? true }),
     field("sponsorshipsEnabled", "Enable sponsored cards", "checkbox", { checked: current.sponsorshipsEnabled ?? false }),
+    field("androidNativeAdVariant", "Android native ad unit", [["primary", "Quickies News Feed Ad"], ["alternate", "quickiesNEW"]], { value: current.androidNativeAdVariant ?? "primary" }),
     field("adFrequency", "News cards between placements", "number", { required: true, min: 3, max: 30, value: current.adFrequency ?? 6 }),
     field("activeRefreshMinutes", "Foreground RSS refresh interval (minutes)", "number", { required: true, min: 5, max: 120, value: current.activeRefreshMinutes ?? 15 }),
   ];
@@ -493,6 +537,7 @@ async function showSettings(ticket, prompts) {
       const previous = (await transaction.get(ref)).data();
       const changes = prompts ? { masterPrompt: JSON.stringify({ version: 2, ...Object.fromEntries(promptKeys.map(key => [key, data.get(key).trim()])) }), masterPromptVersion: Math.min(10000, (previous?.masterPromptVersion ?? 0) + 1) } : {
         adsEnabled: data.has("adsEnabled"),
+        androidNativeAdVariant: data.get("androidNativeAdVariant") === "alternate" ? "alternate" : "primary",
         sponsorshipsEnabled: data.has("sponsorshipsEnabled"),
         activeRefreshMinutes: Number(data.get("activeRefreshMinutes")), adFrequency: Number(data.get("adFrequency")),
       };

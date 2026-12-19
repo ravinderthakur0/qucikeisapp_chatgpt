@@ -21,7 +21,14 @@ Map<int, T> feedAdSlots<T>(
 }
 
 class DemoFeedAd extends ChangeNotifier {
-  static const bool enabled = bool.fromEnvironment('QUICKIES_DEMO_ADS');
+  static const demo = bool.fromEnvironment('QUICKIES_DEMO_ADS');
+  static const _production = bool.fromEnvironment('QUICKIES_PRODUCTION_ADS');
+  static const bool enabled = demo || _production;
+  static const primaryAndroidUnit = 'ca-app-pub-7539401624128726/4267008795';
+  static const alternateAndroidUnit = 'ca-app-pub-7539401624128726/7709512394';
+  DemoFeedAd({this.useAlternateAndroidUnit = false});
+  final bool useAlternateAndroidUnit;
+
   static Future<bool>? _consent;
   static final privacyRequired = ValueNotifier<bool>(false);
   static void privacyOptions() => ConsentForm.showPrivacyOptionsForm((error) {
@@ -59,7 +66,8 @@ class DemoFeedAd extends ChangeNotifier {
   Future<void> preload() async {
     if (!enabled || _requested || _disposed) return;
     final TargetPlatform platform = defaultTargetPlatform;
-    if (platform != TargetPlatform.android && platform != TargetPlatform.iOS) {
+    if (platform != TargetPlatform.android &&
+        (platform != TargetPlatform.iOS || !demo)) {
       return;
     }
     _requested = true;
@@ -69,7 +77,11 @@ class DemoFeedAd extends ChangeNotifier {
       final NativeAd ad = NativeAd(
         adUnitId: platform == TargetPlatform.iOS
             ? 'ca-app-pub-3940256099942544/3986624511'
-            : 'ca-app-pub-3940256099942544/2247696110',
+            : demo
+            ? 'ca-app-pub-3940256099942544/2247696110'
+            : useAlternateAndroidUnit
+            ? alternateAndroidUnit
+            : primaryAndroidUnit,
         request: const AdRequest(),
         nativeTemplateStyle: NativeTemplateStyle(
           templateType: TemplateType.medium,

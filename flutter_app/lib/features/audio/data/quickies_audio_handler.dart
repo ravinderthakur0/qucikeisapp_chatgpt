@@ -177,6 +177,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
         if (generation != _generation) return;
         _loading = false;
         _stream = i;
+        health?.success('playback', item.live ? 'radio_stream' : 'spoken_stream');
         _broadcast();
         if (!_canAutoPlay) return;
         await _preparePlayback();

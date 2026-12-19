@@ -165,9 +165,14 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
             location = local.where(
               (city) => city.city?.toLowerCase() == settings.city?.toLowerCase(),
             ).firstOrNull ?? local.firstOrNull;
-            if (location != null) {
-              await settings.chooseRegion(null, location: location);
-            }
+          }
+          if (location == null && settings.dailyEnabled('Weather')) {
+            location = await daily.resolveWeatherLocation(
+              settings.country, settings.regionLabel, settings.city,
+            );
+          }
+          if (location != null && settings.savedLocation == null) {
+            await settings.chooseRegion(null, location: location);
           }
           if (location != null && settings.dailyEnabled('Weather')) {
             await daily.prepareWeather(location);

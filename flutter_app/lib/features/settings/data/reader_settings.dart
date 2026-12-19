@@ -330,7 +330,6 @@ const List<String> dailySections = <String>[
   'Weather',
   'Audio briefing',
   'Around you',
-  'Market snapshot',
   'Holidays and festivals',
   'Daily motivation',
 ];

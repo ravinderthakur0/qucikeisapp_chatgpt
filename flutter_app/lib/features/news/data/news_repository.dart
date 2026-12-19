@@ -492,7 +492,7 @@ class NewsRepository {
         _nextMyFeedScope = scopes[(scopes.indexOf(scope) + 1) % scopes.length];
       }
     }
-    if (selection.scoped && RssHealth.enabled) unawaited(health.flush());
+    if (selection.scoped) unawaited(health.flush());
     if (current() && added > 0) {
       await store.prune(Buckets.articles, maxEntries: 3500, before: cutoff);
     }

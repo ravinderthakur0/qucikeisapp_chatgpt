@@ -25,6 +25,7 @@ import '../features/daily/presentation/daily_card.dart';
 import '../features/news/data/news_repository.dart';
 import '../features/news/data/news_sources.dart';
 import '../features/news/data/rss_health.dart';
+import '../features/news/data/rss_revision_sync.dart';
 import '../features/news/data/published_reader.dart';
 import '../features/news/domain/article_links.dart';
 import '../features/news/presentation/news_controller.dart';
@@ -55,6 +56,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
   final MobilePlatformServices _platform = MobilePlatformServices();
   late Future<QuickiesSession> _future = _open();
   StreamSubscription<Uri>? _linkSubscription;
+  RssRevisionSync? _rssSync;
   NewsArticle? _pendingLink;
   bool _announcementOpen = false;
   QuickiesSession? _loaded;
@@ -262,6 +264,8 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     session.radio.localRevision = settings.rssRevision;
     session.spoken.preferredCountry = settings.country;
     _loaded = session;
+    final rssSync = _rssSync = RssRevisionSync(settings, news.repository.sources);
+    unawaited(rssSync.start());
     news.addListener(_maybeShowAnnouncement);
     if (!settings.setupComplete || settings.needsPreparation) return session;
     _showPendingArticle();
@@ -376,6 +380,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _rssSync?.dispose();
     unawaited(_linkSubscription?.cancel());
     unawaited(_platform.stopReading().onError<Object>((_, _) {}));
     _client.close();

@@ -236,14 +236,10 @@ void main() {
     expect(hits, ['a', 'b', 'c', 'a', 'low']);
     expect(received.map((r) => r.category), everyElement('National'));
     expect(received.length, 3);
-    final reports = (await store.read('rss-outbox'))
-        .expand(
-          (d) =>
-              (d.payload['events'] as List).whereType<Map<String, Object?>>(),
-        )
-        .toList();
-    expect(reports.length, 5);
-    expect(reports.where((e) => e['imageRejected'] == 1).length, 3);
+    final day = (await store.read('client-health-daily')).single;
+    final reports = (day.payload['entries']! as Map).values.cast<Map>();
+    expect(reports.fold<int>(0, (count, row) => count + (row['count'] as int)), 5);
+    expect(reports.where((row) => row['reason'] != '').length, 2);
     newStory = true;
     final delta = <NewsArticle>[];
     final changed = await repo.refresh(

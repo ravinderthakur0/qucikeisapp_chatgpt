@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
+
+import 'package:http/http.dart' show ClientException;
 
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -11,15 +14,20 @@ class RssHealth {
   RssHealth(this.store, this.http);
   final DocumentStore store;
   final BoundedHttp http;
-  static const bucket = 'rss-outbox';
+  static const bucket = 'client-health-daily';
   static const enabled = bool.fromEnvironment('QUICKIES_RSS_REPORTS');
   static Future<void>? _ready;
   static bool _flushing = false;
-  final _recent = <String, DateTime>{};
+  static DateTime? _nextAttempt;
+  Future<void> _writes = Future<void>.value();
   String country = 'CA';
 
+  void success(String operation, String provider) {
+    _record(operation, provider, '', 0);
+  }
+
   void failure(String operation, String provider, Object error) {
-    if (!enabled) return;
+    if (error is SocketException || error is ClientException) return;
     final status = error is HttpFailure ? error.status : 0;
     final reason = switch (error) {
       TimeoutException() => 'timeout',
@@ -28,25 +36,15 @@ class RssHealth {
       FormatException() => 'invalid',
       _ => 'unavailable',
     };
-    final now = DateTime.now();
-    final key = '$operation/$provider/$reason/$status';
-    if (_recent[key]?.isAfter(now) ?? false) return;
-    _recent.removeWhere((_, until) => !until.isAfter(now));
-    _recent[key] = now.add(const Duration(minutes: 10));
-    unawaited(() async {
-      try {
-        await enqueue(country, [], failure: {
-          'operation': operation,
-          'provider': provider,
-          'reason': reason,
-          'status': status,
-        });
-        await flush();
-      } on Exception {
-        // Diagnostics are independent of the reader and player.
-      }
-    }());
+    _record(operation, provider, reason, status);
   }
+
+  void _record(String operation, String provider, String reason, int status) {
+    unawaited(enqueue(country, [
+      {'operation': operation, 'provider': provider, 'reason': reason, 'status': status},
+    ]).onError<Object>((_, _) {}));
+  }
+
   static Future<void> _activate() async {
     if (Firebase.apps.isEmpty) {
       await Firebase.initializeApp(
@@ -68,53 +66,95 @@ class RssHealth {
 
   Future<void> enqueue(
     String country,
-    List<Map<String, Object?>> events, {
-    Map<String, Object?>? failure,
-  }) async {
-    if (events.isEmpty && failure == null) return;
+    List<Map<String, Object?>> events,
+  ) {
+    final utc = DateTime.now().toUtc();
+    final day = utc.toIso8601String().substring(0, 10);
+    final id = '$day:$country';
+    final additions = <String, Map<String, Object?>>{};
+    for (final event in events) {
+      final reason = event['reason'] as String? ?? '';
+      if (reason == 'network') continue;
+      final operation = event['operation'] ?? 'rss_feed';
+      final provider = event['provider'] ?? 'publisher';
+      final status = event['status'] ?? 0;
+      final source = event['url'] ?? '';
+      final key = '$operation|$provider|$status|$reason|$source';
+      final count = additions[key]?['count'] as int? ?? 0;
+      additions[key] = {
+        'operation': operation, 'provider': provider, 'reason': reason,
+        'status': status, if (source != '') 'source': source, 'count': count + 1,
+      };
+    }
+    if (additions.isEmpty) return Future<void>.value();
+    Map<String, Object?> merge(Map<String, Object?>? before) {
+      final entries = Map<String, Object?>.from(before?['entries'] as Map? ?? {});
+      for (final row in additions.entries) {
+        final count = (entries[row.key] as Map?)?['count'] as int? ?? 0;
+        entries[row.key] = {
+          ...row.value,
+          'count': (count + (row.value['count'] as int)).clamp(0, 120000),
+        };
+      }
+      return {
+        'day': day, 'country': country,
+        'receipt': before?['receipt'] ?? _id(), 'entries': entries,
+      };
+    }
+
+    final write = _writes.then((_) async {
+      final db = store;
+      if (db is QuickiesStore) {
+        await db.updateDocument(bucket, id, merge);
+      } else {
+        final previous = await db.get(bucket, id);
+        await db.put(bucket, StoredDocument(id, merge(previous?.payload), utc));
+      }
+    });
+    _writes = write.onError<Object>((_, _) {});
+    return write;
+  }
+
+  static String _id() {
     final random = Random.secure();
-    final id = List.generate(
-      16,
-      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-    ).join();
-    await store.put(
-      bucket,
-      StoredDocument(id, {
-        'batch': id,
-        'country': country,
-        if (failure == null) 'events': events,
-        'failure': ?failure,
-      }, DateTime.now()),
-    );
-    await store.prune(
-      bucket,
-      maxEntries: 100,
-      before: DateTime.now().subtract(const Duration(days: 7)),
-    );
+    return List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
   }
 
   Future<void> flush() async {
-    if (!enabled || _flushing) return;
+    if (_flushing || (_nextAttempt?.isAfter(DateTime.now()) ?? false)) return;
     _flushing = true;
+    _nextAttempt = DateTime.now().add(const Duration(hours: 6));
     try {
-      final pending = await store.read(bucket, limit: 16);
+      final now = DateTime.now().toUtc();
+      final monday = DateTime.utc(now.year, now.month, now.day)
+          .subtract(Duration(days: now.weekday - DateTime.monday));
+      final boundary = monday.toIso8601String().substring(0, 10);
+      await store.prune(bucket, maxEntries: 180, before: now.subtract(const Duration(days: 28)));
+      if (!enabled) return;
+      final pending = (await store.read(bucket, limit: 180)).where(
+        (row) => (row.payload['day']! as String).compareTo(boundary) < 0,
+      ).toList();
       if (pending.isEmpty) return;
       await (_ready ??= _activate()).timeout(const Duration(seconds: 8));
-      final token = await FirebaseAppCheck.instance.getToken().timeout(
-        const Duration(seconds: 6),
-      );
+      final token = await FirebaseAppCheck.instance.getToken().timeout(const Duration(seconds: 6));
       if (token == null) return;
       for (final row in pending.reversed) {
-        await http.get(
-          Uri.https(
-            'us-central1-quickiesnewsapp.cloudfunctions.net',
-            '/reportRssHealth',
-          ),
-          headers: {'X-Firebase-AppCheck': token},
-          jsonQuery: {'data': row.payload},
-          limit: 4096,
-          deadline: const Duration(seconds: 6),
-        );
+        final entries = (row.payload['entries']! as Map).entries.toList()
+          ..sort((a, b) => (a.key as String).compareTo(b.key as String));
+        for (var i = 0; i < entries.length; i += 25) {
+          await http.get(
+            Uri.https('us-central1-quickiesnewsapp.cloudfunctions.net', '/reportRssHealth'),
+            headers: {'X-Firebase-AppCheck': token},
+            jsonQuery: {'data': {'summary': {
+              'country': row.payload['country'],
+              'day': row.payload['day'],
+              'batch': "${row.payload['receipt']}-${i ~/ 25}",
+              'entries': entries.skip(i).take(25).map((entry) => entry.value).toList(),
+            }}},
+            limit: 4096,
+            deadline: const Duration(seconds: 6),
+          );
+        }
         await store.delete(bucket, row.id);
       }
     } on Exception {

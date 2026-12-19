@@ -305,6 +305,9 @@ service cloud.firestore {
         data.sources.size() > 0 && data.sources.size() <= 1000 &&
         data.revision is int && data.revision > 0;
     }
+    match /client_health_days/{dayId} {
+      allow get, list: if isPortalAdmin();
+    }
     match /client_health/{failureId} {
       allow get, list: if isPortalAdmin();
     }
@@ -331,7 +334,7 @@ service cloud.firestore {
         (configId == 'rss' && incoming().keys().hasOnly(['sources']) &&
           incoming().sources is list && incoming().sources.size() <= 400) ||
         (configId == 'editorial' && incoming().keys().hasOnly([
-          'adsEnabled', 'adFrequency', 'engagementEnabled', 'activeRefreshMinutes', 'researchMaxArticles',
+          'adsEnabled', 'adFrequency', 'androidNativeAdVariant', 'engagementEnabled', 'activeRefreshMinutes', 'researchMaxArticles',
           'backgroundRefreshMinutes', 'articleLimit', 'myFeedLimit', 'retentionHours',
           'imageCacheMb', 'clusterStories', 'detectDuplicates', 'freshnessWeight',
           'interestWeight', 'importanceWeight', 'unreadWeight', 'discoveryWeight',
@@ -343,6 +346,7 @@ service cloud.firestore {
           isValidOptionalInt(incoming(), 'researchMaxArticles', 5, 50) &&
           isValidOptionalInt(incoming(), 'activeRefreshMinutes', 5, 120) &&
           isValidOptionalInt(incoming(), 'adFrequency', 3, 30) &&
+          (!('androidNativeAdVariant' in incoming()) || incoming().androidNativeAdVariant in ['primary','alternate']) &&
           isValidOptionalString(incoming(), 'masterPrompt', 6000) &&
           isValidOptionalInt(incoming(), 'masterPromptVersion', 1, 10000))
       );

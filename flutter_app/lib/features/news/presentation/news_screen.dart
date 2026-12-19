@@ -124,7 +124,7 @@ class NewsScreenState extends State<NewsScreen> {
         widget.categories[_activeCategory] != 'My Feed') {
       return;
     }
-    final ad = DemoFeedAd();
+    final ad = DemoFeedAd(useAlternateAndroidUnit: widget.controller.useAlternateAndroidAd);
     _ads[after] = ad;
     ad.addListener(() {
       if (mounted && after > _passed) setState(() {});

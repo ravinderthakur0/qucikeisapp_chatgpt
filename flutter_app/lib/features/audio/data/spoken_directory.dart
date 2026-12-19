@@ -253,20 +253,18 @@ class SpokenDirectory {
             page: page,
           )
         : null;
-    final AudioCatalogueDb? database = discovery && remote == null
+    final AudioCatalogueDb? database = discovery &&
+            (remote == null || !remote.complete || remote.items.length < _pageSize)
         ? catalogueDb ?? await openCatalogue?.call()
         : null;
-    final List<SpokenShow> dbRows = database == null
-        ? (remote?.items ?? const <Map<String, Object?>>[])
-              .map(SpokenShow.fromJson)
-              .whereType<SpokenShow>()
-              .where(
-                (s) =>
-                    effectiveCountry.isEmpty ||
-                    s.country.toUpperCase() == effectiveCountry.toUpperCase(),
-              )
-              .toList()
-        : await queryDb(database, page);
+    final dbRows = <SpokenShow>[
+      ...(remote?.items ?? const <Map<String, Object?>>[])
+          .map(SpokenShow.fromJson)
+          .whereType<SpokenShow>()
+          .where((s) => effectiveCountry.isEmpty ||
+              s.country.toUpperCase() == effectiveCountry.toUpperCase()),
+      if (database != null) ...await queryDb(database, page),
+    ];
     final List<SpokenShow> localInitial = _dedupeShows(<SpokenShow>[
       ...curatedFirst,
       ...dbRows.where(
@@ -280,7 +278,8 @@ class SpokenDirectory {
     if (page > 0 || shouldFetchRemote?.call() == false) {
       return SpokenPage(
         localInitial,
-        hasMore: remote?.hasMore ?? dbRows.length == _pageSize,
+        hasMore: (remote?.hasMore ?? false) ||
+            (database != null && dbRows.length >= _pageSize),
       );
     }
     final Future<Map<String, Object?>> settings = published.providers();
@@ -309,7 +308,7 @@ class SpokenDirectory {
         page == 0 &&
         text.trim().length >= 2 &&
         providers['apple'] != false &&
-        (remote == null || dbRows.length < _pageSize);
+        local.length < _pageSize;
     if (!needAppleFallback || shouldFetchRemote?.call() == false) {
       return SpokenPage(local, hasMore: dbHasMore);
     }
@@ -441,6 +440,7 @@ class SpokenDirectory {
       _lastAppleRequest = now;
       try {
         response = await http.json(url, limit: 1500000);
+        health?.success('podcast_search', 'apple');
         await store.put(
           Buckets.providerCache,
           StoredDocument(key, <String, Object?>{'apple': response}, now),
@@ -508,6 +508,7 @@ class SpokenDirectory {
           limit: 12 * 1024 * 1024,
         );
         XmlDocument.parse(fresh);
+        health?.success('podcast_feed', 'podcast_publisher');
         xml = fresh;
         if (fresh.length < 750000) {
           try {
@@ -519,7 +520,8 @@ class SpokenDirectory {
             // Ignore cache write errors so episode loading succeeds.
           }
         }
-      } on Object {
+      } on Object catch (error) {
+        health?.failure('podcast_feed', 'podcast_publisher', error);
         if (xml == null) return SpokenFeed(show, const <SpokenEpisode>[]);
       }
     }

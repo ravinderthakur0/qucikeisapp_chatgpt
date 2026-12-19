@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:geocoding/geocoding.dart' as geocoding;
 
 import '../../../core/data/bounded_http.dart';
 import '../../../core/data/quickies_store.dart';
@@ -28,6 +29,7 @@ class DailyForecast {
     this.isDaytime,
     this.alerts = const <String>[],
     this.predicted = false,
+    this.attribution,
   });
 
   final String label;
@@ -43,6 +45,7 @@ class DailyForecast {
   final bool? isDaytime;
   final List<String> alerts;
   final bool predicted;
+  final String? attribution;
 }
 
 class WeatherHour {
@@ -68,6 +71,32 @@ class DailyRepository {
   final DocumentStore store;
   final AssetBundle assets;
   Future<Object?>? _daily;
+  static const globalWeatherEnabled = bool.fromEnvironment('QUICKIES_MET_WEATHER');
+
+  Future<LocationReading?> resolveWeatherLocation(
+    String country,
+    String? region,
+    String? city,
+  ) async {
+    if (!globalWeatherEnabled || !rssCountries.containsKey(country)) return null;
+    final name = rssCountries[country]!;
+    final query = <String>[if (city?.isNotEmpty == true) city!, if (region?.isNotEmpty == true) region!, name].join(', ');
+    try {
+      final geocoder = geocoding.Geocoding();
+      final rows = await geocoder.locationFromAddress(query).timeout(const Duration(seconds: 6));
+      final point = rows.firstOrNull;
+      if (point == null) return null;
+      final marks = await geocoder.placemarkFromCoordinates(point.latitude, point.longitude)
+          .timeout(const Duration(seconds: 6));
+      if (!marks.any((mark) => mark.isoCountryCode?.toUpperCase() == country)) return null;
+      return LocationReading(
+        latitude: point.latitude, longitude: point.longitude, country: country,
+        region: region, city: city ?? region ?? name,
+      );
+    } on Exception {
+      return null;
+    }
+  }
 
   Future<DailyEditorial> read(DateTime date) async {
     final String key =
@@ -134,9 +163,67 @@ class DailyRepository {
         return _canada(point);
       case 'US':
         return _unitedStates(point);
+      case 'AU':
+      case 'GB':
+      case 'IN':
+      case 'NZ':
+        return globalWeatherEnabled ? _globalForecast(point) : null;
       default:
         return null;
     }
+  }
+
+  Future<DailyForecast?> _globalForecast(LocationReading point) async {
+    final latitude = point.latitude.toStringAsFixed(4);
+    final longitude = point.longitude.toStringAsFixed(4);
+    final uri = Uri.https('api.met.no', '/weatherapi/locationforecast/2.0/compact', {
+      'lat': latitude,
+      'lon': longitude,
+    });
+    final raw = await _cached('met:$latitude,$longitude', uri, const Duration(hours: 3));
+    return parseGlobalForecast(raw, point, DateTime.now());
+  }
+
+  static DailyForecast? parseGlobalForecast(Object? response, LocationReading point, DateTime now) {
+    final data = asMap(asMap(response)['properties'])['timeseries'];
+    if (data is! List) return null;
+    final hours = <WeatherHour>[];
+    for (final entry in data) {
+      final row = asMap(entry);
+      final time = DateTime.tryParse(row['time']?.toString() ?? '');
+      if (time == null || time.isBefore(now.subtract(const Duration(hours: 1)))) continue;
+      final payload = asMap(row['data']);
+      final temperature = asMap(asMap(payload['instant'])['details'])['air_temperature'];
+      if (temperature is! num) continue;
+      final symbol = asMap(asMap(payload['next_1_hours'] ?? payload['next_6_hours'])['summary'])['symbol_code'] as String? ?? '';
+      final condition = switch (symbol.split('_').first) {
+        final String text when text.contains('thunder') => 'Thunderstorms',
+        final String text when text.contains('snow') => 'Snow',
+        final String text when text.contains('sleet') => 'Sleet',
+        final String text when text.contains('rain') => 'Rain',
+        'clearsky' || 'fair' => 'Clear',
+        'partlycloudy' => 'Partly cloudy',
+        'cloudy' => 'Cloudy',
+        'fog' => 'Fog',
+        _ => 'Forecast',
+      };
+      hours.add(WeatherHour(
+        time, temperature.toDouble(), condition, null,
+        isDaytime: symbol.endsWith('_night') ? false : symbol.endsWith('_day') ? true : null,
+      ));
+      if (hours.length == 8) break;
+    }
+    if (hours.isEmpty || hours.first.time.isAfter(now.add(const Duration(hours: 2)))) return null;
+    final first = hours.first;
+    return DailyForecast(
+      label: point.city ?? point.region ?? '',
+      temperature: first.temperature,
+      condition: first.condition,
+      hourly: hours,
+      isDaytime: first.isDaytime,
+      predicted: true,
+      attribution: 'MET Norway forecast · CC BY 4.0',
+    );
   }
 
   Future<DailyForecast?> _canada(LocationReading point) async {

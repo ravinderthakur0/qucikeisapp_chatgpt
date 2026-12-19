@@ -39,10 +39,7 @@ class DailyCard extends StatefulWidget {
 }
 
 class _DailyCardState extends State<DailyCard> {
-  static final _markets = {
-    'S&P/TSX': Uri.https('finance.yahoo.com', '/quote/^GSPTSE/'),
-    'S&P 500': Uri.https('finance.yahoo.com', '/quote/^GSPC/'),
-  };
+
   Timer? _clock;
   bool _visible = false;
   @override
@@ -284,6 +281,7 @@ class _DailyCardState extends State<DailyCard> {
       locationLabel: _city ?? weather.label,
       temperature: weather.temperature,
       condition: weather.condition,
+      attribution: weather.attribution,
       feelsLike: weather.feelsLike,
       high: weather.high,
       low: weather.low,
@@ -310,7 +308,6 @@ class _DailyCardState extends State<DailyCard> {
     final stories = widget.localStories.map((s) => s.lead).toList()
       ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
     final weather = _weather;
-    final markets = prefs.dailyEnabled('Market snapshot') ? _markets : null;
     return FutureBuilder<DailyEditorial>(
       future: _content,
       builder: (context, editorial) {
@@ -329,10 +326,11 @@ class _DailyCardState extends State<DailyCard> {
                       onPressed: () => _loadWeather(position, retry: true),
                       child: const Text('Retry forecast'),
                     ),
-                  TextButton(
-                    onPressed: _locating ? null : _chooseWeatherCity,
-                    child: const Text('Choose city'),
-                  ),
+                  if (prefs.country == 'CA')
+                    TextButton(
+                      onPressed: _locating ? null : _chooseWeatherCity,
+                      child: const Text('Choose city'),
+                    ),
                   TextButton(
                     onPressed: _locating ? null : _enableLocation,
                     child: const Text('Use device location'),
@@ -376,9 +374,6 @@ class _DailyCardState extends State<DailyCard> {
                     : null,
               ),
               onContinue: widget.onContinue,
-              onMarketTap: markets == null
-                  ? null
-                  : (label) => widget.platform.openLink(markets[label]!),
               onStoryTap: (slot) =>
                   widget.onRead(stories.firstWhere((s) => s.id == slot.id)),
               onAudioTap: prefs.dailyEnabled('Audio briefing')
