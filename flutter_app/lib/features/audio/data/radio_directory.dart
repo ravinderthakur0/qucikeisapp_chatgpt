@@ -105,14 +105,12 @@ class RadioDirectory {
     bool matches(String value, String? label) =>
         label != null && label.isNotEmpty && value.trim().toLowerCase() == label.trim().toLowerCase();
     final cityRows = local.where((station) => matches(station.city, city));
-    final region = cityRows.isNotEmpty
-        ? cityRows
-        : local.where((station) => matches(station.state, province));
+    final provinceRows = local.where((station) => matches(station.state, province));
     final major = curated.where((station) {
       final title = station.item.title.toUpperCase();
       return title.startsWith('BBC ') || title.startsWith('CBC ');
     });
-    return deduplicateStations([...region, ...major, ...local, ...curated]
+    return deduplicateStations([...cityRows, ...provinceRows, ...major, ...local, ...curated]
         .where((station) => station.item.streams.isNotEmpty)).take(_localLimit).toList();
   }
 

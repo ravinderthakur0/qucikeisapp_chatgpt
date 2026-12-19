@@ -27,7 +27,10 @@ jobs:
           git clone -q --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - name: Backend and admin unit tests
-        run: node --test functions/*.test.js scripts/feed-workbook.test.mjs scripts/audio-admin.test.mjs
+        run: |
+          node --test functions/*.test.js scripts/feed-workbook.test.mjs scripts/audio-admin.test.mjs
+          npm ci --ignore-scripts --prefix cloudflare/rss-bridge
+          npm test --prefix cloudflare/rss-bridge
       - name: Flutter checks
         working-directory: flutter_app
         run: |

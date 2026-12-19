@@ -62,23 +62,43 @@ class SpokenDirectory {
   SpokenFeed? cachedFeed(SpokenShow show) => _feedMemory[show.id]?.$1;
 
   String preferredCountry = '';
-  final _preparedDefaults = <(bool, String), SpokenPage>{};
+  final _preparedDefaults = <(bool, String), List<SpokenShow>>{};
+
+  Future<List<SpokenShow>> _defaultRows(bool briefings, String country) async {
+    final key = (briefings, country);
+    final prepared = _preparedDefaults[key];
+    if (prepared != null) return prepared;
+    final knownBlocks = published.blocked(await published.cachedProviders());
+    final available = (await catalogue()).where((show) =>
+        show.briefing == briefings && !published.isBlocked(show, knownBlocks));
+    final wanted = country.isEmpty ? preferredCountry : country;
+    final all = [
+      ...available.where((show) => show.country.toUpperCase() == wanted),
+      ...available.where((show) => show.country.toUpperCase() != wanted),
+    ];
+    final saved = await store.get(Buckets.providerCache, 'setup:spoken:$briefings:$wanted');
+    final ids = (saved?.payload['shows'] as List?)?.whereType<Map<String, Object?>>();
+    final byId = {for (final show in all) show.id: show};
+    final ranked = _dedupeShows([
+      if (ids != null)
+        for (final row in ids)
+          if (SpokenShow.fromJson(row) case final SpokenShow show)
+            if (byId[show.id] case final SpokenShow allowed) allowed,
+      ...all,
+    ]);
+    return _preparedDefaults[key] = ranked;
+  }
 
   Future<SpokenPage> prepareDefault({required bool briefings, required String country}) async {
-    final page = await searchPage(
-      '',
-      briefings: briefings,
-      country: country,
-      shouldFetchRemote: () => false,
-    );
-    var defaults = page.shows;
-    if (briefings && defaults.length < _pageSize && country.isNotEmpty) {
-      final other = await searchPage('', briefings: true, shouldFetchRemote: () => false);
-      defaults = _dedupeShows([...defaults, ...other.shows]);
-    }
-    final head = SpokenPage(defaults.take(12).toList(), hasMore: defaults.length > 12);
-    _preparedDefaults[(briefings, country)] = head;
-    return head;
+    final defaults = await _defaultRows(briefings, country);
+    final head = defaults.take(12).toList();
+    final wanted = country.isEmpty ? preferredCountry : country;
+    await store.put(Buckets.providerCache, StoredDocument(
+      'setup:spoken:$briefings:$wanted',
+      {'shows': head.map((show) => show.toJson()).toList()},
+      DateTime.now(),
+    ));
+    return SpokenPage(head, hasMore: defaults.length > head.length);
   }
 
   void resetPreparedDefaults() => _preparedDefaults.clear();
@@ -136,22 +156,13 @@ class SpokenDirectory {
     void Function(List<SpokenShow>)? onBundled,
     bool Function()? shouldFetchRemote,
   }) async {
-    if (page == 0 && text.trim().isEmpty && category.isEmpty && language.isEmpty) {
-      final prepared = _preparedDefaults[(briefings, country)];
-      if (prepared != null) return prepared;
-    }
-    final defaults = text.trim().isEmpty && category.isEmpty && language.isEmpty;
-    if (defaults && page > 0) {
-      final selected = await catalogue();
-      final tail = selected.where((show) =>
-          show.briefing == briefings &&
-          (country.isEmpty || show.country.toUpperCase() == country.toUpperCase())).toList();
-      final prepared = _preparedDefaults[(briefings, country)];
-      final ids = prepared?.shows.map((show) => show.id).toSet();
-      final remaining = ids == null ? tail.skip(12) : tail.where((show) => !ids.contains(show.id));
-      final offset = (page - 1) * _pageSize;
-      return SpokenPage(remaining.skip(offset).take(_pageSize).toList(),
-          hasMore: remaining.length > offset + _pageSize);
+    if (text.trim().isEmpty && category.isEmpty && language.isEmpty) {
+      final defaults = await _defaultRows(briefings, country);
+      final offset = page == 0 ? 0 : 12 + (page - 1) * _pageSize;
+      final count = page == 0 ? 12 : _pageSize;
+      final rows = defaults.skip(offset).take(count).toList();
+      if (page == 0) onBundled?.call(rows);
+      return SpokenPage(rows, hasMore: defaults.length > offset + count);
     }
     final AudioFilterOptions effectiveFilters =
         filters ??

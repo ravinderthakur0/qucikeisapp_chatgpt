@@ -134,7 +134,11 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
             settings.city ?? settings.savedLocation?.city,
           );
           stations = rows.length;
-          await _artwork(rows.map((row) => row.item.artwork));
+          final cache = AudioArtworkCache.instance;
+          await cache.ensureManifestLoaded(radio.assets);
+          await _artwork(rows.map(
+            (row) => row.item.artwork ?? cache.fallbackArtworkUri(row.item.id),
+          ));
           radioDone = true;
           _update();
         }(),
@@ -143,15 +147,15 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
           spoken.resetPreparedDefaults();
           final pages = await Future.wait([
             for (final briefs in [false, true])
-              spoken.searchPage(
-                '',
+              spoken.prepareDefault(
                 briefings: briefs,
                 country: briefs ? settings.country : '',
-                shouldFetchRemote: () => false,
               ),
           ]);
-          shows = pages.fold(0, (n, p) => n + p.shows.take(10).length);
-          await _artwork(pages.expand((page) => page.shows.take(10)).map((s) => s.artwork));
+          shows = pages.fold(0, (n, p) => n + p.shows.length);
+          await _artwork(pages.expand((page) => page.shows).map(
+            (show) => show.artwork ?? AudioArtworkCache.instance.fallbackArtworkUri(show.id),
+          ));
           spokenDone = true;
           _update();
         }(),
