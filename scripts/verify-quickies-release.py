@@ -48,7 +48,8 @@ def start():
 
 
 def labels(node):
-    return [part.strip() for attr in ("text", "content-desc")
+    return [re.sub(r"^[^\w]+", "", part).strip()
+            for attr in ("text", "content-desc")
             for part in node.get(attr, "").splitlines() if part.strip()]
 
 
@@ -70,7 +71,7 @@ def tap_label(label, *, attempts=10):
 def complete_offline_setup():
     if not any("Your country" in labels(node) for node in hierarchy().iter("node")):
         return
-    # Fresh setup defaults to Canada. Its flag and label may share one node.
+    tap_label("Canada")
     tap_label("Continue")
     window = adb("shell", "wm", "size")
     width, height = [int(item) for item in re.findall(r"(\d+)x(\d+)", window)[-1]]
