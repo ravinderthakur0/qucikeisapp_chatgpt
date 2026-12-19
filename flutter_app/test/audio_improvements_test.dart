@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:quickies/core/models/catalogue.dart';
 import 'package:quickies/features/audio/data/audio_artwork_cache.dart';
 import 'package:quickies/features/audio/domain/audio_filter_options.dart';
 import 'package:quickies/features/audio/presentation/audio_filter_menu.dart';
