@@ -4,7 +4,7 @@ on:
     branches: [codex/quickies-download-a9ec6b0]
     paths:
       - 'flutter_app/**'
-      - '.github/workflows/flutter-migration.yml'
+      - '.github/workflows/quickies-iphone-download.yml'
 
 permissions:
   contents: read
