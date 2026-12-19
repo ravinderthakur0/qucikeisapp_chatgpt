@@ -47,35 +47,38 @@ def start():
     return int(match.group(1))
 
 
+def labels(node):
+    return [part.strip() for attr in ("text", "content-desc")
+            for part in node.get(attr, "").splitlines() if part.strip()]
+
+
 def tap_label(label, *, attempts=10):
     for _ in range(attempts):
-        for node in hierarchy().iter("node"):
-            if label not in (node.get("text"), node.get("content-desc")):
+        tree = hierarchy()
+        for node in tree.iter("node"):
+            if label not in labels(node):
                 continue
             left, top, right, bottom = map(int, re.findall(r"\d+", node.attrib["bounds"]))
             if right > left and bottom > top:
                 adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
                 return
         time.sleep(.5)
-    raise RuntimeError(f"Offline setup did not show {label!r}")
+    visible = [part for node in tree.iter("node") for part in labels(node)]
+    raise RuntimeError(f"Offline setup did not show {label!r}. Visible labels {visible}")
 
 
 def complete_offline_setup():
-    if not any(
-        "Continue" in (node.get("text"), node.get("content-desc"))
-        for node in hierarchy().iter("node")
-    ):
+    if not any("Your country" in labels(node) for node in hierarchy().iter("node")):
         return
-    tap_label("Canada")
+    # Fresh setup defaults to Canada. Its flag and label may share one node.
     tap_label("Continue")
     window = adb("shell", "wm", "size")
     width, height = [int(item) for item in re.findall(r"(\d+)x(\d+)", window)[-1]]
     for _ in range(6):
-        if any("Nova Scotia" in (n.get("text"), n.get("content-desc"))
-               for n in hierarchy().iter("node")):
+        if any("Nova Scotia" in labels(n) for n in hierarchy().iter("node")):
             break
-        adb("shell", "input", "swipe", str(width // 2), str(height * 70 // 100),
-            str(width // 2), str(height * 40 // 100), "300")
+        adb("shell", "input", "swipe", str(width // 2), str(height * 66 // 100),
+            str(width // 2), str(height * 38 // 100), "300")
     tap_label("Nova Scotia")
     tap_label("Continue")
     tap_label("Get started")
