@@ -196,5 +196,4 @@ void main() {
       expect(hits, 3);
     },
   );
-
 }
