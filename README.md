@@ -8,7 +8,7 @@ Use Flutter 3.50.3 inside flutter_app. Run flutter pub get --enforce-lockfile, f
 
 ## Android candidates
 
-The release package is com.aistudio.quickiesnews.krxvpz. Debug and profile retain the separate migration ID. Bump the version in flutter_app/pubspec.yaml before each Play upload. On main, the [sign-candidate] commit marker or manual workflow dispatch requests separate APK and Play signing jobs. Each compares the signer with its pinned certificate. Play signing remains protected by quickies-play-upload. Download the signed artifacts from the specific workflow run. Never distribute unsigned inputs. There is no automatic store, Firebase or Hosting deployment.
+The release package is com.aistudio.quickiesnews.krxvpz. Debug and profile retain the separate migration ID. Bump the version in flutter_app/pubspec.yaml before each Play upload. On main, the [sign-candidate] commit marker or manual dispatch requests APK signing. Fast-forward codex/play-release-preparation to the same release and dispatch the workflow there with play_run_id set to the main push run. The protected job checks the run, successful build job, ancestry and source tree before signing the matching AAB. Each compares the signer with its pinned certificate. Play signing remains protected by quickies-play-upload. Download the signed artifacts from the specific workflow run. Never distribute unsigned inputs. There is no automatic store, Firebase or Hosting deployment.
 
 ## Browser admin
 

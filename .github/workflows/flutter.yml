@@ -2,9 +2,13 @@ name: Quickies Flutter release candidates
 on:
   push:
     branches: [main]
-    paths: ['flutter_app/**', '.github/workflows/flutter.yml', 'scripts/sign-*.sh']
+    paths: ['flutter_app/**', 'scripts/sign-*.sh']
   workflow_dispatch:
     inputs:
+      play_run_id:
+        type: string
+        description: Main Android run to sign from codex/play-release-preparation
+        required: false
       ios:
         type: boolean
         default: false
@@ -13,6 +17,7 @@ permissions:
   contents: read
 jobs:
   android:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -59,7 +64,7 @@ jobs:
         with:
           name: unsigned-inputs
           path: release-input/
-          retention-days: 1
+          retention-days: 5
           if-no-files-found: error
   apk:
     needs: android
@@ -91,14 +96,32 @@ jobs:
           path: release-output/Quickies.apk
           if-no-files-found: error
   play:
-    needs: android
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[sign-candidate]'))
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/play-release-preparation'
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-24.04
     environment: quickies-play-upload
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Verify source run and release tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.play_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID")"
+          jq -e '.event=="push" and .head_branch=="main" and .path==".github/workflows/flutter.yml" and .status=="completed"' <<< "$run"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs" --jq '.jobs[] | select(.name=="android") | .conclusion' | grep -qx success
+          sha="$(jq -r '.head_sha' <<< "$run")"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$sha" HEAD
+          git diff --exit-code "$sha" HEAD -- flutter_app scripts .github/play-upload-certificate.pem
+          echo "Verified Android inputs from $sha"
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
           distribution: temurin
@@ -107,6 +130,8 @@ jobs:
         with:
           name: unsigned-inputs
           path: release-input
+          run-id: ${{ inputs.play_run_id }}
+          github-token: ${{ github.token }}
       - run: bash scripts/sign-play-bundle.sh release-input/Quickies-unsigned.aab Quickies.aab
         env:
           APPROVED_PLAY_UPLOAD_SHA256: 568dfa21ed0970847a97f4217a3337d958ddae58f1cc873cfe0e8aeec21c1f90

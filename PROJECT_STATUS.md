@@ -4,7 +4,7 @@
 
 Base and rollback 4b6fa42. Active standalone Android, shared Kotlin and standalone iOS projects retired. The native archive is OLD-KOTLIN-SWIFT. Kept the Flutter host bridges, upgrade readers and audio baseline. The five-story ad policy handles the last group and preloads before an anchor. No live ad activation. Production RSS status and rollback IDs are in [RSS coverage](flutter_app/RSS_COVERAGE.md).
 
-Flutter analysis passed, 33 Flutter tests passed, 15 Node tests passed, 9 repository rules tests passed and 8 tests passed against the RSS-only staged rules. Both local unsigned release builds passed the catalogue audit. The pinned Play upload certificate matches the supplied fingerprints. See the commit's Actions run for signed artifacts. Pending physical device validation, live ad configuration, App Check reporting, authenticated admin workflow and store review. No store upload.
+Flutter analysis passed, 33 Flutter tests passed, 15 Node tests passed, 9 repository rules tests passed and 8 tests passed against the RSS-only staged rules. Both local unsigned release builds passed the catalogue audit. The pinned Play upload certificate matches the supplied fingerprints. GitHub run 50440241742 on 2f19bf0 built and signed the APK. Main was refused by the Play signing environment. Use the dedicated release branch workflow to sign the identical unsigned bundle. The attached device's installed 2.1-beta version 3 signer differs from the pinned sideload certificate. Avoid overwriting the installation. Pending physical device validation, live ad configuration, App Check reporting, authenticated admin workflow and store review. No store upload.
 
 ## Earlier work
 
