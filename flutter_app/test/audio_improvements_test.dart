@@ -6,9 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:quickies/core/models/catalogue.dart';
 import 'package:quickies/features/audio/data/audio_artwork_cache.dart';
 import 'package:quickies/features/audio/domain/audio_filter_options.dart';
-import 'package:quickies/features/audio/presentation/audio_filter_menu.dart';
+import 'package:quickies/features/audio/domain/radio_station.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -78,6 +79,26 @@ void main() {
       expect(find.text('Cantonese'), findsOneWidget);
     },
   );
+
+  test('RadioFilter matches keywords and country together', () {
+    final RadioStation punjabiStation = RadioStation(
+      AudioItem(
+        id: 'curated_ckyr',
+        title: 'RED FM Calgary',
+        publisher: 'RED FM',
+        streams: <Uri>[Uri.parse('https://stream.example.com/ckyr')],
+        live: true,
+      ),
+      country: 'CA',
+      language: 'Punjabi',
+    );
+    expect(
+      const RadioFilter(query: 'Punjabi Canada').matches(punjabiStation),
+      isTrue,
+    );
+    expect(const RadioFilter(query: 'Canada').matches(punjabiStation), isTrue);
+    expect(const RadioFilter(query: 'India').matches(punjabiStation), isFalse);
+  });
 
   test(
     'AudioArtworkCache holds unapproved bundles and caches bounded downloads',
