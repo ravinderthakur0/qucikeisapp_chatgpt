@@ -13,7 +13,7 @@ Map<int, T> feedAdSlots<T>(
 ) {
   final slots = <int, T>{};
   if (interval < 3 || interval > 30) return slots;
-  for (var after = interval; after < articleCount; after += interval) {
+  for (var after = interval; after <= articleCount; after += interval) {
     final ad = ready[after];
     if (ad != null) slots[introCount + after + slots.length] = ad;
   }
@@ -21,7 +21,21 @@ Map<int, T> feedAdSlots<T>(
 }
 
 class DemoFeedAd extends ChangeNotifier {
-  static const bool enabled = bool.fromEnvironment('QUICKIES_DEMO_ADS');
+  static const demo = bool.fromEnvironment('QUICKIES_DEMO_ADS');
+  static const _unit = String.fromEnvironment('QUICKIES_ANDROID_AD_UNIT');
+  static bool get enabled =>
+      demo ||
+      (defaultTargetPlatform == TargetPlatform.android && _unit.isNotEmpty);
+  Timer? _retry;
+  int _attempts = 0;
+  void _retryOnce() {
+    if (_disposed || _attempts >= 2) return;
+    _retry = Timer(const Duration(seconds: 3), () {
+      _requested = false;
+      unawaited(preload());
+    });
+  }
+
   static Future<bool>? _consent;
   static final privacyRequired = ValueNotifier<bool>(false);
   static void privacyOptions() => ConsentForm.showPrivacyOptionsForm((error) {
@@ -63,11 +77,14 @@ class DemoFeedAd extends ChangeNotifier {
       return;
     }
     _requested = true;
+    _attempts++;
 
     try {
       if (!await (_consent ??= _initialize()) || _disposed) return;
       final NativeAd ad = NativeAd(
-        adUnitId: platform == TargetPlatform.iOS
+        adUnitId: !demo
+            ? _unit
+            : platform == TargetPlatform.iOS
             ? 'ca-app-pub-3940256099942544/3986624511'
             : 'ca-app-pub-3940256099942544/2247696110',
         request: const AdRequest(),
@@ -85,6 +102,7 @@ class DemoFeedAd extends ChangeNotifier {
             if (!identical(failed, _loading)) return;
             _loading = null;
             unawaited(failed.dispose());
+            _retryOnce();
           },
         ),
       );
@@ -112,6 +130,7 @@ class DemoFeedAd extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _retry?.cancel();
     unawaited(_loading?.dispose());
     unawaited(_ready?.dispose());
     _loading = null;

@@ -32,6 +32,8 @@ import '../features/research/data/research_prompt.dart';
 import '../features/research/presentation/research_button.dart';
 import '../features/settings/data/reader_settings.dart';
 import '../features/settings/presentation/profile_screen.dart';
+import '../features/settings/presentation/rss_setup.dart';
+import '../core/theme/quickies_theme.dart';
 import 'quickies_app.dart';
 import 'tab_shell.dart';
 
@@ -174,6 +176,8 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
       news.configure(
         NewsSelection(
           country: settings.country,
+          province: settings.regionLabel,
+          cities: settings.cities,
           region: settings.region,
           city: settings.city,
           categories: settings.categories,
@@ -195,13 +199,19 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
       configureNews();
       final NewsSelection next = news.selection;
       final bool changed =
+          !listEquals(previous.cities, next.cities) ||
           previous.country != next.country ||
           previous.region != next.region ||
           previous.city != next.city ||
           !listEquals(previous.categories, next.categories) ||
           !setEquals(previous.following.toSet(), next.following.toSet());
       previous = next;
-      if (changed) unawaited(news.refresh());
+      if (changed && settings.setupComplete) {
+        unawaited(news.refresh());
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _showPendingArticle(),
+        );
+      }
     });
     final PublishedAudio audioConfig = PublishedAudio(network, store);
     final AudioPreparationController audioPrep = AudioPreparationController(
@@ -236,6 +246,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     );
     _loaded = session;
     news.addListener(_maybeShowAnnouncement);
+    if (!settings.setupComplete) return session;
     _showPendingArticle();
     final bool needsInitialLocation =
         !settings.usesManualLocation && settings.savedLocation == null;
@@ -336,6 +347,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _maybeShowAnnouncement();
+      if (_loaded?.settings.setupComplete != true) return;
       _loaded?.news.refreshIfStale();
       unawaited(_detectLocation());
     }
@@ -450,108 +462,97 @@ class _ReaderState extends State<_Reader> {
     final ReaderSettings settings = session.settings;
     return ListenableBuilder(
       listenable: settings,
-      builder: (BuildContext context, Widget? _) => QuickiesApp(
-        navigatorKey: widget.navigator,
-        onHomePressed: (reselected) => _news.currentState?.openHome(reselected),
-        onTabChanged: (QuickiesTab tab) {
-          session.news.setReaderVisible(tab == QuickiesTab.news);
-        },
-        news: Builder(
-          builder: (BuildContext context) => NewsScreen(
-            key: _news,
-            controller: session.news,
-            platform: platform,
-            readingDark: settings.darkReading,
-            beforeNarration: session.player.pause,
-            categories: settings.categories,
-            onRequestLocal: () async {
-              if (settings.region != null &&
-                  settings.region != settings.country) {
-                return;
-              }
-              final previous = settings.region;
-              LocationReading? location;
-              try {
-                location = await platform.foregroundLocation(
-                  requestPermission: false,
-                );
-              } on Exception {
-                location = null;
-              }
-              if (!context.mounted || previous != settings.region) return;
-              final place = location == null
-                  ? null
-                  : NewsRegion.detected(
-                      session.regions,
-                      location.country,
-                      location.region,
-                    );
-              if (place != null && place.code != place.country) {
-                await settings.chooseRegion(
-                  place,
-                  automatic: true,
-                  location: location,
-                );
-              } else if (context.mounted) {
-                await showRegionPicker(
-                  context,
-                  session.regions,
-                  settings,
-                  session.news,
-                  platform,
-                );
-              }
-            },
-            onChooseRegion: () => showRegionPicker(
-              context,
-              session.regions,
-              settings,
-              session.news,
-              platform,
+      builder: (BuildContext context, Widget? _) => !settings.setupComplete
+          ? MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: quickiesTheme(Brightness.dark),
+              home: RssSetup(
+                settings: settings,
+                regions: session.regions,
+                sources: session.news.repository.sources,
+                platform: platform,
+              ),
+            )
+          : QuickiesApp(
+              navigatorKey: widget.navigator,
+              onHomePressed: (reselected) =>
+                  _news.currentState?.openHome(reselected),
+              onTabChanged: (QuickiesTab tab) {
+                session.news.setReaderVisible(tab == QuickiesTab.news);
+              },
+              news: Builder(
+                builder: (BuildContext context) => NewsScreen(
+                  key: _news,
+                  selectionRevision: settings.rssRevision,
+                  controller: session.news,
+                  platform: platform,
+                  readingDark: settings.darkReading,
+                  beforeNarration: session.player.pause,
+                  categories: settings.categories,
+                  onRequestLocal: () async {
+                    if (settings.region == null) {
+                      await showRssSetup(
+                        context,
+                        session.regions,
+                        settings,
+                        session.news.repository.sources,
+                        platform,
+                      );
+                    }
+                  },
+                  onChooseRegion: () => showRssSetup(
+                    context,
+                    session.regions,
+                    settings,
+                    session.news.repository.sources,
+                    platform,
+                  ),
+                  onHide: (article) =>
+                      unawaited(settings.hideArticle(article.id)),
+                  dailyIntro: (_, next, read) => DailyCard(
+                    repository: session.daily,
+                    settings: settings,
+                    platform: platform,
+                    briefings: session.spoken,
+                    audio: session.player,
+                    localStories: session.news.section('Local'),
+                    onRead: read,
+                    onContinue: next,
+                  ),
+                  researchButton: (_, story, visible) => ResearchButton(
+                    story: story,
+                    providers: ResearchProvider.values
+                        .where(
+                          (item) =>
+                              session.news.externalProviders?.contains(
+                                item.label,
+                              ) ??
+                              true,
+                        )
+                        .toList(),
+                    instructions: session.research,
+                    platform: platform,
+                    visible: visible,
+                    custom: settings.research,
+                    remoteMaster: session.news.remoteResearch,
+                  ),
+                ),
+              ),
+              audio: QuickiesAudioScreen(
+                player: session.player,
+                radio: session.radio,
+                spoken: session.spoken,
+                filters: session.audioFilters,
+              ),
+              profile: ProfileScreen(
+                settings: settings,
+                news: session.news,
+                regions: session.regions,
+                platform: platform,
+              ),
+              audioPlaying: session.player.audible,
+              reduceMotion: settings.reduceMotion,
             ),
-            onHide: (article) => unawaited(settings.hideArticle(article.id)),
-            dailyIntro: (_, next, read) => DailyCard(
-              repository: session.daily,
-              settings: settings,
-              platform: platform,
-              briefings: session.spoken,
-              audio: session.player,
-              localStories: session.news.section('Local'),
-              onRead: read,
-              onContinue: next,
-            ),
-            researchButton: (_, story, visible) => ResearchButton(
-              story: story,
-              providers: ResearchProvider.values
-                  .where(
-                    (item) =>
-                        session.news.externalProviders?.contains(item.label) ??
-                        true,
-                  )
-                  .toList(),
-              instructions: session.research,
-              platform: platform,
-              visible: visible,
-              custom: settings.research,
-              remoteMaster: session.news.remoteResearch,
-            ),
-          ),
-        ),
-        audio: QuickiesAudioScreen(
-          player: session.player,
-          radio: session.radio,
-          spoken: session.spoken,
-          filters: session.audioFilters,
-        ),
-        profile: ProfileScreen(
-          settings: settings,
-          news: session.news,
-          regions: session.regions,
-          platform: platform,
-        ),
-        audioPlaying: session.player.audible,
-        reduceMotion: settings.reduceMotion,
-      ),
     );
   }
 }

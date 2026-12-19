@@ -22,8 +22,25 @@ class NewsRegion {
     String normalize(String value) => value
         .toLowerCase()
         .replaceAll('é', 'e')
+        .replaceAll('ū', 'u')
         .replaceAll(RegExp(r'[^a-z0-9]'), '');
-    final String name = normalize(area ?? '');
+    final raw = normalize(area ?? '');
+    final name = switch (country?.toUpperCase()) {
+      'AU' =>
+        const {
+              'act': 'australiancapitalterritory',
+              'nsw': 'newsouthwales',
+              'nt': 'northernterritory',
+              'qld': 'queensland',
+              'sa': 'southaustralia',
+              'tas': 'tasmania',
+              'vic': 'victoria',
+              'wa': 'westernaustralia',
+            }[raw] ??
+            raw,
+      'NZ' => raw.replaceFirst(RegExp(r'region$'), ''),
+      _ => raw,
+    };
     final List<NewsRegion> choices = regions
         .where((NewsRegion place) => place.country == country?.toUpperCase())
         .toList();
@@ -76,6 +93,41 @@ class ReaderSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool get setupComplete => _data['rssSetup'] == true;
+  List<String> get cities => _strings('rssCities');
+  int get rssRevision => _data['rssRevision'] as int? ?? 0;
+  Future<void> saveSetup(
+    NewsRegion place,
+    List<String> interests,
+    List<String> cities,
+    LocationReading? location,
+  ) async {
+    final next = <String, Object?>{
+      ..._data,
+      'rssSetup': true,
+      'rssRevision': rssRevision + 1,
+      'country': place.country,
+      'region': place.code,
+      'regionLabel': place.label,
+      'rssInterests': interests,
+      'rssCities': cities,
+      'manualLocation': true,
+      'city': cities.firstOrNull,
+      'locationLatitude': location?.latitude,
+      'locationLongitude': location?.longitude,
+      'locationArea': location?.region,
+      'locationCountry': location?.country,
+      'weatherCity': location?.city,
+      if (!setupComplete && location != null) 'automaticWeather': true,
+    };
+    await store.put(
+      Buckets.preferences,
+      StoredDocument(_id, next, DateTime.now()),
+    );
+    _data.addAll(next);
+    notifyListeners();
+  }
+
   bool get reduceMotion => _data['reduceMotion'] == true;
   Future<void> setReduceMotion(bool value) => _change('reduceMotion', value);
 
@@ -102,7 +154,7 @@ class ReaderSettings extends ChangeNotifier {
       longitude: longitude.toDouble(),
       country: _data['locationCountry'] as String? ?? country,
       region: _data['locationArea'] as String? ?? regionLabel,
-      city: city,
+      city: setupComplete ? _data['weatherCity'] as String? : city,
     );
   }
 
@@ -115,10 +167,11 @@ class ReaderSettings extends ChangeNotifier {
           const Duration(days: 1),
     _ => false,
   };
-  List<String> get additionalRegions =>
-      _strings('additionalRegions')
-          .where((String code) => code != region)
-          .toList();
+  List<String> get additionalRegions => setupComplete
+      ? []
+      : _strings('additionalRegions')
+            .where((String code) => code != region)
+            .toList();
   String get research => _data['research'] as String? ?? '';
   bool get automaticWeather => _data['automaticWeather'] == true;
   List<String> get hiddenCategories =>
@@ -130,13 +183,15 @@ class ReaderSettings extends ChangeNotifier {
           _ => 'Canada',
         }
       : key;
-  List<String> get categories => <String>[
-    'My Feed',
-    'Local',
-    ...orderedCategories.where(
-      (String item) => !hiddenCategories.contains(item),
-    ),
-  ];
+  List<String> get categories => setupComplete
+      ? ['My Feed', ..._strings('rssInterests')]
+      : <String>[
+          'My Feed',
+          'Local',
+          ...orderedCategories.where(
+            (String item) => !hiddenCategories.contains(item),
+          ),
+        ];
   List<String> get orderedCategories => <String>{
     ..._strings('categoryOrder')
         .map(_categoryKey)
@@ -172,6 +227,10 @@ class ReaderSettings extends ChangeNotifier {
     _data['locationLongitude'] = location?.longitude;
     _data['locationArea'] = location?.region;
     _data['locationCountry'] = location?.country;
+    if (setupComplete) {
+      await _change('weatherCity', location?.city ?? city);
+      return;
+    }
     _data['region'] = place?.code;
     _data['country'] = place?.country;
     _data['city'] = location?.city ?? city;

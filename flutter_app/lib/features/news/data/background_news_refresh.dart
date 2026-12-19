@@ -42,22 +42,35 @@ void quickiesBackgroundNews() {
       store = await QuickiesStore.open();
       settings = ReaderSettings(store);
       await settings.load();
+      if (!settings.setupComplete || settings.categories.length == 1) {
+        return true;
+      }
       final BoundedHttp http = BoundedHttp(client);
       final NewsRepository repository = NewsRepository(
         store,
         http,
         NewsSources(http, rootBundle, store),
       );
+      final revision = settings.rssRevision;
+      final db = store;
       final RefreshReport result = await repository.refresh(
         NewsSelection(
           country: settings.country,
+          province: settings.regionLabel,
+          cities: settings.cities,
           region: settings.region,
           city: settings.city,
           categories: settings.categories,
           following: settings.additionalRegions,
         ),
+        checkSelection: () async =>
+            (await db.get(
+              Buckets.preferences,
+              'reader',
+            ))?.payload['rssRevision'] ==
+            revision,
       );
-      return result.failures == 0 || result.completed > result.failures;
+      return !result.busy;
     } on Exception {
       return false;
     } finally {

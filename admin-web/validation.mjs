@@ -24,7 +24,7 @@ export function requiredText(raw, maximum) {
   return value;
 }
 
-export async function checkFeed(raw, uploadedFile, audioOnly = false) {
+export async function checkFeed(raw, uploadedFile, audioOnly = false, metrics = null) {
   const url = publicHttps(raw);
   const max = 2_000_000;
   let xml;
@@ -41,6 +41,7 @@ export async function checkFeed(raw, uploadedFile, audioOnly = false) {
     } catch {
       throw new Error("The publisher blocked browser access, redirected the URL, or timed out. Check the final publisher URL and choose a downloaded RSS XML file to validate its contents.");
     }
+    if(metrics) metrics.status=response.status;
     if (!response.ok) throw new Error("The publisher returned HTTP " + response.status + ".");
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
@@ -84,12 +85,15 @@ export async function checkFeed(raw, uploadedFile, audioOnly = false) {
     return [];
   }));
   if (!entries.length) throw new Error("No RSS or Atom entries were found.");
+  if(metrics) metrics.received=entries.length;
   let usable = 0;
   for (const candidate of [...new Set(candidates)].slice(0, 8)) {
     try {
       await loadImage(publicHttps(new URL(candidate, url).href));
       usable++;
+      if(metrics) metrics.accepted++;
     } catch {
+      if(metrics) metrics.imageRejected++;
       // Some publishers serve a mix of usable and expired thumbnails.
     }
     if (usable >= 2) break;

@@ -12,6 +12,7 @@ import '../domain/article_links.dart';
 import '../domain/reader_ranking.dart';
 import '../domain/story_cluster.dart';
 import 'news_controller.dart';
+import '../data/news_repository.dart';
 import 'story_reading_card.dart';
 import 'report_article_dialog.dart';
 
@@ -33,6 +34,7 @@ class NewsScreen extends StatefulWidget {
     required this.onChooseRegion,
     this.onRequestLocal,
     this.readingDark = false,
+    this.selectionRevision = 0,
     this.dailyIntro,
     this.researchButton,
     this.categories = CatalogueCategories.baseline,
@@ -46,6 +48,7 @@ class NewsScreen extends StatefulWidget {
   final VoidCallback onChooseRegion;
   final VoidCallback? onRequestLocal;
   final bool readingDark;
+  final int selectionRevision;
   final DailyIntroBuilder? dailyIntro;
   final ResearchButtonBuilder? researchButton;
   final List<String> categories;
@@ -61,8 +64,15 @@ class NewsScreenState extends State<NewsScreen> {
   final Map<String, PageController> _pages = <String, PageController>{};
   final Map<String, int> _positions = <String, int>{};
   int _activeCategory = 0;
-  final Map<int, DemoFeedAd> _ads = {};
-  int _passed = 0;
+  final _ads = <String, Map<int, DemoFeedAd>>{};
+  final _passed = <String, int>{};
+  void _clearAds() {
+    for (final ad in _ads.values.expand((ads) => ads.values)) {
+      ad.dispose();
+    }
+    _ads.clear();
+    _passed.clear();
+  }
 
   ({String category, String id})? _lastStory;
   ({String category, String? id})? _homeDestination;
@@ -77,9 +87,9 @@ class NewsScreenState extends State<NewsScreen> {
     } else {
       if (last == null ||
           !widget.categories.contains(last.category) ||
-          !widget.controller.section(last.category).any(
-            (story) => story.id == last.id,
-          )) {
+          !widget.controller
+              .section(last.category)
+              .any((story) => story.id == last.id)) {
         return;
       }
       category = last.category;
@@ -97,18 +107,20 @@ class NewsScreenState extends State<NewsScreen> {
     }
   }
 
-  void _requestAd(int after) {
+  void _requestAd(String category, int after) {
     if (!mounted ||
         !TickerMode.valuesOf(context).enabled ||
-        _ads.containsKey(after) ||
-        after <= _passed ||
-        widget.categories[_activeCategory] != 'My Feed') {
+        widget.controller.adFrequency == null ||
+        widget.categories[_activeCategory] != category ||
+        after < (_passed[category] ?? 0)) {
       return;
     }
+    final ads = _ads.putIfAbsent(category, () => {});
+    if (ads.containsKey(after)) return;
     final ad = DemoFeedAd();
-    _ads[after] = ad;
+    ads[after] = ad;
     ad.addListener(() {
-      if (mounted && after > _passed) setState(() {});
+      if (mounted && after >= (_passed[category] ?? 0)) setState(() {});
     });
     unawaited(ad.preload());
   }
@@ -116,21 +128,29 @@ class NewsScreenState extends State<NewsScreen> {
   @override
   void didUpdateWidget(NewsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_activeCategory >= widget.categories.length ||
+    if (oldWidget.selectionRevision != widget.selectionRevision ||
+        _activeCategory >= widget.categories.length ||
         oldWidget.categories[_activeCategory] !=
             widget.categories[_activeCategory]) {
       _activeCategory = 0;
+      _positions.clear();
+      _clearAds();
+      _lastStory = null;
+      _homeDestination = null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _categories.hasClients) _categories.jumpToPage(0);
+        if (!mounted) return;
+        if (_categories.hasClients) _categories.jumpToPage(0);
+        for (final page in _pages.values) {
+          if (page.hasClients) page.jumpToPage(0);
+        }
+        widget.controller.select('My Feed');
       });
     }
   }
 
   @override
   void dispose() {
-    for (final ad in _ads.values) {
-      ad.dispose();
-    }
+    _clearAds();
     _categories.dispose();
     for (final PageController pager in _pages.values) {
       pager.dispose();
@@ -188,12 +208,20 @@ class NewsScreenState extends State<NewsScreen> {
         ),
         if (widget.categories[_activeCategory] == 'My Feed' &&
             widget.dailyIntro != null &&
-            widget.controller.section('My Feed').isEmpty &&
-            widget.controller.canRetry('My Feed'))
-          _retry(),
+            widget.controller.section('My Feed').isEmpty)
+          _status('My Feed'),
         Expanded(
           child: NotificationListener<ScrollEndNotification>(
             onNotification: (event) {
+              if (event.metrics.axis == Axis.vertical &&
+                  event.depth == 1 &&
+                  _ads.values.any(
+                    (ads) => ads.values.any((ad) => ad.ready && !ad.placed),
+                  )) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) setState(() {});
+                });
+              }
               if (event.depth == 0 && event.metrics.axis == Axis.horizontal) {
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   if (!mounted ||
@@ -238,6 +266,39 @@ class NewsScreenState extends State<NewsScreen> {
     _upcoming = next;
   }
 
+  Widget _status(String tab) {
+    final controller = widget.controller;
+    if (widget.categories.length == 1) {
+      return const Text('Choose interests in Settings to see news.');
+    }
+    if (controller.canRetry(tab)) return _retry();
+    if (!controller.refreshing) {
+      return const SizedBox.shrink();
+    }
+    final text = switch (controller.stage) {
+      NewsLoadStage.preparing => 'Checking article images',
+      NewsLoadStage.articles => 'Retrieving news',
+      _ => 'Connecting to sources',
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const SizedBox.square(
+            dimension: 14,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: Color(0xffb80000),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(text, style: const TextStyle(fontSize: 13)),
+        ],
+      ),
+    );
+  }
+
   Widget _retry() => TextButton(
     onPressed: () => widget.controller.refresh(force: true),
     child: const Text('Try again'),
@@ -250,19 +311,27 @@ class NewsScreenState extends State<NewsScreen> {
     final int introCount = intro ? 1 : 0;
     final ready = <int, DemoFeedAd>{};
     final interval = widget.controller.adFrequency;
-    if (myFeed && DemoFeedAd.enabled && interval != null) {
-      for (int after = interval; after < stories.length; after += interval) {
-        final ad = _ads[after];
-        if (ad != null && ad.ready && (after > _passed || ad.placed)) {
+    final passed = _passed[category] ?? 0;
+    final pager = _pages[category];
+    final moving =
+        pager != null &&
+        pager.hasClients &&
+        pager.position.isScrollingNotifier.value;
+    if (DemoFeedAd.enabled && interval != null && stories.isNotEmpty) {
+      for (final entry
+          in _ads[category]?.entries ?? const <MapEntry<int, DemoFeedAd>>[]) {
+        final ad = entry.value;
+        if (ad.ready && (ad.placed || (!moving && entry.key >= passed))) {
           ad.placed = true;
-          ready[after] = ad;
-        } else if (ad == null &&
-            after > _passed &&
-            after <= _passed + interval &&
-            index == _activeCategory) {
-          final target = after;
+          ready[entry.key] = ad;
+        }
+      }
+      if (index == _activeCategory) {
+        final next = (passed ~/ interval + 1) * interval;
+        if (_ads[category]?[next] == null &&
+            next <= stories.length + interval - 1) {
           WidgetsBinding.instance.addPostFrameCallback(
-            (_) => _requestAd(target),
+            (_) => _requestAd(category, next),
           );
         }
       }
@@ -270,9 +339,8 @@ class NewsScreenState extends State<NewsScreen> {
     final slots = feedAdSlots(stories.length, introCount, interval ?? 0, ready);
     int articleIndex(int slot) =>
         slot - introCount - slots.keys.where((key) => key < slot).length;
-    final showRetry = stories.isEmpty && widget.controller.canRetry(category);
     if (stories.isEmpty && !intro) {
-      return showRetry ? Center(child: _retry()) : const SizedBox.expand();
+      return Center(child: _status(category));
     }
     if (TickerMode.valuesOf(context).enabled &&
         category == widget.categories[_activeCategory]) {
@@ -334,10 +402,14 @@ class NewsScreenState extends State<NewsScreen> {
         onPageChanged: (int slot) {
           setState(() {
             _positions[category] = slot;
-            if (myFeed &&
-                !slots.containsKey(slot) &&
-                articleIndex(slot) + 1 > _passed) {
-              _passed = articleIndex(slot) + 1;
+            if (!slots.containsKey(slot) && articleIndex(slot) + 1 > passed) {
+              final count = articleIndex(slot) + 1;
+              _passed[category] = count;
+              _ads[category]?.removeWhere((after, ad) {
+                if (after >= count || ad.placed) return false;
+                ad.dispose();
+                return true;
+              });
             }
           });
           if (slots.containsKey(slot)) return;

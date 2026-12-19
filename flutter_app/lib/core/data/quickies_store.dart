@@ -35,7 +35,11 @@ abstract interface class DocumentStore {
   Future<void> put(String bucket, StoredDocument document);
   Future<void> putMany(String bucket, Iterable<StoredDocument> documents);
   Future<void> delete(String bucket, String id);
-  Future<void> prune(String bucket, {required int maxEntries, required DateTime before});
+  Future<void> prune(
+    String bucket, {
+    required int maxEntries,
+    required DateTime before,
+  });
   Future<bool> beginWork(String name, String owner, Duration expiresAfter);
   Future<void> finishWork(String name, String owner);
 }
@@ -45,9 +49,14 @@ class QuickiesStore implements DocumentStore {
 
   final Database database;
 
-  static Future<QuickiesStore> open({DatabaseFactory? factory, String? filename}) async {
+  static Future<QuickiesStore> open({
+    DatabaseFactory? factory,
+    String? filename,
+  }) async {
     final DatabaseFactory backend = factory ?? databaseFactory;
-    final String path = filename ?? p.join(await backend.getDatabasesPath(), 'quickies_flutter.db');
+    final String path =
+        filename ??
+        p.join(await backend.getDatabasesPath(), 'quickies_flutter.db');
     final Database database = await backend.openDatabase(
       path,
       options: OpenDatabaseOptions(
@@ -59,7 +68,9 @@ class QuickiesStore implements DocumentStore {
               updated_at INTEGER NOT NULL, PRIMARY KEY(bucket, id)
             )
           ''');
-          await db.execute('CREATE INDEX documents_by_time ON documents(bucket, updated_at DESC)');
+          await db.execute(
+            'CREATE INDEX documents_by_time ON documents(bucket, updated_at DESC)',
+          );
         },
       ),
     );
@@ -67,24 +78,44 @@ class QuickiesStore implements DocumentStore {
   }
 
   @override
-  Future<bool> beginWork(String name, String owner, Duration expiresAfter) => database.transaction(
-    (Transaction transaction) async {
-      final DateTime now = DateTime.now();
-      await transaction.delete(
-        'documents', where: 'bucket = ? AND id = ? AND updated_at < ?',
-        whereArgs: <Object?>[Buckets.backgroundWork, name, now.subtract(expiresAfter).millisecondsSinceEpoch],
-      );
-      await transaction.insert('documents', <String, Object?>{
-        'bucket': Buckets.backgroundWork, 'id': name, 'payload': owner, 'updated_at': now.millisecondsSinceEpoch,
-      }, conflictAlgorithm: ConflictAlgorithm.ignore);
-      return Sqflite.firstIntValue(await transaction.rawQuery('SELECT changes()')) == 1;
-    },
-  );
+  Future<bool> beginWork(String name, String owner, Duration expiresAfter) =>
+      database.transaction((Transaction transaction) async {
+        final DateTime now = DateTime.now();
+        await transaction.delete(
+          'documents',
+          where: 'bucket = ? AND id = ? AND updated_at < ?',
+          whereArgs: <Object?>[
+            Buckets.backgroundWork,
+            name,
+            now.subtract(expiresAfter).millisecondsSinceEpoch,
+          ],
+        );
+        await transaction.insert('documents', <String, Object?>{
+          'bucket': Buckets.backgroundWork,
+          'id': name,
+          'payload': owner,
+          'updated_at': now.millisecondsSinceEpoch,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        return Sqflite.firstIntValue(
+              await transaction.rawQuery('SELECT changes()'),
+            ) ==
+            1;
+      });
+
+  Future<bool> renewWork(String name, String owner) async =>
+      await database.update(
+        'documents',
+        {'updated_at': DateTime.now().millisecondsSinceEpoch},
+        where: 'bucket = ? AND id = ? AND payload = ?',
+        whereArgs: [Buckets.backgroundWork, name, owner],
+      ) ==
+      1;
 
   @override
   Future<void> finishWork(String name, String owner) async {
     await database.delete(
-      'documents', where: 'bucket = ? AND id = ? AND payload = ?',
+      'documents',
+      where: 'bucket = ? AND id = ? AND payload = ?',
       whereArgs: <Object?>[Buckets.backgroundWork, name, owner],
     );
   }
@@ -92,8 +123,11 @@ class QuickiesStore implements DocumentStore {
   @override
   Future<List<StoredDocument>> read(String bucket, {int? limit}) async {
     final List<Map<String, Object?>> rows = await database.query(
-      'documents', where: 'bucket = ?', whereArgs: <Object?>[bucket],
-      orderBy: 'updated_at DESC, id', limit: limit,
+      'documents',
+      where: 'bucket = ?',
+      whereArgs: <Object?>[bucket],
+      orderBy: 'updated_at DESC, id',
+      limit: limit,
     );
     return rows.map(_decode).toList(growable: false);
   }
@@ -101,20 +135,29 @@ class QuickiesStore implements DocumentStore {
   @override
   Future<StoredDocument?> get(String bucket, String id) async {
     final List<Map<String, Object?>> rows = await database.query(
-      'documents', where: 'bucket = ? AND id = ?', whereArgs: <Object?>[bucket, id], limit: 1,
+      'documents',
+      where: 'bucket = ? AND id = ?',
+      whereArgs: <Object?>[bucket, id],
+      limit: 1,
     );
     return rows.isEmpty ? null : _decode(rows.single);
   }
 
   @override
-  Future<void> put(String bucket, StoredDocument document) => putMany(bucket, <StoredDocument>[document]);
+  Future<void> put(String bucket, StoredDocument document) =>
+      putMany(bucket, <StoredDocument>[document]);
 
   @override
-  Future<void> putMany(String bucket, Iterable<StoredDocument> documents) async {
+  Future<void> putMany(
+    String bucket,
+    Iterable<StoredDocument> documents,
+  ) async {
     final Batch batch = database.batch();
     for (final StoredDocument document in documents) {
       batch.insert('documents', <String, Object?>{
-        'bucket': bucket, 'id': document.id, 'payload': jsonEncode(document.payload),
+        'bucket': bucket,
+        'id': document.id,
+        'payload': jsonEncode(document.payload),
         'updated_at': document.updatedAt.millisecondsSinceEpoch,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
     }
@@ -123,20 +166,34 @@ class QuickiesStore implements DocumentStore {
 
   @override
   Future<void> delete(String bucket, String id) async {
-    await database.delete('documents', where: 'bucket = ? AND id = ?', whereArgs: <Object?>[bucket, id]);
+    await database.delete(
+      'documents',
+      where: 'bucket = ? AND id = ?',
+      whereArgs: <Object?>[bucket, id],
+    );
   }
 
   @override
-  Future<void> prune(String bucket, {required int maxEntries, required DateTime before}) async {
+  Future<void> prune(
+    String bucket, {
+    required int maxEntries,
+    required DateTime before,
+  }) async {
     await database.transaction((Transaction txn) async {
-      await txn.delete('documents', where: 'bucket = ? AND updated_at < ?',
-        whereArgs: <Object?>[bucket, before.millisecondsSinceEpoch]);
-      await txn.rawDelete('''
+      await txn.delete(
+        'documents',
+        where: 'bucket = ? AND updated_at < ?',
+        whereArgs: <Object?>[bucket, before.millisecondsSinceEpoch],
+      );
+      await txn.rawDelete(
+        '''
         DELETE FROM documents WHERE bucket = ? AND id IN (
           SELECT id FROM documents WHERE bucket = ?
           ORDER BY updated_at DESC, id LIMIT -1 OFFSET ?
         )
-      ''', <Object?>[bucket, bucket, maxEntries]);
+      ''',
+        <Object?>[bucket, bucket, maxEntries],
+      );
     });
   }
 

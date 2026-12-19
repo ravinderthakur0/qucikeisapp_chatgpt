@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:io';
 import 'dart:convert';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -8,9 +10,9 @@ import '../../../core/data/bounded_http.dart';
 import '../../../core/data/quickies_store.dart';
 import '../../../core/models/catalogue.dart';
 import '../../../core/models/news_article.dart';
-import '../domain/reader_categories.dart';
 import 'news_sources.dart';
 import 'rss_decoder.dart';
+import 'rss_health.dart';
 
 enum NewsLoadStage { region, sources, articles, preparing }
 
@@ -33,30 +35,28 @@ class NewsRepository {
   final DocumentStore store;
   final BoundedHttp http;
   final NewsSources sources;
-  static Future<(List<NewsArticle>, Map<String, List<Uri>>)> _parse(
-    Uint8List bytes,
-    NewsSource source,
-    DateTime now,
-    DateTime cutoff,
-  ) => Isolate.run(() {
-    final options = <String, List<Uri>>{};
-    final rows =
-        const RssDecoder()
-            .decode(
-              utf8.decode(bytes, allowMalformed: true),
-              source,
-              now,
-              imageOptions: options,
-            )
-            .where((article) => !article.publishedAt.isBefore(cutoff))
-            .toList()
-          ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
-    return (rows, options);
-  });
+  static Future<(List<NewsArticle>, Map<String, List<Uri>>, DecodeCounts)>
+  _parse(Uint8List bytes, NewsSource source, DateTime now, DateTime cutoff) =>
+      Isolate.run(() {
+        final counts = DecodeCounts();
+        final options = <String, List<Uri>>{};
+        final rows =
+            const RssDecoder()
+                .decode(
+                  utf8.decode(bytes, allowMalformed: true),
+                  source,
+                  now,
+                  imageOptions: options,
+                  counts: counts,
+                )
+                .where((article) => !article.publishedAt.isBefore(cutoff))
+                .toList()
+              ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
+        return (rows, options, counts);
+      });
   final Map<Uri, ({DateTime time, Future<HttpPayload> response})> _downloads =
       {};
   final Map<Uri, Future<bool>> _images = {};
-  String? _nextMyFeedScope;
 
   Future<List<NewsArticle>> cached() => _articles(Buckets.articles);
   Future<List<NewsArticle>> bookmarks() => _articles(Buckets.bookmarks);
@@ -74,7 +74,11 @@ class NewsRepository {
       store.delete(Buckets.bookmarks, article.id);
 
   static String cacheKey(NewsArticle article) =>
-      article.region == null ? article.id : '${article.region}:${article.id}';
+      article.feedId?.startsWith('rss-') == true
+      ? '${article.region}:${article.city}:${article.category}:${article.id}'
+      : article.region == null
+      ? article.id
+      : '${article.region}:${article.id}';
 
   Future<RefreshReport> refresh(
     NewsSelection selection, {
@@ -84,6 +88,7 @@ class NewsRepository {
     Iterable<NewsArticle>? existing,
     void Function(List<NewsArticle> articles)? onArticles,
     bool Function()? isCurrent,
+    Future<bool> Function()? checkSelection,
     void Function(NewsLoadStage)? onStage,
   }) async {
     const String work = 'rss-refresh';
@@ -93,6 +98,19 @@ class NewsRepository {
       return const RefreshReport(0, 0, 0, busy: true);
     }
     try {
+      var lastLease = DateTime.now();
+      Future<bool> allowed() async {
+        if (checkSelection != null && !await checkSelection()) return false;
+        if (store is QuickiesStore &&
+            DateTime.now().difference(lastLease).inSeconds >= 15) {
+          if (!await (store as QuickiesStore).renewWork(work, owner)) {
+            return false;
+          }
+          lastLease = DateTime.now();
+        }
+        return isCurrent?.call() ?? true;
+      }
+
       return await _refresh(
         selection,
         tab,
@@ -101,6 +119,7 @@ class NewsRepository {
         existing,
         onArticles,
         isCurrent ?? () => true,
+        allowed,
         onStage,
       );
     } finally {
@@ -116,17 +135,20 @@ class NewsRepository {
     Iterable<NewsArticle>? existing,
     void Function(List<NewsArticle>)? onArticles,
     bool Function() selected,
+    Future<bool> Function() allowed,
     void Function(NewsLoadStage)? onStage,
   ) async {
-    final DateTime deadline = DateTime.now().add(const Duration(seconds: 25));
-    bool current() => selected() && DateTime.now().isBefore(deadline);
+    bool current() => selected();
     onStage?.call(NewsLoadStage.sources);
     final DateTime now = DateTime.now();
     final DateTime cutoff = now.subtract(const Duration(days: 7));
     final List<NewsArticle> previous = existing?.toList() ?? await cached();
     final Set<String> knownKeys = previous.map(cacheKey).toSet();
     final Set<String> counted = previous
-        .where((NewsArticle a) => selection.includes(tab, a.category, a.region))
+        .where(
+          (NewsArticle a) =>
+              selection.includes(tab, a.category, a.region, a.city),
+        )
         .map((NewsArticle a) => a.id)
         .toSet();
     final Set<Uri> knownImages = previous
@@ -134,199 +156,248 @@ class NewsRepository {
         .whereType<Uri>()
         .toSet();
     final List<String> scopes = selection.scopes(tab).toList();
-    final Set<Uri> forced = {};
-    final List<String> topics =
-        selection.categories
-            .where(CatalogueCategories.baseline.contains)
-            .toList()
-          ..sort();
-    final String readScope = '$tab:${topics.join(',')}';
-    final int start = scopes.indexOf(_nextMyFeedScope ?? '');
-    if (tab == 'My Feed' && !force && start > 0) {
-      scopes.addAll(scopes.sublist(0, start));
-      scopes.removeRange(0, start);
+    final health = RssHealth(store, http);
+    final reports = <Map<String, Object?>>[];
+    Future<void> saveReports() async {
+      if (reports.isEmpty) return;
+      final batch = reports.toList();
+      reports.clear();
+      try {
+        await health.enqueue(selection.country, batch);
+      } on Exception {
+        /* Telemetry must never stop ingestion. */
+      }
     }
+
     int completed = 0;
     int failed = 0;
     int added = 0;
     for (final String scope in scopes) {
-      if (!current() || added >= limit) break;
-      final List<NewsSource> entries =
-          (await sources.forScope(scope, force: force)).where((
-            NewsSource source,
-          ) {
-            final bool sharedDomestic =
-                source.category == domesticCategory(scope) &&
-                (selection.categories.contains(source.category) ||
-                    selection.categories.contains('National')) &&
-                !countryTabs.containsKey(tab) &&
-                (source.region ?? 'CA') == selection.country &&
-                tab != 'World' &&
-                tab != 'Local' &&
-                !tab.startsWith('Local:');
-            if (!sharedDomestic &&
-                !selection.includes(tab, source.category, source.region)) {
-              return false;
-            }
-            final String? city = selection.city?.toLowerCase();
-            final String? sourceCity = source.city?.trim().toLowerCase();
-            return scope != selection.region ||
-                city == null ||
-                sourceCity == null ||
-                sourceCity.isEmpty ||
-                sourceCity == city;
-          }).toList()..sort((NewsSource a, NewsSource b) {
-            final String? city = selection.city?.toLowerCase();
-            final int cityOrder =
-                (a.city?.toLowerCase() == city && city != null ? 0 : 1)
-                    .compareTo(
-                      b.city?.toLowerCase() == city && city != null ? 0 : 1,
-                    );
-            final bool topical =
-                tab != 'My Feed' && !countryTabs.containsKey(tab);
-            if (topical && (a.category == tab) != (b.category == tab)) {
-              return a.category == tab ? -1 : 1;
-            }
-            final int byPriority = a.priority.compareTo(b.priority);
-            if (cityOrder != 0) return cityOrder;
-            if (byPriority != 0) return byPriority;
-            final int knownResponse = _firstPageOrder(a)
-                .compareTo(_firstPageOrder(b));
-            return knownResponse != 0 ? knownResponse : a.id.compareTo(b.id);
-          });
-      if (entries.isNotEmpty && current()) {
-        onStage?.call(NewsLoadStage.articles);
-      }
-      int next = 0;
-      Future<void> worker() async {
-        while (current() && added < limit && next < entries.length) {
-          final NewsSource source = entries[next++];
-          final String key =
-              'rss-v4:$scope:$readScope:${source.url}:${source.category}';
-          try {
-            final StoredDocument? stamp = await store.get(
-              Buckets.providerCache,
-              key,
-            );
-            if (!current() ||
-                added >= limit ||
-                !force &&
-                    stamp != null &&
-                    now.difference(stamp.updatedAt) <
-                        const Duration(minutes: 15)) {
-              continue;
-            }
-            final HttpPayload response = await _download(
-              source.url,
-              stamp,
-              force && forced.add(source.url),
-            );
+      if (!current()) break;
+      final candidates = await sources.selected(selection, tab, force: force);
+      final retry = <NewsSource>[];
+      final phases = [
+        for (int rank = 0; rank < 3; rank++)
+          candidates.where((s) => s.priority == rank).toList(),
+        retry,
+        candidates.where((s) => s.priority == 3).toList(),
+      ];
+      for (final entries in phases) {
+        final retrying = identical(entries, retry);
+        if (entries.isNotEmpty && current()) {
+          onStage?.call(NewsLoadStage.articles);
+        }
+        int next = 0;
+        Future<void> worker() async {
+          while (current() && next < entries.length) {
+            final NewsSource source = entries[next++];
             if (!current()) return;
-            bool exhausted = true;
-            bool usable = response.status == 304;
-            if (response.status != 304) {
-              final (parsed, options) = await _parse(
-                response.bytes,
-                source,
-                now,
-                cutoff,
-              );
-              if (!current()) return;
-              final DateTime validationDeadline = DateTime.now().add(
-                const Duration(seconds: 7),
-              );
-              for (final NewsArticle article in parsed) {
-                if (!current() ||
-                    added >= limit ||
-                    DateTime.now().isAfter(validationDeadline)) {
-                  exhausted = false;
-                  break;
-                }
-                if (!selection.includes(
-                  tab,
-                  article.category,
-                  article.region,
-                )) {
-                  continue;
-                }
-                if (knownKeys.contains(cacheKey(article))) {
-                  usable = true;
-                  continue;
-                }
-                NewsArticle? valid;
-                if (options[article.id]?.isNotEmpty ?? false) {
-                  onStage?.call(NewsLoadStage.preparing);
-                }
-                for (final Uri image in options[article.id] ?? <Uri>[]) {
-                  if (!current() || added >= limit) break;
-                  try {
-                    if (knownImages.contains(image) ||
-                        await _validImage(image)) {
-                      valid = article.withImage(image);
-                      knownImages.add(image);
-                      break;
-                    }
-                  } on Exception {
-                    exhausted = false;
-                  }
-                }
-                if (!current() || added >= limit) {
-                  exhausted = false;
-                  break;
-                }
-                if (valid == null || !knownKeys.add(cacheKey(valid))) {
-                  continue;
-                }
-                usable = true;
-                if (counted.add(valid.id)) added++;
-                await store.put(
-                  Buckets.articles,
-                  StoredDocument(
-                    cacheKey(valid),
-                    valid.toJson(),
-                    valid.publishedAt,
-                  ),
-                );
-                if (current()) onArticles?.call(<NewsArticle>[valid]);
+            final cooldown = 'rss-backoff:${source.url.host}';
+            {
+              final time = (await store.get(
+                Buckets.providerCache,
+                cooldown,
+              ))?.payload['until'];
+              if (time is int && time > DateTime.now().millisecondsSinceEpoch) {
+                continue;
               }
             }
-            if (exhausted && usable && current()) {
-              await store.put(
+            int received = 0, accepted = 0, rejected = 0, status = 0;
+            String reason = '';
+            Stopwatch? clock;
+            final key =
+                'rss-v5:$scope:${source.region}:${source.city}:${source.category}:${source.url}';
+            try {
+              final StoredDocument? stamp = await store.get(
                 Buckets.providerCache,
-                StoredDocument(key, <String, Object?>{
-                  'etag': response.headers['etag'] ?? stamp?.payload['etag'],
-                  'modified':
-                      response.headers['last-modified'] ??
-                      stamp?.payload['modified'],
-                }, now),
+                key,
               );
+              if (!current() ||
+                  !force &&
+                      stamp != null &&
+                      now.difference(stamp.updatedAt) <
+                          const Duration(minutes: 15)) {
+                continue;
+              }
+              if (!await allowed() || !current()) return;
+              clock = Stopwatch()..start();
+              final HttpPayload response = await _download(
+                source.url,
+                stamp,
+                force || retrying,
+              );
+              if (!current()) return;
+              clock.stop();
+              status = response.status;
+              bool partial = false;
+              bool usable = response.status == 304;
+              if (response.status != 304) {
+                final (parsed, options, counts) = await _parse(
+                  response.bytes,
+                  source,
+                  now,
+                  cutoff,
+                );
+                if (!current()) return;
+                received = counts.received;
+                rejected = counts.missing;
+                if (received == 0) reason = 'empty';
+                final DateTime validationDeadline = DateTime.now().add(
+                  const Duration(seconds: 7),
+                );
+                for (final NewsArticle article in parsed) {
+                  if (accepted >= 3 && added >= limit) {
+                    partial = true;
+                    break;
+                  }
+                  if (!current() ||
+                      DateTime.now().isAfter(validationDeadline)) {
+                    partial = true;
+                    break;
+                  }
+                  if (!selection.includes(
+                    tab,
+                    article.category,
+                    article.region,
+                    article.city,
+                  )) {
+                    continue;
+                  }
+                  if (knownKeys.contains(cacheKey(article))) {
+                    usable = true;
+                    continue;
+                  }
+                  NewsArticle? valid;
+                  if (options[article.id]?.isNotEmpty ?? false) {
+                    onStage?.call(NewsLoadStage.preparing);
+                  }
+                  for (final Uri image in options[article.id] ?? <Uri>[]) {
+                    if (!current()) break;
+                    try {
+                      if (!await allowed()) {
+                        return;
+                      }
+                      if (knownImages.contains(image) ||
+                          await _validImage(image)) {
+                        valid = article.withImage(image);
+                        knownImages.add(image);
+                        break;
+                      }
+                    } on Exception {
+                      continue;
+                    }
+                  }
+                  if (!current()) {
+                    break;
+                  }
+                  if (valid == null) {
+                    rejected++;
+                    continue;
+                  }
+                  if (!knownKeys.add(cacheKey(valid))) {
+                    continue;
+                  }
+                  usable = true;
+                  accepted++;
+                  if (counted.add(valid.id)) added++;
+                  await store.put(
+                    Buckets.articles,
+                    StoredDocument(
+                      cacheKey(valid),
+                      valid.toJson(),
+                      valid.publishedAt,
+                    ),
+                  );
+                  if (current()) onArticles?.call(<NewsArticle>[valid]);
+                }
+              }
+              if (!usable && reason.isEmpty) reason = 'empty';
+              if (usable && !partial && current()) {
+                await store.put(
+                  Buckets.providerCache,
+                  StoredDocument(key, <String, Object?>{
+                    'etag': response.headers['etag'] ?? stamp?.payload['etag'],
+                    'modified':
+                        response.headers['last-modified'] ??
+                        stamp?.payload['modified'],
+                  }, now),
+                );
+              }
+            } on HttpFailure catch (error) {
+              status = error.status;
+              reason = switch (status) {
+                429 => 'rate_limited',
+                401 || 403 || 451 => 'blocked',
+                _ => 'http',
+              };
+              if ((status == 429 || error.retryAfter != null)) {
+                final value = error.retryAfter ?? '';
+                DateTime until = DateTime.now().add(
+                  Duration(
+                    seconds: int.tryParse(value)?.clamp(1, 86400) ?? 900,
+                  ),
+                );
+                try {
+                  until = HttpDate.parse(value);
+                } on Exception {
+                  /* delay seconds or absent */
+                }
+                await store.put(
+                  Buckets.providerCache,
+                  StoredDocument(cooldown, {
+                    'until': until.millisecondsSinceEpoch,
+                  }, now),
+                );
+              }
+            } on TimeoutException {
+              reason = 'timeout';
+            } on Exception {
+              reason = status != 0
+                  ? 'invalid'
+                  : (clock?.elapsed.inSeconds ?? 0) >= 7
+                  ? 'timeout'
+                  : 'network';
+            } finally {
+              if (clock != null && current()) {
+                completed++;
+                if (reason.isNotEmpty) {
+                  failed++;
+                  if (!retrying &&
+                      source.priority != 3 &&
+                      reason != 'blocked' &&
+                      reason != 'rate_limited') {
+                    retry.add(source);
+                  }
+                }
+                {
+                  reports.add({
+                    'url': source.url.toString(),
+                    'status': status,
+                    'reason': reason,
+                    'elapsedMs': clock.elapsedMilliseconds,
+                    'received': received,
+                    'accepted': accepted,
+                    'imageRejected': rejected,
+                  });
+                  if (reports.length >= 25) await saveReports();
+                }
+              }
             }
-          } on Exception {
-            failed++;
-          } finally {
-            completed++;
           }
         }
-      }
 
-      await Future.wait(
-        List.generate(math.min(3, entries.length), (_) => worker()),
-      );
-      if (tab == 'My Feed' && (added >= limit || !current())) {
-        _nextMyFeedScope = scopes[(scopes.indexOf(scope) + 1) % scopes.length];
+        await Future.wait(
+          List.generate(math.min(3, entries.length), (_) => worker()),
+        );
+        await saveReports();
       }
     }
+    if (RssHealth.enabled) unawaited(health.flush());
     if (current() && added > 0) {
       await store.prune(Buckets.articles, maxEntries: 3500, before: cutoff);
     }
     return RefreshReport(added, completed, failed);
   }
-
-  static int _firstPageOrder(NewsSource source) =>
-      source.url.host == 'globalnews.ca' &&
-          <String>{'/canada/feed/', '/world/feed/'}.contains(source.url.path)
-      ? 0
-      : 1;
 
   Future<HttpPayload> _download(
     Uri url,

@@ -1,3 +1,4 @@
+import {readPriorityWorkbook,stagePriority,countries,exportPriority,loadWorkbookLibrary} from './prioritized.mjs';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {
   getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut,
@@ -8,7 +9,6 @@ import {
   runTransaction, serverTimestamp, setDoc, startAfter, updateDoc, where,
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import { categories, checkFeed, loadImage, publicHttps, regions, requiredText } from "./validation.mjs";
-import { countryForRegion, feedAreas, feedCategories, feedRegions, loadWorkbookLibrary, makeFeedWorkbook, mergeWorkbookFeeds, parseFeedWorkbook } from "./feed-workbook.mjs";
 
 const project = "quickiesnewsapp";
 const database = "ai-studio-android-quickies-bfc94563-431e-4789-b1a4-e04417eac82a";
@@ -102,7 +102,7 @@ const dateString = (value) => value ? new Date(value - new Date(value).getTimezo
 async function loadPanel() {
   const ticket = ++view;
   const kind = contentKinds[panel];
-  const regionNeeded = Boolean(kind) || panel === "feeds";
+  const regionNeeded = Boolean(kind);
   const list = Boolean(kind) || ["feeds", "radio", "briefs", "podcasts"].includes(panel);
   byId("panel-title").textContent = panels.find((button) => button.dataset.panel === panel).textContent;
   byId("region-label").hidden = !regionNeeded;
@@ -111,7 +111,7 @@ async function loadPanel() {
   results.replaceChildren();
   search.oninput = null;
   message("Loading…");
-  if (panel === "feeds") await showFeeds(ticket, area.value || national);
+  if (panel === "feeds") await workbookControls(ticket);
   else if (kind) await showContent(ticket, area.value, kind);
   else if (panel === "radio") await showRadio(ticket);
   else if (panel === "briefs" || panel === "podcasts") await showAudioSources(ticket, panel);
@@ -121,7 +121,7 @@ async function loadPanel() {
     link.href = "https://console.firebase.google.com/project/quickiesnewsapp/analytics";
     editor.append(link);
   } else await showSettings(ticket, panel === "prompts");
-  if (ticket === view) message("");
+  if (ticket === view && panel !== "feeds") message("");
 }
 
 async function changeList(ref, property, operation, fallback = []) {
@@ -130,20 +130,81 @@ async function changeList(ref, property, operation, fallback = []) {
     const data = snapshot.data();
     const current = data?.[property] ?? fallback;
     const updated = operation(current);
-    const maximum = property === "sources" ? 400 : 32;
+    const maximum = ref.id.startsWith('rss-') ? 1000 : 32;
     if (updated.length > maximum) throw new Error("A list can contain up to " + maximum + " entries.");
-    const payload = ref.id === "rss" ? { [property]: updated } : { [property]: updated, revision: (data?.revision ?? 0) + 1 };
+    const payload = { [property]: updated, revision: (data?.revision ?? 0) + 1 };
     transaction.set(ref, payload);
   });
 }
 const upsert = (entry) => (items) => [...items.filter((item) => item.id !== entry.id), entry];
 
-const feedRef = (region) => configRef(region === national ? "rss" : "local-" + region);
-const sourceFallback = (region) => region === national ? builtInFeeds : [];
+// Admin probes run independently of the optional App Check client reporter.
+async function probeSource(item) {
+  const start = performance.now();
+  const metrics = {status:0,received:0,accepted:0,imageRejected:0};
+  let reason = '';
+  try {
+    await checkFeed(item.url, null, false, metrics);
+  } catch (error) {
+    reason = String(error.message).slice(0,200);
+  }
+  const elapsedMs = Math.min(120000,Math.round(performance.now()-start));
+  const bytes = new TextEncoder().encode(item.url);
+  const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
+  const ref = doc(db,'rss_health','admin-'+hash);
+  await runTransaction(db,async tx=>{
+    const prior=(await tx.get(ref)).data()??{};
+    const {publisher,url,country,category}=item;
+    tx.set(ref,{publisher,url,country,category,reason,elapsedMs,status:metrics.status,
+      lastAttempt:serverTimestamp(),lastSuccess:reason?(prior.lastSuccess??null):serverTimestamp(),
+      successes:(prior.successes??0)+Number(!reason), failures:(prior.failures??0)+Number(!!reason),
+      consecutiveFailures:reason?(prior.consecutiveFailures??0)+1:0,
+      received:(prior.received??0)+metrics.received,accepted:(prior.accepted??0)+metrics.accepted,
+      imageRejected:(prior.imageRejected??0)+metrics.imageRejected});
+  });
+  message(item.publisher+' · '+(reason||'Sample passed')+' · '+elapsedMs+' ms');
+}
 
-function workbookControls(ticket) {
+async function workbookControls(ticket) {
   const controls = el("div");
   controls.className = "workbook-controls";
+  const picker=el('select');
+  options(picker,Object.entries(countries).map(([name,code])=>[code,name]));
+  async function review(){
+    const requested=picker.value;
+      const ref=configRef('rss-'+requested);
+    const snap=await getDoc(ref);
+    if(ticket!==view || requested!==picker.value)return;
+      const rows=snap.data()?.sources??[];
+    const draw=()=>listTable(rows.map(item=>({
+      values:[item.publisher,item.province,item.city,item.category,item.url,item.low?'Low':item.grade,item.usagePermission,item.enabled?'Enabled':'Disabled'],
+      buttons:()=>{
+          const sample=field("sample", "RSS XML if browser fetch is blocked", "file", {accept:".xml,.rss,.atom,application/xml,text/xml"});
+          const toggle=action(item.enabled?'Disable':'Test & enable',async()=>{
+        let fields={enabled:false};
+        if(!item.enabled){
+          const file=sample.querySelector('input').files[0];
+            const validation=await checkFeed(publicHttps(item.url),file);
+            if(ticket!==view || picker.value!==item.country) throw Error('Reload the selected country before enabling a source.');
+          if(!confirm(validation+' · '+item.publisher+' · '+item.country+' '+item.province+' '+item.city+' · '+item.category+'\nConfirm publisher, coverage and authorization for commercial feed and image use.'))return;
+          fields={enabled:true,usagePermission:'approved',validation,healthStatus:'verified'};
+        }
+        await changeList(ref,'sources',current=>{
+          const row=current.find(s=>s.url===item.url);
+          if(!row||row.publisher!==item.publisher||row.enabled!==item.enabled||row.category!==item.category||row.province!==item.province||row.city!==item.city)throw Error('Reload to review changes.');
+          return current.map(s=>s.url===item.url?{...s,...fields}:s);
+        },[]);
+        await review();
+        });
+        return item.enabled?[action('Check sample',()=>probeSource(item)),toggle]:[toggle,sample];
+        }
+    })),['Publisher','Region','City','Category','URL','Order','Usage','Status','Actions']);
+    search.oninput=draw;
+    draw();
+    message(rows.length+' prioritized sources · '+rows.filter(r=>r.enabled).length+' enabled');
+  }
+picker.onchange=()=>review().catch(report);
+  controls.append(picker,action('Refresh sources',review));
   const note = el("p");
   const upload = el("input");
   upload.type = "file";
@@ -152,28 +213,21 @@ function workbookControls(ticket) {
   label.append(upload);
   const apply = action("Apply workbook", async () => {
     if (!parsed) return;
-    const entries = parsed;
-    const result = await runTransaction(db, async transaction => {
-      const requested = new Set(entries.map(row => row.region));
-      const areas = feedAreas.filter(([code]) => requested.has(code));
-      const snapshots = await Promise.all(areas.map(([code]) => transaction.get(feedRef(code))));
-      const groups = new Map(areas.map(([code], index) =>
-        [code, snapshots[index].data()?.sources ?? sourceFallback(code)]));
-      const merged = mergeWorkbookFeeds(groups, entries);
-      for (const code of merged.affected) {
-        const index = areas.findIndex(([candidate]) => candidate === code);
-        const data = snapshots[index].data();
-        transaction.set(feedRef(code), code === national
-          ? { sources: merged.next.get(code) }
-          : { sources: merged.next.get(code), revision: (data?.revision ?? 0) + 1 });
-      }
-      return merged;
-    });
-    if (ticket !== view) return;
-    await loadPanel();
-    message(result.pending.length
-      ? entries.length + " feeds applied. Test these imported rows before enabling: " + result.pending.join(", ") + "."
-      : entries.length + " feeds applied.");
+      const groups = parsed;
+      await runTransaction(db, async tx=>{
+        const refs = Object.keys(groups).map(country=>configRef('rss-'+country));
+        const snapshots = await Promise.all(refs.map(ref=>tx.get(ref)));
+        const previousGroups=Object.fromEntries(snapshots.map((s,i)=>[refs[i].id.slice(4),s.data()?.sources??[]]));
+        const staged=stagePriority(previousGroups,groups);
+        snapshots.forEach((snap,i)=>{
+          const previous=snap.data();
+          const sources=staged[refs[i].id.slice(4)];
+          if(sources.length>1000) throw Error('Country document exceeds the feed limit.');
+          tx.set(refs[i],{sources,revision:(previous?.revision??0)+1});
+        });
+      });
+      await loadPanel();
+      message('Updated six country catalogues. Previous rows retained. Review pending sources before enabling.');
   });
   apply.hidden = true;
   let parsed;
@@ -188,119 +242,41 @@ function workbookControls(ticket) {
         throw new Error("Choose an .xlsx workbook under 2 MB.");
       }
       const xlsx = await loadWorkbookLibrary();
-      const imported = parseFeedWorkbook(xlsx, await file.arrayBuffer());
-      if (ticket !== view || upload.files[0] !== file) return;
-      parsed = imported;
-      note.textContent = parsed.length + " feeds across " + new Set(parsed.map(entry => entry.region)).size +
-        " regions ready. Existing rows absent from the workbook are kept. New or changed URLs require testing before they can be enabled.";
-      apply.hidden = false;
+      const bytes=await file.arrayBuffer();
+      const book=xlsx.read(bytes,{type:'array'});
+        const groups=readPriorityWorkbook(xlsx,book);
+        if(ticket!==view || upload.files[0]!==file)return;
+        parsed=groups;
+        const rows=Object.values(groups).flat();
+        note.textContent=rows.filter(r=>!r.low).length+' primary and '+rows.filter(r=>r.low).length+' low-priority sources. Apply to update six countries. New sources start disabled.';
+        apply.hidden=false;
     } catch (error) {
       if (ticket === view && upload.files[0] === file) note.textContent = error.message;
     }
   };
-  controls.append(action("Download RSS Excel", async () => {
-    const [xlsx, snapshots] = await Promise.all([
-      loadWorkbookLibrary(), Promise.all(feedAreas.map(([code]) => getDoc(feedRef(code)))),
-    ]);
-    const groups = new Map(feedAreas.map(([code], index) =>
-      [code, snapshots[index].data()?.sources ?? sourceFallback(code)]));
-    xlsx.writeFile(makeFeedWorkbook(xlsx, groups), "Quickies-RSS-Feeds.xlsx", { bookType: "xlsx", compression: true });
+controls.append(action('Export prioritized RSS', async()=>{
+   const xlsx=await loadWorkbookLibrary();
+   const groups=Object.fromEntries(await Promise.all(Object.values(countries).map(async code=>{
+     const snap=await getDoc(configRef('rss-'+code));
+     if(!snap.exists()) throw Error('Import the six-country workbook first.');
+     return [code,snap.data().sources];
+   })));
+   xlsx.writeFile(exportPriority(xlsx,groups),'Quickies_RSS_Prioritized.xlsx',{bookType:'xlsx',compression:true});
+ }), action('Export RSS health (.txt)', async ()=>{
+    const snapshot=await getDocs(collection(db,'rss_health'));
+    const fields=['origin','publisher','url','country','category','status','reason','elapsedMs','successes','failures','consecutiveFailures','lastAttempt','lastSuccess','received','accepted','imageRejected'];
+    const report=[fields.join('\t'),...snapshot.docs.map(doc=>{
+      const row={...doc.data(),origin:doc.id.startsWith('admin-')?'Browser sample':'Reader'};
+      return fields.map(key=>String(row[key]?.toDate?.().toISOString()??row[key]??'').replace(/[\t\r\n]/g,' ')).join('\t');
+    })].join('\n');
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(new Blob([report],{type:'text/plain;charset=utf-8'}));
+    link.download='Quickies-RSS-health.txt';
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   }), label, apply, note);
-  return controls;
-}
-
-async function showFeeds(ticket, coverage) {
-  const snapshot = await getDoc(feedRef(coverage));
-  if (ticket !== view) return;
-  const entries = (snapshot.data()?.sources ?? sourceFallback(coverage)).map(feed => ({ ...feed, coverage }));
-  function formFor(item = {}) {
-    let checkedUrl = item.validation || item.enabled ? item.url : null;
-    let validation = item.validation ?? "";
-    const upload = field("sample", "Downloaded RSS XML (optional)", "file", { accept: ".xml,.rss,.atom,application/xml,text/xml" });
-    const form = editForm([
-      field("publisher", "Publisher", "text", { required: true, maxLength: 120, value: item.publisher ?? "" }),
-      field("url", "Feed URL", "url", { required: true, maxLength: 1000, value: item.url ?? "" }),
-      field("coverage", "Country or region", feedAreas),
-      field("city", "City subcategory (optional)", "text", { maxLength: 100, value: item.city ?? "" }),
-      field("category", "News category", feedCategories.map(category => [category, category])),
-      field("language", "Language code (optional)", "text", { maxLength: 24, value: item.language ?? "" }),
-      field("priority", "Priority (0 is first)", "number", { min: 0, max: 100, value: item.priority ?? 50, required: true }),
-      field("usagePermission", "Feed and image usage", [
-        ["", "Legacy approval"], ["unverified", "Unverified"], ["approved", "Approved"], ["restricted", "Restricted"],
-      ]),
-      field("enabled", "Enabled", "checkbox", { checked: item.enabled ?? false }),
-      upload,
-    ], item.id, async (values) => {
-      const url = publicHttps(values.get("url"));
-      const region = values.get("coverage");
-      const ref = feedRef(region);
-      const fallback = sourceFallback(region);
-      const enabled = values.has("enabled");
-      if (enabled && checkedUrl !== url) throw new Error("Test this URL and confirm the publisher and coverage before enabling.");
-      const id = item.id ?? crypto.randomUUID();
-      const usagePermission = String(values.get("usagePermission") ?? "");
-      if (enabled && usagePermission !== "approved" && !(usagePermission === "" && item.enabled && item.url === url)) {
-        throw new Error("Confirm feed and image permissions before enabling this source.");
-      }
-      const language = String(values.get("language") ?? "").trim().toLowerCase();
-      if (!/^([a-z]{2,3}(-[a-z0-9]{2,8})*)?$/.test(language)) throw new Error("Enter a valid language code.");
-      const entry = { id, url, publisher: requiredText(values.get("publisher"), 120), category: values.get("category"),
-        enabled, priority: Number(values.get("priority")), region: feedRegions[region] ?? countryForRegion(region),
-        language, usagePermission, healthStatus: checkedUrl === url && validation ? "verified" : "unverified",
-        country: countryForRegion(region),
-        city: feedRegions[region] ? String(values.get("city") ?? "").trim() : "",
-        validation: checkedUrl === url ? validation : "" };
-      if (entry.city.length > 100) throw new Error("Keep the city name to 100 characters.");
-      await changeList(ref, "sources", (items) => {
-        if (items.some(other => other.id !== entry.id && other.url === entry.url)) throw new Error("This feed is already configured.");
-        return upsert(entry)(items);
-      }, fallback);
-      area.value = region;
-      await loadPanel();
-      message("Feed saved.");
-    }, [
-      action("Test RSS", async () => {
-        const data = new FormData(form);
-        const url = publicHttps(data.get("url"));
-        checkedUrl = null;
-        const result = await checkFeed(url, data.get("sample"));
-        if (!confirm(result + ". Confirm the publisher and geographic coverage match this section.")) return;
-        checkedUrl = url;
-        validation = result;
-        message(result);
-      }),
-      action("Clear form", () => formFor()),
-    ]);
-    form.elements.category.value = item.category ?? "National";
-    form.elements.usagePermission.value = item.usagePermission ?? (item.enabled ? "" : "unverified");
-    form.elements.coverage.value = item.coverage ?? coverage;
-    if (item.id) {
-      form.elements.coverage.disabled = true;
-      const coverage = el("input");
-      coverage.type = "hidden";
-      coverage.name = "coverage";
-      coverage.value = item.coverage;
-      form.append(coverage);
-    }
-  }
-  formFor();
-  const draw = () => listTable(entries.map((item) => ({
-    values: [item.publisher, countryForRegion(item.coverage), feedRegions[item.coverage] ?? "Nationwide",
-      item.city ?? "", item.url, item.category, item.language ?? "", item.priority ?? 50,
-      item.enabled ? "Enabled" : "Disabled", item.usagePermission || "Legacy",
-      item.validation || "No recorded test"],
-    buttons: () => [
-      action("Edit", () => formFor(item)),
-      action("Remove", async () => {
-        if (!confirm("Remove this feed from the catalogue?")) return;
-        await changeList(feedRef(item.coverage), "sources", (items) => items.filter((entry) => entry.id !== item.id), sourceFallback(item.coverage));
-        await loadPanel();
-      }),
-    ],
-  })), ["Publisher", "Country", "Region", "City", "Feed URL", "News category", "Language", "Priority", "Status", "Usage", "Validation", "Actions"]);
-  editor.prepend(workbookControls(ticket), el("p", entries.length + " configured · " + entries.filter((entry) => entry.enabled).length + " enabled"));
-  search.oninput = draw;
-  draw();
+  editor.append(controls);
+  await review();
 }
 
 async function showContent(ticket, region, kind) {
@@ -406,7 +382,7 @@ async function showSettings(ticket, prompts) {
   const fields = prompts ? promptFields : [
     field("adsEnabled", "Enable AdMob native ads", "checkbox", { checked: current.adsEnabled ?? true }),
     field("sponsorshipsEnabled", "Enable sponsored cards", "checkbox", { checked: current.sponsorshipsEnabled ?? false }),
-    field("adFrequency", "News cards between placements", "number", { required: true, min: 3, max: 30, value: current.adFrequency ?? 6 }),
+    field("adFrequency", "Legacy placement interval (Flutter uses 5)", "number", { required: true, min: 3, max: 30, value: current.adFrequency ?? 5 }),
     field("activeRefreshMinutes", "Foreground RSS refresh interval (minutes)", "number", { required: true, min: 5, max: 120, value: current.activeRefreshMinutes ?? 15 }),
   ];
   editForm(fields, true, async (data) => {
@@ -647,15 +623,6 @@ async function showRadio(ticket) {
   draw();
 }
 
-const builtInFeeds = [
-  ["cbc_canada", "CBC Canada", "https://www.cbc.ca/webfeed/rss/rss-canada", "Canada"],
-  ["cbc_politics", "CBC Politics", "https://www.cbc.ca/webfeed/rss/rss-politics", "Politics"],
-  ["cbc_business", "CBC Business", "https://www.cbc.ca/webfeed/rss/rss-business", "Finance"],
-  ["cbc_sports", "CBC Sports", "https://www.cbc.ca/webfeed/rss/rss-sports", "Sports"],
-  ["cbc_tech", "CBC Tech", "https://www.cbc.ca/webfeed/rss/rss-technology", "Tech"],
-  ["global_news", "Global News", "https://globalnews.ca/canada/feed/", "Canada"],
-].map(([id, publisher, url, category]) => ({ id, publisher, url, category, region: "Canada", priority: 50, enabled: true }));
-
 try {
   const result = await fetch("/__/firebase/init.json", { cache: "no-store" });
   if (!result.ok) throw new Error("Firebase Hosting has no web client configuration.");
@@ -674,7 +641,7 @@ try {
     button.onclick = () => {
       panel = button.dataset.panel;
       panels.forEach((entry) => entry.setAttribute("aria-pressed", String(entry === button)));
-      options(area, panel === "feeds" ? feedAreas : allAreas);
+      options(area, allAreas);
       search.value = "";
       loadPanel().catch(report);
     };

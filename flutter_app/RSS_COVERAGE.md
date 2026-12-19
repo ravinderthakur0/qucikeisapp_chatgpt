@@ -1,5 +1,38 @@
 # International RSS coverage and rollout
 
+## 18 December 2026 · Priority workbook
+
+The six country sheets and Defected RSS from Quickies_RSS_Prioritized.xlsx were compared row for row with the Flutter seeds. Coverage audit is informational. These counts describe input URLs, not reachable, licensed or enabled feeds.
+
+| Country | Primary | Low priority |
+| --- | ---: | ---: |
+| Canada | 85 | 37 |
+| USA | 253 | 86 |
+| India | 233 | 48 |
+| United Kingdom | 93 | 73 |
+| Australia | 72 | 108 |
+| New Zealand | 38 | 115 |
+| Total | 774 | 467 |
+
+All 1,241 URLs are distinct. Two US rows (USA Today Top Stories and Scientific American) use HTTP. Retain them for review without weakening platform transport policy. Do not infer usage rights from a class or successful download.
+
+### Production rollout · 18 December 2026 (Halifax)
+
+- The owner confirmed feed and image permissions for the exact 1,241 sources. This is owner attestation. Treat publisher restrictions, technical health and approval separately. All 1,241 are enabled. Flutter skips the two cleartext URLs above. Their HTTPS equivalents did not return usable feeds during the check. Avoid enabling cleartext.
+- One atomic create with exists=false populated public_config/rss-{CA,US,IN,GB,AU,NZ} at revision 1. Guest reads matched every field in all six bundled assets. Both release archives were checked by scripts/check-flutter-package.py. Flutter retains these approved seeds as an offline configuration fallback. A valid remote list takes precedence, including disabled rows.
+- The active portal uses admin-web/prioritized.mjs for review, Excel import and export. Reimport retains row status. New URLs need their own rights evidence. Prior public_config/rss, local-* and feeds documents are inaccessible through client rules and were left intact. The old workbook editor and local classifier have been removed.
+- The admin Check sample action writes private browser observations under rss_health/admin-{URL digest}. Read the tab-separated report with its origin column. Browser access policies can make a reachable feed fail. Accepted and rejected counts from browser checks are sampled image candidates, distinct from device article counts. The emulator verified admin access, rejection of unauthorized writes, batch replay and aggregate persistence. Authenticated portal interaction remains a manual check.
+- The automatic reader outbox is capped at 100 batches of 25 for seven days. Cloud Functions is disabled and billing is off, so reportRssHealth was not deployed. Keep QUICKIES_RSS_REPORTS off pending App Check registration, provider verification, cost approval and configuration of QUICKIES_FIREBASE_APP_ID, QUICKIES_FIREBASE_SENDER_ID and QUICKIES_FIREBASE_API_KEY. Uninstall can discard local unsent reports.
+- The rollout applied only RSS changes to live Hosting and rules, leaving the existing production audio feature set intact. The repository includes separate unpublished audio work. Avoid full-project deploys until that work is authorized. Hosting went from 56051fb9e5091e8a to 645c3be19b66eb04. Named database rules went from 36db4476-0c40-4861-9f10-96e43ccc3b8c to 34c46fa9-4700-4283-8019-028487a103f2. Use these references for authorized rollbacks.
+
+### Reader behavior
+
+Setup stores one country, one subdivision, optional cities and up to 16 interests. Old follows are retained but inactive in this mode. Local accepts province-wide feeds and selected cities. World still requires the selected country. The dashboard uses the scoped Local section. Audio stays at the 4b6fa42 baseline.
+
+Three workers consume A, B, C, one retry pass and then low priority. Authorization failures and rate limits do not trigger immediate retries. Per-host Retry-After and the existing conditional requests, article deduplication, image checks and persistent cache remain active. Technical validation used synthetic feeds and the demo Firestore emulator. Device GPS, live publisher availability, independent licensing review, production device reports and physical-device behavior remain unverified.
+
+## Archived legacy coverage
+
 Checkpoint on December 17, 2026, on Flutter `main` from `faad79d0d101e672f83791e69dab4b9a75d0fa84`. This is a local working-tree change.
 
 ## Registry and existing feeds

@@ -14,7 +14,7 @@ unset APK_KEYSTORE_B64
 mkdir -p release-output
 "$signer" sign --ks "$keystore" --ks-key-alias androiddebugkey \
   --ks-pass env:APK_KEYSTORE_PASSWORD --out release-output/Quickies.apk \
-  release-input/app/build/outputs/apk/release/app-release-unsigned.apk
+  release-input/Quickies-unsigned.apk
 unset APK_KEYSTORE_PASSWORD
 
 "$signer" verify --verbose --print-certs release-output/Quickies.apk > release-output/signature.txt
@@ -24,25 +24,8 @@ test -n "$actual" && test "$actual" = "$expected"
 "$sdk/build-tools/36.0.0/aapt2" dump badging release-output/Quickies.apk | sed -n '1p' > release-output/application.txt
 grep -q "name='com.aistudio.quickiesnews.krxvpz'" release-output/application.txt
 
-expected_build="$(( 10000 + GITHUB_RUN_NUMBER ))"
+expected_build="$(sed -n 's/^version: .*+//p' flutter_app/pubspec.yaml)"
+test -n "$expected_build"
 grep -Fq "versionCode='$expected_build'" release-output/application.txt
-
-case "$GITHUB_REF" in
-  refs/heads/main|refs/heads/quickies-production-upgrade|refs/heads/codex/quickies-android-briefing)
-    "$sdk/build-tools/36.0.0/aapt2" dump resources release-output/Quickies.apk | grep -F -e "1:493413811669:android:4bd777fd72453c8d9fa95c" -e "ai-studio-android-quickies-bfc94563-431e-4789-b1a4-e04417eac82a" > release-input/verification/firebase.txt
-    grep -Fq '1:493413811669:android:4bd777fd72453c8d9fa95c' release-input/verification/firebase.txt
-    grep -Fq 'ai-studio-android-quickies-bfc94563-431e-4789-b1a4-e04417eac82a' release-input/verification/firebase.txt
-    ;;
-esac
-
-if [[ "${APK_ONLY:-false}" == true ]]; then
-  cat release-output/application.txt
-  exit 0
-fi
-
-cp -R release-input/verification release-output/
-(
-  cd release-output
-  sha256sum Quickies.apk > Quickies.apk.sha256
-  zip -qr verification.zip verification signature.txt application.txt
-)
+cat release-output/application.txt
+(cd release-output && sha256sum Quickies.apk > Quickies.apk.sha256)

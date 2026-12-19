@@ -1,3 +1,6 @@
+// Public reader catalogue rss-{country} has a positive revision and 1..1000 source maps.
+// Only the verified portal administrator publishes catalogue documents.
+// rss_health stores publisher totals by URL digest. Server writes reader totals. Admin probes have a separate prefix.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -45,11 +48,6 @@ service cloud.firestore {
       return region.matches('US-(AL|AK|AZ|AR|CA|CO|CT|DC|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)');
     }
 
-    function isLocalRssConfig(id) {
-      return id.matches('local-(AB|BC|MB|NB|NL|NS|ON|PE|QC|SK|NT|NU|YT|US|IN)') ||
-        (id.matches('local-US-[A-Z]{2}') && isUsState(id.split('local-')[1])) ||
-        id.matches('local-IN-(AP|AR|AS|BR|CG|GA|GJ|HR|HP|JH|KA|KL|MP|MH|MN|ML|MZ|NL|OD|PB|RJ|SK|TN|TS|TR|UP|UK|WB|AN|CH|DH|DL|JK|LA|LD|PY)');
-    }
 
     function isReaderRegion(region) {
       return region in ["national", "AB", "BC", "MB", "NB", "NL", "NS", "ON", "PE", "QC", "SK", "NT", "NU", "YT"] || isUsState(region);
@@ -122,23 +120,6 @@ service cloud.firestore {
              isValidOptionalInt(data, 'sponsorPriority', 0, 100) &&
              data.publishedAtIso is string && data.publishedAtIso.size() >= 1 && data.publishedAtIso.size() <= 64 &&
              data.publishedAtMs is int && data.publishedAtMs >= 0 &&
-             data.createdAt is timestamp && data.createdAt <= request.time &&
-             data.updatedAt is timestamp && data.updatedAt <= request.time;
-    }
-
-    function isValidRssFeed(data) {
-      return data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
-             data.url is string && data.url.size() >= 8 && data.url.size() <= 1000 &&
-             data.url.matches('^https?://.*') &&
-             isValidCategory(data.category) &&
-             data.publishMode is string && data.publishMode in ['review', 'auto'] &&
-             data.enabled is bool &&
-             data.showImages is bool &&
-             isValidOptionalString(data, 'creditText', 200) &&
-             data.importedCount is int && data.importedCount >= 0 && data.importedCount <= 1000000 &&
-             isValidOptionalInt(data, 'lastRefreshAtMs', 0, 9999999999999) &&
-             isValidOptionalInt(data, 'lastSuccessAtMs', 0, 9999999999999) &&
-             isValidOptionalString(data, 'lastError', 500) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -224,26 +205,6 @@ service cloud.firestore {
       allow delete: if isSignedIn() && isValidId(articleId) && isAdmin();
     }
 
-    match /feeds/{feedId} {
-      allow get: if isSignedIn() && isValidId(feedId) && isAdmin();
-      allow list: if isAdmin();
-
-      allow create: if isSignedIn() &&
-                       isValidId(feedId) &&
-                       isValidRssFeed(incoming()) &&
-                       incoming().keys().hasAll(['name', 'url', 'category', 'publishMode', 'enabled', 'showImages', 'importedCount', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['name', 'url', 'category', 'publishMode', 'enabled', 'showImages', 'creditText', 'importedCount', 'lastRefreshAtMs', 'lastSuccessAtMs', 'lastError', 'createdAt', 'updatedAt']) &&
-                       isAdmin();
-
-      allow update: if isSignedIn() &&
-                       isValidId(feedId) &&
-                       isValidRssFeed(incoming()) &&
-                       incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'url', 'category', 'publishMode', 'enabled', 'showImages', 'creditText', 'importedCount', 'lastRefreshAtMs', 'lastSuccessAtMs', 'lastError', 'updatedAt']) &&
-                       isAdmin();
-
-      allow delete: if isSignedIn() && isValidId(feedId) && isAdmin();
-    }
 
     match /app_config/{configId} {
       allow get: if isAdmin() && isValidId(configId);
@@ -291,14 +252,41 @@ service cloud.firestore {
         incoming().enabled is bool && incoming().featured is bool;
     }
 
-    // Regional RSS public configuration contains editorial source metadata and a revision.
-    function isValidLocalRssConfig(data) {
-      return data.keys().hasOnly(['sources', 'revision']) && data.sources is list &&
-        data.sources.size() <= 400 && data.revision is int && data.revision > 0;
+    function isPriorityCatalogue(id) {
+      return id.matches('rss-(CA|US|IN|GB|AU|NZ)');
     }
-
+    function validPriorityCatalogue(data) {
+      return data.keys().hasOnly(['sources','revision']) && data.sources is list &&
+        data.sources.size() > 0 && data.sources.size() <= 1000 &&
+        data.revision is int && data.revision > 0;
+    }
+    function validAdminProbe(d) {
+      return d.keys().hasOnly(['publisher','url','country','category','reason','elapsedMs',
+          'status','lastAttempt','lastSuccess','successes','failures','consecutiveFailures',
+          'received','accepted','imageRejected']) &&
+        d.country in ['CA','US','IN','GB','AU','NZ'] &&
+        d.publisher is string && d.publisher.size() <= 200 &&
+        d.url is string && d.url.size() <= 1500 && d.url.matches('https?://.+') &&
+        d.category is string && d.category.size() <= 48 &&
+        d.reason is string && d.reason.size() <= 200 &&
+        d.elapsedMs is int && d.elapsedMs >= 0 && d.elapsedMs <= 120000 &&
+        d.status is int && d.status >= 0 && d.status <= 599 &&
+        d.lastAttempt == request.time &&
+        (d.lastSuccess == null || (d.lastSuccess is timestamp && d.lastSuccess <= request.time)) &&
+        d.successes is int && d.successes >= 0 && d.failures is int && d.failures >= 0 &&
+        d.consecutiveFailures is int && d.consecutiveFailures >= 0 &&
+        d.received is int && d.received >= 0 && d.accepted is int && d.accepted >= 0 &&
+        d.imageRejected is int && d.imageRejected >= 0;
+    }
+    match /rss_health/{feedId} {
+      allow get, list: if isPortalAdmin();
+      allow create, update: if isPortalAdmin() && feedId.matches('admin-[0-9a-f]{64}') &&
+        validAdminProbe(incoming());
+    }
     match /public_config/{configId} {
-      allow get: if configId in ['editorial', 'rss', 'radio', 'audio_directory'] || isLocalRssConfig(configId);
+      allow get: if isPriorityCatalogue(configId);
+      allow create, update: if isPriorityCatalogue(configId) && isPortalAdmin() && validPriorityCatalogue(incoming());
+      allow get: if configId in ['editorial', 'radio', 'audio_directory'];
       allow create, update: if isPortalAdmin() && (
         (configId == 'audio_directory' &&
           incoming().keys().hasOnly(['apple', 'radioBrowser', 'onlineRadios', 'icecast', 'blocked']) &&
@@ -307,13 +295,10 @@ service cloud.firestore {
           (!('onlineRadios' in incoming()) || incoming().onlineRadios is bool) &&
           (!('icecast' in incoming()) || incoming().icecast is bool) &&
           incoming().blocked is list && incoming().blocked.size() <= 150) ||
-        (isLocalRssConfig(configId) && isValidLocalRssConfig(incoming())) ||
         (configId == 'radio' && incoming().keys().hasOnly(['stations', 'revision']) && incoming().stations is list &&
           incoming().stations.size() <= 32 && incoming().revision is int && incoming().revision > 0)
       );
       allow create, update: if isPortalAdmin() && (
-        (configId == 'rss' && incoming().keys().hasOnly(['sources']) &&
-          incoming().sources is list && incoming().sources.size() <= 400) ||
         (configId == 'editorial' && incoming().keys().hasOnly([
           'adsEnabled', 'adFrequency', 'engagementEnabled', 'activeRefreshMinutes', 'researchMaxArticles',
           'backgroundRefreshMinutes', 'articleLimit', 'myFeedLimit', 'retentionHours',

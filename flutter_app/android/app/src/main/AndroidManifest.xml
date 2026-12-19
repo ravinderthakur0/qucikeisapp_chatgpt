@@ -5,11 +5,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <application
-        android:label="Quickies Migration"
+        android:label="Quickies"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
-            android:name=".MainActivity"
+            android:name="online.quickies.migration.quickies.MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:taskAffinity=""
@@ -47,7 +47,7 @@
             <intent-filter><action android:name="android.intent.action.MEDIA_BUTTON"/></intent-filter>
         </receiver>
         <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3940256099942544~3347511713" />
+            android:value="${quickiesAdsId}" />
         <!-- Use the legacy Android renderer while investigating blank frames after surface recreation. -->
         <meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="false" />
         <!-- Don't delete the meta-data below.

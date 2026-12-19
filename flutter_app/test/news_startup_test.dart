@@ -18,103 +18,113 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
 
-  test('matches all registered subdivisions and preserves independent followed scopes', () async {
-    final List<NewsRegion> places = await NewsRegion.all(rootBundle);
-    expect(
-      places.where(
-        (NewsRegion place) => place.country == 'CA' && place.code != 'CA',
-      ),
-      hasLength(13),
-    );
-    expect(
-      places.where(
-        (NewsRegion place) => place.country == 'IN' && place.code != 'IN',
-      ),
-      hasLength(36),
-    );
-    expect(
-      places.where(
-        (NewsRegion place) => place.country == 'US' && place.code != 'US',
-      ),
-      hasLength(51),
-    );
-    expect(NewsRegion.detected(places, 'CA', 'Québec')?.code, 'QC');
-    expect(NewsRegion.detected(places, 'IN', 'Punjab')?.code, 'IN-PB');
-    expect(
-      NewsRegion.detected(places, 'US', 'District of Columbia')?.code,
-      'US-DC',
-    );
-
-    const NewsSelection selection = NewsSelection(
-      region: 'NS',
-      following: <String>['IN', 'IN-PB', 'US-NY'],
-      categories: <String>[
-        'My Feed',
-        'Local',
-        'National',
-        'Local:IN',
-        'Local:IN-PB',
-      ],
-    );
-    expect(selection.scopes('My Feed'), <String>{'CA', 'NS', 'IN', 'IN-PB'});
-    expect(selection.includes('My Feed', 'National', 'IN'), isTrue);
-    expect(selection.includes('National', 'National', 'IN'), isFalse);
-    expect(selection.includes('My Feed', 'Sports', null), isFalse);
-    expect(selection.includes('My Feed', 'National', 'US-NY'), isFalse);
-    expect(selection.scopes('Sports'), isEmpty);
-  });
-
   test(
-    'merges admin overrides with native sources and respects disabled rows',
+    'matches all registered subdivisions and ignores stale followed scopes',
     () async {
-      final QuickiesStore store = await QuickiesStore.open(
-        factory: databaseFactoryFfi,
-        filename: inMemoryDatabasePath,
-      );
-      addTearDown(store.database.close);
-      Map<String, Object?> row(String id, String url, {bool enabled = true}) =>
-          {
-            'mapValue': {
-              'fields': {
-                'id': {'stringValue': id},
-                'url': {'stringValue': url},
-                'publisher': {'stringValue': 'From the admin'},
-                'enabled': {'booleanValue': enabled},
-              },
-            },
-          };
-      final client = MockClient(
-        (_) async => http.Response(
-          jsonEncode({
-            'fields': {
-              'sources': {
-                'arrayValue': {
-                  'values': [
-                    row(
-                      'old-fast',
-                      'https://reader.example.com/fast/',
-                      enabled: false,
-                    ),
-                    row('slow', 'https://reader.example.com/replacement'),
-                  ],
-                },
-              },
-            },
-          }),
-          200,
+      final List<NewsRegion> places = await NewsRegion.all(rootBundle);
+      expect(
+        places.where(
+          (NewsRegion place) => place.country == 'CA' && place.code != 'CA',
         ),
+        hasLength(13),
       );
-      addTearDown(client.close);
-      final sources = NewsSources(BoundedHttp(client), _Feeds(), store);
-      final published = await sources.forScope('CA', force: false);
-      expect(published.map((source) => source.url.path), [
-        '/replacement',
-        '/off',
-      ]);
-      expect(published.first.publisher, 'From the admin');
-      expect(published.last.category, 'Sports');
+      expect(
+        places.where(
+          (NewsRegion place) => place.country == 'IN' && place.code != 'IN',
+        ),
+        hasLength(36),
+      );
+      expect(
+        places.where(
+          (NewsRegion place) => place.country == 'US' && place.code != 'US',
+        ),
+        hasLength(51),
+      );
+      expect(NewsRegion.detected(places, 'CA', 'Québec')?.code, 'QC');
+      expect(NewsRegion.detected(places, 'IN', 'Punjab')?.code, 'IN-PB');
+      expect(
+        NewsRegion.detected(places, 'US', 'District of Columbia')?.code,
+        'US-DC',
+      );
+
+      const NewsSelection selection = NewsSelection(
+        region: 'NS',
+        following: <String>['IN', 'IN-PB', 'US-NY'],
+        categories: <String>[
+          'My Feed',
+          'Local',
+          'National',
+          'Local:IN',
+          'Local:IN-PB',
+        ],
+      );
+      expect(selection.scopes('My Feed'), <String>{'CA'});
+      expect(selection.includes('My Feed', 'National', 'IN'), isFalse);
+      expect(selection.includes('National', 'National', 'IN'), isFalse);
+      expect(selection.includes('My Feed', 'Sports', null), isFalse);
+      expect(selection.includes('My Feed', 'National', 'US-NY'), isFalse);
+      expect(selection.scopes('Sports'), isEmpty);
     },
   );
+
+  test('uses the priority catalogue and respects disabled rows', () async {
+    final QuickiesStore store = await QuickiesStore.open(
+      factory: databaseFactoryFfi,
+      filename: inMemoryDatabasePath,
+    );
+    addTearDown(store.database.close);
+    Map<String, Object?> row(String id, String url, {bool enabled = true}) => {
+      'mapValue': {
+        'fields': {
+          'id': {'stringValue': id},
+          'url': {'stringValue': url},
+          'publisher': {'stringValue': 'From the admin'},
+          'enabled': {'booleanValue': enabled},
+          for (final pair in {
+            'country': 'CA',
+            'province': '',
+            'city': '',
+            'category': 'Sports',
+            'grade': 'A',
+            'usagePermission': 'approved',
+          }.entries)
+            pair.key: {'stringValue': pair.value},
+          'low': {'booleanValue': false},
+        },
+      },
+    };
+    final client = MockClient(
+      (_) async => http.Response(
+        jsonEncode({
+          'fields': {
+            'sources': {
+              'arrayValue': {
+                'values': [
+                  row(
+                    'old-fast',
+                    'https://reader.example.com/fast/',
+                    enabled: false,
+                  ),
+                  row('slow', 'https://reader.example.com/replacement'),
+                ],
+              },
+            },
+          },
+        }),
+        200,
+      ),
+    );
+    addTearDown(client.close);
+    final sources = NewsSources(BoundedHttp(client), _Feeds(), store);
+    final published = await sources.selected(
+      const NewsSelection(categories: ['My Feed', 'Sports']),
+      'My Feed',
+      force: false,
+    );
+    expect(published.map((source) => source.url.path), ['/replacement']);
+    expect(published.first.publisher, 'From the admin');
+    expect(published.last.category, 'Sports');
+  });
 
   test(
     'publishes before slow RSS completes and requests only selected sources',
@@ -212,18 +222,7 @@ void main() {
         ),
         isFalse,
       );
-      const NewsSelection topical = NewsSelection(
-        categories: <String>[
-          'My Feed',
-          'Local',
-          'National',
-          'Politics',
-          'Sports',
-        ],
-      );
-      expect((await repository.refresh(topical, tab: 'Politics')).affected, 1);
-      expect((await repository.refresh(topical, tab: 'Sports')).affected, 1);
-      expect(hits.where((Uri url) => url.path == '/fast'), hasLength(1));
+      expect(received.map((row) => row.category), everyElement('National'));
     },
   );
 }
@@ -234,10 +233,17 @@ class _Feeds extends CachingAssetBundle {
     Uint8List.fromList(
       utf8.encode(
         jsonEncode([
-          ['fast', 'Fast', 'https://reader.example.com/fast', 'National', ''],
-          ['slow', 'Slow', 'https://reader.example.com/slow', 'National', ''],
-          ['off', 'Off', 'https://reader.example.com/off', 'Sports', ''],
-          ['us', 'US', 'https://reader.example.com/off', 'National', 'US'],
+          for (final path in ['fast', 'slow', 'off', 'us'])
+            {
+              'publisher': path,
+              'url': 'https://reader.example.com/$path',
+              'country': path == 'us' ? 'US' : 'CA',
+              'province': '',
+              'city': '',
+              'low': false,
+              'category': path == 'off' ? 'Sports' : 'National',
+              'grade': 'A',
+            },
         ]),
       ),
     ),

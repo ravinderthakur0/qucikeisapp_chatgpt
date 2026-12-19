@@ -1,4 +1,17 @@
-# Quickies Android development status
+# Quickies release status
+
+## 18 December 2026 · Android Flutter candidate 2.2.0+20261218
+
+Base and rollback 4b6fa42. Active standalone Android, shared Kotlin and standalone iOS projects retired. The native archive is OLD-KOTLIN-SWIFT. Kept the Flutter host bridges, upgrade readers and audio baseline. The five-story ad policy handles the last group and preloads before an anchor. No live ad activation. Production RSS status and rollback IDs are in [RSS coverage](flutter_app/RSS_COVERAGE.md).
+
+Flutter analysis passed, 33 Flutter tests passed, 15 Node tests passed, 9 repository rules tests passed and 8 tests passed against the RSS-only staged rules. Both local unsigned release builds passed the catalogue audit. The pinned Play upload certificate matches the supplied fingerprints. See the commit's Actions run for signed artifacts. Pending physical device validation, live ad configuration, App Check reporting, authenticated admin workflow and store review. No store upload.
+
+## Earlier work
+
+## 18 December 2026 · Flutter reader integration
+
+Local work on quickies/dashboard-ai-insights, base and rollback reference 4b6fa42. Added editable six-country onboarding, 16-topic filtering, workbook import and export, a staged refresh queue and admin health reporting. Workbook comparison confirmed 774 primary and 467 low-priority URLs. The demo Firestore emulator accepted all six documents and retained counters across transactions. Flutter analysis passed, along with 33 Flutter tests, 13 admin tests, 9 rules tests and 4 backend policy tests. The Android debug APK built and its packaged six JSON files contained all 1,241 distinct URLs. No push, deployment, release, production data change or owner device approval. See [rollout and limitations](flutter_app/RSS_COVERAGE.md) for publisher review, App Check and activation requirements.
+
 
 The development branch is `quickies-ui-polish`, based on `e5ecdd0`. The published signed APK remains available on the [latest release](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/latest/download/Quickies.apk). Main-branch APK automation retains the existing application ID, version scheme and signing certificate.
 

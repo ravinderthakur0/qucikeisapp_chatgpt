@@ -7,7 +7,7 @@ import '../../../core/state/load_state.dart';
 import '../data/news_repository.dart';
 import '../data/news_sources.dart';
 import '../data/published_reader.dart';
-import '../domain/reader_categories.dart';
+
 import '../domain/reader_ranking.dart';
 import '../domain/story_cluster.dart';
 
@@ -33,14 +33,8 @@ class NewsController extends ChangeNotifier {
   Future<void> _loadConfiguration() async {
     final fields = await published.editorial();
     if (_disposed) return;
-    final frequency = fields['adFrequency'];
-    adFrequency = null;
-    if (fields['adsEnabled'] == true &&
-        frequency is int &&
-        frequency >= 3 &&
-        frequency <= 30) {
-      adFrequency = frequency;
-    }
+    // The admin kill switch takes precedence over the five-story cadence.
+    adFrequency = fields['adsEnabled'] == true ? 5 : null;
     final minutes = fields['activeRefreshMinutes'];
     if (minutes is int && minutes >= 5 && minutes <= 120) {
       _refreshMinutes = minutes;
@@ -86,10 +80,7 @@ class NewsController extends ChangeNotifier {
   ];
 
   bool canRetry(String category) =>
-      category == _active &&
-      !refreshing &&
-      !identifyingRegion &&
-      _retryCount >= _retryDelays.length;
+      category == _active && !refreshing && !identifyingRegion;
 
   List<StoryCluster> section(String category) =>
       _sections.putIfAbsent(category, () => _computeSection(category));
@@ -100,11 +91,7 @@ class NewsController extends ChangeNotifier {
         (NewsArticle item) =>
             item.imageUrl != null &&
             !hidden.contains(item.id) &&
-            selection.includes(
-              tab,
-              scopedCategory(item.category, item.region),
-              item.region,
-            ),
+            selection.includes(tab, item.category, item.region, item.city),
       ),
     );
     final String? city = selection.city?.toLowerCase();
@@ -148,6 +135,7 @@ class NewsController extends ChangeNotifier {
     Map<String, String> following,
   ) {
     final bool changed =
+        !listEquals(value.cities, selection.cities) ||
         value.country != selection.country ||
         value.region != selection.region ||
         value.city != selection.city ||
@@ -157,12 +145,14 @@ class NewsController extends ChangeNotifier {
     regionLabel = label;
     additionalRegions = following;
     if (!changed) return;
+    announcements = [];
+    _updateState();
     _checkedEditorial.clear();
     _lastRefresh.clear();
     _limits.clear();
     _readingOrder.clear();
     _sections.clear();
-    if (!value.categories.contains(_active)) _active = 'My Feed';
+    _active = 'My Feed';
     _invalidate();
   }
 
@@ -218,7 +208,11 @@ class NewsController extends ChangeNotifier {
   }
 
   Future<void> refresh({bool force = false}) async {
-    if (_disposed || !_readerVisible && !force) return;
+    if (_disposed ||
+        !_readerVisible && !force ||
+        selection.categories.length == 1) {
+      return;
+    }
     if (refreshing) {
       if (_runningGeneration != _generation) _pending = true;
       return;
@@ -236,7 +230,9 @@ class NewsController extends ChangeNotifier {
     if (section(tab).isEmpty) _notify();
     if (force) _configuration = null;
     unawaited(_configuration ??= _loadConfiguration());
-    unawaited(_editorial(plan, tab, current));
+    if (plan.country == 'CA') {
+      unawaited(_editorial(plan, tab, current));
+    }
     try {
       final int goal = (_limits[tab] ?? 10) - section(tab).length;
       report = await repository.refresh(
@@ -250,15 +246,14 @@ class NewsController extends ChangeNotifier {
         onStage: (NewsLoadStage value) {
           if (current() && value.index > (stage?.index ?? -1)) {
             stage = value;
+            if (section(tab).isEmpty) _notify();
           }
         },
       );
       if (current() && report?.busy == true) {
         final List<NewsArticle> cached = await repository.cached();
         if (current()) _merge(cached);
-      } else if (current() &&
-          (report?.failures ?? 0) == 0 &&
-          section(tab).isNotEmpty) {
+      } else if (current() && section(tab).isNotEmpty) {
         _lastRefresh[tab] = DateTime.now();
       }
     } on Exception {
@@ -276,6 +271,7 @@ class NewsController extends ChangeNotifier {
         _pending = false;
         unawaited(refresh());
       } else if (current() &&
+          report?.busy == true &&
           _retryCount < _retryDelays.length &&
           (section(tab).isEmpty ||
               report?.busy == true ||
@@ -294,9 +290,14 @@ class NewsController extends ChangeNotifier {
   ) async {
     final String? scope = switch (tab) {
       'Local' => plan.region,
-      _ when tab.startsWith('Local:') => tab.substring(6),
-      _ => countryTabs[tab] ?? plan.country,
+      _ => plan.country,
     };
+    if (scope == 'CA' &&
+        !plan.categories.any(
+          (category) => category != 'My Feed' && category != 'Local',
+        )) {
+      return;
+    }
     if (scope == null || !_checkedEditorial.add(scope)) return;
     final bool readerScope =
         scope != 'IN' && scope != 'US' && !scope.startsWith('IN-');
@@ -314,7 +315,7 @@ class NewsController extends ChangeNotifier {
           for (final ReaderAnnouncement entry in bundle.announcements)
             entry.id: entry,
       }.values.toList()..sort((a, b) => b.starts.compareTo(a.starts));
-      _merge(bundles.expand((bundle) => bundle.articles));
+      if (announcements.isNotEmpty) _notify();
     } on Exception {
       _checkedEditorial.remove(scope);
     }
@@ -327,10 +328,11 @@ class NewsController extends ChangeNotifier {
       final key = NewsRepository.cacheKey(article);
       if (_articles.containsKey(key)) continue;
       _articles[key] = article;
-      final category = scopedCategory(article.category, article.region);
+      final category = article.category;
       affected.addAll(
         selection.categories.where(
-          (tab) => selection.includes(tab, category, article.region),
+          (tab) =>
+              selection.includes(tab, category, article.region, article.city),
         ),
       );
     }
@@ -343,9 +345,7 @@ class NewsController extends ChangeNotifier {
         );
       }
     }
-    state = DataReady<List<NewsArticle>>(
-      _articles.values.toList(growable: false),
-    );
+    _updateState();
     if (!incremental || !hadVisibleStories) {
       _publish?.cancel();
       _publish = null;
@@ -356,6 +356,16 @@ class NewsController extends ChangeNotifier {
         _notify();
       });
     }
+  }
+
+  void _updateState() {
+    state = DataReady<List<NewsArticle>>(
+      _articles.values
+          .where(
+            (a) => selection.includes('My Feed', a.category, a.region, a.city),
+          )
+          .toList(growable: false),
+    );
   }
 
   String categoryLabel(String name) => switch (name) {

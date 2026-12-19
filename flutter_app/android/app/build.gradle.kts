@@ -15,10 +15,9 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "online.quickies.migration.quickies"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
+        applicationId = "com.aistudio.quickiesnews.krxvpz"
+        manifestPlaceholders["quickiesAdsId"] = providers.environmentVariable("QUICKIES_ADMOB_APP_ID").orNull
+            ?: "ca-app-pub-3940256099942544~3347511713"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
@@ -29,11 +28,13 @@ android {
         versionName = flutter.versionName
     }
 
-    buildTypes {
-        release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+}
+
+// Release outputs stay unsigned until each isolated signing job verifies its certificate.
+androidComponents {
+    onVariants { variant ->
+        if (variant.buildType != "release") {
+            variant.applicationId.set("online.quickies.migration.quickies")
         }
     }
 }

@@ -5,6 +5,7 @@ import '../../../core/platform/platform_services.dart';
 import '../../news/presentation/news_controller.dart';
 import '../../news/ads/demo_feed_ad.dart';
 import '../data/reader_settings.dart';
+import 'rss_setup.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
@@ -86,15 +87,15 @@ class ProfileScreen extends StatelessWidget {
         children: <Widget>[
           ListTile(
             leading: const Icon(Icons.location_on_outlined),
-            title: const Text('Local news region'),
-            subtitle: Text(settings.regionLabel ?? 'Choose a region'),
-            onTap: () =>
-                showRegionPicker(context, regions, settings, news, platform),
-          ),
-          ListTile(
-            leading: const Icon(Icons.filter_list),
-            title: const Text('Manage feed categories'),
-            onTap: () => _categories(context),
+            title: const Text('Country, region & interests'),
+            subtitle: Text(settings.regionLabel ?? 'Set up your news'),
+            onTap: () => showRssSetup(
+              context,
+              regions,
+              settings,
+              news.repository.sources,
+              platform,
+            ),
           ),
           ListTile(
             leading: const Icon(Icons.view_day_outlined),
@@ -115,11 +116,11 @@ class ProfileScreen extends StatelessWidget {
               } else if (settings.savedLocation != null) {
                 await settings.setAutomaticWeather(true);
               } else {
-                await showRegionPicker(
+                await showRssSetup(
                   context,
                   regions,
                   settings,
-                  news,
+                  news.repository.sources,
                   platform,
                 );
                 if (settings.savedLocation != null) {
@@ -161,50 +162,6 @@ class ProfileScreen extends StatelessWidget {
                       ),
                   ],
                 ),
-        ),
-      ),
-    ),
-  );
-
-  void _categories(BuildContext context) => Navigator.of(context).push<void>(
-    MaterialPageRoute<void>(
-      builder: (_) => Scaffold(
-        appBar: AppBar(title: const Text('Feed categories')),
-        body: ListenableBuilder(
-          listenable: settings,
-          builder: (BuildContext context, Widget? child) => ReorderableListView(
-            onReorderItem: settings.reorder,
-            header: ListTile(
-              leading: const Icon(Icons.add_location_alt_outlined),
-              title: const Text('Add local news region'),
-              onTap: () => showRegionPicker(
-                context,
-                regions,
-                settings,
-                news,
-                platform,
-                addRegion: true,
-              ),
-            ),
-            children: <Widget>[
-              for (final String name in settings.orderedCategories)
-                SwitchListTile(
-                  key: ValueKey<String>(name),
-                  title: Text(news.categoryLabel(name)),
-                  value: !settings.hiddenCategories.contains(name),
-                  secondary: name.startsWith('Local:')
-                      ? IconButton(
-                          icon: const Icon(Icons.delete_outline),
-                          tooltip: 'Remove region',
-                          onPressed: () =>
-                              settings.removeRegion(name.substring(6)),
-                        )
-                      : null,
-                  onChanged: (bool visible) =>
-                      settings.setVisible(name, visible),
-                ),
-            ],
-          ),
         ),
       ),
     ),

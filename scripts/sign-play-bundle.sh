@@ -18,6 +18,8 @@ import ssl, sys
 from pathlib import Path
 Path(sys.argv[2]).write_bytes(ssl.PEM_cert_to_DER_cert(Path(sys.argv[1]).read_text()))
 PY_CERT
+test "$(md5sum "$scratch/local.der" | cut -d ' ' -f 1)" = 18dbfa84110f496194a29eb151cbd494
+test "$(sha1sum "$scratch/local.der" | cut -d ' ' -f 1)" = ac59d9237bb7a6669dd06d11ac4330b7e6406f39
 cmp -s "$scratch/local.der" "$scratch/pinned.der" || {
   echo 'Play upload keystore certificate does not match the pinned public certificate.' >&2
   exit 1

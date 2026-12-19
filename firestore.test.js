@@ -40,22 +40,6 @@ function validArticlePayload(overrides = {}) {
   };
 }
 
-function validFeedPayload(overrides = {}) {
-  const now = new Date(Date.now() - 1000);
-  return {
-    name: "CBC Canada",
-    url: "https://www.cbc.ca/webfeed/rss/rss-canada",
-    category: "Canada",
-    publishMode: "review",
-    enabled: true,
-    showImages: true,
-    creditText: "Headline & summary via CBC News",
-    importedCount: 0,
-    createdAt: now,
-    updatedAt: now,
-    ...overrides,
-  };
-}
 
 before(async () => {
   const rules = fs.readFileSync("./firestore.rules", "utf8");
@@ -110,7 +94,7 @@ test("Articles: readers can only read/list published articles; review queue hidd
   await assertFails(readerDb.collection("articles").doc("art_pub").update({ status: "unpublished", updatedAt: new Date(Date.now() - 500) }));
 });
 
-test("Articles & Feeds: verified admin succeeds; spoofed unverified email rejected", async () => {
+test("Articles restrict reviews and retired feeds deny access", async () => {
   const verifiedAdminDb = testEnv
     .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
     .firestore();
@@ -119,11 +103,9 @@ test("Articles & Feeds: verified admin succeeds; spoofed unverified email reject
     .firestore();
 
   // Spoofed unverified email must fail
-  await assertFails(spoofedAdminDb.collection("feeds").doc("cbc_canada").set(validFeedPayload()));
   await assertFails(spoofedAdminDb.collection("articles").doc("art_1").set(validArticlePayload()));
 
-  // Verified admin creates feed and review article
-  await assertSucceeds(verifiedAdminDb.collection("feeds").doc("cbc_canada").set(validFeedPayload()));
+  await assertFails(verifiedAdminDb.collection("feeds").doc("cbc_canada").set({enabled:true}));
   await assertSucceeds(verifiedAdminDb.collection("articles").doc("art_1").set(validArticlePayload()));
 
   // Verified admin lists review queue and approves/publishes article
@@ -282,18 +264,8 @@ test("Portal: Google UID and verified email are all required; draft and config w
     status: "draft", publishedAtMs: Date.now(), expiresAtMs: 0, updatedAt: FieldValue.serverTimestamp() };
   await assertSucceeds(access(admin).get());
   await assertSucceeds(ref(admin).set(item));
-  await assertSucceeds(local(admin).set({ sources: [], revision: 1 }));
-  await assertSucceeds(local(guest).get());
-  for (const id of ["local-US", "local-US-CA", "local-US-WY", "local-US-DC", "local-IN", "local-IN-PB", "local-IN-DH"]) {
-    await assertSucceeds(admin.doc("public_config/" + id).set({ sources: [], revision: 1 }));
-    await assertSucceeds(guest.doc("public_config/" + id).get());
-    await assertFails(guest.doc("public_config/" + id).set({ sources: [], revision: 2 }));
-  }
-  await assertFails(admin.doc("public_config/local-US-ZZ").set({ sources: [], revision: 1 }));
-  await assertFails(guest.doc("public_config/local-US-ZZ").get());
-  await assertFails(admin.doc("public_config/local-IN-ZZ").set({ sources: [], revision: 1 }));
-  await assertFails(guest.doc("public_config/local-IN-ZZ").get());
-  await assertFails(admin.doc("public_config/local-IN-PB").set({ sources: [] }));
+  await assertFails(local(admin).set({sources:[],revision:1}));
+  await assertFails(local(guest).get());
   await assertFails(ref(guest).get());
   await assertFails(guest.collection("reader_content/NS/items").limit(100).get());
   for (const client of denied) {
@@ -346,9 +318,56 @@ test("RSS catalogue accepts expanded admin lists and keeps the size and access b
   const sources = Array.from({ length: 80 }, (_, index) => ({
     id: "rss" + index, url: "https://news.example/" + index, publisher: "Example", category: "Culture",
   }));
-  await assertSucceeds(admin.doc("public_config/rss").set({ sources }));
-  await assertSucceeds(admin.doc("public_config/local-NS").set({ sources, revision: 1 }));
-  await assertSucceeds(guest.doc("public_config/local-NS").get());
+  await assertFails(admin.doc("public_config/rss").set({sources}));
+  await assertFails(guest.doc("public_config/rss").get());
+  await assertFails(admin.doc("public_config/rss-FR").set({sources,revision:1}));
   await assertFails(guest.doc("public_config/rss").set({ sources: [] }));
-  await assertFails(admin.doc("public_config/rss").set({ sources: Array(401).fill(sources[0]) }));
+  const priority = {sources, revision:1};
+  await assertSucceeds(admin.doc("public_config/rss-CA").set(priority));
+  await assertSucceeds(guest.doc("public_config/rss-CA").get());
+  await assertFails(guest.doc("public_config/rss-CA").set(priority));
+  await assertFails(admin.doc("public_config/rss-CA").set({...priority,revision:0}));
+  await assertFails(guest.collection("rss_health").get());
+  await assertFails(guest.doc("rss_health/report").set({failures:0}));
+  await assertSucceeds(admin.collection("rss_health").get());
+  const { FieldValue } = require("firebase/compat/app").default.firestore;
+  const probePath='rss_health/admin-'+'b'.repeat(64);
+  const sample={country:'CA',publisher:'Example',category:'Local',url:'https://example.org/rss',
+    reason:'',elapsedMs:2,status:200,lastAttempt:FieldValue.serverTimestamp(),lastSuccess:FieldValue.serverTimestamp(),
+    successes:1,failures:0,consecutiveFailures:0,received:3,accepted:2,imageRejected:1};
+  await assertFails(guest.doc(probePath).set(sample));
+  await assertFails(admin.doc('rss_health/arbitrary').set(sample));
+  await assertSucceeds(admin.doc(probePath).set(sample));
+  await assertFails(admin.doc(probePath).update({status:1000,lastAttempt:FieldValue.serverTimestamp()}));
+  await assertFails(guest.doc(probePath).get());
+  const {report}=require('./functions/rss-health');
+  const assert=require('node:assert/strict');
+  const codes=['CA','US','IN','GB','AU','NZ'];
+  const catalogues=codes.map(code=>JSON.parse(fs.readFileSync('flutter_app/assets/news/rss-'+code+'.json','utf8')));
+  const all=catalogues.flat();
+  assert.equal(new Set(all.map(r=>r.url)).size,1241);
+  assert.equal(all.filter(r=>r.low).length,467);
+  await assertSucceeds(admin.runTransaction(async tx=>{
+    const refs=codes.map(c=>admin.doc('public_config/rss-'+c));
+    await Promise.all(refs.map(ref=>tx.get(ref)));
+    refs.forEach((ref,i)=>tx.set(ref,{sources:catalogues[i],revision:2}));
+  }));
+  for(const [i,code] of codes.entries()){
+    assert.deepEqual((await guest.doc('public_config/rss-'+code).get()).data().sources,catalogues[i]);
+  }
+  const event={url:all[0].url,status:503,reason:'http',elapsedMs:40,received:0,accepted:0,imageRejected:0};
+  const send=(key,events)=>testEnv.withSecurityRulesDisabled(async ctx=>{
+    await report(ctx.firestore(),{country:'CA',batch:key.repeat(32),events},new Date());
+  });
+  await send('a',[event]);
+  await send('a',[event]);
+  await send('b',[{...event,status:200,reason:'',received:5,accepted:3,imageRejected:2}]);
+  const saved=(await admin.collection('rss_health').get()).docs.filter(d=>!d.id.startsWith('admin-'));
+  assert.equal(saved.length,1);
+  const row=saved[0].data();
+  assert.deepEqual([row.failures,row.successes,row.consecutiveFailures,row.received,row.accepted,row.imageRejected],[1,1,0,5,3,2]);
+  assert.ok(row.lastSuccess);
+  await assert.rejects(send('c',[{...event,accepted:5000}]));
+
+  await assertFails(admin.doc("public_config/rss-CA").set({sources:Array(1001).fill(sources[0]),revision:3}));
 });

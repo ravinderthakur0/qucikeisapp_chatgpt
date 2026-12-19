@@ -1,6 +1,17 @@
 # Quickies Flutter index
 
-This project lives beside the native applications. The reference commit is `4ea153f97920d7cae33e14fb9329ac329b54ff54` on `codex/quickies-daily-ui`. The native apps remain the reference and release owners throughout migration. Paths below are relative to the repository root unless prefixed by `lib/`, `android/`, `ios/` or `test/` in the Flutter project map.
+## 18 December · Six-country reader
+
+- See [RSS_COVERAGE.md](RSS_COVERAGE.md) for row counts, permissions and the release gates. Base 4b6fa42. Archived clients retain access to their own legacy config.
+- lib/features/settings/presentation/rss_setup.dart and data/reader_settings.dart own the three-step setup, permission request and editable preferences. lib/app/quickies_runtime.dart blocks initial RSS until a saved selection exists. The background worker checks the stored revision.
+- assets/news/rss-*.json, regions.json and lib/features/news/data/news_sources.dart implement the workbook contract. news_repository.dart, rss_decoder.dart, news_controller.dart and news_screen.dart handle priority, cache isolation, image validation and visible loading states.
+- admin-web/prioritized.mjs and portal.mjs own priority import, review and export. lib/features/news/data/rss_health.dart stores observations for functions/rss-health.js and the existing Firestore database. Tests include test/prioritized_rss_test.dart, scripts/feed-workbook.test.mjs and firestore.test.js. RSS Hosting and Firestore are deployed. Device reporting, admin sign-in and physical upgrade validation remain open.
+
+## Release candidate · 18 December 2026
+
+Flutter is the only active app. The old reader classifier and default-feeds.json were removed. lib/core/data/bounded_http.dart and quickies_store.dart support synchronization and lease renewal. lib/features/news/ads/demo_feed_ad.dart and news_screen.dart handle ready placements after five stories, including the final group. Test coverage includes dashboard_release_test.dart and news_startup_test.dart. functions/rss-health.test.js checks batch replay. scripts/check-flutter-package.py verifies all six packaged catalogues. The portal replaces feed-workbook.mjs with prioritized.mjs. Release identity and version live in android/app/build.gradle.kts, AndroidManifest.xml and pubspec.yaml. See .github/workflows/flutter.yml and both scripts/sign-*.sh for signing. Audio matches 4b6fa42.
+
+The following inventory is historical. Standalone native paths refer to archived source. The active Android and iOS host projects are inside flutter_app.
 
 ## Phase 1 — native reference inventory
 

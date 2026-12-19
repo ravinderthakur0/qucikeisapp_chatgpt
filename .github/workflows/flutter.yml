@@ -1,0 +1,142 @@
+name: Quickies Flutter release candidates
+on:
+  push:
+    branches: [main]
+    paths: ['flutter_app/**', '.github/workflows/flutter.yml', 'scripts/sign-*.sh']
+  workflow_dispatch:
+    inputs:
+      ios:
+        type: boolean
+        default: false
+        description: Also build an unsigned iOS device app
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install pinned Flutter SDK
+        run: |
+          git clone -q --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Check Flutter and backend contracts
+        run: |
+          node --test scripts/feed-workbook.test.mjs scripts/audio-admin.test.mjs functions/*.test.js
+          cd flutter_app
+          flutter pub get --enforce-lockfile
+          flutter analyze --no-pub
+          flutter test --no-pub
+      - name: Build unsigned inputs
+        working-directory: flutter_app
+        env:
+          QUICKIES_RSS_REPORTS: ${{ vars.QUICKIES_RSS_REPORTS }}
+          QUICKIES_FIREBASE_API_KEY: ${{ secrets.QUICKIES_FIREBASE_API_KEY }}
+          QUICKIES_FIREBASE_APP_ID: ${{ vars.QUICKIES_FIREBASE_APP_ID }}
+          QUICKIES_FIREBASE_SENDER_ID: ${{ vars.QUICKIES_FIREBASE_SENDER_ID }}
+        run: |
+          set -eu
+          flags=(--release --no-pub)
+          if [[ "$QUICKIES_RSS_REPORTS" == true ]]; then
+            : "${QUICKIES_FIREBASE_API_KEY:?}" "${QUICKIES_FIREBASE_APP_ID:?}" "${QUICKIES_FIREBASE_SENDER_ID:?}"
+            flags+=(--dart-define=QUICKIES_RSS_REPORTS=true "--dart-define=QUICKIES_FIREBASE_API_KEY=$QUICKIES_FIREBASE_API_KEY" "--dart-define=QUICKIES_FIREBASE_APP_ID=$QUICKIES_FIREBASE_APP_ID" "--dart-define=QUICKIES_FIREBASE_SENDER_ID=$QUICKIES_FIREBASE_SENDER_ID")
+          fi
+          flutter build apk "${flags[@]}"
+          mkdir -p ../release-input
+          cp build/app/outputs/apk/release/app-release-unsigned.apk ../release-input/Quickies-unsigned.apk
+          flutter build appbundle "${flags[@]}"
+          cp build/app/outputs/bundle/release/app-release.aab ../release-input/Quickies-unsigned.aab
+      - name: Check both packaged catalogues
+        run: python3 scripts/check-flutter-package.py release-input/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: unsigned-inputs
+          path: release-input/
+          retention-days: 1
+          if-no-files-found: error
+  apk:
+    needs: android
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[sign-candidate]'))
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: unsigned-inputs
+          path: release-input
+      - run: |
+          if [[ ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;36.0.0'
+          fi
+      - run: bash scripts/sign-apk.sh
+        env:
+          APK_KEYSTORE_B64: ${{ secrets.APK_KEYSTORE_B64 }}
+          APK_KEYSTORE_PASSWORD: ${{ secrets.APK_KEYSTORE_PASSWORD }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Quickies-signed-APK
+          path: release-output/Quickies.apk
+          if-no-files-found: error
+  play:
+    needs: android
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[sign-candidate]'))
+    runs-on: ubuntu-24.04
+    environment: quickies-play-upload
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: unsigned-inputs
+          path: release-input
+      - run: bash scripts/sign-play-bundle.sh release-input/Quickies-unsigned.aab Quickies.aab
+        env:
+          APPROVED_PLAY_UPLOAD_SHA256: 568dfa21ed0970847a97f4217a3337d958ddae58f1cc873cfe0e8aeec21c1f90
+          PLAY_UPLOAD_KEYSTORE_B64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_B64 }}
+          PLAY_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Quickies-signed-AAB
+          path: Quickies.aab
+          if-no-files-found: error
+
+  ios:
+    if: github.event_name == 'workflow_dispatch' && inputs.ios
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install pinned Flutter SDK
+        run: |
+          git clone -q --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build unsigned iOS device target
+        working-directory: flutter_app
+        run: flutter build ios --release --no-codesign
+      - name: Package unsigned app for inspection
+        run: ditto -c -k --keepParent flutter_app/build/ios/iphoneos/Runner.app "$RUNNER_TEMP/Quickies-Flutter-unsigned.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Quickies-Flutter-iOS-Unsigned
+          path: ${{ runner.temp }}/Quickies-Flutter-unsigned.zip
+          if-no-files-found: error

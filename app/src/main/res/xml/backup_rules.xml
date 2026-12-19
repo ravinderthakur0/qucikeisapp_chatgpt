@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<full-backup-content>
-    <exclude domain="sharedpref" path="local_research_preferences.xml" />
-    <exclude domain="sharedpref" path="external_research_api.xml" />
-</full-backup-content>

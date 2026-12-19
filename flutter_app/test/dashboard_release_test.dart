@@ -33,17 +33,24 @@ void main() {
     expect(feedAdSlots(15, 1, 5, {5: 'first', 10: 'second', 15: 'end'}), {
       6: 'first',
       12: 'second',
+      18: 'end',
     });
+    expect(feedAdSlots(5, 0, 5, {5: 'first'}), {5: 'first'});
+    expect(feedAdSlots(10, 0, 5, {10: 'second'}), {10: 'second'});
+    expect(feedAdSlots(4, 0, 5, {5: 'early'}), isEmpty);
     expect(feedAdSlots(13, 0, 6, {12: 'second'}), {12: 'second'});
     expect(feedAdSlots(12, 1, 0, {5: 'disabled'}), isEmpty);
   });
   test('country tabs stay scoped and Local remains regional', () {
-    const plan = NewsSelection(region: 'NS');
-    expect(plan.scopes('US'), {'US'});
-    expect(plan.includes('US', 'Politics', 'US'), isTrue);
+    const plan = NewsSelection(
+      region: 'NS',
+      categories: ['My Feed', 'Local', 'Politics'],
+    );
+    expect(plan.scopes('US'), isEmpty);
+    expect(plan.includes('US', 'Politics', 'US'), isFalse);
     expect(plan.includes('Canada', 'US', 'US'), isFalse);
     expect(plan.includes('My Feed', 'US', 'US'), isFalse);
-    expect(plan.includes('Local', 'Canada', 'NS'), isTrue);
+    expect(plan.includes('Local', 'Local', 'NS'), isTrue);
   });
   testWidgets(
     'dashboard renders each scene, night precipitation and hidden weather',
