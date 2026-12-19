@@ -46,15 +46,20 @@ class _ExperienceScreenState extends State<ExperienceScreen>
     vsync: this,
     duration: const Duration(milliseconds: 1250),
   );
+  static const _fadeStart = .76;
   final expanded = <int, bool>{};
+  bool _entering = false;
 
   @override
   void initState() {
     super.initState();
     widget.progress.addListener(_changed);
-    if (widget.progress.ready) {
-      welcome.forward();
-    }
+    welcome.addStatusListener((status) {
+      if (_entering && status == AnimationStatus.completed && mounted) {
+        widget.onComplete();
+      }
+    });
+    if (widget.progress.ready) welcome.animateTo(_fadeStart);
   }
 
   @override
@@ -64,6 +69,7 @@ class _ExperienceScreenState extends State<ExperienceScreen>
     oldWidget.progress.removeListener(_changed);
     widget.progress.addListener(_changed);
     expanded.clear();
+    _entering = false;
     welcome.reset();
     if (!MediaQuery.disableAnimationsOf(context)) pulse.repeat(reverse: true);
   }
@@ -81,10 +87,16 @@ class _ExperienceScreenState extends State<ExperienceScreen>
   void _changed() {
     if (widget.progress.ready) {
       pulse.stop();
-      welcome.forward();
+      welcome.animateTo(_fadeStart);
     }
     if (widget.progress.failed) pulse.stop();
     setState(() {});
+  }
+
+  void _enter() {
+    if (_entering) return;
+    _entering = true;
+    welcome.forward();
   }
 
   @override
@@ -179,7 +191,7 @@ class _ExperienceScreenState extends State<ExperienceScreen>
       child: FadeTransition(
         opacity: Tween<double>(begin: 1, end: 0).animate(
           welcome.drive(
-            CurveTween(curve: const Interval(.76, 1, curve: Curves.easeOut)),
+            CurveTween(curve: const Interval(_fadeStart, 1, curve: Curves.easeOut)),
           ),
         ),
         child: Scaffold(
@@ -291,7 +303,7 @@ class _ExperienceScreenState extends State<ExperienceScreen>
                                 borderRadius: BorderRadius.circular(18),
                               ),
                             ),
-                            onPressed: p.ready ? widget.onComplete : widget.onRetry,
+                            onPressed: p.ready ? _enter : widget.onRetry,
                             child: Text(p.ready ? 'Enter App' : 'Retry setup'),
                           ),
                         ),

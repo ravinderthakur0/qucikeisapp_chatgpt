@@ -218,8 +218,17 @@ void main() {
         ) {
           await tester.pump(const Duration(milliseconds: 250));
         }
-        expect(find.text('Enter App'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 2));
+        final enter = find.text('Enter App');
+        expect(enter, findsOneWidget);
+        expect(
+          tester.widgetList<FadeTransition>(
+            find.ancestor(of: enter, matching: find.byType(FadeTransition)),
+          ).every((transition) => transition.opacity.value > 0),
+          isTrue,
+        );
         await tap('Enter App');
+        await tester.pumpAndSettle();
         expect(find.byType(ExperienceScreen), findsNothing);
         expect(find.byType(DailyCard), findsOneWidget);
         expect(tester.takeException(), isNull);
