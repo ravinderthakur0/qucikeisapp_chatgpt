@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
+
 /// Schedules one feed job at a time per publisher and backs off globally on
 /// slow or congested scans. Jobs own their request timeouts and cancellation.
 class FeedScanPool {
@@ -17,7 +19,7 @@ class FeedScanPool {
   void pressure() {
     _capacity = math.max(1, _capacity ~/ 2);
     _healthy = 0;
-    _recoverAfter = DateTime.now().add(const Duration(seconds: 3));
+    _recoverAfter = clock.now().add(const Duration(seconds: 3));
   }
 
   void observe(Duration elapsed, {required bool congested}) {
@@ -26,7 +28,7 @@ class FeedScanPool {
       return;
     }
     if (elapsed > const Duration(seconds: 3) ||
-        (_recoverAfter?.isAfter(DateTime.now()) ?? false)) {
+        (_recoverAfter?.isAfter(clock.now()) ?? false)) {
       return;
     }
     if (++_healthy >= math.max(2, _capacity ~/ 3)) {
@@ -53,15 +55,15 @@ class FeedScanPool {
     final active = <Future<void>>{};
     Object? failure;
     StackTrace? failureTrace;
-    var tick = DateTime.now();
+    var tick = clock.now();
     final lagWatch = Timer.periodic(const Duration(milliseconds: 250), (_) {
-      final now = DateTime.now();
+      final now = clock.now();
       if (now.difference(tick) > const Duration(milliseconds: 450)) pressure();
       tick = now;
     });
     try {
       while (isCurrent() && failure == null && queue.isNotEmpty) {
-        final now = DateTime.now();
+        final now = clock.now();
         final index = active.length < _capacity
             ? queue.indexWhere((job) {
                 final host = hostOf(job);
