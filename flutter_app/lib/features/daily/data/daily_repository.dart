@@ -112,8 +112,12 @@ class DailyRepository {
   Future<DailyForecast?> weather(LocationReading point, {bool retry = false}) async {
     final key = (point.country, point.latitude, point.longitude);
     final prepared = _preparedWeather;
-    if (!retry && prepared != null && prepared.key == key &&
-        prepared.until.isAfter(DateTime.now())) return prepared.value;
+    if (!retry &&
+        prepared != null &&
+        prepared.key == key &&
+        prepared.until.isAfter(DateTime.now())) {
+      return prepared.value;
+    }
     if (retry) _preparedWeather = null;
     return _weatherRequests.putIfAbsent(key, () async {
       try {

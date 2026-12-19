@@ -83,7 +83,7 @@ class RssHealth {
         'batch': id,
         'country': country,
         if (failure == null) 'events': events,
-        if (failure != null) 'failure': failure,
+        'failure': ?failure,
       }, DateTime.now()),
     );
     await store.prune(

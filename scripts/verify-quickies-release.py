@@ -62,8 +62,8 @@ def tap_label(label, *, attempts=10):
 
 def complete_offline_setup():
     if not any(
-        label in (node.get("text"), node.get("content-desc"))
-        for node in hierarchy().iter("node") for label in ("Canada", "Continue")
+        "Continue" in (node.get("text"), node.get("content-desc"))
+        for node in hierarchy().iter("node")
     ):
         return
     tap_label("Canada")

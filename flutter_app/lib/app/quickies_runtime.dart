@@ -365,7 +365,9 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     if (state == AppLifecycleState.resumed) {
       _maybeShowAnnouncement();
       if (_loaded?.settings.setupComplete != true ||
-          _loaded?.settings.needsPreparation == true) return;
+          _loaded?.settings.needsPreparation == true) {
+        return;
+      }
       _loaded?.news.refreshIfStale();
       unawaited(_detectLocation());
     }
