@@ -1,0 +1,25 @@
+Quickies audio catalogue plan — 2026-12-19
+Documentation only; no app changes.
+Latest reported APK quickies-final-39774ce, 25 MB. Adaptive RSS preparation and retries, uncapped text news, test ads across categories, removed large audio DB. Cloudflare HTTP 503, Firebase production credentials/App Check pending, MET Norway terms/activation pending. Local diagnostic aggregation works; exact logger, SQLite table, upload relay and admin paths must be verified and documented. User wants manual investigation before further Codex commands.
+Audio: shared global curated defaults plus country-specific defaults for CA US IN GB AU NZ, plus up to 10 dynamically discovered local radio stations. Never replace curated defaults with random alphabetical results. Persist URLs and artwork locally; online search Cloudflare first then external fallback. Direct playback. Manual pagination 10–12. Category filters must work even when online directory fails. No full database download.
+Radio news candidates: BBC World Service, CBC Radio One, NPR member stations, ABC NewsRadio, RNZ National, France Info, DW, LBC, Times Radio, Bloomberg Radio.
+Music: BBC Radio 1, BBC Radio 2, Capital FM, Heart, Classic FM, Radio Paradise, Jazz FM, Radio Mirchi, Red FM, Triple J.
+Talk: BBC Radio 4, talkSPORT, WNYC, KQED, Newstalk ZB, 2GB, 3AW, 1010 WINS, CJAD 800, BBC Radio 5 Live.
+CA: CBC Radio One, CBC Music, Radio-Canada, CHUM, Virgin Radio, CKOI, Q107, CityNews, CHFI, CJAD.
+US: NPR member stations, WNYC, KEXP, KCRW, KQED, Z100, KIIS FM, WTOP, 1010 WINS, WFAN.
+IN: Akashvani, Vividh Bharati, FM Rainbow, FM Gold, Radio Mirchi, Red FM, BIG FM, Radio City, Ishq FM, Fever FM.
+GB: BBC Radio 1, 2, 3, 4, 5 Live, Capital, Heart, Classic FM, LBC, talkSPORT.
+AU: ABC Radio National, ABC NewsRadio, Triple J, Double J, KIIS, Nova, Triple M, 2GB, 3AW, ABC Classic.
+NZ: RNZ National, RNZ Concert, Newstalk ZB, The Edge, ZM, More FM, The Rock, The Breeze, Mai FM, Radio Hauraki.
+Brief candidates: BBC News, NPR News Now, CBC World Report, ABC News, RNZ News, Radio-Canada, DW, Al Jazeera, SBS News, AIR News; business Bloomberg News Now, CNBC, Reuters, Marketplace, FT, WSJ; sports BBC Sport, ESPN, talkSPORT, Sky Sports, CBC Sports, ABC Sport; weather official audio bulletins only; more science/tech/entertainment. Only genuine short publisher-produced audio feeds, not live radio or long podcasts.
+Podcasts:
+News: The Daily, Up First, Global News Podcast, The News Agents, Today in Focus, Front Burner, The Intelligence, The Journal, The Rest Is Politics, Post Reports.
+Comedy: Joe Rogan Experience, SmartLess, Conan O'Brien Needs a Friend, Theo Von, Good Hang, Armchair Expert, Call Her Daddy, The Toast, Bad Friends, No Such Thing as a Fish.
+Culture: Figuring Out with Raj Shamani, The Ranveer Show, On Purpose, Modern Wisdom, Hidden Brain, This American Life, The Moth, Fresh Air, The Tim Ferriss Show, The Ezra Klein Show.
+Business: Diary of a CEO, Acquired, Planet Money, Ramsey Show, Masters of Scale, HBR IdeaCast, The Indicator, My First Million, All-In, How I Built This.
+Sports: New Heights, Pardon My Take, Bill Simmons Podcast, Athletic Football Podcast, Football Weekly, Totally Football Show, Spittin Chiclets, 32 Thoughts, Grade Cricketer, Final Word.
+Education: Stuff You Should Know, TED Talks Daily, Freakonomics Radio, Radiolab, TED Radio Hour, Rest Is History, Ologies, Hardcore History, Science Vs, Knowledge Project.
+Technology: Lex Fridman, Hard Fork, Waveform, Vergecast, Darknet Diaries, Decoder, Accidental Tech Podcast, This Week in Tech, Dwarkesh Podcast, AI Daily Brief.
+True Crime: Crime Junkie, Dateline NBC, Serial, Morbid, Casefile, Canadian True Crime, Criminal, 48 Hours, Someone Knows Something, My Favorite Murder.
+Health: Huberman Lab, Mel Robbins Podcast, The Drive, ZOE Science & Nutrition, Feel Better Live More, Mindset Mentor, FoundMyFitness, Ten Percent Happier, Doctor's Farmacy, Happiness Lab.
+Popularity references: https://podcasts.apple.com/ca/charts/shows and https://podcasts.apple.com/us/charts . Candidate list only, not verified direct streams/RSS or artwork rights. Resolve exact publisher feed/stream URLs, test playback and territory availability, verify artwork redistribution permission before bundling. Do not bypass geoblocks. Use 60–96 px optimized artwork where allowed, fallback icons otherwise. Estimated 315 entries at 0.5–1 KB metadata and 2–6 KB artwork each: roughly 0.8–2.2 MB before packaging/dedup. Country podcast and brief additions still need research. No app implementation authorized in this documentation step.
