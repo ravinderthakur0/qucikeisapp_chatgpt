@@ -60,18 +60,18 @@ void main() {
         await tester.tap(find.text('Nova Scotia'));
         await tester.pumpAndSettle();
       }
+      final halifax = find.widgetWithText(FilterChip, 'Halifax');
+      expect(tester.widget<FilterChip>(halifax).selected, isTrue);
+      if (!permitted) {
+        await tester.tap(halifax);
+        await tester.pumpAndSettle();
+        expect(tester.widget<FilterChip>(halifax).selected, isFalse);
+      }
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
       expect(find.text('16 selected'), findsOneWidget);
       await tester.tap(find.text('World'));
       await tester.pumpAndSettle();
-      await tester.dragUntilVisible(
-        find.text('Halifax'),
-        find.byType(ListView),
-        const Offset(0, -160),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Halifax'), findsOneWidget);
       await tester.tap(find.text('Get started'));
       await tester.pumpAndSettle();
       expect(prefs.setupComplete, isTrue);
