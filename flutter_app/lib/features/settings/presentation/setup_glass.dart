@@ -97,6 +97,7 @@ class SetupHeader extends StatelessWidget {
             if (back != null)
               IconButton(
                 onPressed: busy ? null : back,
+                tooltip: 'Back',
                 icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
               ),
             const Expanded(

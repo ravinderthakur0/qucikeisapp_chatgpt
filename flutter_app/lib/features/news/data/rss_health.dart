@@ -161,7 +161,8 @@ class RssHealth {
             deadline: const Duration(seconds: 6),
           );
           final acknowledgement = jsonDecode(utf8.decode(response.bytes));
-          if (acknowledgement is! Map || (acknowledgement['result'] as Map?)?['ok'] != true) {
+          final result = acknowledgement is Map ? acknowledgement['result'] : null;
+          if (result is! Map || result['ok'] != true) {
             throw const FormatException('The reporting endpoint did not acknowledge the batch');
           }
         }

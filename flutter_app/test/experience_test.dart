@@ -264,7 +264,11 @@ void main() {
         await tap(label);
         await tester.pumpAndSettle();
         expect(find.byType(ExperienceScreen), findsNothing);
-        expect(find.byType(DailyCard), findsOneWidget);
+        if (label == 'Enter App') {
+          expect(find.byType(DailyCard), findsOneWidget);
+        } else {
+          expect(find.text('Refresh Feed').hitTestable(), findsOneWidget);
+        }
         expect(tester.takeException(), isNull);
       }
 
@@ -368,9 +372,17 @@ void main() {
       await tap('Refresh Feed');
       expect(find.byType(ExperienceScreen), findsOneWidget);
       await tester.pump(const Duration(seconds: 8));
-      expect(find.text('Enter App'), findsNothing);
+      expect(find.text('Done'), findsNothing);
+      final refreshId = prefs.manualRefreshId;
+      expect(refreshId, isNotNull);
+      await tester.tap(find.byTooltip('Back').hitTestable());
+      await tester.pump();
+      expect(find.byType(ExperienceScreen), findsNothing);
+      expect(prefs.manualRefreshId, refreshId);
+      await tap('Refresh Feed');
+      expect(prefs.manualRefreshId, refreshId);
       await finish(label: 'Done');
-      expect(find.text('My Feed').hitTestable(), findsOneWidget);
+      expect(find.text('Refresh Feed').hitTestable(), findsOneWidget);
       pending.complete();
       await tester.pump();
       await tap('Audio');
