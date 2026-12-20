@@ -138,6 +138,14 @@ export class WeatherCache {
   }
 }
 
+export function clientForecast(reply, now = Date.now()) {
+  const headers = new Headers(reply.headers);
+  const age = Math.floor((Date.parse(headers.get('Expires') || '') - now) / seconds);
+  headers.set('Cache-Control', reply.ok && age > 0 ? `private, max-age=${age}` : 'private, no-store');
+  headers.delete('Age');
+  return new Response(reply.body, {status: reply.status, headers});
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -147,14 +155,16 @@ export default {
     if (!coord) return Response.json({error: 'Invalid coordinates'}, {status: 400});
     // Both the durable cache and edge cache share the canonical coordinate key.
     url.search = new URLSearchParams({lat: coord[0], lon: coord[1]}).toString();
-    const key = new Request(url);
+    const cacheUrl = new URL(url);
+    cacheUrl.searchParams.set('_edge', '2');
+    const key = new Request(cacheUrl);
     const edge = caches.default;
     const existing = await edge.match(key);
-    if (existing) return existing;
-    const reply = await env.WEATHER.getByName('met-norway').fetch(key);
+    if (existing && Date.parse(existing.headers.get('Expires')) > Date.now()) return clientForecast(existing);
+    const reply = await env.WEATHER.getByName('met-norway').fetch(new Request(url));
     if (reply.ok && reply.headers.get('Cache-Control') !== 'no-store') {
       await edge.put(key, reply.clone()).catch(() => {});
     }
-    return reply;
+    return clientForecast(reply);
   },
 };
