@@ -148,7 +148,7 @@ void main() {
               ? '<category>Sports</category>'
               : ''}
             <media:thumbnail url="https://reader.example.com/broken.png"/>
-            <enclosure url="https://reader.example.com/cover.png" type="image/png"/>
+            <enclosure url="https://reader.example.com/cover"/>
           </item>
         ''').join()}
       </channel></rss>
@@ -163,7 +163,7 @@ void main() {
         return switch (request.url.path) {
           '/fast' => http.Response(fast, 200),
           '/slow' => slow.future,
-          '/cover.png' => http.Response.bytes(
+          '/cover' => http.Response.bytes(
             png,
             206,
             headers: {'content-type': 'application/octet-stream'},
@@ -200,13 +200,13 @@ void main() {
         NewsLoadStage.preparing,
       ]);
       expect(repository.images.has(received.first.imageUrl), isTrue);
-      expect(received.first.imageUrl?.path, '/cover.png');
+      expect(received.first.imageUrl?.path, '/cover');
       slow.complete(http.Response('<rss><channel/></rss>', 200));
       expect((await refresh).affected, 20);
       expect((await repository.refresh(selection)).affected, 0);
       expect(await repository.cached(), hasLength(20));
       expect(hits.where((Uri url) => url.path == '/fast'), hasLength(1));
-      expect(hits.where((Uri url) => url.path == '/cover.png'), hasLength(1));
+      expect(hits.where((Uri url) => url.path == '/cover'), hasLength(1));
       expect(
         hits.any(
           (Uri url) => url.path == '/off' || url.path.contains('local-US'),

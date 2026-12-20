@@ -132,7 +132,7 @@ class RssDecoder {
       final bool atom =
           local == 'link' && element.getAttribute('rel') == 'enclosure';
       if (!media && !atom ||
-          type.isNotEmpty && !type.startsWith('image/') ||
+          type.isNotEmpty && type != 'application/octet-stream' && !type.startsWith('image/') ||
           medium != null && medium != 'image') {
         continue;
       }
@@ -142,14 +142,10 @@ class RssDecoder {
             (atom ? element.getAttribute('href') : null),
       );
       if (uri == null || !_eligibleImage(uri)) continue;
-      if (local != 'thumbnail' &&
-          type.isEmpty &&
-          medium == null &&
-          !RegExp(
-            r'\.(?:jpe?g|png|webp|avif|gif)$',
-            caseSensitive: false,
-          ).hasMatch(uri.path) &&
-          element.getAttribute('width') == null) {
+      if (!type.startsWith('image/') &&
+          medium != 'image' &&
+          RegExp(r'\.(?:mp3|m4a|aac|ogg|opus|wav|mp4|m4v|mov|pdf)$',
+              caseSensitive: false).hasMatch(uri.path)) {
         continue;
       }
       if (seen.add(uri)) yield uri;

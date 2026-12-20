@@ -22,8 +22,8 @@ class NewsImages {
     final path = databasePath;
     _opened = path == null
         ? (_temporary[store] ??= Directory.systemTemp.createTempSync('quickies-news-images-'))
-        : Directory(p.join(p.dirname(path), 'validated-news-images-v1'))
-            .createSync(recursive: true);
+        : (Directory(p.join(p.dirname(path), 'validated-news-images-v1'))
+            ..createSync(recursive: true));
   }
 
   static String _key(Uri url) =>
@@ -44,7 +44,15 @@ class NewsImages {
 
   ImageProvider? provider(Uri? url) {
     final file = url == null ? null : _file(url);
-    return file == null ? null : ResizeImage(FileImage(file), width: 960, allowUpscaling: false);
+    return file == null
+        ? null
+        : ResizeImage(
+            FileImage(file),
+            width: 960,
+            height: 960,
+            policy: ResizeImagePolicy.fit,
+            allowUpscaling: false,
+          );
   }
 
   Future<void> save(Uri url, Uint8List bytes) async {
@@ -75,9 +83,11 @@ class NewsImages {
     listener = ImageStreamListener(
       (info, _) {
         info.dispose();
-        done.complete();
+        if (!done.isCompleted) done.complete();
       },
-      onError: (_, _) => done.complete(),
+      onError: (_, _) {
+        if (!done.isCompleted) done.complete();
+      },
     );
     stream.addListener(listener);
     try {

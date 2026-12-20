@@ -215,6 +215,7 @@ void main() {
                   textScaler: TextScaler.linear(2),
                 ),
                 child: StoryReadingCard(
+                  heroImage: const ColoredBox(color: Colors.black),
                   story: story,
                   saved: false,
                   onBookmark: () {},

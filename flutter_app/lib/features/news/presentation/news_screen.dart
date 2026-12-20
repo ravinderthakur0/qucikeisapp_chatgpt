@@ -497,59 +497,59 @@ class NewsScreenState extends State<NewsScreen> {
           return KeyedSubtree(
             key: ValueKey<String>(story.id),
             child: Image(
-            key: ObjectKey(article),
-            image: provider,
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stack) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) unawaited(widget.controller.repairImage(article));
-              });
-              return _newsProgressCard(context, preparation);
-            },
-            frameBuilder: (context, image, frame, synchronous) {
-              if (frame == null && !synchronous) return _newsProgressCard(context, preparation);
-              return StoryReadingCard(
-            heroImage: image,
-            story: story,
-            saved: widget.controller.saved.any(
-              (NewsArticle item) => item.id == article.id,
-            ),
-            onBookmark: () =>
-                unawaited(widget.controller.toggleBookmark(article)),
-            onOriginal: () => _attempt(() async {
-              await widget.platform.openLink(article.url);
-              await widget.controller.ranking.record(
-                article,
-                ReaderSignal.original,
-              );
-            }),
-            onShare: () => _attempt(() async {
-              await widget.platform.share(
-                <String>[
-                  article.headline,
-                  article.publisher,
-                  (shareArticleUri(article) ?? article.url).toString(),
-                ].join('\n'),
-              );
-              await widget.controller.ranking.record(
-                article,
-                ReaderSignal.share,
-              );
-            }),
-            onNarrate: () => _attempt(() async {
-              await widget.beforeNarration?.call();
-              await widget.platform.readAloud(
-                '${article.headline}. ${article.summary}',
-              );
-            }),
-            onAction: (StoryAction action) => _action(action, story),
-            researchButton: widget.researchButton?.call(
-              context,
-              story,
-              _activeCategory == index && (_positions[category] ?? 0) == slot,
-            ),
-              );
-            },
+              key: ObjectKey(article),
+              image: provider,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stack) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) unawaited(widget.controller.repairImage(article));
+                });
+                return _newsProgressCard(context, preparation);
+              },
+              frameBuilder: (context, image, frame, synchronous) {
+                if (frame == null && !synchronous) return _newsProgressCard(context, preparation);
+                return StoryReadingCard(
+                  heroImage: image,
+                  story: story,
+                  saved: widget.controller.saved.any(
+                    (NewsArticle item) => item.id == article.id,
+                  ),
+                  onBookmark: () =>
+                      unawaited(widget.controller.toggleBookmark(article)),
+                  onOriginal: () => _attempt(() async {
+                    await widget.platform.openLink(article.url);
+                    await widget.controller.ranking.record(
+                      article,
+                      ReaderSignal.original,
+                    );
+                  }),
+                  onShare: () => _attempt(() async {
+                    await widget.platform.share(
+                      <String>[
+                        article.headline,
+                        article.publisher,
+                        (shareArticleUri(article) ?? article.url).toString(),
+                      ].join('\n'),
+                    );
+                    await widget.controller.ranking.record(
+                      article,
+                      ReaderSignal.share,
+                    );
+                  }),
+                  onNarrate: () => _attempt(() async {
+                    await widget.beforeNarration?.call();
+                    await widget.platform.readAloud(
+                      '${article.headline}. ${article.summary}',
+                    );
+                  }),
+                  onAction: (StoryAction action) => _action(action, story),
+                  researchButton: widget.researchButton?.call(
+                    context,
+                    story,
+                    _activeCategory == index && (_positions[category] ?? 0) == slot,
+                  ),
+                );
+              },
             ),
           );
         },

@@ -73,11 +73,13 @@ class NewsRepository {
   final Map<Uri, ({DateTime time, Future<HttpPayload> response})> _downloads =
       {};
   final Map<Uri, Future<bool>> _images = {};
+  final _rejectedImages = <Uri, DateTime>{};
   final _inFlight = <Uri, Future<HttpPayload>>{};
   final _activePools = <FeedScanPool, int>{};
 
   void memoryPressure() {
     _downloads.clear();
+    _rejectedImages.clear();
     for (final pool in _activePools.keys) {
       pool.pressure();
     }
@@ -575,7 +577,7 @@ class NewsRepository {
           _lastImagePrune = now;
           unawaited(cached().then((rows) => images.prune(
             rows.map((article) => article.imageUrl).whereType<Uri>(),
-          )).onError<FileSystemException>((_, _) {}));
+          )).onError<Object>((_, _) {}));
         }
       }
       return RefreshReport(added, completed, failed);
@@ -652,6 +654,10 @@ class NewsRepository {
     final Future<bool>? existing = _images[url];
     if (existing != null) return existing;
     if (images.has(url)) return true;
+    final rejected = _rejectedImages[url];
+    if (rejected != null &&
+        DateTime.now().difference(rejected) < const Duration(seconds: 30)) return false;
+    _rejectedImages.remove(url);
     final Future<bool> check = _imageOkay(url)
         .onError<HttpFailure>((HttpFailure error, StackTrace stack) {
           if (error.status == 404 || error.status == 410) return false;
@@ -659,7 +665,12 @@ class NewsRepository {
         });
     _images[url] = check;
     try {
-      return await check;
+      final valid = await check;
+      if (!valid) {
+        if (_rejectedImages.length >= 256) _rejectedImages.remove(_rejectedImages.keys.first);
+        _rejectedImages[url] = DateTime.now();
+      }
+      return valid;
     } finally {
       _images.remove(url);
     }
@@ -676,6 +687,7 @@ class NewsRepository {
         if (Uri.tryParse(value.toString()) case final Uri candidate) candidate,
     };
     for (final url in options) {
+      if (repair) _rejectedImages.remove(url);
       try {
         if (!await _validImage(url)) continue;
         final prepared = article.withImage(url);
@@ -696,7 +708,7 @@ class NewsRepository {
   int _activeImages = 0;
 
   Future<bool> _imageOkay(Uri url) async {
-    if (_activeImages >= 8) {
+    if (_activeImages >= 4) {
       final turn = Completer<void>();
       _imageWaiters.addLast(turn);
       await turn.future;
@@ -730,7 +742,11 @@ class NewsRepository {
             image.width * image.height > 26000000) {
           return false;
         }
-        final codec = await image.instantiateCodec(targetWidth: math.min(960, image.width));
+        final scale = math.min(1.0, 960 / math.max(image.width, image.height));
+        final codec = await image.instantiateCodec(
+          targetWidth: (image.width * scale).round(),
+          targetHeight: (image.height * scale).round(),
+        );
         try {
           (await codec.getNextFrame()).image.dispose();
         } finally {
