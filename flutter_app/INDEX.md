@@ -2,7 +2,7 @@
 
 ## 20 December · Onboarding and audio
 
-Development continues on `quickies/final-preparation` from the owner-tested `39774ce` baseline. `rss_setup.dart` starts country and location scans before category confirmation. `setup_scan.dart` owns cancellation and hands progress to `experience_preparation.dart`. `news_repository.dart` persists scoped feed checkpoints and validated batches. The adaptive Screen 4 worker ceiling is 50, with three total attempts and bounded image decoding. `setup_radio_preview.dart` shares the existing audio player with the main app.
+Development continues on `main`. The app was promoted from `quickies/final-preparation` and retains the owner-tested `39774ce` baseline in its history. `rss_setup.dart` starts country and location scans before category confirmation. `setup_scan.dart` owns cancellation and hands progress to `experience_preparation.dart`. `news_repository.dart` persists scoped feed checkpoints and validated batches. The adaptive Screen 4 worker ceiling is 50, with three total attempts and bounded image decoding. `setup_radio_preview.dart` shares the existing audio player with the main app.
 
 `assets/audio/default-stations.json` and `assets/audio/artwork/final/` carry the approved catalogue from `204cfa8` in its original order. Directory search keeps Cloudflare and external provider behavior with incremental local matching, cancellation and a labeled broader lookup. Ads use the same card bounds as articles and retain the SDK template. Retest live streams, scrolling and ad presentation on physical hardware. Cloudflare availability, Firebase provisioning and MET Norway activation are outside this change.
 
