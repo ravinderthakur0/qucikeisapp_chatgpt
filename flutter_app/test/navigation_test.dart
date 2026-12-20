@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -45,6 +47,8 @@ class _News extends NewsController {
   @override
   void refreshIfStale() {}
 
+  static final image = Uri.parse('https://example.org/artwork');
+
   static StoryCluster _story(String id) => StoryCluster(
     id,
     NewsArticle(
@@ -55,6 +59,7 @@ class _News extends NewsController {
       category: 'Canada',
       url: Uri.parse('https://example.org/$id'),
       publishedAt: DateTime.utc(2026),
+      imageUrl: image,
     ),
     [],
   );
@@ -88,6 +93,18 @@ void main() {
     );
     addTearDown(client.close);
     addTearDown(news.dispose);
+    await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder).drawColor(const ui.Color(0xFFA71313), ui.BlendMode.src);
+      final picture = recorder.endRecording();
+      final frame = await picture.toImage(160, 100);
+      final bytes = (await frame.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+      final images = news.repository.images;
+      await images.save(_News.image, bytes);
+      await images.warm(_News.image);
+      frame.dispose();
+      picture.dispose();
+    });
     final reader = GlobalKey<NewsScreenState>();
     await tester.pumpWidget(
       QuickiesApp(

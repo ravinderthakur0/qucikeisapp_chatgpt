@@ -54,6 +54,7 @@ void quickiesBackgroundNews() {
         store,
         http,
         NewsSources(http, rootBundle, store),
+        imageDatabasePath: store.database.path,
       );
       final revision = settings.rssRevision;
       final db = store;

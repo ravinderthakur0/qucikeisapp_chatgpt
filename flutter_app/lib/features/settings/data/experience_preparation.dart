@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/models/catalogue.dart';
 import '../../daily/data/daily_repository.dart';
-import '../../../core/widgets/cached_artwork.dart';
 import '../../audio/data/audio_artwork_cache.dart';
 import '../../audio/data/radio_directory.dart';
 import '../../audio/data/spoken_directory.dart';
@@ -143,9 +142,15 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
     int? manualRefreshId,
   }) async {
     void countCards() {
-      if (!_closed) cards = news.section('My Feed').length;
+      if (_closed) return;
+      final count = news.section('My Feed').length;
+      if (count != cards) {
+        cards = count;
+        _update();
+      }
     }
 
+    countCards();
     final manual = manualRefreshId != null;
     if (manual) {
       radioDone = true;
@@ -159,15 +164,17 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
             void update() => seed(earlyScan);
             earlyScan.addListener(update);
             try {
-              await earlyScan.handOff(news.selection);
-              await news.load();
+              await Future.wait([
+                earlyScan.handOff(news.selection, onArticles: news.acceptPreparedArticles),
+                news.load(),
+              ]);
             } finally {
               earlyScan.removeListener(update);
             }
           }
           await news.prepareFeed(this, force: force,
             setupRevision: manualRefreshId ?? (settings.needsPreparation ? settings.rssRevision : null),
-            background: manual,
+            background: manual || settings.enteredDuringPreparation,
           );
           countCards();
           newsDone = true;
@@ -250,7 +257,7 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
     ].whereType<Uri>().toSet().iterator;
     await Future.wait(List.generate(4, (_) async {
       while (!_closed && images.moveNext()) {
-        await CachedArtwork.preload(images.current, decode: true);
+        await news.repository.images.warm(images.current);
       }
     })).timeout(const Duration(seconds: 4), onTimeout: () => []);
     if (_closed) return;

@@ -135,7 +135,7 @@ class _SetupRadioPreviewState extends State<SetupRadioPreview> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     IconButton(tooltip: 'Previous station', onPressed: _stations.length > 1 ? () => _step(-1) : null, icon: const Icon(Icons.skip_previous_rounded)),
-                    IconButton(tooltip: playing ? 'Pause' : 'Play', onPressed: _toggle, color: const Color(0xffb80000), icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded)),
+                    IconButton(tooltip: playing ? 'Pause' : 'Play', onPressed: _toggle, color: const Color(0xffa71313), icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded)),
                     IconButton(tooltip: 'Next station', onPressed: _stations.length > 1 ? () => _step(1) : null, icon: const Icon(Icons.skip_next_rounded)),
                   ],
                 );

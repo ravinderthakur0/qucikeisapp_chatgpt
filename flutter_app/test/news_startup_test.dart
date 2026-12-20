@@ -166,7 +166,7 @@ void main() {
           '/cover.png' => http.Response.bytes(
             png,
             206,
-            headers: {'content-type': 'image/png'},
+            headers: {'content-type': 'application/octet-stream'},
           ),
           _ => http.Response('', 404),
         };
@@ -199,6 +199,7 @@ void main() {
         NewsLoadStage.articles,
         NewsLoadStage.preparing,
       ]);
+      expect(repository.images.has(received.first.imageUrl), isTrue);
       expect(received.first.imageUrl?.path, '/cover.png');
       slow.complete(http.Response('<rss><channel/></rss>', 200));
       expect((await refresh).affected, 20);
@@ -223,6 +224,12 @@ void main() {
       );
       expect((await repository.refresh(topical, tab: 'Politics')).affected, 1);
       expect((await repository.refresh(topical, tab: 'Sports')).affected, 1);
+      final reopened = NewsRepository(store, network, NewsSources(network, _Feeds(), store));
+      expect(await reopened.cached(), isNotEmpty);
+      await reopened.images.invalidate(received.first.imageUrl!);
+      expect(await reopened.cached(), isEmpty);
+      expect(await reopened.prepareImage(received.first, repair: true), isNotNull);
+      expect(await reopened.cached(), isNotEmpty);
       expect(hits.where((Uri url) => url.path == '/fast'), hasLength(1));
     },
   );

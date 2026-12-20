@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 Color setupTint(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark
     ? const Color(0xffff655d)
-    : const Color(0xffb80000);
+    : const Color(0xffa71313);
 
 class SetupCanvas extends StatelessWidget {
   const SetupCanvas({required this.child, super.key});

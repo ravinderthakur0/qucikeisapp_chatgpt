@@ -21,7 +21,7 @@ class NewsAdFactory(private val context: Context) : NativeAdFactory {
         val surface = Color.parseColor(if (dark) "#151515" else "#FFFFFF")
         val ink = Color.parseColor(if (dark) "#FAFAFA" else "#181818")
         val muted = Color.parseColor(if (dark) "#C7C7C7" else "#505050")
-        val red = Color.rgb(184, 0, 0)
+        val red = Color.rgb(167, 19, 19)
         fun dp(value: Int) = (value * context.resources.displayMetrics.density + .5f).toInt()
         fun surfaceShape(color: Int, radius: Int) = GradientDrawable().apply {
             setColor(color)

@@ -29,6 +29,7 @@ class ExperienceScreen extends StatefulWidget {
     required this.onRetry,
     this.radioPreview,
     this.onBack,
+    this.onEnterEarly,
     super.key,
   });
   final ExperiencePreparation progress;
@@ -36,6 +37,7 @@ class ExperienceScreen extends StatefulWidget {
   final VoidCallback onRetry;
   final Widget? radioPreview;
   final VoidCallback? onBack;
+  final VoidCallback? onEnterEarly;
   @override
   State<ExperienceScreen> createState() => _ExperienceScreenState();
 }
@@ -303,12 +305,22 @@ class _ExperienceScreenState extends State<ExperienceScreen>
                             : 'You can continue using Quickies while your feed updates.',
                         textAlign: TextAlign.center,
                       ),
+                      if (!p.ready && !p.failed && p.cards >= 6 &&
+                          widget.onEnterEarly != null) ...[
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Your news is ready. We’ll continue updating your feed in the background.',
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 8),
+                        FilledButton(onPressed: widget.onEnterEarly, child: const Text('Enter App')),
+                      ],
                       if (p.ready || p.failed)
                         Padding(
                           padding: const EdgeInsets.only(top: 12),
                           child: FilledButton(
                             style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFFB80000),
+                              backgroundColor: const Color(0xFFA71313),
                               foregroundColor: Colors.white,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(18),

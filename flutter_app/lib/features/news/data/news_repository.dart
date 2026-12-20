@@ -13,6 +13,7 @@ import '../../../core/models/catalogue.dart';
 import '../../../core/models/news_article.dart';
 import '../domain/reader_categories.dart';
 import 'news_sources.dart';
+import 'news_images.dart';
 import 'feed_scan_pool.dart';
 import 'feed_scan_checkpoint.dart';
 import 'rss_decoder.dart';
@@ -41,11 +42,13 @@ class RefreshReport {
 }
 
 class NewsRepository {
-  NewsRepository(this.store, this.http, this.sources);
+  NewsRepository(this.store, this.http, this.sources, {String? imageDatabasePath})
+    : images = NewsImages(store, imageDatabasePath);
 
   final DocumentStore store;
   final BoundedHttp http;
   final NewsSources sources;
+  final NewsImages images;
   static Future<(List<NewsArticle>, Map<String, List<Uri>>, DecodeCounts)>
   _parse(Uint8List bytes, NewsSource source, DateTime now, DateTime cutoff, {required bool repair}) =>
       Isolate.run(() {
@@ -75,13 +78,26 @@ class NewsRepository {
 
   void memoryPressure() {
     _downloads.clear();
-    _images.clear();
     for (final pool in _activePools.keys) {
       pool.pressure();
     }
   }
 
-  Future<List<NewsArticle>> cached() => _articles(Buckets.articles);
+  DateTime? _lastImagePrune;
+
+  Future<List<NewsArticle>> cached({void Function(NewsArticle)? onMissing}) async {
+    images.open();
+    final cache = <Uri?, bool>{};
+    final ready = <NewsArticle>[];
+    for (final article in await _articles(Buckets.articles)) {
+      if (cache.putIfAbsent(article.imageUrl, () => images.has(article.imageUrl))) {
+        ready.add(article);
+      } else if (article.imageUrl != null) {
+        onMissing?.call(article);
+      }
+    }
+    return ready;
+  }
   Future<List<NewsArticle>> bookmarks() => _articles(Buckets.bookmarks);
   Future<List<NewsArticle>> _articles(String bucket) async =>
       (await store.read(bucket))
@@ -189,20 +205,19 @@ class NewsRepository {
       final attempts = <String, int>{};
       String receiptKey(NewsSource source) => '${selection.country}:${source.region}:${source.city}:${source.category}:${source.url}';
       onStage?.call(NewsLoadStage.sources);
+      images.open();
       final DateTime now = DateTime.now();
       final DateTime cutoff = now.subtract(const Duration(days: 7));
       final List<NewsArticle> previous = existing?.toList() ?? await cached();
-      final Set<String> knownKeys = previous.map(cacheKey).toSet();
+      final Set<String> knownKeys = previous
+          .where((article) => images.has(article.imageUrl))
+          .map(cacheKey).toSet();
       final Set<String> counted = previous
           .where(
             (NewsArticle a) =>
                 selection.includes(tab, a.category, a.region, a.city),
           )
           .map((NewsArticle a) => a.id)
-          .toSet();
-      final Set<Uri> knownImages = previous
-          .map((NewsArticle a) => a.imageUrl)
-          .whereType<Uri>()
           .toSet();
       final List<String> scopes = selection.scopes(tab).toList();
       final Set<Uri> forced = {};
@@ -333,8 +348,8 @@ class NewsRepository {
               final repair = receipts[receipt]?.reason == 'invalid';
               DateTime? retryAt;
               final String key = scoped
-                  ? 'rss-v5:$scope:${source.region}:${source.city}:${source.category}:${source.url}'
-                  : 'rss-v4:$scope:$readScope:${source.url}:${source.category}';
+                  ? 'rss-v6:$scope:${source.region}:${source.city}:${source.category}:${source.url}'
+                  : 'rss-v6-legacy:$scope:$readScope:${source.url}:${source.category}';
               try {
                 final StoredDocument? stamp = await store.get(
                   Buckets.providerCache,
@@ -386,7 +401,10 @@ class NewsRepository {
                     try {
                       await store.putMany(Buckets.articles, [
                         for (final row in stored)
-                          StoredDocument(cacheKey(row), row.toJson(), row.publishedAt),
+                          StoredDocument(cacheKey(row), {
+                            ...row.toJson(),
+                            'imageCandidates': options[row.id]?.map((url) => url.toString()).toList(),
+                          }, row.publishedAt),
                       ]);
                     } on Exception {
                       knownKeys.removeAll(stored.map(cacheKey));
@@ -424,10 +442,8 @@ class NewsRepository {
                         if (scoped && !await allowed()) {
                           return;
                         }
-                        if (knownImages.contains(image) ||
-                            await _validImage(image)) {
+                        if (await _validImage(image)) {
                           valid = article.withImage(image);
-                          knownImages.add(image);
                           break;
                         }
                       } on Exception {
@@ -444,7 +460,7 @@ class NewsRepository {
                     }
                     usable = true;
                     if (stagedKeys.add(cacheKey(valid))) validRows.add(valid);
-                    if (validRows.length >= 8) await saveArticles();
+                    if (accepted == 0 || validRows.length >= 8) await saveArticles();
                   }
                   await saveArticles();
                 }
@@ -554,6 +570,13 @@ class NewsRepository {
       if (selection.scoped) unawaited(health.flush());
       if (current() && earlyScope == null && added > 0) {
         await store.prune(Buckets.articles, maxEntries: 20000, before: cutoff);
+        if (_lastImagePrune == null ||
+            now.difference(_lastImagePrune!) >= const Duration(days: 1)) {
+          _lastImagePrune = now;
+          unawaited(cached().then((rows) => images.prune(
+            rows.map((article) => article.imageUrl).whereType<Uri>(),
+          )).onError<FileSystemException>((_, _) {}));
+        }
       }
       return RefreshReport(added, completed, failed);
     } finally {
@@ -628,7 +651,7 @@ class NewsRepository {
   Future<bool> _validImage(Uri url) async {
     final Future<bool>? existing = _images[url];
     if (existing != null) return existing;
-    if (_images.length >= 256) _images.remove(_images.keys.first);
+    if (images.has(url)) return true;
     final Future<bool> check = _imageOkay(url)
         .onError<HttpFailure>((HttpFailure error, StackTrace stack) {
           if (error.status == 404 || error.status == 410) return false;
@@ -637,10 +660,36 @@ class NewsRepository {
     _images[url] = check;
     try {
       return await check;
-    } on Exception {
+    } finally {
       _images.remove(url);
-      rethrow;
     }
+  }
+
+  Future<NewsArticle?> prepareImage(NewsArticle article, {bool repair = false}) async {
+    final original = article.imageUrl;
+    if (original == null) return null;
+    images.open();
+    final row = repair ? await store.get(Buckets.articles, cacheKey(article)) : null;
+    final options = <Uri>{
+      original,
+      for (final value in (row?.payload['imageCandidates'] as List? ?? []))
+        if (Uri.tryParse(value.toString()) case final Uri candidate) candidate,
+    };
+    for (final url in options) {
+      try {
+        if (!await _validImage(url)) continue;
+        final prepared = article.withImage(url);
+        if (row != null) {
+          await store.put(Buckets.articles, StoredDocument(
+            row.id, {...row.payload, ...prepared.toJson()}, row.updatedAt,
+          ));
+        }
+        return prepared;
+      } on Exception {
+        // Try the next publisher image.
+      }
+    }
+    return null;
   }
 
   final _imageWaiters = Queue<Completer<void>>();
@@ -672,10 +721,7 @@ class NewsRepository {
       deadline: const Duration(seconds: 3),
       headers: const {'Accept': 'image/*'},
     );
-    if (response.bytes.isEmpty ||
-        (response.headers['content-type'] ?? '').startsWith('text/')) {
-      return false;
-    }
+    if (response.bytes.isEmpty) return false;
     final buffer = await ui.ImmutableBuffer.fromUint8List(response.bytes);
     try {
       final image = await ui.ImageDescriptor.encoded(buffer);
@@ -684,10 +730,9 @@ class NewsRepository {
             image.width * image.height > 26000000) {
           return false;
         }
-        final codec = await image.instantiateCodec(targetWidth: 120, targetHeight: 80);
+        final codec = await image.instantiateCodec(targetWidth: math.min(960, image.width));
         try {
           (await codec.getNextFrame()).image.dispose();
-          return true;
         } finally {
           codec.dispose();
         }
@@ -699,5 +744,7 @@ class NewsRepository {
     } finally {
       buffer.dispose();
     }
+    await images.save(url, response.bytes);
+    return true;
   }
 }

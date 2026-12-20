@@ -160,7 +160,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     await settings.load();
     final health = RssHealth(store, network)..country = settings.country;
     final NewsController news = NewsController(
-      NewsRepository(store, network, NewsSources(network, rootBundle, store, health: health)),
+      NewsRepository(store, network, NewsSources(network, rootBundle, store, health: health), imageDatabasePath: store.database.path),
       PublishedReader(network, store),
     );
     final results = await (
@@ -271,7 +271,10 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     if (needsInitialLocation) news.setIdentifyingRegion(true);
     // Start the default or saved feed even while Android asks about location.
     // A newly detected country invalidates this request through settings.
-    if (settings.manualRefreshId == null) unawaited(news.refresh());
+    if (settings.manualRefreshId == null) {
+      unawaited(news.refresh());
+      unawaited(news.recoverFirstImages());
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         await _detectLocation();
@@ -497,6 +500,7 @@ class _ReaderState extends State<QuickiesReader> {
     final settings = widget.session.settings;
     if (!settings.setupComplete) _scan = _newScan();
     if (settings.needsPreparation) {
+      _showPreparation = !settings.enteredDuringPreparation;
       final progress = ExperiencePreparation(settings.categories.skip(1));
       _preparation = progress;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -531,6 +535,18 @@ class _ReaderState extends State<QuickiesReader> {
       if (id != null) setState(() => _startManual(id, show: true));
     } finally {
       _startingRefresh = false;
+    }
+  }
+
+  Future<void> _enterEarly() async {
+    final progress = _preparation;
+    if (progress == null || progress.ready || progress.cards < 6) return;
+    if (!_showPreparation) return;
+    setState(() => _showPreparation = false);
+    try {
+      await widget.session.settings.enterDuringPreparation();
+    } on Exception {
+      if (mounted && _preparation == progress) setState(() => _showPreparation = true);
     }
   }
 
@@ -597,11 +613,14 @@ class _ReaderState extends State<QuickiesReader> {
         earlyScan: earlyScan,
         manualRefreshId: _manualRefreshId,
       ).then((_) {
-        if (mounted && _manualRefreshId != null && !_showPreparation && progress.ready) {
+        if (mounted && !_showPreparation && progress.ready) {
+          final manual = _manualRefreshId != null;
           _closePreparation();
-          _messages.currentState?.showSnackBar(
-            const SnackBar(content: Text('Feed synchronized.'), duration: Duration(seconds: 2)),
-          );
+          if (manual) {
+            _messages.currentState?.showSnackBar(
+              const SnackBar(content: Text('Feed synchronized.'), duration: Duration(seconds: 2)),
+            );
+          }
         }
       }).onError<Object>((error, _) {
         session.news.repository.sources.health?.failure('rss_sync', 'reader', error);
@@ -648,6 +667,7 @@ class _ReaderState extends State<QuickiesReader> {
             : ExperienceScreen(
                 progress: _preparation!,
                 onBack: _manualRefreshId == null ? null : _closePreparation,
+                onEnterEarly: _manualRefreshId == null ? _enterEarly : null,
                 radioPreview: SetupRadioPreview(
                   player: session.player, radio: session.radio,
                   country: settings.country,
@@ -681,6 +701,8 @@ class _ReaderState extends State<QuickiesReader> {
             readingDark: settings.darkReading,
             beforeNarration: session.player.pause,
             categories: settings.visibleCategories,
+            preparation: settings.needsPreparation && !_showPreparation && _manualRefreshId == null
+                ? _preparation : null,
             onRequestLocal: () async {
               if (settings.region == null) _edit();
             },

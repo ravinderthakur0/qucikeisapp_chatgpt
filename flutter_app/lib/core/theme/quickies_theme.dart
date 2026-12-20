@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 abstract final class QuickiesColors {
-  static const Color red = Color(0xffb80000);
+  static const Color red = Color(0xffa71313);
   static const Color active = Color(0xffff4d57);
   static const Color chrome = Color(0xff000000);
   static const Color surface = Color(0xff101012);

@@ -260,7 +260,7 @@ class DailyCard extends StatelessWidget {
                       Text(
                         'Around you',
                         style: const TextStyle(
-                          color: Color(0xFFB80000),
+                          color: Color(0xFFA71313),
                           fontWeight: FontWeight.w700,
                         ),
                       ),

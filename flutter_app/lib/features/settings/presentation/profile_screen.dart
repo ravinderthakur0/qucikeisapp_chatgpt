@@ -6,6 +6,7 @@ import '../../news/presentation/news_controller.dart';
 import '../../news/ads/demo_feed_ad.dart';
 import '../data/reader_settings.dart';
 import 'setup_glass.dart';
+import 'about_quickies.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
@@ -199,47 +200,80 @@ class ProfileScreen extends StatelessWidget {
         body: ListView(
           children: <Widget>[
             const ListTile(
-              title: Text('Quickies'),
-              subtitle: Text('News, radio, and podcasts'),
+              title: Text('About Quickies'),
+              subtitle: Text('An independent news, live radio and podcast reader.'),
+            ),
+            ListTile(
+              title: const Text('News Sources'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => NewsSourceDirectory(
+                  sources: news.repository.sources, platform: platform,
+                )),
+              ),
+            ),
+            ExpansionTile(
+              title: const Text('Radio, Podcasts & News Briefs'),
+              children: [
+                const ListTile(subtitle: Text('Audio streams from broadcasters and publishers. Search uses the Quickies catalogue and public directories. Content and artwork belong to their rights holders.')),
+                _credit('Radio Browser', 'https://www.radio-browser.info/'),
+                _credit('Online Radios', 'https://www.onlineradios.app/radio-api'),
+                _credit('Xiph Icecast Directory', 'https://dir.xiph.org/'),
+                _credit('Apple Search API', 'https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/'),
+              ],
+            ),
+            ExpansionTile(
+              title: const Text('Weather Data'),
+              children: [
+                _credit('Environment and Climate Change Canada', 'https://eccc-msc.github.io/open-data/licence/readme_en/'),
+                _credit('NOAA National Weather Service', 'https://www.weather.gov/documentation/services-web-api'),
+                _credit('MET Norway forecast and data licensing', 'https://api.met.no/doc/License'),
+                _credit('Creative Commons Attribution 4.0', 'https://creativecommons.org/licenses/by/4.0/'),
+              ],
+            ),
+            ExpansionTile(
+              title: const Text('Privacy Policy'),
+              children: [
+                const ListTile(subtitle: Text('Quickies stores your feed settings, bookmarks and playback preferences on your device. Location is used for local content and weather. Quickies uses Firebase for configuration and service diagnostics, and Google AdMob for advertising. The full release privacy policy is pending publication.')),
+                _credit('Google Privacy Policy', 'https://policies.google.com/privacy'),
+                if (DemoFeedAd.enabled)
+                  ValueListenableBuilder<bool>(
+                    valueListenable: DemoFeedAd.privacyRequired,
+                    builder: (_, required, _) => required
+                        ? const ListTile(
+                            title: Text('Ad privacy options'),
+                            onTap: DemoFeedAd.privacyOptions,
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+              ],
+            ),
+            const ExpansionTile(
+              title: Text('Terms of Use'),
+              children: [
+                ListTile(subtitle: Text('Quickies is independent of the listed publishers and providers. Their content remains subject to the original providers’ terms. The full Quickies release terms are pending publication.')),
+              ],
+            ),
+            ListTile(
+              title: const Text('Open-Source Licences'),
+              onTap: () => showLicensePage(context: context),
             ),
             ListTile(
               leading: const Icon(Icons.auto_awesome_outlined),
               title: const Text('Research instructions'),
               onTap: () => _research(context),
             ),
-            if (DemoFeedAd.enabled)
-              ValueListenableBuilder<bool>(
-                valueListenable: DemoFeedAd.privacyRequired,
-                builder: (_, required, _) => required
-                    ? const ListTile(
-                        title: Text('Ad privacy options'),
-                        onTap: DemoFeedAd.privacyOptions,
-                      )
-                    : const SizedBox.shrink(),
-              ),
-            ListTile(
-              title: const Text('Open-source licences'),
-              onTap: () => showLicensePage(context: context),
-            ),
-            ListTile(
-              title: const Text('Canadian weather data licence'),
-              onTap: () => platform.openLink(
-                Uri.parse(
-                  'https://eccc-msc.github.io/open-data/licence/readme_en/',
-                ),
-              ),
-            ),
-            ListTile(
-              title: const Text('Online Radios attribution'),
-              onTap: () => platform.openLink(
-                Uri.parse('https://www.onlineradios.app/radio-api'),
-              ),
-            ),
           ],
         ),
       ),
     ),
   );
+  Widget _credit(String label, String link) => ListTile(
+    title: Text(label),
+    trailing: const Icon(Icons.open_in_new, size: 18),
+    onTap: () => platform.openLink(Uri.parse(link)),
+  );
+
 }
 
 Map<String, String> selectedRegionalLabels(

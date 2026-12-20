@@ -6,7 +6,7 @@ import '../../../core/models/catalogue.dart';
 import '../../../core/models/news_article.dart';
 import '../../../core/platform/platform_services.dart';
 import '../../../core/theme/quickies_theme.dart';
-import '../../../core/widgets/cached_artwork.dart';
+import '../../settings/data/experience_preparation.dart';
 import '../ads/demo_feed_ad.dart';
 import '../domain/article_links.dart';
 import '../domain/reader_ranking.dart';
@@ -40,6 +40,7 @@ class NewsScreen extends StatefulWidget {
     this.categories = CatalogueCategories.baseline,
     this.onHide,
     this.beforeNarration,
+    this.preparation,
     super.key,
   });
 
@@ -54,6 +55,7 @@ class NewsScreen extends StatefulWidget {
   final List<String> categories;
   final ValueChanged<NewsArticle>? onHide;
   final Future<void> Function()? beforeNarration;
+  final ExperiencePreparation? preparation;
 
   @override
   NewsScreenState createState() => NewsScreenState();
@@ -282,7 +284,7 @@ class NewsScreenState extends State<NewsScreen> {
         .whereType<Uri>()
         .toSet();
     for (final Uri url in next.difference(_upcoming)) {
-      unawaited(CachedArtwork.preload(url, decode: true));
+      unawaited(widget.controller.repository.images.warm(url));
     }
     _upcoming = next;
   }
@@ -310,7 +312,7 @@ class NewsScreenState extends State<NewsScreen> {
             dimension: 14,
             child: CircularProgressIndicator(
               strokeWidth: 2,
-              color: Color(0xffb80000),
+              color: Color(0xffa71313),
             ),
           ),
           const SizedBox(width: 10),
@@ -327,6 +329,8 @@ class NewsScreenState extends State<NewsScreen> {
 
   Widget _feed(BuildContext context, String category, int index) {
     final List<StoryCluster> stories = widget.controller.section(category);
+    final preparation = widget.preparation;
+    final bool pending = preparation != null;
     final bool myFeed = category == 'My Feed';
     final bool intro = myFeed && widget.dailyIntro != null;
     final int introCount = intro ? 1 : 0;
@@ -357,9 +361,10 @@ class NewsScreenState extends State<NewsScreen> {
     final slots = feedAdSlots(stories.length, introCount, interval ?? 0, ready);
     int articleIndex(int slot) =>
         slot - introCount - slots.keys.where((key) => key < slot).length;
-    if (stories.isEmpty && !intro) {
+    if (stories.isEmpty && !intro && !pending) {
       return Center(child: _status(category));
     }
+    final end = stories.length + introCount + slots.length;
     if (TickerMode.valuesOf(context).enabled &&
         category == widget.categories[_activeCategory]) {
       final int position = articleIndex(_positions[category] ?? 0);
@@ -420,11 +425,11 @@ class NewsScreenState extends State<NewsScreen> {
         ),
         scrollDirection: Axis.vertical,
         controller: page,
-        itemCount: stories.length + introCount + slots.length,
+        itemCount: end + (pending ? 1 : 0),
         onPageChanged: (int slot) {
           setState(() {
             _positions[category] = slot;
-            if (!slots.containsKey(slot) &&
+            if (slot < end && !slots.containsKey(slot) &&
                 articleIndex(slot) + 1 > (_passed[category] ?? 0)) {
               _passed[category] = articleIndex(slot) + 1;
             }
@@ -479,10 +484,32 @@ class NewsScreenState extends State<NewsScreen> {
           if (slots[slot] case final DemoFeedAd ad) {
             return KeyedSubtree(key: ObjectKey(ad), child: ad.buildAd(context));
           }
+          if (slot == end) {
+            return ListenableBuilder(
+              listenable: preparation!,
+              builder: (context, _) => _newsProgressCard(context, preparation),
+            );
+          }
           final StoryCluster story = stories[articleIndex(slot)];
           final NewsArticle article = story.lead;
-          return StoryReadingCard(
+          final provider = widget.controller.repository.images.provider(article.imageUrl);
+          if (provider == null) return _newsProgressCard(context, preparation);
+          return KeyedSubtree(
             key: ValueKey<String>(story.id),
+            child: Image(
+            key: ObjectKey(article),
+            image: provider,
+            fit: BoxFit.cover,
+            errorBuilder: (context, error, stack) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) unawaited(widget.controller.repairImage(article));
+              });
+              return _newsProgressCard(context, preparation);
+            },
+            frameBuilder: (context, image, frame, synchronous) {
+              if (frame == null && !synchronous) return _newsProgressCard(context, preparation);
+              return StoryReadingCard(
+            heroImage: image,
             story: story,
             saved: widget.controller.saved.any(
               (NewsArticle item) => item.id == article.id,
@@ -521,8 +548,42 @@ class NewsScreenState extends State<NewsScreen> {
               story,
               _activeCategory == index && (_positions[category] ?? 0) == slot,
             ),
+              );
+            },
+            ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _newsProgressCard(BuildContext context, ExperiencePreparation? progress) {
+    final color = Theme.of(context).colorScheme;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: ColoredBox(
+        color: color.surface,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.article_outlined, color: color.primary, size: 32),
+                const SizedBox(height: 14),
+                Text('More stories are on the way', style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
+                const SizedBox(height: 8),
+                const Text('We’re preparing more articles for your feed.', textAlign: TextAlign.center),
+                if (progress != null) ...[
+                  const SizedBox(height: 18),
+                  LinearProgressIndicator(value: progress.fraction),
+                  const SizedBox(height: 8),
+                  Text('${(progress.fraction * 100).round()}% synchronized'),
+                ],
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

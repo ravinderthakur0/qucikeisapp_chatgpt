@@ -137,14 +137,43 @@ class NewsController extends ChangeNotifier {
     ];
   }
 
+  final _missingImages = <(String?, String?, String), List<NewsArticle>>{};
+
   Future<void> load() async {
     final results = await (
-      repository.cached(),
+      repository.cached(onMissing: (article) {
+        final group = _missingImages.putIfAbsent(
+          (article.region, article.city, article.category), () => [],
+        );
+        if (group.length < 3 && !group.any((row) => row.id == article.id)) {
+          group.add(article);
+        }
+      }),
       repository.bookmarks(),
       ranking.load(),
     ).wait;
     saved = results.$2;
     _merge(results.$1);
+  }
+
+  Future<void> recoverFirstImages() async {
+    final plan = selection;
+    final generation = _generation;
+    final pending = _missingImages.values.where((group) {
+      final article = group.first;
+      return plan.includes('My Feed', article.category, article.region, article.city);
+    }).iterator;
+    await Future.wait(List.generate(3, (_) async {
+      while (!_disposed && generation == _generation && pending.moveNext()) {
+        for (final article in pending.current) {
+          if (_disposed || generation != _generation) return;
+          final prepared = await repository.prepareImage(article, repair: true);
+          if (prepared == null) continue;
+          if (!_disposed && generation == _generation) _merge([prepared], incremental: true);
+          break;
+        }
+      }
+    }));
   }
 
   void configure(
@@ -389,10 +418,58 @@ class NewsController extends ChangeNotifier {
       if (plan.scoped) {
         if (announcements.isNotEmpty) _notify();
       } else {
-        _merge(bundles.expand((bundle) => bundle.articles));
+        for (final article in bundles.expand((bundle) => bundle.articles)) {
+          if (!current()) return;
+          final ready = await repository.prepareImage(article);
+          if (ready != null && current()) _merge([ready], incremental: true);
+        }
       }
     } on Exception {
       _checkedEditorial.remove(scope);
+    }
+  }
+
+  void acceptPreparedArticles(List<NewsArticle> articles) {
+    if (_disposed) return;
+    _merge(articles.where((article) => selection.includes(
+      'My Feed', article.category, article.region, article.city,
+    )), incremental: true);
+  }
+
+  final _repairing = <Uri>{};
+
+  Future<void> repairImage(NewsArticle article) async {
+    final url = article.imageUrl;
+    if (url == null || !_repairing.add(url)) return;
+    final entries = _articles.entries.where((row) => row.value.imageUrl == url).toList();
+    try {
+      await repository.images.invalidate(url);
+      final repaired = <String, NewsArticle>{};
+      for (final row in entries) {
+        final updated = await repository.prepareImage(row.value, repair: true);
+        if (updated != null) repaired[row.key] = updated;
+      }
+      if (_disposed) return;
+      for (final row in entries) {
+        if (_articles[row.key] != row.value) continue;
+        final updated = repaired[row.key];
+        if (updated == null) {
+          _articles.remove(row.key);
+        } else {
+          _articles[row.key] = updated;
+        }
+      }
+      _sections.clear();
+      _updateState();
+      _notify();
+    } on Exception {
+      if (_disposed) return;
+      _articles.removeWhere((_, value) => value.imageUrl == url);
+      _sections.clear();
+      _updateState();
+      _notify();
+    } finally {
+      _repairing.remove(url);
     }
   }
 

@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/models/news_article.dart';
-import '../../../core/widgets/cached_artwork.dart';
 import '../domain/story_cluster.dart';
 
 enum StoryAction { coverage, original, hide, report }
@@ -9,6 +8,7 @@ enum StoryAction { coverage, original, hide, report }
 class StoryReadingCard extends StatelessWidget {
   const StoryReadingCard({
     required this.story,
+    required this.heroImage,
     required this.saved,
     required this.onBookmark,
     required this.onShare,
@@ -20,6 +20,7 @@ class StoryReadingCard extends StatelessWidget {
   });
 
   final StoryCluster story;
+  final Widget heroImage;
   final bool saved;
   final VoidCallback onBookmark;
   final VoidCallback onShare;
@@ -48,10 +49,7 @@ class StoryReadingCard extends StatelessWidget {
                   children: <Widget>[
                     Positioned.fill(
                       bottom: 16,
-                      child: CachedArtwork(
-                        url: article.imageUrl,
-                        fallback: ColoredBox(color: colors.surfaceContainer),
-                      ),
+                      child: heroImage,
                     ),
                     Positioned(
                       top: 8, right: 8,

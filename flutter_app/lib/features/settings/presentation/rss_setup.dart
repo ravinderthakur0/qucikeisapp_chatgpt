@@ -31,7 +31,7 @@ class RssSetup extends StatefulWidget {
 }
 
 class _RssSetupState extends State<RssSetup> {
-  static const red = Color(0xffb80000);
+  static const red = Color(0xffa71313);
   static const flags = ['🇨🇦', '🇺🇸', '🇮🇳', '🇬🇧', '🇦🇺', '🇳🇿'];
   int step = 0;
   bool busy = false;

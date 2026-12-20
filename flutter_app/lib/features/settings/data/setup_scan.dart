@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../../core/models/catalogue.dart';
+import '../../../core/models/news_article.dart';
 import '../../news/data/news_repository.dart';
 import '../../news/data/feed_scan_pool.dart';
 import '../../news/data/news_sources.dart';
@@ -17,6 +18,7 @@ class SetupScan extends ChangeNotifier {
   late final _cachedArticles = repository.cached();
   final _jobs = <String, _ScanJob>{};
   bool _closing = false;
+  void Function(List<NewsArticle>)? _onArticles;
 
   Iterable<({String category, int total, int done, int active})> get progress sync* {
     for (final job in _jobs.values) {
@@ -43,6 +45,7 @@ class SetupScan extends ChangeNotifier {
         setupPool: _pool,
         existing: await _cachedArticles,
         progress: job,
+        onArticles: (rows) => _onArticles?.call(rows),
         isCurrent: () => job.active && !_closing,
         keepSource: (source) => job.keep(source),
         cancelSource: job.cancellation,
@@ -50,7 +53,11 @@ class SetupScan extends ChangeNotifier {
     }().onError<Object>((_, _) {});
   }
 
-  Future<void> handOff(NewsSelection selection) async {
+  Future<void> handOff(
+    NewsSelection selection, {
+    void Function(List<NewsArticle>)? onArticles,
+  }) async {
+    _onArticles = onArticles;
     for (final job in _jobs.values) {
       final previous = job.keep;
       job.retain((source) => previous(source) &&
@@ -62,6 +69,7 @@ class SetupScan extends ChangeNotifier {
   @override
   void dispose() {
     _closing = true;
+    _onArticles = null;
     for (final job in _jobs.values) {
       job.cancel();
     }

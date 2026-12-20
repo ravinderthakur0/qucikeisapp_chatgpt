@@ -26,6 +26,7 @@ import 'package:quickies/features/news/data/published_reader.dart';
 import 'package:quickies/features/news/presentation/news_controller.dart';
 import 'package:quickies/features/research/data/research_prompt.dart';
 import 'package:quickies/features/settings/data/reader_settings.dart';
+import 'package:quickies/features/settings/data/experience_preparation.dart';
 import 'package:quickies/features/settings/presentation/experience_screen.dart';
 import 'package:quickies/features/settings/presentation/setup_radio_preview.dart';
 
@@ -152,6 +153,26 @@ void main() {
     expect(player.opened, 2);
   });
 
+  testWidgets('Optional entry is based on six ready articles', (tester) async {
+    final progress = ExperiencePreparation(['World'])..cards = 5;
+    addTearDown(progress.dispose);
+    var entered = false;
+    await tester.pumpWidget(MaterialApp(home: ExperienceScreen(
+      progress: progress,
+      onComplete: () {},
+      onRetry: () {},
+      onEnterEarly: () => entered = true,
+    )));
+    expect(find.text('Enter App'), findsNothing);
+    progress.cards = 6;
+    progress.plan([]);
+    await tester.pump();
+    expect(find.text('Your news is ready. We’ll continue updating your feed in the background.'), findsOneWidget);
+    await tester.ensureVisible(find.text('Enter App'));
+    await tester.tap(find.text('Enter App'));
+    expect(entered, isTrue);
+  });
+
   test('Existing setup requires one preparation pass without losing interests', () async {
     final store = _Store();
     await store.put(
@@ -166,8 +187,15 @@ void main() {
     addTearDown(prefs.dispose);
     await prefs.load();
     expect(prefs.needsPreparation, isTrue);
+    await prefs.enterDuringPreparation();
+    final reopened = ReaderSettings(store);
+    addTearDown(reopened.dispose);
+    await reopened.load();
+    expect(reopened.enteredDuringPreparation, isTrue);
+    expect(reopened.visibleCategories, ['My Feed', 'World', 'Health']);
     await prefs.finishPreparation(['World']);
     expect(prefs.needsPreparation, isFalse);
+    expect(prefs.enteredDuringPreparation, isFalse);
     expect(prefs.categories, ['My Feed', 'World', 'Health']);
     expect(prefs.visibleCategories, ['My Feed', 'World']);
   });
@@ -302,6 +330,7 @@ void main() {
       expect(prefs.categories, contains('World'));
       expect(prefs.visibleCategories, ['My Feed']);
       expect(prefs.needsPreparation, isFalse);
+    expect(prefs.enteredDuringPreparation, isFalse);
       expect(prefs.savedLocation?.city, 'Halifax');
       expect(find.text('World'), findsNothing);
       final completedAttempts = attempts;

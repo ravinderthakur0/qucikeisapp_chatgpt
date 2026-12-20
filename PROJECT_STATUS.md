@@ -1,5 +1,9 @@
 # Quickies Android development status
 
+## 20 December 2026 · Branding and reader readiness
+
+The Flutter app on `main` uses the supplied Quickies artwork and #A71313. The news reader publishes only image-ready stories, with optional early setup entry after six ready cards. About Quickies now includes configured source coverage and provider credits. See [the Flutter index](flutter_app/INDEX.md) for implementation details and release review requirements.
+
 ## 20 December 2026 · Active development
 
 The GitHub default and sole development branch is `main`. It carries the verified Flutter app from `quickies/final-preparation`. Its physically tested baseline is `39774ce`. Recovery refs include `quickies-approved-39774ce` and `quickies-recovery-main-204cfa8`. Historical branch tips are preserved by recovery tags. The current Flutter build workflow runs on demand from `main`. Notes below this entry describe historical development.

@@ -101,6 +101,9 @@ class ReaderSettings extends ChangeNotifier {
   bool get needsPreparation =>
       setupComplete &&
       (_data['rssPreparing'] == true || _data['rssAvailable'] is! List);
+  bool get enteredDuringPreparation => _data['rssEarlyEntered'] == true;
+  Future<void> enterDuringPreparation() => _change('rssEarlyEntered', true);
+
   List<String> get visibleCategories {
     if (_data['rssAvailable'] is! List || needsPreparation) return categories;
     final available = _strings('rssAvailable').toSet();
@@ -111,6 +114,7 @@ class ReaderSettings extends ChangeNotifier {
     final next = <String, Object?>{
       ..._data,
       'rssPreparing': false,
+      'rssEarlyEntered': false,
       'manualRefreshId': null,
       'rssPreparedAt': DateTime.now().millisecondsSinceEpoch,
       'rssAvailable': available.toList(),
@@ -145,6 +149,7 @@ class ReaderSettings extends ChangeNotifier {
       ..._data,
       'rssSetup': true,
       'rssPreparing': true,
+      'rssEarlyEntered': false,
       'manualRefreshId': null,
       'rssAvailable': null,
       'rssRevision': rssRevision + 1,

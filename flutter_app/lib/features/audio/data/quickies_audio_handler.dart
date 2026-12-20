@@ -104,6 +104,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
         await AudioService.init<QuickiesAudioHandler>(
           builder: () => QuickiesAudioHandler(store, beforePlay: beforePlay, health: health),
           config: const AudioServiceConfig(
+            androidNotificationIcon: 'drawable/ic_stat_quickies',
             androidNotificationChannelId: 'online.quickies.migration.audio',
             androidNotificationChannelName: 'Quickies audio',
             androidStopForegroundOnPause: false,
