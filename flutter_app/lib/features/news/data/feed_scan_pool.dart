@@ -12,6 +12,7 @@ class FeedScanPool {
   final int maximum;
   int _capacity;
   int _healthy = 0;
+  int _running = 0;
   DateTime? _recoverAfter;
 
   int get capacity => _capacity;
@@ -64,7 +65,7 @@ class FeedScanPool {
     try {
       while (isCurrent() && failure == null && queue.isNotEmpty) {
         final now = clock.now();
-        final index = active.length < _capacity
+        final index = _running < _capacity
             ? queue.indexWhere((job) {
                 final host = hostOf(job);
                 return !_activeHosts.contains(host) &&
@@ -83,6 +84,7 @@ class FeedScanPool {
         final job = queue.removeAt(index);
         final host = hostOf(job);
         _activeHosts.add(host);
+        _running++;
         delayHost(host, now.add(const Duration(milliseconds: 350)));
         late final Future<void> task;
         task = Future<void>.sync(() => work(job)).onError<Object>((error, trace) {
@@ -90,6 +92,7 @@ class FeedScanPool {
           failureTrace ??= trace;
         }).whenComplete(() {
           _activeHosts.remove(host);
+          _running--;
           active.remove(task);
         });
         active.add(task);

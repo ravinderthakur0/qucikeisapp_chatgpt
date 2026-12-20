@@ -71,12 +71,12 @@ class NewsRepository {
       {};
   final Map<Uri, Future<bool>> _images = {};
   final _inFlight = <Uri, Future<HttpPayload>>{};
-  final _activePools = <FeedScanPool>{};
+  final _activePools = <FeedScanPool, int>{};
 
   void memoryPressure() {
     _downloads.clear();
     _images.clear();
-    for (final pool in _activePools) {
+    for (final pool in _activePools.keys) {
       pool.pressure();
     }
   }
@@ -115,6 +115,7 @@ class NewsRepository {
     FeedProgress? progress,
     int? setupRevision,
     String? earlyScope,
+    FeedScanPool? setupPool,
     bool Function(NewsSource)? keepSource,
     Future<void> Function(NewsSource)? cancelSource,
   }) async {
@@ -151,6 +152,7 @@ class NewsRepository {
         progress,
         setupRevision,
         earlyScope,
+        setupPool,
         keepSource,
         cancelSource,
       );
@@ -171,15 +173,16 @@ class NewsRepository {
     FeedProgress? progress,
     int? setupRevision,
     String? earlyScope,
+    FeedScanPool? setupPool,
     bool Function(NewsSource)? keepSource,
     Future<void> Function(NewsSource)? cancelSource,
   ) async {
     bool current() => selected();
-    final pool = FeedScanPool(
+    final pool = setupPool ?? FeedScanPool(
       maximum: earlyScope != null || progress == null ? 8 : 50,
       initial: progress == null ? 3 : 6,
     );
-    _activePools.add(pool);
+    _activePools.update(pool, (consumers) => consumers + 1, ifAbsent: () => 1);
     try {
       final journal = setupRevision == null ? null : FeedScanCheckpoint(store, setupRevision);
       final receipts = await journal?.load() ?? {};
@@ -554,7 +557,12 @@ class NewsRepository {
       }
       return RefreshReport(added, completed, failed);
     } finally {
-      _activePools.remove(pool);
+      final remaining = (_activePools[pool] ?? 1) - 1;
+      if (remaining == 0) {
+        _activePools.remove(pool);
+      } else {
+        _activePools[pool] = remaining;
+      }
     }
   }
 

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/models/catalogue.dart';
 import '../../news/data/news_repository.dart';
+import '../../news/data/feed_scan_pool.dart';
 import '../../news/data/news_sources.dart';
 
 /// Foreground work started before the reader selection is committed.
@@ -12,6 +13,8 @@ class SetupScan extends ChangeNotifier {
 
   final NewsRepository repository;
   final int revision;
+  final _pool = FeedScanPool(maximum: 50);
+  late final _cachedArticles = repository.cached();
   final _jobs = <String, _ScanJob>{};
   bool _closing = false;
 
@@ -37,6 +40,8 @@ class SetupScan extends ChangeNotifier {
         selection,
         setupRevision: revision,
         earlyScope: scope,
+        setupPool: _pool,
+        existing: await _cachedArticles,
         progress: job,
         isCurrent: () => job.active && !_closing,
         keepSource: (source) => job.keep(source),
