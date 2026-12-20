@@ -38,7 +38,7 @@ class DailyCard extends StatefulWidget {
   State<DailyCard> createState() => _DailyCardState();
 }
 
-class _DailyCardState extends State<DailyCard> {
+class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
 
   Timer? _clock;
   bool _visible = false;
@@ -72,12 +72,14 @@ class _DailyCardState extends State<DailyCard> {
   bool _weatherUnavailable = false;
   bool _locating = false;
   LocationReading? _weatherLocation;
+  String? _resolvedLocation;
   bool _briefingLoading = false;
   Set<String> _briefingIds = <String>{};
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _content = widget.repository.read(_now);
     widget.settings.addListener(_restoreWeather);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -88,13 +90,41 @@ class _DailyCardState extends State<DailyCard> {
   @override
   void dispose() {
     _clock?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     widget.settings.removeListener(_restoreWeather);
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _restoreWeather();
+  }
+
+  Future<void> _resolveConfiguredWeather() async {
+    final settings = widget.settings;
+    final country = settings.country;
+    final region = settings.regionLabel;
+    final city = settings.city;
+    if (!DailyRepository.usesWeatherProxy(country) || (region == null && city == null)) return;
+    final key = '$country/$region/$city';
+    if (_resolvedLocation == key) return;
+    _resolvedLocation = key;
+    try {
+      final place = await widget.repository.resolveWeatherLocation(country, region, city);
+      if (mounted && settings.country == country && settings.regionLabel == region &&
+          settings.city == city && settings.savedLocation == null && place != null) {
+        await settings.chooseRegion(null, location: place);
+      }
+    } on Exception {
+      // Manual location remains available if geocoding fails.
+    }
+  }
+
   void _restoreWeather() {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (!mounted ||
         !_visible ||
+        (lifecycle != null && lifecycle != AppLifecycleState.resumed) ||
         !widget.settings.setupComplete && !widget.settings.automaticWeather ||
         !widget.settings.dailyEnabled('Weather')) {
       return;
@@ -106,6 +136,9 @@ class _DailyCardState extends State<DailyCard> {
         _weather = null;
         _locating = false;
       });
+    }
+    if (position == null) {
+      unawaited(_resolveConfiguredWeather());
     }
     if (position != null &&
         (_weatherLocation?.latitude != position.latitude ||

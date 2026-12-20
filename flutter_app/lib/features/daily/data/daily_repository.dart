@@ -78,13 +78,15 @@ class DailyRepository {
     defaultValue: 'https://terminal.quickies.online/v1/weather',
   );
   static const globalWeatherEnabled = _weatherProxy != '';
+  static bool usesWeatherProxy(String country) =>
+      globalWeatherEnabled && const {'AU', 'GB', 'IN', 'NZ'}.contains(country);
 
   Future<LocationReading?> resolveWeatherLocation(
     String country,
     String? region,
     String? city,
   ) async {
-    if (!globalWeatherEnabled || !rssCountries.containsKey(country)) return null;
+    if (!usesWeatherProxy(country)) return null;
     final name = rssCountries[country]!;
     final query = <String>[if (city?.isNotEmpty == true) city!, if (region?.isNotEmpty == true) region!, name].join(', ');
     try {
