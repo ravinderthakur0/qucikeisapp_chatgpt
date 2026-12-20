@@ -199,8 +199,7 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
                 briefings: briefs,
                 country: briefs ? settings.country : '',
               ),
-            ],
-      ]);
+          ]);
           shows = pages.fold(0, (n, p) => n + p.shows.length);
           final cache = AudioArtworkCache.instance;
           await cache.ensureManifestLoaded(radio.assets);
@@ -234,6 +233,7 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
           }
           await daily.read(DateTime.now());
         }(),
+        ],
       ]);
     } finally {
       news.removeListener(countCards);

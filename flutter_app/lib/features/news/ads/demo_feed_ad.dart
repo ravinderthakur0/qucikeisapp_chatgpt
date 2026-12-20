@@ -38,7 +38,9 @@ class DemoFeedAd extends ChangeNotifier {
   static void warm(ColorScheme colors, bool alternate) {
     final existing = _warm;
     if (existing != null && existing.colors == colors &&
-        existing.useAlternateAndroidUnit == alternate) return;
+        existing.useAlternateAndroidUnit == alternate) {
+      return;
+    }
     existing?.dispose();
     final next = _warm = DemoFeedAd(colors: colors, useAlternateAndroidUnit: alternate);
     unawaited(next.preload());
