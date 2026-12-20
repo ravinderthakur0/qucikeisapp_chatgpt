@@ -262,7 +262,13 @@ class NewsController extends ChangeNotifier {
 
   Future<void> prepareEditorial() => _configuration ??= _loadConfiguration();
 
-  Future<void> prepareFeed(FeedProgress progress, {required bool force, int? setupRevision, bool background = false}) async {
+  Future<void> prepareFeed(
+    FeedProgress progress, {
+    required bool force,
+    int? setupRevision,
+    bool background = false,
+    Future<void> Function()? handOff,
+  }) async {
     _preparing = true;
     report = null;
     _pending = false;
@@ -276,6 +282,7 @@ class NewsController extends ChangeNotifier {
     final generation = _generation;
     try {
       await _idle?.future;
+      await handOff?.call();
       for (var attempt = 0; !_disposed && generation == _generation; attempt++) {
         await refresh(force: force, progress: progress, setupRevision: setupRevision, preparingAll: true);
         if (report?.busy != true) break;

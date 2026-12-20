@@ -160,21 +160,23 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
     try {
       await Future.wait([
         () async {
-          if (earlyScan != null) {
-            void update() => seed(earlyScan);
-            earlyScan.addListener(update);
-            try {
-              await Future.wait([
-                earlyScan.handOff(news.selection, onArticles: news.acceptPreparedArticles),
-                news.load(),
-              ]);
-            } finally {
-              earlyScan.removeListener(update);
-            }
-          }
-          await news.prepareFeed(this, force: force,
+          await news.prepareFeed(
+            this,
+            force: force,
             setupRevision: manualRefreshId ?? (settings.needsPreparation ? settings.rssRevision : null),
             background: manual || settings.enteredDuringPreparation,
+            handOff: earlyScan == null ? null : () async {
+              void update() => seed(earlyScan);
+              earlyScan.addListener(update);
+              try {
+                await Future.wait([
+                  earlyScan.handOff(news.selection, onArticles: news.acceptPreparedArticles),
+                  news.load(),
+                ]);
+              } finally {
+                earlyScan.removeListener(update);
+              }
+            },
           );
           countCards();
           newsDone = true;

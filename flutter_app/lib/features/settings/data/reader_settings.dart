@@ -102,7 +102,9 @@ class ReaderSettings extends ChangeNotifier {
       setupComplete &&
       (_data['rssPreparing'] == true || _data['rssAvailable'] is! List);
   bool get enteredDuringPreparation => _data['rssEarlyEntered'] == true;
-  Future<void> enterDuringPreparation() => _change('rssEarlyEntered', true);
+  Future<void> enterDuringPreparation() async {
+    if (needsPreparation) await _change('rssEarlyEntered', true);
+  }
 
   List<String> get visibleCategories {
     if (_data['rssAvailable'] is! List || needsPreparation) return categories;
@@ -119,8 +121,8 @@ class ReaderSettings extends ChangeNotifier {
       'rssPreparedAt': DateTime.now().millisecondsSinceEpoch,
       'rssAvailable': available.toList(),
     };
-    await store.put(Buckets.preferences, StoredDocument(_id, next, DateTime.now()));
     _data.addAll(next);
+    await store.put(Buckets.preferences, StoredDocument(_id, next, DateTime.now()));
     notifyListeners();
   }
 
