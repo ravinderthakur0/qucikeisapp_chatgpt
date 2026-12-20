@@ -1,6 +1,6 @@
 # Quickies
 
-`quickies/final-preparation` is the sole active development branch and GitHub default. The owner physically approved `39774ce` and its Android APK. Start follow-up work from that branch. Recover the superseded line through tag `quickies-recovery-main-204cfa8` and the approved baseline through `quickies-approved-39774ce`. Do not recreate `main` or merge the superseded application tree wholesale. Use the exact commit in each verified APK release tag for reproducibility. The latest consolidated Android verification is `6e8950d796153e936161c14be7f4af7c9e94c56c`.
+`main` is the sole development branch and GitHub default. Its Flutter app was promoted from `quickies/final-preparation`. The owner physically approved `39774ce` and its Android APK. Start follow-up work from that branch. Recover the superseded line through tag `quickies-recovery-main-204cfa8` and the approved baseline through `quickies-approved-39774ce`. Use recovery tags for historical branch tips. Avoid merging superseded application trees wholesale. Use the exact commit in each verified APK release tag for reproducibility. The latest consolidated Android verification is `6e8950d796153e936161c14be7f4af7c9e94c56c`.
 
 The repository of record is https://github.com/ravinderthakur0/qucikeisapp_chatgpt. Read this map before editing. Keep migrations incremental and patch the feature’s normal entry points. Preserve the existing Android package and user data.
 
@@ -24,7 +24,7 @@ The production Firebase project is `quickiesnewsapp`, named Firestore database `
 
 Use JDK 21, Node 22 and the lockfiles. Prepare Android with `bash scripts/setup-android.sh`, run focused `:app:testDebugUnitTest` and `:shared:jvmTest`. iOS requires Xcode 26.4, `xcodegen`, and the Actions simulator job. Run `node --test scripts/feed-workbook.test.mjs scripts/audio-admin.test.mjs` and `npm run test:rules` for admin changes. Update this map when responsibilities move.
 
-The Android package is `com.aistudio.quickiesnews.krxvpz`. Sign a sideload test APK using the pinned certificate and an increasing version code. Use the explicit demo-ad build input for Google test ads. Keep the separate Google Play upload key environment and original APK secrets intact. Preserve `quickies/final-preparation`, the archival refs, stable tags, and the backup before each substantial upgrade. Store upload and public store release require explicit approval.
+The Android package is `com.aistudio.quickiesnews.krxvpz`. Sign a sideload test APK using the pinned certificate and an increasing version code. Use the explicit demo-ad build input for Google test ads. Keep the separate Google Play upload key environment and original APK secrets intact. Preserve `main`, recovery tags, stable tags, and the backup before each substantial upgrade. Store upload and public store release require explicit approval.
 
 The Android Daily UI lives in daily/QuickiesDaily.kt and daily/DailyGlassPanels.kt. The approved Kotlin Earth component is ui/glass/RecessedGlassEarthButton.kt. Its texture is procedural and shared across cards. Weather is from Environment and Climate Change Canada. The CAD/USD chart uses ECB reference rates. Keep data provenance and limit motion to the settled page and resumed lifecycle.
 
