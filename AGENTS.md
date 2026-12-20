@@ -1,6 +1,6 @@
 # Quickies
 
-`quickies/final-preparation` is the sole active development branch and GitHub default. The owner physically approved `39774ce` and its Android APK. Start follow-up work from that branch. Recover the superseded line through tag `quickies-recovery-main-204cfa8` and the approved baseline through `quickies-approved-39774ce`. Do not recreate `main` or merge the superseded application tree wholesale. Use the exact commit in each verified APK release tag for reproducibility.
+`quickies/final-preparation` is the sole active development branch and GitHub default. The owner physically approved `39774ce` and its Android APK. Start follow-up work from that branch. Recover the superseded line through tag `quickies-recovery-main-204cfa8` and the approved baseline through `quickies-approved-39774ce`. Do not recreate `main` or merge the superseded application tree wholesale. Use the exact commit in each verified APK release tag for reproducibility. The latest consolidated Android verification is `6e8950d796153e936161c14be7f4af7c9e94c56c`.
 
 The repository of record is https://github.com/ravinderthakur0/qucikeisapp_chatgpt. Read this map before editing. Keep migrations incremental and patch the feature’s normal entry points. Preserve the existing Android package and user data.
 

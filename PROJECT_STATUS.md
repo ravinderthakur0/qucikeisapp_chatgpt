@@ -4,7 +4,7 @@
 
 The branch for all current development is `quickies/final-preparation`. Its physically tested baseline is `39774ce`. Recovery refs include `quickies-approved-39774ce` and `quickies-recovery-main-204cfa8`. Notes below this entry refer to historical development.
 
-This change starts country and location news scans during onboarding and resumes durable progress on Screen 4. It adds an optional shared-player radio preview, imports the 171 curated channels and local artwork, and broadens audio search when filters return no match. The APK release tag identifies the consolidated verification commit. The APK uses Google test ads. Physical device validation of this follow-up is pending.
+This change starts country and location news scans during onboarding and resumes durable progress on Screen 4. It adds an optional shared-player radio preview, imports the 171 curated channels and local artwork, and broadens audio search when filters return no match. Flutter analysis, the automated suites and package checks passed at `6e8950d796153e936161c14be7f4af7c9e94c56c`. [Android physical-test APK](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/download/quickies-onboarding-6e8950d/Quickies.apk). The APK uses Google test ads. Physical device validation of this follow-up is pending.
 
 ## 18 December 2026 · Flutter reader integration
 
