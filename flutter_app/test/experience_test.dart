@@ -58,7 +58,9 @@ class _Store extends Fake implements QuickiesStore {
   }
 
   @override
-  Future<List<StoredDocument>> read(String bucket, {int? limit}) async => [];
+  Future<List<StoredDocument>> read(String bucket, {int? limit}) async =>
+      data.entries.where((entry) => entry.key.startsWith('$bucket/'))
+          .map((entry) => entry.value).toList();
   @override
   Future<bool> beginWork(
     String name,

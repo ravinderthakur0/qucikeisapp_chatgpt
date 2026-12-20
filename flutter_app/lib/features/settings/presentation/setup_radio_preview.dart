@@ -45,7 +45,9 @@ class _SetupRadioPreviewState extends State<SetupRadioPreview> {
     if (!mounted || _stations.isEmpty) return;
     final snapshot = widget.player.transport.value;
     if (!_listening || snapshot.current?.id != _station.item.id ||
-        snapshot.loading || snapshot.error == null) return;
+        snapshot.loading || snapshot.error == null) {
+      return;
+    }
     if (++_failures >= math.min(3, _stations.length)) {
       setState(() => _listening = false);
       return;

@@ -1,7 +1,8 @@
 name: Quickies integration downloads
 on:
+  workflow_dispatch:
   push:
-    branches: [quickies/final-preparation, quickies/setup-validation]
+    branches: [quickies/setup-validation]
     paths: ['flutter_app/**', 'functions/**', 'cloudflare/rss-bridge/**', '.github/workflows/quickies-integration-download.yml']
 
 permissions:

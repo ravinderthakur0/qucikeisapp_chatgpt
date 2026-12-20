@@ -181,378 +181,378 @@ class NewsRepository {
     );
     _activePools.add(pool);
     try {
-    final journal = setupRevision == null ? null : FeedScanCheckpoint(store, setupRevision);
-    final receipts = await journal?.load() ?? {};
-    final attempts = <String, int>{};
-    String receiptKey(NewsSource source) => '${selection.country}:${source.region}:${source.city}:${source.category}:${source.url}';
-    onStage?.call(NewsLoadStage.sources);
-    final DateTime now = DateTime.now();
-    final DateTime cutoff = now.subtract(const Duration(days: 7));
-    final List<NewsArticle> previous = existing?.toList() ?? await cached();
-    final Set<String> knownKeys = previous.map(cacheKey).toSet();
-    final Set<String> counted = previous
-        .where(
-          (NewsArticle a) =>
-              selection.includes(tab, a.category, a.region, a.city),
-        )
-        .map((NewsArticle a) => a.id)
-        .toSet();
-    final Set<Uri> knownImages = previous
-        .map((NewsArticle a) => a.imageUrl)
-        .whereType<Uri>()
-        .toSet();
-    final List<String> scopes = selection.scopes(tab).toList();
-    final Set<Uri> forced = {};
-    final List<String> topics =
-        selection.categories
-            .where(CatalogueCategories.baseline.contains)
-            .toList()
-          ..sort();
-    final String readScope = '$tab:${topics.join(',')}';
-    final health = sources.health ?? RssHealth(store, http);
-    final reports = <Map<String, Object?>>[];
-    Future<void> saveReports() async {
-      if (reports.isEmpty) return;
-      final batch = reports.toList();
-      reports.clear();
-      try {
-        await health.enqueue(selection.country, batch);
-      } on Exception {
-        /* Telemetry must never stop ingestion. */
+      final journal = setupRevision == null ? null : FeedScanCheckpoint(store, setupRevision);
+      final receipts = await journal?.load() ?? {};
+      final attempts = <String, int>{};
+      String receiptKey(NewsSource source) => '${selection.country}:${source.region}:${source.city}:${source.category}:${source.url}';
+      onStage?.call(NewsLoadStage.sources);
+      final DateTime now = DateTime.now();
+      final DateTime cutoff = now.subtract(const Duration(days: 7));
+      final List<NewsArticle> previous = existing?.toList() ?? await cached();
+      final Set<String> knownKeys = previous.map(cacheKey).toSet();
+      final Set<String> counted = previous
+          .where(
+            (NewsArticle a) =>
+                selection.includes(tab, a.category, a.region, a.city),
+          )
+          .map((NewsArticle a) => a.id)
+          .toSet();
+      final Set<Uri> knownImages = previous
+          .map((NewsArticle a) => a.imageUrl)
+          .whereType<Uri>()
+          .toSet();
+      final List<String> scopes = selection.scopes(tab).toList();
+      final Set<Uri> forced = {};
+      final List<String> topics =
+          selection.categories
+              .where(CatalogueCategories.baseline.contains)
+              .toList()
+            ..sort();
+      final String readScope = '$tab:${topics.join(',')}';
+      final health = sources.health ?? RssHealth(store, http);
+      final reports = <Map<String, Object?>>[];
+      Future<void> saveReports() async {
+        if (reports.isEmpty) return;
+        final batch = reports.toList();
+        reports.clear();
+        try {
+          await health.enqueue(selection.country, batch);
+        } on Exception {
+          /* Telemetry must never stop ingestion. */
+        }
       }
-    }
 
-    int completed = 0;
-    int failed = 0;
-    int added = 0;
-    for (final String scope in scopes) {
-      if (!current()) break;
-      final List<NewsSource> candidates =
-          selection.scoped
-                ? await sources.selected(selection, tab, force: force)
-                : (await sources.forScope(scope, force: force)).where((
-                    NewsSource source,
-                  ) {
-                    final bool sharedDomestic =
-                        source.category == domesticCategory(scope) &&
-                        (selection.categories.contains(source.category) ||
-                            selection.categories.contains('National')) &&
-                        !countryTabs.containsKey(tab) &&
-                        (source.region ?? 'CA') == selection.country &&
-                        tab != 'World' &&
-                        tab != 'Local' &&
-                        !tab.startsWith('Local:');
-                    if (!sharedDomestic &&
-                        !selection.includes(
-                          tab,
-                          source.category,
-                          source.region,
-                        )) {
-                      return false;
-                    }
-                    final String? city = selection.city?.toLowerCase();
-                    final String? sourceCity = source.city
-                        ?.trim()
-                        .toLowerCase();
-                    return scope != selection.region ||
-                        city == null ||
-                        sourceCity == null ||
-                        sourceCity.isEmpty ||
-                        sourceCity == city;
-                  }).toList()
-            ..sort((NewsSource a, NewsSource b) {
-              final String? city = selection.city?.toLowerCase();
-              final int cityOrder =
-                  (a.city?.toLowerCase() == city && city != null ? 0 : 1)
-                      .compareTo(
-                        b.city?.toLowerCase() == city && city != null ? 0 : 1,
-                      );
-              final bool topical =
-                  tab != 'My Feed' && !countryTabs.containsKey(tab);
-              if (topical && (a.category == tab) != (b.category == tab)) {
-                return a.category == tab ? -1 : 1;
-              }
-              final int byPriority = a.priority.compareTo(b.priority);
-              if (cityOrder != 0) return cityOrder;
-              if (byPriority != 0) return byPriority;
-              final int knownResponse = _firstPageOrder(a)
-                  .compareTo(_firstPageOrder(b));
-              return knownResponse != 0 ? knownResponse : a.id.compareTo(b.id);
-            });
-      final retained = candidates.where((source) => keepSource?.call(source) ?? true).toList();
-      progress?.plan(retained);
-      final pending = <NewsSource>[];
-      for (final source in retained) {
-        final key = receiptKey(source);
-        final receipt = receipts[key];
-        if (receipt != null && (receipt.done || receipt.attempts >= 3)) {
-          progress?.finished(source.category, failed: receipt.reason.isNotEmpty);
-        } else {
-          attempts[key] = receipt?.attempts ?? 0;
-          pending.add(source);
-        }
-      }
-      var entries = pending;
-      for (var pass = 0; pass < 3 && entries.isNotEmpty && current(); pass++) {
-        final retry = <NewsSource>[];
-        final retrying = pass > 0;
-        if (entries.isNotEmpty && current()) {
-          onStage?.call(NewsLoadStage.articles);
-        }
-        if (retrying && entries.isNotEmpty) {
-          await Future<void>.delayed(Duration(milliseconds: 650 * pass));
-        }
-        Future<void> worker(NewsSource source) async {
-          bool active() => current() && (keepSource?.call(source) ?? true);
-          if (!active()) return;
-          final receipt = receiptKey(source);
-          final attempt = (attempts[receipt] ?? 0) + 1;
-          if (attempt > 3) return;
-          progress?.started(source.category);
-            final cooldown = 'rss-backoff:${source.url.host}';
-            final scoped = selection.scoped;
-            if (scoped) {
-              final time = (await store.get(
-                Buckets.providerCache,
-                cooldown,
-              ))?.payload['until'];
-              if (time is int && time > DateTime.now().millisecondsSinceEpoch) {
-                if (active()) {
-                  await journal?.save(receipt, attempts[receipt] ?? 0, done: true, reason: 'rate_limited');
-                  progress?.finished(source.category, failed: true);
+      int completed = 0;
+      int failed = 0;
+      int added = 0;
+      for (final String scope in scopes) {
+        if (!current()) break;
+        final List<NewsSource> candidates =
+            selection.scoped
+                  ? await sources.selected(selection, tab, force: force)
+                  : (await sources.forScope(scope, force: force)).where((
+                      NewsSource source,
+                    ) {
+                      final bool sharedDomestic =
+                          source.category == domesticCategory(scope) &&
+                          (selection.categories.contains(source.category) ||
+                              selection.categories.contains('National')) &&
+                          !countryTabs.containsKey(tab) &&
+                          (source.region ?? 'CA') == selection.country &&
+                          tab != 'World' &&
+                          tab != 'Local' &&
+                          !tab.startsWith('Local:');
+                      if (!sharedDomestic &&
+                          !selection.includes(
+                            tab,
+                            source.category,
+                            source.region,
+                          )) {
+                        return false;
+                      }
+                      final String? city = selection.city?.toLowerCase();
+                      final String? sourceCity = source.city
+                          ?.trim()
+                          .toLowerCase();
+                      return scope != selection.region ||
+                          city == null ||
+                          sourceCity == null ||
+                          sourceCity.isEmpty ||
+                          sourceCity == city;
+                    }).toList()
+              ..sort((NewsSource a, NewsSource b) {
+                final String? city = selection.city?.toLowerCase();
+                final int cityOrder =
+                    (a.city?.toLowerCase() == city && city != null ? 0 : 1)
+                        .compareTo(
+                          b.city?.toLowerCase() == city && city != null ? 0 : 1,
+                        );
+                final bool topical =
+                    tab != 'My Feed' && !countryTabs.containsKey(tab);
+                if (topical && (a.category == tab) != (b.category == tab)) {
+                  return a.category == tab ? -1 : 1;
                 }
-                return;
+                final int byPriority = a.priority.compareTo(b.priority);
+                if (cityOrder != 0) return cityOrder;
+                if (byPriority != 0) return byPriority;
+                final int knownResponse = _firstPageOrder(a)
+                    .compareTo(_firstPageOrder(b));
+                return knownResponse != 0 ? knownResponse : a.id.compareTo(b.id);
+              });
+        final retained = candidates.where((source) => keepSource?.call(source) ?? true).toList();
+        progress?.plan(retained);
+        final pending = <NewsSource>[];
+        for (final source in retained) {
+          final key = receiptKey(source);
+          final receipt = receipts[key];
+          if (receipt != null && (receipt.done || receipt.attempts >= 3)) {
+            progress?.finished(source.category, failed: receipt.reason.isNotEmpty);
+          } else {
+            attempts[key] = receipt?.attempts ?? 0;
+            pending.add(source);
+          }
+        }
+        var entries = pending;
+        for (var pass = 0; pass < 3 && entries.isNotEmpty && current(); pass++) {
+          final retry = <NewsSource>[];
+          final retrying = pass > 0;
+          if (entries.isNotEmpty && current()) {
+            onStage?.call(NewsLoadStage.articles);
+          }
+          if (retrying && entries.isNotEmpty) {
+            await Future<void>.delayed(Duration(milliseconds: 650 * pass));
+          }
+          Future<void> worker(NewsSource source) async {
+            bool active() => current() && (keepSource?.call(source) ?? true);
+            if (!active()) return;
+            final receipt = receiptKey(source);
+            final attempt = (attempts[receipt] ?? 0) + 1;
+            if (attempt > 3) return;
+            progress?.started(source.category);
+              final cooldown = 'rss-backoff:${source.url.host}';
+              final scoped = selection.scoped;
+              if (scoped) {
+                final time = (await store.get(
+                  Buckets.providerCache,
+                  cooldown,
+                ))?.payload['until'];
+                if (time is int && time > DateTime.now().millisecondsSinceEpoch) {
+                  if (active()) {
+                    await journal?.save(receipt, attempts[receipt] ?? 0, done: true, reason: 'rate_limited');
+                    progress?.finished(source.category, failed: true);
+                  }
+                  return;
+                }
               }
-            }
-            int received = 0, accepted = 0, rejected = 0, status = 0;
-            String reason = '';
-            Stopwatch? clock;
-            final repair = receipts[receipt]?.reason == 'invalid';
-            DateTime? retryAt;
-            final String key = scoped
-                ? 'rss-v5:$scope:${source.region}:${source.city}:${source.category}:${source.url}'
-                : 'rss-v4:$scope:$readScope:${source.url}:${source.category}';
-            try {
-              final StoredDocument? stamp = await store.get(
-                Buckets.providerCache,
-                key,
-              );
-              if (!active() ||
-                  !force &&
-                      stamp != null &&
-                      now.difference(stamp.updatedAt) <
-                          const Duration(minutes: 15)) {
-                return;
-              }
-              if (!await allowed() || !active()) return;
-              attempts[receipt] = attempt;
-              await journal?.save(receipt, attempt, done: false, reason: 'interrupted');
-              if (!active()) return;
-              clock = Stopwatch()..start();
-              final HttpPayload response = await _download(
-                source.url,
-                repair ? null : stamp,
-                retrying || force && forced.add(source.url),
-                attempt: attempt,
-                cancellation: cancelSource?.call(source),
-              );
-              if (!active()) return;
-              status = response.status;
-              bool exhausted = true;
-              bool usable = response.status == 304;
-              if (response.status != 304) {
-                final (parsed, options, counts) = await _parse(
-                  response.bytes,
-                  source,
-                  now,
-                  cutoff,
-                  repair: repair,
+              int received = 0, accepted = 0, rejected = 0, status = 0;
+              String reason = '';
+              Stopwatch? clock;
+              final repair = receipts[receipt]?.reason == 'invalid';
+              DateTime? retryAt;
+              final String key = scoped
+                  ? 'rss-v5:$scope:${source.region}:${source.city}:${source.category}:${source.url}'
+                  : 'rss-v4:$scope:$readScope:${source.url}:${source.category}';
+              try {
+                final StoredDocument? stamp = await store.get(
+                  Buckets.providerCache,
+                  key,
+                );
+                if (!active() ||
+                    !force &&
+                        stamp != null &&
+                        now.difference(stamp.updatedAt) <
+                            const Duration(minutes: 15)) {
+                  return;
+                }
+                if (!await allowed() || !active()) return;
+                attempts[receipt] = attempt;
+                await journal?.save(receipt, attempt, done: false, reason: 'interrupted');
+                if (!active()) return;
+                clock = Stopwatch()..start();
+                final HttpPayload response = await _download(
+                  source.url,
+                  repair ? null : stamp,
+                  retrying || force && forced.add(source.url),
+                  attempt: attempt,
+                  cancellation: cancelSource?.call(source),
                 );
                 if (!active()) return;
-                received = counts.received;
-                rejected = counts.missing;
-                if (scoped && received == 0) reason = 'empty';
-                final validRows = <NewsArticle>[];
-                final stagedKeys = <String>{};
-                Future<void> saveArticles() async {
-                if (!active()) return;
-                final stored = validRows.where((row) => knownKeys.add(cacheKey(row))).toList();
-                validRows.clear();
-                stagedKeys.clear();
-                if (stored.isNotEmpty) {
-                  try {
-                    await store.putMany(Buckets.articles, [
-                      for (final row in stored)
-                        StoredDocument(cacheKey(row), row.toJson(), row.publishedAt),
-                    ]);
-                  } on Exception {
-                    knownKeys.removeAll(stored.map(cacheKey));
-                    rethrow;
-                  }
-                  accepted += stored.length;
-                  added += stored.where((article) => counted.add(article.id)).length;
-                  if (active()) onArticles?.call(stored);
-                }
-                }
-                for (final NewsArticle article in parsed) {
-                  if (!active()) {
-                    exhausted = false;
-                    break;
-                  }
-                  if (!selection.includes(
-                    tab,
-                    article.category,
-                    article.region,
-                    article.city,
-                  )) {
-                    continue;
-                  }
-                  if (knownKeys.contains(cacheKey(article)) || stagedKeys.contains(cacheKey(article))) {
-                    usable = true;
-                    continue;
-                  }
-                  NewsArticle? valid;
-                  if (options[article.id]?.isNotEmpty ?? false) {
-                    onStage?.call(NewsLoadStage.preparing);
-                  }
-                  for (final Uri image in options[article.id] ?? <Uri>[]) {
-                    if (!active()) break;
+                status = response.status;
+                bool exhausted = true;
+                bool usable = response.status == 304;
+                if (response.status != 304) {
+                  final (parsed, options, counts) = await _parse(
+                    response.bytes,
+                    source,
+                    now,
+                    cutoff,
+                    repair: repair,
+                  );
+                  if (!active()) return;
+                  received = counts.received;
+                  rejected = counts.missing;
+                  if (scoped && received == 0) reason = 'empty';
+                  final validRows = <NewsArticle>[];
+                  final stagedKeys = <String>{};
+                  Future<void> saveArticles() async {
+                  if (!active()) return;
+                  final stored = validRows.where((row) => knownKeys.add(cacheKey(row))).toList();
+                  validRows.clear();
+                  stagedKeys.clear();
+                  if (stored.isNotEmpty) {
                     try {
-                      if (scoped && !await allowed()) {
-                        return;
-                      }
-                      if (knownImages.contains(image) ||
-                          await _validImage(image)) {
-                        valid = article.withImage(image);
-                        knownImages.add(image);
-                        break;
-                      }
+                      await store.putMany(Buckets.articles, [
+                        for (final row in stored)
+                          StoredDocument(cacheKey(row), row.toJson(), row.publishedAt),
+                      ]);
                     } on Exception {
-                      exhausted = false;
+                      knownKeys.removeAll(stored.map(cacheKey));
+                      rethrow;
                     }
+                    accepted += stored.length;
+                    added += stored.where((article) => counted.add(article.id)).length;
+                    if (active()) onArticles?.call(stored);
                   }
-                  if (!active()) {
-                    exhausted = false;
-                    break;
                   }
-                  if (valid == null) {
-                    rejected++;
-                    continue;
+                  for (final NewsArticle article in parsed) {
+                    if (!active()) {
+                      exhausted = false;
+                      break;
+                    }
+                    if (!selection.includes(
+                      tab,
+                      article.category,
+                      article.region,
+                      article.city,
+                    )) {
+                      continue;
+                    }
+                    if (knownKeys.contains(cacheKey(article)) || stagedKeys.contains(cacheKey(article))) {
+                      usable = true;
+                      continue;
+                    }
+                    NewsArticle? valid;
+                    if (options[article.id]?.isNotEmpty ?? false) {
+                      onStage?.call(NewsLoadStage.preparing);
+                    }
+                    for (final Uri image in options[article.id] ?? <Uri>[]) {
+                      if (!active()) break;
+                      try {
+                        if (scoped && !await allowed()) {
+                          return;
+                        }
+                        if (knownImages.contains(image) ||
+                            await _validImage(image)) {
+                          valid = article.withImage(image);
+                          knownImages.add(image);
+                          break;
+                        }
+                      } on Exception {
+                        exhausted = false;
+                      }
+                    }
+                    if (!active()) {
+                      exhausted = false;
+                      break;
+                    }
+                    if (valid == null) {
+                      rejected++;
+                      continue;
+                    }
+                    usable = true;
+                    if (stagedKeys.add(cacheKey(valid))) validRows.add(valid);
+                    if (validRows.length >= 8) await saveArticles();
                   }
-                  usable = true;
-                  if (stagedKeys.add(cacheKey(valid))) validRows.add(valid);
-                  if (validRows.length >= 8) await saveArticles();
+                  await saveArticles();
                 }
-                await saveArticles();
-              }
-              if (scoped && status != 304 && !usable && reason.isEmpty) {
-                reason = exhausted ? 'empty' : 'image_unavailable';
-              }
-              if (!exhausted && reason.isEmpty) reason = 'image_unavailable';
-              if (exhausted && usable && active()) {
-                await store.put(
-                  Buckets.providerCache,
-                  StoredDocument(key, <String, Object?>{
-                    'etag': response.headers['etag'] ?? stamp?.payload['etag'],
-                    'modified':
-                        response.headers['last-modified'] ??
-                        stamp?.payload['modified'],
-                  }, now),
-                );
-              }
-            } on HttpFailure catch (error) {
-              status = error.status;
-              reason = switch (status) {
-                429 => 'rate_limited',
-                401 || 403 || 451 => 'blocked',
-                _ => 'http',
-              };
-              if (scoped && (status == 429 || error.retryAfter != null)) {
-                final value = error.retryAfter ?? '';
-                DateTime until = DateTime.now().add(
-                  Duration(
-                    seconds: int.tryParse(value)?.clamp(1, 86400) ?? 900,
-                  ),
-                );
-                try {
-                  until = HttpDate.parse(value);
-                } on Exception {
-                  /* delay seconds or absent */
+                if (scoped && status != 304 && !usable && reason.isEmpty) {
+                  reason = exhausted ? 'empty' : 'image_unavailable';
                 }
-                retryAt = until;
-                if (until.difference(DateTime.now()) <= const Duration(seconds: 12)) {
-                  pool.delayHost(source.url.host, until);
+                if (!exhausted && reason.isEmpty) reason = 'image_unavailable';
+                if (exhausted && usable && active()) {
+                  await store.put(
+                    Buckets.providerCache,
+                    StoredDocument(key, <String, Object?>{
+                      'etag': response.headers['etag'] ?? stamp?.payload['etag'],
+                      'modified':
+                          response.headers['last-modified'] ??
+                          stamp?.payload['modified'],
+                    }, now),
+                  );
                 }
-                await store.put(
-                  Buckets.providerCache,
-                  StoredDocument(cooldown, {
-                    'until': until.millisecondsSinceEpoch,
-                  }, now),
-                );
-              }
-            } on TimeoutException {
-              reason = 'timeout';
-            } on Exception {
-              reason = status != 0
-                  ? 'invalid'
-                  : (clock?.elapsed.inSeconds ?? 0) >= 7
-                  ? 'timeout'
-                  : 'network';
-            } finally {
-              if (clock != null && active()) {
-                clock.stop();
-                final temporary = status == 408 || status == 425 || status >= 500 ||
-                    const {'network', 'timeout', 'image_unavailable'}.contains(reason);
-                final shortBackoff = retryAt != null &&
-                    retryAt.difference(DateTime.now()) <= const Duration(seconds: 12);
-                pool.observe(clock.elapsed,
-                  congested: temporary || status == 429,
-                );
-                completed++;
-                final retryFeed = attempt < 3 &&
-                    (retryAt == null || shortBackoff) &&
-                    (temporary || reason == 'invalid' || (status == 429 && shortBackoff));
-                if (reason.isNotEmpty) failed++;
-                if (retryFeed) {
-                  receipts[receipt] = (attempts: attempt, done: false, reason: reason);
-                  retry.add(source);
-                  progress?.scheduledRetry(source.category);
+              } on HttpFailure catch (error) {
+                status = error.status;
+                reason = switch (status) {
+                  429 => 'rate_limited',
+                  401 || 403 || 451 => 'blocked',
+                  _ => 'http',
+                };
+                if (scoped && (status == 429 || error.retryAfter != null)) {
+                  final value = error.retryAfter ?? '';
+                  DateTime until = DateTime.now().add(
+                    Duration(
+                      seconds: int.tryParse(value)?.clamp(1, 86400) ?? 900,
+                    ),
+                  );
+                  try {
+                    until = HttpDate.parse(value);
+                  } on Exception {
+                    /* delay seconds or absent */
+                  }
+                  retryAt = until;
+                  if (until.difference(DateTime.now()) <= const Duration(seconds: 12)) {
+                    pool.delayHost(source.url.host, until);
+                  }
+                  await store.put(
+                    Buckets.providerCache,
+                    StoredDocument(cooldown, {
+                      'until': until.millisecondsSinceEpoch,
+                    }, now),
+                  );
                 }
-                await journal?.save(receipt, attempt, done: !retryFeed, reason: reason);
-                if (scoped) {
-                  reports.add({
-                    'url': source.url.toString(),
-                    'status': status,
-                    'reason': reason,
-                    'elapsedMs': clock.elapsedMilliseconds,
-                    'received': received,
-                    'accepted': accepted,
-                    'imageRejected': rejected,
-                  });
-                  if (reports.length >= 25) await saveReports();
+              } on TimeoutException {
+                reason = 'timeout';
+              } on Exception {
+                reason = status != 0
+                    ? 'invalid'
+                    : (clock?.elapsed.inSeconds ?? 0) >= 7
+                    ? 'timeout'
+                    : 'network';
+              } finally {
+                if (clock != null && active()) {
+                  clock.stop();
+                  final temporary = status == 408 || status == 425 || status >= 500 ||
+                      const {'network', 'timeout', 'image_unavailable'}.contains(reason);
+                  final shortBackoff = retryAt != null &&
+                      retryAt.difference(DateTime.now()) <= const Duration(seconds: 12);
+                  pool.observe(clock.elapsed,
+                    congested: temporary || status == 429,
+                  );
+                  completed++;
+                  final retryFeed = attempt < 3 &&
+                      (retryAt == null || shortBackoff) &&
+                      (temporary || reason == 'invalid' || (status == 429 && shortBackoff));
+                  if (reason.isNotEmpty) failed++;
+                  if (retryFeed) {
+                    receipts[receipt] = (attempts: attempt, done: false, reason: reason);
+                    retry.add(source);
+                    progress?.scheduledRetry(source.category);
+                  }
+                  await journal?.save(receipt, attempt, done: !retryFeed, reason: reason);
+                  if (scoped) {
+                    reports.add({
+                      'url': source.url.toString(),
+                      'status': status,
+                      'reason': reason,
+                      'elapsedMs': clock.elapsedMilliseconds,
+                      'received': received,
+                      'accepted': accepted,
+                      'imageRejected': rejected,
+                    });
+                    if (reports.length >= 25) await saveReports();
+                  }
+                }
+                if (active()) {
+                  progress?.finished(source.category, failed: reason.isNotEmpty);
                 }
               }
-              if (active()) {
-                progress?.finished(source.category, failed: reason.isNotEmpty);
-              }
-            }
-        }
+          }
 
-        await pool.run(
-          entries,
-          hostOf: (source) => source.url.host,
-          work: worker,
-          isCurrent: current,
-        );
-        await saveReports();
-        entries = retry;
+          await pool.run(
+            entries,
+            hostOf: (source) => source.url.host,
+            work: worker,
+            isCurrent: current,
+          );
+          await saveReports();
+          entries = retry;
+        }
       }
-    }
-    if (selection.scoped) unawaited(health.flush());
-    if (current() && added > 0) {
-      await store.prune(Buckets.articles, maxEntries: 20000, before: cutoff);
-    }
-    return RefreshReport(added, completed, failed);
+      if (selection.scoped) unawaited(health.flush());
+      if (current() && earlyScope == null && added > 0) {
+        await store.prune(Buckets.articles, maxEntries: 20000, before: cutoff);
+      }
+      return RefreshReport(added, completed, failed);
     } finally {
       _activePools.remove(pool);
     }
