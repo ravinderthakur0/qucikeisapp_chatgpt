@@ -277,7 +277,14 @@ void main() {
         0,
         shouldFetchRemote: () => false,
       );
-      expect(page.stations.map((row) => row.item.id), ['city', 'ns', 'ca', 'us']);
+      expect(page.stations.map((row) => row.item.id), ['ca', 'us', 'ns', 'city']);
+      final broader = await reopened.search(
+        const RadioFilter(query: 'Halifax', language: 'English', languageCode: 'en'),
+        0,
+        shouldFetchRemote: () => false,
+      );
+      expect(broader.broadened, isTrue);
+      expect(broader.stations.first.item.id, 'city');
       await tap('Profile');
       for (final label in [
         'Theme',
