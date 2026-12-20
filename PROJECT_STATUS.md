@@ -1,5 +1,11 @@
 # Quickies Android development status
 
+## 20 December 2026 · Repository of record
+
+[Quickies](https://github.com/ravinderthakur0/qucikeisapp_chatgpt) is the only official repository. All development and release workflows use `main`, the sole branch and GitHub default. The latest verified working app is `8fecf0f9deab7cdeb6bcfa9bcdc8de240913e79d`. Its test APK and older build records remain in the official release history.
+
+Older Quickies repositories are under dependency review. The legacy Firebase project has deployed resources, and the older Ionic repository has a configured Appflow webhook. Legacy source and signing material must be retained in private recovery storage while ownership and deployment dependencies are resolved.
+
 ## 20 December 2026 · Branding and reader readiness
 
 The Flutter app on `main` uses the supplied Quickies artwork and #A71313. The news reader publishes only image-ready stories, with optional early setup entry after six ready cards. About Quickies now includes configured source coverage and provider credits. See [the Flutter index](flutter_app/INDEX.md) for implementation details and release review requirements.

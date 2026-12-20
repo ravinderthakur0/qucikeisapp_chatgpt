@@ -2,7 +2,7 @@
 
 `main` is the sole development branch and GitHub default. Its Flutter app was promoted from `quickies/final-preparation`. The owner physically approved `39774ce` and its Android APK. Start follow-up work from `main`. Recover the superseded line through tag `quickies-recovery-main-204cfa8` and the approved baseline through `quickies-approved-39774ce`. Historical branch tips and legacy workflows are available under `recovery/main-promotion-2026-12-20/` tags. Avoid merging superseded application trees wholesale. Use the exact commit in each verified APK release tag for reproducibility. The latest consolidated Android verification is `6e8950d796153e936161c14be7f4af7c9e94c56c`.
 
-The repository of record is https://github.com/ravinderthakur0/qucikeisapp_chatgpt. Read this map before editing. Keep migrations incremental and patch the feature’s normal entry points. Preserve the existing Android package and user data.
+The only official Quickies repository is https://github.com/ravinderthakur0/qucikeisapp_chatgpt. Use its default branch, `main`, for all development and release workflows. Use existing releases and recovery tags to retrieve historical builds. The verified branding and reader APK was built from `8fecf0f9deab7cdeb6bcfa9bcdc8de240913e79d`. Read this map before editing. Keep migrations incremental and patch the feature’s normal entry points. Preserve the existing Android package and user data.
 
 | Feature | Shared or platform owner |
 | --- | --- |
