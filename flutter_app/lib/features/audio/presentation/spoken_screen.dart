@@ -544,6 +544,7 @@ class _SpokenShowRow extends StatelessWidget {
                 SizedBox.square(
                   dimension: 38,
                   child: CachedArtwork(
+                    initialsLabel: display.title,
                     url: display.artwork,
                     alternateArtwork: display.alternateArtwork,
                     sourceId: display.id,
@@ -701,6 +702,7 @@ class _EpisodeScreenState extends State<_EpisodeScreen> {
                           SizedBox.square(
                             dimension: 58,
                             child: CachedArtwork(
+                              initialsLabel: feed.show.title,
                               url: feed.show.artwork,
                               alternateArtwork: feed.show.alternateArtwork,
                               sourceId: feed.show.id,

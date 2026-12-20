@@ -31,6 +31,7 @@ jobs:
           node --test functions/*.test.js scripts/feed-workbook.test.mjs scripts/audio-admin.test.mjs
           npm ci --ignore-scripts --prefix cloudflare/rss-bridge
           npm test --prefix cloudflare/rss-bridge
+          node --test cloudflare/weather-proxy/weather.test.mjs
       - name: Flutter checks
         working-directory: flutter_app
         run: |

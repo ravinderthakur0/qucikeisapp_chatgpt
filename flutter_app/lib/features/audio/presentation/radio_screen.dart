@@ -508,6 +508,7 @@ class _RadioScreenState extends State<RadioScreen> {
                 SizedBox.square(
                   dimension: 38,
                   child: CachedArtwork(
+                    initialsLabel: row.item.title,
                     url: row.item.artwork,
                     alternateArtwork: row.alternateArtwork,
                     sourceId: row.item.id,

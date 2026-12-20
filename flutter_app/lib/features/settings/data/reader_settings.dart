@@ -111,12 +111,21 @@ class ReaderSettings extends ChangeNotifier {
     final next = <String, Object?>{
       ..._data,
       'rssPreparing': false,
+      'manualRefreshId': null,
       'rssPreparedAt': DateTime.now().millisecondsSinceEpoch,
       'rssAvailable': available.toList(),
     };
     await store.put(Buckets.preferences, StoredDocument(_id, next, DateTime.now()));
     _data.addAll(next);
     notifyListeners();
+  }
+
+  int? get manualRefreshId => _data['manualRefreshId'] as int?;
+
+  Future<void> beginManualRefresh() async {
+    if (manualRefreshId == null) {
+      await _change('manualRefreshId', -DateTime.now().microsecondsSinceEpoch);
+    }
   }
 
   List<String> get cities => _strings('rssCities');
@@ -136,6 +145,7 @@ class ReaderSettings extends ChangeNotifier {
       ..._data,
       'rssSetup': true,
       'rssPreparing': true,
+      'manualRefreshId': null,
       'rssAvailable': null,
       'rssRevision': rssRevision + 1,
       'country': place.country,

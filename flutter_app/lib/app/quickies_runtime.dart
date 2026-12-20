@@ -22,6 +22,7 @@ import '../features/audio/domain/audio_filter_options.dart';
 import '../features/daily/data/daily_repository.dart';
 import '../features/daily/presentation/daily_card.dart';
 import '../features/news/data/news_repository.dart';
+import '../features/news/ads/demo_feed_ad.dart';
 import '../features/news/data/news_sources.dart';
 import '../features/news/data/rss_health.dart';
 import '../features/news/data/rss_revision_sync.dart';
@@ -269,7 +270,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     if (needsInitialLocation) news.setIdentifyingRegion(true);
     // Start the default or saved feed even while Android asks about location.
     // A newly detected country invalidates this request through settings.
-    unawaited(news.refresh());
+    if (settings.manualRefreshId == null) unawaited(news.refresh());
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         await _detectLocation();
@@ -478,6 +479,11 @@ class QuickiesReader extends StatefulWidget {
 class _ReaderState extends State<QuickiesReader> {
   final _news = GlobalKey<NewsScreenState>();
   bool _editing = false;
+  final _messages = GlobalKey<ScaffoldMessengerState>();
+  bool _showPreparation = true;
+  bool _startingRefresh = false;
+  int? _manualRefreshId;
+
   int _homeRevision = 0;
   ExperiencePreparation? _preparation;
   SetupScan? _scan;
@@ -495,20 +501,70 @@ class _ReaderState extends State<QuickiesReader> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _runPreparation(progress, force: false);
       });
+    } else if (settings.manualRefreshId case final int id) {
+      _startManual(id, show: false);
     }
   }
 
-  void _edit() => setState(() {
-    _scan?.dispose();
-    _scan = _newScan();
-    _editing = true;
-  });
+  void _startManual(int id, {required bool show}) {
+    final progress = ExperiencePreparation(widget.session.settings.categories.skip(1));
+    _manualRefreshId = id;
+    _preparation = progress;
+    _showPreparation = show;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _runPreparation(progress, force: true);
+    });
+  }
+
+  Future<void> _refreshFeed() async {
+    if (_startingRefresh) return;
+    if (_preparation != null) {
+      if (_manualRefreshId != null) setState(() => _showPreparation = true);
+      return;
+    }
+    _startingRefresh = true;
+    try {
+      await widget.session.settings.beginManualRefresh();
+      if (!mounted) return;
+      final id = widget.session.settings.manualRefreshId;
+      if (id != null) setState(() => _startManual(id, show: true));
+    } finally {
+      _startingRefresh = false;
+    }
+  }
+
+  void _closePreparation() {
+    final progress = _preparation;
+    if (_manualRefreshId != null && progress?.ready != true) {
+      setState(() => _showPreparation = false);
+      return;
+    }
+    setState(() {
+      _preparation = null;
+      _manualRefreshId = null;
+      _showPreparation = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => progress?.dispose());
+  }
+
+  void _edit() {
+    if (_manualRefreshId != null) {
+      unawaited(_refreshFeed());
+      return;
+    }
+    setState(() {
+      _scan?.dispose();
+      _scan = _newScan();
+      _editing = true;
+    });
+  }
 
   void _prepare({bool force = false}) {
     if (_preparation != null) return;
     final progress = ExperiencePreparation(widget.session.settings.categories.skip(1));
     setState(() {
       _editing = false;
+      _showPreparation = true;
       _homeRevision++;
       _preparation = progress;
     });
@@ -520,6 +576,15 @@ class _ReaderState extends State<QuickiesReader> {
 
   void _runPreparation(ExperiencePreparation progress, {required bool force, SetupScan? earlyScan}) {
     final session = widget.session;
+    if (DemoFeedAd.enabled) {
+      unawaited(session.news.prepareEditorial().then((_) {
+        if (!mounted || session.news.adFrequency == null) return;
+        DemoFeedAd.warm(
+          quickiesTheme(session.settings.darkReading ? Brightness.dark : Brightness.light).colorScheme,
+          session.news.useAlternateAndroidAd,
+        );
+      }).onError<Object>((_, _) {}));
+    }
     unawaited(
       progress.run(
         news: session.news,
@@ -529,7 +594,15 @@ class _ReaderState extends State<QuickiesReader> {
         daily: session.daily,
         force: force,
         earlyScan: earlyScan,
-      ).onError<Object>((error, _) {
+        manualRefreshId: _manualRefreshId,
+      ).then((_) {
+        if (mounted && _manualRefreshId != null && !_showPreparation && progress.ready) {
+          _closePreparation();
+          _messages.currentState?.showSnackBar(
+            const SnackBar(content: Text('Feed synchronized.'), duration: Duration(seconds: 2)),
+          );
+        }
+      }).onError<Object>((error, _) {
         session.news.repository.sources.health?.failure('rss_sync', 'reader', error);
         progress.fail();
       }).whenComplete(() => earlyScan?.dispose()),
@@ -569,10 +642,11 @@ class _ReaderState extends State<QuickiesReader> {
                       })
                     : null,
               )
-            : _preparation == null
+            : _preparation == null || !_showPreparation
             ? null
             : ExperienceScreen(
                 progress: _preparation!,
+                onBack: _manualRefreshId == null ? null : _closePreparation,
                 radioPreview: SetupRadioPreview(
                   player: session.player, radio: session.radio,
                   country: settings.country,
@@ -580,19 +654,19 @@ class _ReaderState extends State<QuickiesReader> {
                 onRetry: () {
                   final failed = _preparation;
                   _preparation = null;
-                  _prepare(force: true);
-                  WidgetsBinding.instance.addPostFrameCallback((_) => failed?.dispose());
+                  if (failed != null) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) => failed.dispose());
+                  }
+                  if (_manualRefreshId case final int id) {
+                    setState(() => _startManual(id, show: true));
+                  } else {
+                    _prepare(force: true);
+                  }
                 },
-                onComplete: () {
-                  session.news.holdPreparedFeed();
-                  final completed = _preparation;
-                  setState(() => _preparation = null);
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    completed?.dispose();
-                  });
-                },
+                onComplete: _closePreparation,
               ),
         navigatorKey: widget.navigator,
+        scaffoldMessengerKey: _messages,
         onHomePressed: (reselected) => _news.currentState?.openHome(reselected),
         onTabChanged: (QuickiesTab tab) {
           session.news.setReaderVisible(tab == QuickiesTab.news);
@@ -650,7 +724,7 @@ class _ReaderState extends State<QuickiesReader> {
           settings: settings,
           news: session.news,
           onChangeRegion: _edit,
-          onRefresh: () => _prepare(force: true),
+          onRefresh: _refreshFeed,
           platform: platform,
         ),
         audioPlaying: session.player.audible,

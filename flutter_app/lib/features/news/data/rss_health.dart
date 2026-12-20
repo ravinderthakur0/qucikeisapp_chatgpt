@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -77,7 +78,8 @@ class RssHealth {
     final id = '$day:$country';
     final additions = <String, Map<String, Object?>>{};
     for (final event in events) {
-      final reason = event['reason'] as String? ?? '';
+      final rawReason = event['reason'] as String? ?? '';
+      final reason = rawReason == 'image_unavailable' ? 'unavailable' : rawReason;
       if (reason == 'network') continue;
       final operation = event['operation'] ?? 'rss_feed';
       final provider = event['provider'] ?? 'publisher';
@@ -146,7 +148,7 @@ class RssHealth {
         final entries = (row.payload['entries']! as Map).entries.toList()
           ..sort((a, b) => (a.key as String).compareTo(b.key as String));
         for (var i = 0; i < entries.length; i += 25) {
-          await http.get(
+          final response = await http.get(
             Uri.parse(reporter),
             headers: {'X-Firebase-AppCheck': token},
             jsonQuery: {'data': {'summary': {
@@ -158,6 +160,10 @@ class RssHealth {
             limit: 4096,
             deadline: const Duration(seconds: 6),
           );
+          final acknowledgement = jsonDecode(utf8.decode(response.bytes));
+          if (acknowledgement is! Map || (acknowledgement['result'] as Map?)?['ok'] != true) {
+            throw const FormatException('The reporting endpoint did not acknowledge the batch');
+          }
         }
         await store.delete(bucket, row.id);
       }

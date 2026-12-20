@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
@@ -18,6 +17,7 @@ class CachedArtwork extends StatelessWidget {
     this.feed,
     this.publisherSite,
     this.logo = false,
+    this.initialsLabel,
     this.fit = BoxFit.cover,
     super.key,
   });
@@ -29,6 +29,7 @@ class CachedArtwork extends StatelessWidget {
   final List<Uri> alternateArtwork;
   final Uri? publisherSite;
   final bool logo;
+  final String? initialsLabel;
   final BoxFit fit;
 
   static final _ArticleImageCache _articles = _ArticleImageCache(
@@ -38,64 +39,54 @@ class CachedArtwork extends StatelessWidget {
       maxNrOfCacheObjects: 350,
     ),
   );
-  static final Map<Uri, DateTime> _recentFailures = <Uri, DateTime>{};
+  static final _warming = <Uri, Future<void>>{};
+  static ImageProvider _provider(Uri source) => ResizeImage.resizeIfNeeded(
+    1080, null, CachedNetworkImageProvider(source.toString(),
+      cacheManager: _articles, maxWidth: 1200,
+    ),
+  );
 
-  static Future<void> preload(Uri image, {bool decode = false}) async {
-    if (_recentFailures.containsKey(image) &&
-        DateTime.now().difference(_recentFailures[image]!) <
-            const Duration(minutes: 4)) {
-      return;
-    }
-    try {
-      final cached = await _articles.getImageFile(image.toString(), maxWidth: 1200).last;
-      if (decode && cached is FileInfo) {
-        final codec = await ui.instantiateImageCodec(await cached.file.readAsBytes(), targetWidth: 480);
-        try {
-          (await codec.getNextFrame()).image.dispose();
-        } finally {
-          codec.dispose();
-        }
+  static Future<void> preload(Uri image, {bool decode = false}) {
+    if (_warming[image] case final Future<void> pending) return pending;
+    if (_warming.length >= 5) return Future.value();
+    final work = () async {
+      if (!decode) {
+        await _articles.getImageFile(image.toString(), maxWidth: 1200).last;
+        return;
       }
-    } on Exception {
-      _recentFailures[image] = DateTime.now();
-      if (_recentFailures.length > 400) {
-        _recentFailures.remove(_recentFailures.keys.first);
+      // Resolve the exact provider used in the article card.
+      final stream = _provider(image).resolve(ImageConfiguration.empty);
+      final result = Completer<void>();
+      final listener = ImageStreamListener(
+        (frame, _) {
+          frame.dispose();
+          if (!result.isCompleted) result.complete();
+        },
+        onError: (error, stack) {
+          if (!result.isCompleted) result.completeError(error, stack);
+        },
+      );
+      stream.addListener(listener);
+      try {
+        await result.future.timeout(const Duration(seconds: 4));
+      } finally {
+        stream.removeListener(listener);
       }
-    }
+    }().onError<Object>((_, _) {}).whenComplete(() {
+      _warming.remove(image);
+    });
+    return _warming[image] = work;
   }
 
   @override
   Widget build(BuildContext context) {
     if (!logo) {
-      final Uri? source = url;
-      final DateTime? failedAt = source == null
-          ? null
-          : _recentFailures[source];
-      if (source == null ||
-          (failedAt != null &&
-              DateTime.now().difference(failedAt) <
-                  const Duration(minutes: 4))) {
-        return fallback;
-      }
-      return CachedNetworkImage(
-        imageUrl: source.toString(),
-        cacheManager: _articles,
-        memCacheWidth: 1080,
-        maxWidthDiskCache: 1200,
-        fadeInDuration: Duration.zero,
-        fadeOutDuration: Duration.zero,
-        fit: fit,
-        placeholder: (BuildContext context, String url) => fallback,
-        errorWidget: (BuildContext context, String url, Object error) {
-          _recentFailures[source] = DateTime.now();
-          if (_recentFailures.length > 400) {
-            _recentFailures.remove(_recentFailures.keys.first);
-          }
-          return fallback;
-        },
-      );
+      final source = url;
+      return source == null
+          ? fallback
+          : _ReaderArtwork(key: ValueKey(source), url: source, fit: fit, fallback: fallback);
     }
-
+    final artworkFallback = initialsLabel == null ? fallback : _InitialsArtwork(initialsLabel!);
     return ClipRRect(
       borderRadius: BorderRadius.circular(7),
       child: ColoredBox(
@@ -107,7 +98,78 @@ class CachedArtwork extends StatelessWidget {
           feed: feed,
           publisherSite: publisherSite,
           fit: fit,
-          fallback: fallback,
+          fallback: artworkFallback,
+        ),
+      ),
+    );
+  }
+}
+
+class _ReaderArtwork extends StatefulWidget {
+  const _ReaderArtwork({required this.url, required this.fit, required this.fallback, super.key});
+  final Uri url;
+  final BoxFit fit;
+  final Widget fallback;
+
+  @override
+  State<_ReaderArtwork> createState() => _ReaderArtworkState();
+}
+
+class _ReaderArtworkState extends State<_ReaderArtwork> {
+  Timer? _retry;
+  bool _retried = false;
+
+  @override
+  void dispose() {
+    _retry?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = CachedArtwork._provider(widget.url);
+    return Image(
+      key: ValueKey(_retried),
+      image: provider,
+      fit: widget.fit,
+      frameBuilder: (_, child, frame, synchronous) =>
+          frame != null || synchronous ? child : widget.fallback,
+      errorBuilder: (_, _, _) {
+        if (!_retried) {
+          _retry ??= Timer(const Duration(milliseconds: 850), () async {
+            await provider.evict();
+            if (mounted) setState(() => _retried = true);
+          });
+        }
+        return widget.fallback;
+      },
+    );
+  }
+}
+
+class _InitialsArtwork extends StatelessWidget {
+  const _InitialsArtwork(this.label);
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = RegExp(r'[\p{L}\p{N}]+', unicode: true)
+        .allMatches(label).map((m) => m[0]!).toList();
+    final acronym = words.where((word) => RegExp(r'^[A-Z]{2,4}$').hasMatch(word)).firstOrNull;
+    final initials = acronym ?? words.take(3).map((word) => String.fromCharCode(word.runes.first)).join().toUpperCase();
+    const colors = [Color(0xff681919), Color(0xff233958), Color(0xff16423c), Color(0xff48345c)];
+    final hue = label.runes.fold(0, (sum, rune) => sum + rune) % colors.length;
+    return ColoredBox(
+      color: colors[hue],
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(5),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(initials.isEmpty ? 'Q' : initials,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800,
+                letterSpacing: .4, color: Colors.white)),
+          ),
         ),
       ),
     );
@@ -332,6 +394,6 @@ class _HybridAudioLogoState extends State<_HybridAudioLogo> {
         errorBuilder: (_, _, _) => widget.fallback,
       );
     }
-    return _loading ? const SizedBox.expand() : widget.fallback;
+    return widget.fallback;
   }
 }

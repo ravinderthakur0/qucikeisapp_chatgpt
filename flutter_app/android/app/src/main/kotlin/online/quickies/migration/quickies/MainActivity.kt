@@ -13,6 +13,7 @@ import android.os.Build
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugins.googlemobileads.GoogleMobileAdsPlugin
 import java.io.ByteArrayOutputStream
 import kotlin.math.max
 import kotlin.math.min
@@ -21,6 +22,7 @@ import kotlin.math.roundToInt
 class MainActivity : AudioServiceActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        GoogleMobileAdsPlugin.registerNativeAdFactory(flutterEngine, "quickiesNews", NewsAdFactory(this))
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "online.quickies/platform")
             .setMethodCallHandler { call, result ->
                 if (call.method != "legacySnapshot") {
@@ -53,6 +55,11 @@ class MainActivity : AudioServiceActivity() {
                     runOnUiThread { result.success(compressed) }
                 }.start()
             }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        GoogleMobileAdsPlugin.unregisterNativeAdFactory(flutterEngine, "quickiesNews")
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     private fun compressWebp64(raw: ByteArray, contain: Boolean): ByteArray? {

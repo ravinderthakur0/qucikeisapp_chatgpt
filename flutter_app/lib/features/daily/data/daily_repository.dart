@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:geocoding/geocoding.dart' as geocoding;
 
 import '../../../core/data/bounded_http.dart';
@@ -71,7 +73,11 @@ class DailyRepository {
   final DocumentStore store;
   final AssetBundle assets;
   Future<Object?>? _daily;
-  static const globalWeatherEnabled = bool.fromEnvironment('QUICKIES_MET_WEATHER');
+  static const _weatherProxy = String.fromEnvironment(
+    'QUICKIES_MET_WEATHER_URL',
+    defaultValue: 'https://terminal.quickies.online/v1/weather',
+  );
+  static const globalWeatherEnabled = _weatherProxy != '';
 
   Future<LocationReading?> resolveWeatherLocation(
     String country,
@@ -174,13 +180,16 @@ class DailyRepository {
   }
 
   Future<DailyForecast?> _globalForecast(LocationReading point) async {
-    final latitude = point.latitude.toStringAsFixed(4);
-    final longitude = point.longitude.toStringAsFixed(4);
-    final uri = Uri.https('api.met.no', '/weatherapi/locationforecast/2.0/compact', {
-      'lat': latitude,
-      'lon': longitude,
-    });
-    final raw = await _cached('met:$latitude,$longitude', uri, const Duration(hours: 3));
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return null;
+    String truncate(double coordinate) =>
+        ((coordinate * 10000).truncate() / 10000).toStringAsFixed(4);
+    final latitude = truncate(point.latitude);
+    final longitude = truncate(point.longitude);
+    final endpoint = Uri.tryParse(_weatherProxy);
+    if (endpoint == null || endpoint.scheme != 'https') return null;
+    final uri = endpoint.replace(queryParameters: {'lat': latitude, 'lon': longitude});
+    final raw = await _cached('met-proxy:$latitude,$longitude', uri, const Duration(hours: 1), useExpiry: true);
     return parseGlobalForecast(raw, point, DateTime.now());
   }
 
@@ -470,13 +479,32 @@ class DailyRepository {
 
   double? _measure(Object? value) => _number(asMap(value)['value']);
 
-  Future<Object?> _cached(String key, Uri uri, Duration ttl) async {
+  Future<Object?> _cached(String key, Uri uri, Duration ttl, {bool useExpiry = false}) async {
     final StoredDocument? previous = await store.get(Buckets.weather, key);
     final DateTime now = DateTime.now();
-    if (previous != null && now.difference(previous.updatedAt) < ttl) {
+    final expiry = previous?.payload['expires'] as int?;
+    if (previous != null && (useExpiry && expiry != null
+        ? now.millisecondsSinceEpoch < expiry
+        : now.difference(previous.updatedAt) < ttl)) {
       return previous.payload['value'];
     }
     try {
+      if (useExpiry) {
+        final response = await http.get(uri, limit: 200000, deadline: const Duration(seconds: 8));
+        final value = jsonDecode(utf8.decode(response.bytes));
+        if (!(response.headers['cache-control'] ?? '').contains('no-store')) {
+          DateTime expires = now.add(ttl);
+          try {
+            expires = HttpDate.parse(response.headers['expires'] ?? '');
+          } on Exception {
+            // Use the bounded local lifetime if no proxy expiry is supplied.
+          }
+          await store.put(Buckets.weather, StoredDocument(key, {
+            'value': value, 'expires': expires.millisecondsSinceEpoch,
+          }, now));
+        }
+        return value;
+      }
       final Object? value = await http.json(uri, limit: 750000);
       await store.put(
         Buckets.weather,

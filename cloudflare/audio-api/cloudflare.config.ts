@@ -6,7 +6,7 @@ export default defineConfig({
     name: "quickies-audio-api",
     entrypoint,
     compatibilityDate: "2026-12-18",
-    domains: ["api.quickies.online"],
+    domains: ["terminal.quickies.online"],
     env: {
       DB: bindings.d1({ name: "quickies-audio" }),
       SEARCH_LIMIT: bindings.rateLimit({ namespace: "120308", simple: { limit: 30, period: 60 } }),

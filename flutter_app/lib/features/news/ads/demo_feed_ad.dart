@@ -33,9 +33,31 @@ class DemoFeedAd extends ChangeNotifier {
   final bool useAlternateAndroidUnit;
 
   static Future<bool>? _consent;
+  static DemoFeedAd? _warm;
+
+  static void warm(ColorScheme colors, bool alternate) {
+    final existing = _warm;
+    if (existing != null && existing.colors == colors &&
+        existing.useAlternateAndroidUnit == alternate) return;
+    existing?.dispose();
+    final next = _warm = DemoFeedAd(colors: colors, useAlternateAndroidUnit: alternate);
+    unawaited(next.preload());
+  }
+
+  static DemoFeedAd take(ColorScheme colors, bool alternate) {
+    final existing = _warm;
+    if (existing != null && existing.colors == colors &&
+        existing.useAlternateAndroidUnit == alternate) {
+      _warm = null;
+      return existing;
+    }
+    return DemoFeedAd(colors: colors, useAlternateAndroidUnit: alternate);
+  }
   static final privacyRequired = ValueNotifier<bool>(false);
   static void privacyOptions() => ConsentForm.showPrivacyOptionsForm((error) {
     _consent = null;
+    _warm?.dispose();
+    _warm = null;
   });
   static Future<bool> _initialize() async {
     final consent = Completer<void>();
@@ -62,6 +84,8 @@ class DemoFeedAd extends ChangeNotifier {
   NativeAd? _loading;
   bool _disposed = false;
   bool _requested = false;
+  int _attempts = 0;
+  Timer? _retry;
 
   bool placed = false;
   bool get ready => _ready != null;
@@ -74,6 +98,7 @@ class DemoFeedAd extends ChangeNotifier {
       return;
     }
     _requested = true;
+    _attempts++;
 
     try {
       if (!await (_consent ??= _initialize()) || _disposed) return;
@@ -86,7 +111,9 @@ class DemoFeedAd extends ChangeNotifier {
             ? alternateAndroidUnit
             : primaryAndroidUnit,
         request: const AdRequest(),
-        nativeTemplateStyle: NativeTemplateStyle(
+        factoryId: platform == TargetPlatform.android ? 'quickiesNews' : null,
+        customOptions: platform == TargetPlatform.android ? {'dark': colors.brightness == Brightness.dark} : null,
+        nativeTemplateStyle: platform == TargetPlatform.android ? null : NativeTemplateStyle(
           templateType: TemplateType.medium,
           mainBackgroundColor: colors.surface,
           primaryTextStyle: NativeTemplateTextStyle(textColor: colors.onSurface, size: 20),
@@ -107,6 +134,7 @@ class DemoFeedAd extends ChangeNotifier {
             if (!identical(failed, _loading)) return;
             _loading = null;
             unawaited(failed.dispose());
+            _retryOnce();
           },
         ),
       );
@@ -118,7 +146,16 @@ class DemoFeedAd extends ChangeNotifier {
       unawaited(loading?.dispose());
       _consent = null;
       debugPrint('Quickies demo ad: ${error.runtimeType}');
+      _retryOnce();
     }
+  }
+
+  void _retryOnce() {
+    if (_disposed || _attempts >= 2) return;
+    _retry = Timer(const Duration(seconds: 3), () {
+      _requested = false;
+      unawaited(preload());
+    });
   }
 
   Widget buildAd(BuildContext context) {
@@ -134,6 +171,7 @@ class DemoFeedAd extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _retry?.cancel();
     unawaited(_loading?.dispose());
     unawaited(_ready?.dispose());
     _loading = null;

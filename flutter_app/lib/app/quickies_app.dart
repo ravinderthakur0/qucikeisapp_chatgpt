@@ -14,6 +14,7 @@ class QuickiesApp extends StatelessWidget {
     this.cover,
     this.showReader = true,
     this.navigatorKey,
+    this.scaffoldMessengerKey,
     this.onTabChanged,
     this.onHomePressed,
     this.theme = ThemeMode.dark,
@@ -28,6 +29,7 @@ class QuickiesApp extends StatelessWidget {
   final Widget? cover;
   final bool showReader;
   final GlobalKey<NavigatorState>? navigatorKey;
+  final GlobalKey<ScaffoldMessengerState>? scaffoldMessengerKey;
   final ValueChanged<QuickiesTab>? onTabChanged;
   final ValueChanged<bool>? onHomePressed;
   final ThemeMode theme;
@@ -36,6 +38,7 @@ class QuickiesApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Quickies',
     navigatorKey: navigatorKey,
+    scaffoldMessengerKey: scaffoldMessengerKey,
     debugShowCheckedModeBanner: false,
     theme: quickiesTheme(Brightness.light),
     darkTheme: quickiesTheme(Brightness.dark),

@@ -191,7 +191,7 @@ class NewsController extends ChangeNotifier {
     _readerVisible = visible;
     if (visible) {
       refreshIfStale();
-    } else {
+    } else if (!_preparing) {
       _pending = false;
       _invalidate();
     }
@@ -231,20 +231,24 @@ class NewsController extends ChangeNotifier {
     _quietUntil = (since ?? DateTime.now()).add(const Duration(minutes: 10));
   }
 
-  Future<void> prepareFeed(FeedProgress progress, {required bool force, int? setupRevision}) async {
+  Future<void> prepareEditorial() => _configuration ??= _loadConfiguration();
+
+  Future<void> prepareFeed(FeedProgress progress, {required bool force, int? setupRevision, bool background = false}) async {
     _preparing = true;
     report = null;
     _pending = false;
     _readerVisible = true;
-    _active = 'My Feed';
-    _readingOrder.clear();
-    _sections.clear();
+    if (!background) {
+      _active = 'My Feed';
+      _readingOrder.clear();
+      _sections.clear();
+    }
     _invalidate();
     final generation = _generation;
     try {
       await _idle?.future;
       for (var attempt = 0; !_disposed && generation == _generation; attempt++) {
-        await refresh(force: force, progress: progress, setupRevision: setupRevision);
+        await refresh(force: force, progress: progress, setupRevision: setupRevision, preparingAll: true);
         if (report?.busy != true) break;
         if (attempt >= 60) throw StateError('News storage is busy');
         await Future<void>.delayed(const Duration(seconds: 1));
@@ -258,10 +262,10 @@ class NewsController extends ChangeNotifier {
     }
   }
 
-  Future<void> refresh({bool force = false, FeedProgress? progress, int? setupRevision}) async {
+  Future<void> refresh({bool force = false, FeedProgress? progress, int? setupRevision, bool preparingAll = false}) async {
     if (_disposed ||
         progress == null && (_preparing || _quiet && !force) ||
-        !_readerVisible && !force ||
+        !_readerVisible && !force && progress == null ||
         selection.scoped && selection.categories.length == 1) {
       return;
     }
@@ -272,7 +276,7 @@ class NewsController extends ChangeNotifier {
     if (force) _retryCount = 0;
     final int generation = _generation;
     _runningGeneration = generation;
-    final String tab = _active;
+    final String tab = preparingAll ? 'My Feed' : _active;
     final NewsSelection plan = selection;
     bool current() => !_disposed && generation == _generation;
     refreshing = true;
@@ -318,6 +322,7 @@ class NewsController extends ChangeNotifier {
       }
     } on Exception catch (error) {
       repository.sources.health?.failure('rss_sync', 'reader', error);
+      if (progress != null) rethrow;
       if (current()) {
         state = LoadFailed<List<NewsArticle>>(
           'News is temporarily unavailable.',

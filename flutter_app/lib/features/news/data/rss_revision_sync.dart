@@ -42,7 +42,7 @@ Future<void> _applyRevision(
       revision < 1) {
     return;
   }
-  sources.noteRevision(country, revision);
+  await sources.noteRevision(country, revision);
   await sources.priorityRows(country);
 }
 

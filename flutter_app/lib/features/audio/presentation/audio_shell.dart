@@ -190,7 +190,9 @@ class QuickiesMiniPlayer extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
         subtitle: Text(
-          state.error ??
+          (state.error != null && state.current!.live
+              ? 'Currently unavailable. Try again later.'
+              : state.error) ??
               (state.loading ? 'Buffering…' : state.current!.publisher),
           maxLines: 1,
         ),
@@ -202,13 +204,13 @@ class QuickiesMiniPlayer extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             IconButton(
-              tooltip: state.playing ? 'Pause' : 'Play',
+              tooltip: state.error != null ? 'Retry' : (state.playing ? 'Pause' : 'Play'),
               icon: Icon(
                 state.playing
                     ? Icons.pause_circle_outline
                     : Icons.play_circle_outline,
               ),
-              onPressed: state.playing ? player.pause : player.play,
+              onPressed: state.playing && state.error == null ? player.pause : player.play,
             ),
             IconButton(
               tooltip: 'Close player',
@@ -243,6 +245,8 @@ class _Controls extends StatelessWidget {
                 state.current?.title ?? '',
                 style: Theme.of(context).textTheme.titleLarge,
               ),
+              if (state.error != null && state.current?.live == true)
+                const Text('Currently unavailable. Try again later.'),
               if (spoken && duration > 0)
                 Slider(
                   value: state.position.inMilliseconds
@@ -273,9 +277,9 @@ class _Controls extends StatelessWidget {
                       ),
                     ),
                   IconButton(
-                    tooltip: state.playing ? 'Pause' : 'Play',
+                    tooltip: state.error != null ? 'Retry' : (state.playing ? 'Pause' : 'Play'),
                     icon: Icon(state.playing ? Icons.pause : Icons.play_arrow),
-                    onPressed: state.playing ? player.pause : player.play,
+                    onPressed: state.playing && state.error == null ? player.pause : player.play,
                   ),
                   if (spoken)
                     IconButton(

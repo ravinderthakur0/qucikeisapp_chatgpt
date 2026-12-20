@@ -10,8 +10,11 @@ import os
 import re
 import sqlite3
 import sys
+import time
 import unicodedata
 from pathlib import Path
+
+from cloudflare_mcp import CloudflareMcp, DailyQuota
 from urllib.error import HTTPError
 from urllib.parse import parse_qsl, urlsplit
 from urllib.request import Request, urlopen
@@ -96,14 +99,19 @@ def local_stage(source, target, digest):
         existing = db.execute("SELECT value FROM migration WHERE key='source'").fetchone()
         if existing and existing[0] != digest:
             raise RuntimeError("The staging database belongs to another backup")
-        with db:
-            db.executemany("INSERT OR IGNORE INTO audio VALUES (?,?,?,?,?,?,?)",
-                           audio_rows(source))
-            db.executemany("INSERT OR REPLACE INTO migration VALUES (?,?)",
-                           [("source", digest), ("ready", "120308")])
+        if not existing or not db.execute("SELECT 1 FROM migration WHERE key='ready'").fetchone():
+            with db:
+                db.executemany("INSERT OR IGNORE INTO audio VALUES (?,?,?,?,?,?,?)",
+                               audio_rows(source))
+                db.executemany("INSERT OR REPLACE INTO migration VALUES (?,?)",
+                               [("source", digest), ("ready", "120308")])
         counts = list(db.execute("SELECT kind,count(*),"
                      "sum(json_extract(payload,'$.available')) FROM audio GROUP BY kind"))
-        print(json.dumps(counts))
+        if {kind: count for kind, count, _ in counts} != {
+            kind: expected for kind, (_, expected) in SOURCES.items()
+        }:
+            raise RuntimeError("Staging counts do not match the original database")
+        print(json.dumps(counts), flush=True)
 
 
 def api(token, path, body=None):
@@ -127,13 +135,12 @@ def sql_literal(item):
     return "'" + item.replace("\x00", "").replace("'", "''") + "'"
 
 
-def remote_import(staged, account, database, state):
-    token = os.environ["CLOUDFLARE_API_TOKEN"]
+def remote_import(staged, account, database, state, request, confirmed_free):
     for identifier in (account, database):
         if not re.fullmatch("[a-f0-9-]{32,36}", identifier):
             raise ValueError("Invalid Cloudflare resource ID")
     base = f"/accounts/{account}"
-    plans = api(token, base + "/subscriptions")
+    plans = [] if confirmed_free else request("GET", base + "/subscriptions")
     for plan in plans:
         name = " ".join(str(value) for value in (plan.get("rate_plan") or {}).values())
         if "worker" in name.lower() and ("free" not in name.lower() or plan.get("price", 0)):
@@ -141,7 +148,7 @@ def remote_import(staged, account, database, state):
     path = base + f"/d1/database/{database}/query"
 
     def query(statement):
-        return api(token, path, {"sql": statement})
+        return request("POST", path, {"sql": statement})
 
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (state / f"{account}.lock").open("a") as lock, sqlite3.connect(staged) as db:
@@ -163,13 +170,17 @@ def remote_import(staged, account, database, state):
             used = ledger.execute("SELECT writes FROM usage WHERE day=? AND account=?",
                                   (day, account)).fetchone()
             if (used[0] if used else 0) + reserve > DAILY_BUDGET:
-                print(f"Daily reserve reached at row {last}. Resume after 00:00 UTC.")
+                print(f"Daily reserve reached at row {last}. Resume after 00:00 UTC.", flush=True)
                 return False
             with ledger:
                 ledger.execute("INSERT INTO usage VALUES(?,?,?) ON CONFLICT(day,account) "
                                "DO UPDATE SET writes=writes+excluded.writes",
                                (day, account, reserve))
-            result = query(statement)
+            try:
+                result = query(statement)
+            except DailyQuota:
+                print(f"Cloudflare quota reached at row {last}. Resume after 00:00 UTC.", flush=True)
+                return False
             actual = sum(item.get("meta", {}).get("rows_written", 0) for item in result)
             if actual > reserve:
                 with ledger:
@@ -181,34 +192,47 @@ def remote_import(staged, account, database, state):
         if not progress:
             for statement in (ROOT / "schema.sql").read_text().split(";"):
                 if statement.strip() and not write(statement, 4):
-                    return
+                    return False
             if not write("INSERT OR IGNORE INTO migration VALUES ('source',"
                          + sql_literal(digest) + ")", 4):
-                return
+                return False
         destination = query("SELECT value FROM migration WHERE key='source'")[0]["results"]
         if destination != [{"value": digest}]:
             raise RuntimeError("Remote database belongs to a different source")
         while True:
-            rows = db.execute("SELECT * FROM audio WHERE id > ? ORDER BY id LIMIT 60",
+            rows = db.execute("SELECT * FROM audio WHERE id > ? ORDER BY id LIMIT 125",
                               (last,)).fetchall()
             if not rows:
                 break
-            values = ",".join("(" + ",".join(map(sql_literal, row)) + ")" for row in rows)
-            statement = "INSERT OR IGNORE INTO audio VALUES " + values
-            if len(statement.encode()) > 95000:
-                raise RuntimeError("Reduce batch size for this snapshot")
+            prefix = "INSERT OR IGNORE INTO audio VALUES "
+            batch = []
+            size = len(prefix)
+            for row in rows:
+                value = "(" + ",".join(map(sql_literal, row)) + ")"
+                size += len(value.encode()) + 1
+                if size > 90000:
+                    break
+                batch.append(value)
+            if not batch:
+                raise RuntimeError("One record exceeds the D1 query size limit")
+            rows = rows[:len(batch)]
+            statement = prefix + ",".join(batch)
             if not write(statement, len(rows) * INDEXED_WRITES):
-                return
+                return False
             last = rows[-1][0]
             with ledger:
                 ledger.execute("INSERT INTO progress VALUES(?,?,?) ON CONFLICT(database_id) "
                                "DO UPDATE SET last_id=excluded.last_id", (database, digest, last))
+            if last // 1000 != (last - len(rows)) // 1000:
+                print(f"Confirmed row {last}", flush=True)
         result = query("SELECT kind, count(*) AS count FROM audio GROUP BY kind")[0]["results"]
         expected = {kind: count for kind, (_, count) in SOURCES.items()}
         if {row["kind"]: row["count"] for row in result} != expected:
             raise RuntimeError("Cloudflare catalogue counts do not match the backup")
-        if write("INSERT OR REPLACE INTO migration VALUES ('ready','120308')", 4):
-            print(json.dumps(result))
+        if not write("INSERT OR REPLACE INTO migration VALUES ('ready','120308')", 4):
+            return False
+        print(json.dumps(result), flush=True)
+        return True
 
 
 def main():
@@ -218,9 +242,16 @@ def main():
     parser.add_argument("--account")
     parser.add_argument("--database")
     parser.add_argument("--state", type=Path)
+    parser.add_argument("--mcp", action="store_true", help="Use the configured Codex Cloudflare OAuth connection")
+    parser.add_argument("--confirmed-workers-free", action="store_true",
+                        help="Account owner verified Workers Free in the dashboard")
+    parser.add_argument("--continue-across-days", action="store_true",
+                        help="Wait for the next UTC budget and resume automatically")
     args = parser.parse_args()
     if any((args.account, args.database, args.state)) and not all((args.account, args.database, args.state)):
         parser.error("Remote upload requires --account, --database and --state")
+    if args.continue_across_days and not args.database:
+        parser.error("--continue-across-days requires a remote database")
     os.umask(0o077)
     with args.backup.open("rb") as handle:
         digest = hashlib.file_digest(handle, "sha256").hexdigest()
@@ -228,7 +259,26 @@ def main():
         source.row_factory = sqlite3.Row
         local_stage(source, args.staged, digest)
     if args.database:
-        remote_import(args.staged, args.account, args.database, args.state)
+        def upload():
+            if args.mcp:
+                with CloudflareMcp(args.account) as client:
+                    return remote_import(args.staged, args.account, args.database, args.state,
+                                         client.call, args.confirmed_workers_free)
+            token = os.environ["CLOUDFLARE_API_TOKEN"]
+            def request(method, path, body=None):
+                return api(token, path, body)
+            return remote_import(args.staged, args.account, args.database, args.state,
+                                 request, args.confirmed_workers_free)
+
+        while not upload():
+            if not args.continue_across_days:
+                break
+            now = datetime.datetime.now(datetime.timezone.utc)
+            reset = datetime.datetime.combine(
+                now.date() + datetime.timedelta(days=1),
+                datetime.time(0, 1, tzinfo=datetime.timezone.utc),
+            )
+            time.sleep((reset - now).total_seconds())
 
 
 if __name__ == "__main__":

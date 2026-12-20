@@ -244,16 +244,16 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
       }
 
-      Future<void> finish() async {
+      Future<void> finish({String label = 'Enter App'}) async {
         for (
           int i = 0;
-          i < 110 && find.text('Enter App').evaluate().isEmpty;
+          i < 110 && find.text(label).evaluate().isEmpty;
           i++
         ) {
           await tester.pump(const Duration(milliseconds: 250));
         }
         await tester.pump(const Duration(seconds: 2));
-        final enter = find.text('Enter App');
+        final enter = find.text(label);
         expect(enter, findsOneWidget);
         expect(
           tester.widgetList<FadeTransition>(
@@ -261,7 +261,7 @@ void main() {
           ).every((transition) => transition.opacity.value > 0),
           isTrue,
         );
-        await tap('Enter App');
+        await tap(label);
         await tester.pumpAndSettle();
         expect(find.byType(ExperienceScreen), findsNothing);
         expect(find.byType(DailyCard), findsOneWidget);
@@ -348,7 +348,7 @@ void main() {
       await tap('Profile');
       await tap('Refresh Feed');
       expect(find.byType(ExperienceScreen), findsOneWidget);
-      await finish();
+      await finish(label: 'Done');
       expect(prefs.rssRevision, revision);
       expect(prefs.cities, ['Halifax']);
       expect(prefs.dailyEnabled('Weather'), isFalse);
@@ -369,7 +369,7 @@ void main() {
       expect(find.byType(ExperienceScreen), findsOneWidget);
       await tester.pump(const Duration(seconds: 8));
       expect(find.text('Enter App'), findsNothing);
-      await finish();
+      await finish(label: 'Done');
       expect(find.text('My Feed').hitTestable(), findsOneWidget);
       pending.complete();
       await tester.pump();

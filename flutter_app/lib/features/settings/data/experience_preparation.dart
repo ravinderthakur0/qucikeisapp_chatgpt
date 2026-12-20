@@ -140,11 +140,17 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
     required DailyRepository daily,
     required bool force,
     SetupScan? earlyScan,
+    int? manualRefreshId,
   }) async {
     void countCards() {
       if (!_closed) cards = news.section('My Feed').length;
     }
 
+    final manual = manualRefreshId != null;
+    if (manual) {
+      radioDone = true;
+      spokenDone = true;
+    }
     news.addListener(countCards);
     try {
       await Future.wait([
@@ -160,12 +166,14 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
             }
           }
           await news.prepareFeed(this, force: force,
-            setupRevision: settings.needsPreparation ? settings.rssRevision : null,
+            setupRevision: manualRefreshId ?? (settings.needsPreparation ? settings.rssRevision : null),
+            background: manual,
           );
           countCards();
           newsDone = true;
           _update();
         }(),
+        if (!manual) ...[
         () async {
           radio.localRevision = settings.rssRevision;
           final rows = await radio.prepareLocal(
@@ -191,7 +199,8 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
                 briefings: briefs,
                 country: briefs ? settings.country : '',
               ),
-          ]);
+            ],
+      ]);
           shows = pages.fold(0, (n, p) => n + p.shows.length);
           final cache = AudioArtworkCache.instance;
           await cache.ensureManifestLoaded(radio.assets);
@@ -237,7 +246,7 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
     ).toList();
     final images = [
       for (final name in ['My Feed', ...available])
-        for (final story in news.section(name).take(name == 'My Feed' ? 3 : 1)) story.lead.imageUrl,
+        for (final story in news.section(name).take(1)) story.lead.imageUrl,
     ].whereType<Uri>().toSet().iterator;
     await Future.wait(List.generate(4, (_) async {
       while (!_closed && images.moveNext()) {

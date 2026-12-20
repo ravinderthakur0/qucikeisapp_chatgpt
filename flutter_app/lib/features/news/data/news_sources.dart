@@ -378,12 +378,34 @@ class NewsSources {
 
   final _nextAttempt = <String, DateTime>{};
   final _countryRevisions = <String, int>{};
-  void noteRevision(String country, int revision) {
-    if (rssCountries.containsKey(country) && revision > (_countryRevisions[country] ?? 0)) {
-      _countryRevisions[country] = revision;
+  Future<void> noteRevision(String country, int revision) async {
+    if (!rssCountries.containsKey(country) || revision <= (_countryRevisions[country] ?? 0)) return;
+    _countryRevisions[country] = revision;
+    final key = 'rss-revision-hint:$country';
+    if (store case final QuickiesStore db) {
+      await db.updateDocument(Buckets.providerCache, key, (previous) {
+        final value = previous?['revision'] as int? ?? 0;
+        return {'revision': value > revision ? value : revision};
+      });
+    } else {
+      await store.put(Buckets.providerCache, StoredDocument(key, {'revision': revision}, DateTime.now()));
     }
   }
-  Future<List<Map<String, Object?>>> _remote(
+
+  final _readsInFlight = <String, Future<List<Map<String, Object?>>>>{};
+
+  Future<List<Map<String, Object?>>> _remote(String key, {required bool force, bool localOnly = false}) {
+    if (localOnly) return _readRemote(key, force: false, localOnly: true);
+    return _readsInFlight.putIfAbsent(key, () async {
+      try {
+        return await _readRemote(key, force: force);
+      } finally {
+        _readsInFlight.remove(key);
+      }
+    });
+  }
+
+  Future<List<Map<String, Object?>>> _readRemote(
     String key, {
     required bool force,
     bool localOnly = false,
@@ -396,7 +418,11 @@ class NewsSources {
     );
     Object? entries = cached?.payload['sources'];
     final priority = key.startsWith('rss-');
-    final requestedRevision = priority ? _countryRevisions[key.substring(4)] ?? 0 : 0;
+    final country = priority ? key.substring(4) : '';
+    final hint = priority ? await store.get(Buckets.providerCache, 'rss-revision-hint:$country') : null;
+    final diskRevision = hint?.payload['revision'] as int? ?? 0;
+    final memoryRevision = _countryRevisions[country] ?? 0;
+    final requestedRevision = diskRevision > memoryRevision ? diskRevision : memoryRevision;
     final cachedRevision = cached?.payload['revision'];
     final revisionChanged = requestedRevision > (cachedRevision is int ? cachedRevision : 0);
     final ttl = priority ? const Duration(days: 1) : const Duration(minutes: 15);

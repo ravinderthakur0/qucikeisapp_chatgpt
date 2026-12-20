@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/quickies_theme.dart';
 
@@ -613,6 +615,23 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                                   fontSize: 12.5,
                                 ),
                               ),
+                              if (weather.attribution != null)
+                                GestureDetector(
+                                  onTap: () => unawaited(launchUrl(
+                                    Uri.https('creativecommons.org', '/licenses/by/4.0/'),
+                                    mode: LaunchMode.externalApplication,
+                                  ).onError<Object>((_, _) => false)),
+                                  child: Semantics(
+                                    link: true,
+                                    child: Text(weather.attribution!,
+                                      style: const TextStyle(
+                                        color: Colors.white, fontSize: 11,
+                                        decoration: TextDecoration.underline,
+                                        decorationColor: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               if (weather.hourly.isNotEmpty) ...[
                                 const SizedBox(height: 10),
                                 Row(
@@ -684,7 +703,6 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
   String _metaLine(DailyWeatherSlot w) {
     final parts = <String>[
       if ((w.condition ?? '').isNotEmpty) w.condition!,
-      if (w.attribution != null) w.attribution!,
       if (w.feelsLike != null) 'Feels ${w.feelsLike!.round()}°',
       if (w.high != null && w.low != null)
         '(↑${w.high!.round()}° ↓${w.low!.round()}°)',

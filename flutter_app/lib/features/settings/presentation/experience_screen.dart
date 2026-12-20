@@ -28,12 +28,14 @@ class ExperienceScreen extends StatefulWidget {
     required this.onComplete,
     required this.onRetry,
     this.radioPreview,
+    this.onBack,
     super.key,
   });
   final ExperiencePreparation progress;
   final VoidCallback onComplete;
   final VoidCallback onRetry;
   final Widget? radioPreview;
+  final VoidCallback? onBack;
   @override
   State<ExperienceScreen> createState() => _ExperienceScreenState();
 }
@@ -190,6 +192,9 @@ class _ExperienceScreenState extends State<ExperienceScreen>
         : active.toList();
     return PopScope(
       canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) widget.onBack?.call();
+      },
       child: FadeTransition(
         opacity: Tween<double>(begin: 1, end: 0).animate(
           welcome.drive(
@@ -201,7 +206,7 @@ class _ExperienceScreenState extends State<ExperienceScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SetupHeader(step: 3),
+                SetupHeader(step: 3, back: widget.onBack),
                 Expanded(
                   child: ListView(
                     padding: const EdgeInsets.only(top: 18, bottom: 8),
@@ -290,8 +295,12 @@ class _ExperienceScreenState extends State<ExperienceScreen>
                         ),
                       ),
                       const SizedBox(height: 4),
-                      const Text(
-                        'Good things are coming together.',
+                      Text(
+                        widget.onBack == null
+                            ? 'Good things are coming together.'
+                            : p.ready
+                            ? 'Feed synchronized.'
+                            : 'You can continue using Quickies while your feed updates.',
                         textAlign: TextAlign.center,
                       ),
                       if (p.ready || p.failed)
@@ -306,7 +315,7 @@ class _ExperienceScreenState extends State<ExperienceScreen>
                               ),
                             ),
                             onPressed: p.ready ? _enter : widget.onRetry,
-                            child: Text(p.ready ? 'Enter App' : 'Retry setup'),
+                            child: Text(p.ready ? (widget.onBack == null ? 'Enter App' : 'Done') : 'Retry setup'),
                           ),
                         ),
                       if (widget.radioPreview case final Widget radio)

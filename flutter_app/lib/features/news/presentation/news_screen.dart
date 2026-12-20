@@ -120,7 +120,7 @@ class NewsScreenState extends State<NewsScreen> {
     if (!mounted ||
         !TickerMode.valuesOf(context).enabled ||
         widget.categories[_activeCategory] != category ||
-        after <= (_passed[category] ?? 0)) {
+        after < (_passed[category] ?? 0)) {
       return;
     }
     final ads = _ads.putIfAbsent(category, () => {});
@@ -128,17 +128,15 @@ class NewsScreenState extends State<NewsScreen> {
     final colors = quickiesTheme(
       widget.readingDark ? Brightness.dark : Brightness.light,
     ).colorScheme;
-    final ad = DemoFeedAd(
-      useAlternateAndroidUnit: widget.controller.useAlternateAndroidAd,
-      colors: colors,
-    );
+    final ad = DemoFeedAd.take(colors, widget.controller.useAlternateAndroidAd);
     ads[after] = ad;
     ad.addListener(() {
-      if (mounted && after > (_passed[category] ?? 0) &&
+      if (mounted && after >= (_passed[category] ?? 0) &&
           widget.categories[_activeCategory] == category) {
         setState(() {});
       }
     });
+    if (ad.ready) setState(() {});
     unawaited(ad.preload());
   }
 
@@ -279,12 +277,12 @@ class NewsScreenState extends State<NewsScreen> {
   void _prefetch(List<StoryCluster> stories, int start) {
     final Set<Uri> next = stories
         .skip(start)
-        .take(2)
+        .take(3)
         .map((story) => story.lead.imageUrl)
         .whereType<Uri>()
         .toSet();
     for (final Uri url in next.difference(_upcoming)) {
-      unawaited(CachedArtwork.preload(url));
+      unawaited(CachedArtwork.preload(url, decode: true));
     }
     _upcoming = next;
   }
@@ -342,12 +340,12 @@ class NewsScreenState extends State<NewsScreen> {
         if (entry.key < stories.length &&
             entry.key % interval == 0 &&
             ad.ready &&
-            (entry.key > passed || ad.placed)) {
+            (entry.key >= passed || ad.placed)) {
           ad.placed = true;
           ready[entry.key] = ad;
         }
       }
-      final next = (passed ~/ interval + 1) * interval;
+      final next = (passed == 0 ? 1 : ((passed - 1) ~/ interval + 1)) * interval;
       if (next < stories.length &&
           !ads.containsKey(next) &&
           index == _activeCategory) {
