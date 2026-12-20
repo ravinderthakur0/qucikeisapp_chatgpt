@@ -211,9 +211,9 @@ void main() {
       ]);
       expect(received.first.imageUrl?.path, '/cover.png');
       slow.complete(http.Response('<rss><channel/></rss>', 200));
-      expect((await refresh).affected, 10);
-      expect((await repository.refresh(selection)).affected, 10);
-      expect(await repository.cached(), hasLength(20));
+      expect((await refresh).affected, 22);
+      expect((await repository.refresh(selection)).affected, 0);
+      expect(await repository.cached(), hasLength(22));
       expect(hits.where((Uri url) => url.path == '/fast'), hasLength(1));
       expect(hits.where((Uri url) => url.path == '/cover.png'), hasLength(1));
       expect(
