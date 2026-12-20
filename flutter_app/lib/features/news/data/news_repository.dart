@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
 import 'dart:convert';
 import 'dart:isolate';
@@ -244,7 +245,9 @@ class NewsRepository {
               }
               final stamp = await store.get(Buckets.providerCache, key);
               if (!force && stamp != null &&
-                  now.difference(stamp.updatedAt) < const Duration(minutes: 15)) return;
+                  now.difference(stamp.updatedAt) < const Duration(minutes: 15)) {
+                return;
+              }
               attempts[id] = attempt;
               await journal?.save(id, attempt, done: false, reason: 'interrupted');
               final response = await _download(source.url, repair ? null : stamp, force || attempt > 1);
@@ -273,7 +276,9 @@ class NewsRepository {
                 for (final article in parsed) {
                   if (!current()) break;
                   if (!selection.includes(tab, article.category, article.region, article.city) ||
-                      knownKeys.contains(cacheKey(article))) continue;
+                      knownKeys.contains(cacheKey(article))) {
+                    continue;
+                  }
                   NewsArticle? valid;
                   for (final image in options[article.id] ?? const <Uri>[]) {
                     if (!current()) break;
@@ -318,17 +323,18 @@ class NewsRepository {
               };
               if (status == 429 || error.retryAfter != null) {
                 final value = error.retryAfter ?? '';
-                retryAt = DateTime.now().add(Duration(seconds: int.tryParse(value)?.clamp(1, 86400) ?? 900));
+                var until = DateTime.now().add(Duration(seconds: int.tryParse(value)?.clamp(1, 86400) ?? 900));
                 try {
-                  retryAt = HttpDate.parse(value);
+                  until = HttpDate.parse(value);
                 } on Exception {
                   // Retry-After may be given as a delay in seconds.
                 }
-                if (retryAt.difference(DateTime.now()) <= const Duration(seconds: 4)) {
-                  pool.delayHost(source.url.host, retryAt);
+                retryAt = until;
+                if (until.difference(DateTime.now()) <= const Duration(seconds: 4)) {
+                  pool.delayHost(source.url.host, until);
                 }
                 await store.put(Buckets.providerCache, StoredDocument(cooldown, {
-                  'until': retryAt.millisecondsSinceEpoch,
+                  'until': until.millisecondsSinceEpoch,
                 }, now));
               }
             } on TimeoutException {
@@ -445,7 +451,29 @@ class NewsRepository {
     }
   }
 
+  final _imageWaiters = Queue<Completer<void>>();
+  int _activeImages = 0;
+
   Future<bool> _imageOkay(Uri url) async {
+    if (_activeImages >= 8) {
+      final turn = Completer<void>();
+      _imageWaiters.addLast(turn);
+      await turn.future;
+    } else {
+      _activeImages++;
+    }
+    try {
+      return await _decodeImage(url);
+    } finally {
+      if (_imageWaiters.isEmpty) {
+        _activeImages--;
+      } else {
+        _imageWaiters.removeFirst().complete();
+      }
+    }
+  }
+
+  Future<bool> _decodeImage(Uri url) async {
     final response = await http.get(
       url,
       limit: 3 * 1024 * 1024,
@@ -461,7 +489,9 @@ class NewsRepository {
       final image = await ui.ImageDescriptor.encoded(buffer);
       try {
         if (image.width < 120 || image.height < 80 ||
-            image.width * image.height > 26000000) return false;
+            image.width * image.height > 26000000) {
+          return false;
+        }
         final codec = await image.instantiateCodec(targetWidth: 120, targetHeight: 80);
         try {
           (await codec.getNextFrame()).image.dispose();

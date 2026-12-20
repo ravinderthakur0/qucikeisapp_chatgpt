@@ -214,10 +214,13 @@ class NewsController extends ChangeNotifier {
         progress: progress,
         preparationRevision: revision,
         existing: _articles.values,
-        onArticles: (articles) => _merge(articles, incremental: true),
         isCurrent: current,
       );
-      if (report?.busy != true) return;
+      if (report?.busy != true) {
+        final prepared = await repository.cached();
+        if (current()) _merge(prepared);
+        return;
+      }
       await Future<void>.delayed(const Duration(seconds: 2));
     }
     throw StateError('Another news refresh is still active.');

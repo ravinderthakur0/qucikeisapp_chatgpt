@@ -1395,7 +1395,7 @@
       "language": "",
       "country": "",
       "publisher": "Harvard Business Review",
-      "feed": "https://feeds.harvardbusiness.org/harvardbusiness/ideacast",
+      "feed": "https://wp.hbr.org/atom-api/typeterm/podcast/podcast-series/ideacast",
       "briefing": false
     },
     {
