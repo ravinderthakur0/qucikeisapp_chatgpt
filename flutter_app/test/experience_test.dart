@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:quickies/app/quickies_runtime.dart';
 import 'package:quickies/core/data/bounded_http.dart';
 import 'package:quickies/core/data/quickies_store.dart';
+import 'package:quickies/core/models/catalogue.dart';
 import 'package:quickies/core/platform/platform_services.dart';
 import 'package:quickies/features/audio/data/published_audio.dart';
 import 'package:quickies/features/audio/data/quickies_audio_handler.dart';
@@ -26,6 +27,7 @@ import 'package:quickies/features/news/presentation/news_controller.dart';
 import 'package:quickies/features/research/data/research_prompt.dart';
 import 'package:quickies/features/settings/data/reader_settings.dart';
 import 'package:quickies/features/settings/presentation/experience_screen.dart';
+import 'package:quickies/features/settings/presentation/setup_radio_preview.dart';
 
 class _Store extends Fake implements QuickiesStore {
   @override
@@ -80,6 +82,14 @@ class _Player extends Fake implements QuickiesAudioHandler {
   final transport = ValueNotifier(const AudioSnapshot());
   @override
   ValueNotifier<AudioSnapshot> get snapshot => transport;
+
+  int opened = 0;
+
+  @override
+  Future<void> open(List<AudioItem> items, {int index = 0}) async {
+    opened++;
+    transport.value = AudioSnapshot(current: items[index], playing: true);
+  }
 }
 
 class _Sources extends NewsSources {
@@ -116,6 +126,32 @@ class _Assets extends CachingAssetBundle {
 }
 
 void main() {
+
+  testWidgets('radio preview waits for play and leaves playback running on exit', (tester) async {
+    final store = _Store();
+    final player = _Player();
+    final client = MockClient((_) async => http.Response('', 404));
+    addTearDown(client.close);
+    final httpClient = BoundedHttp(client);
+    final radio = RadioDirectory(httpClient, store, _Assets(), PublishedAudio(httpClient, store));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(
+      body: SetupRadioPreview(player: player, radio: radio, country: 'CA'),
+    )));
+    await tester.pumpAndSettle();
+    expect(player.opened, 0);
+    await tester.tap(find.byTooltip('Play'));
+    await tester.pumpAndSettle();
+    expect(player.opened, 1);
+    final first = player.transport.value.current;
+    player.transport.value = AudioSnapshot(current: first, error: 'Unavailable');
+    await tester.pumpAndSettle();
+    expect(player.opened, 2);
+    expect(player.transport.value.current?.id, isNot(first?.id));
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(player.transport.value.playing, isTrue);
+    expect(player.opened, 2);
+  });
+
   test('Existing setup requires one preparation pass without losing interests', () async {
     final store = _Store();
     await store.put(
