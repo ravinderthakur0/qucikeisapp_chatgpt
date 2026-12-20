@@ -27,11 +27,13 @@ class ExperienceScreen extends StatefulWidget {
     required this.progress,
     required this.onComplete,
     required this.onRetry,
+    this.radioPreview,
     super.key,
   });
   final ExperiencePreparation progress;
   final VoidCallback onComplete;
   final VoidCallback onRetry;
+  final Widget? radioPreview;
   @override
   State<ExperienceScreen> createState() => _ExperienceScreenState();
 }
@@ -306,6 +308,11 @@ class _ExperienceScreenState extends State<ExperienceScreen>
                             onPressed: p.ready ? _enter : widget.onRetry,
                             child: Text(p.ready ? 'Enter App' : 'Retry setup'),
                           ),
+                        ),
+                      if (widget.radioPreview case final Widget radio)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: radio,
                         ),
                       Padding(
                         padding: const EdgeInsets.symmetric(

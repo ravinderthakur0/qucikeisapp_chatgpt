@@ -1,5 +1,11 @@
 # Quickies Android development status
 
+## 20 December 2026 · Active development
+
+The branch for all current development is `quickies/final-preparation`. Its physically tested baseline is `39774ce`. Recovery refs include `quickies-approved-39774ce` and `quickies-recovery-main-204cfa8`. Notes below this entry refer to historical development.
+
+This change starts country and location news scans during onboarding and resumes durable progress on Screen 4. It adds an optional shared-player radio preview, imports the 171 curated channels and local artwork, and broadens audio search when filters return no match. The APK release tag identifies the consolidated verification commit. The APK uses Google test ads. Physical device validation of this follow-up is pending.
+
 ## 18 December 2026 · Flutter reader integration
 
 Local work on quickies/dashboard-ai-insights, base and rollback reference 4b6fa42. Added editable six-country onboarding, 16-topic filtering, workbook import and export, a staged refresh queue and admin health reporting. Workbook comparison confirmed 774 primary and 467 low-priority URLs. The demo Firestore emulator accepted all six documents and retained counters across transactions. Flutter analysis passed, along with 33 Flutter tests, 13 admin tests, 9 rules tests and 4 backend policy tests. The Android debug APK built and its packaged six JSON files contained all 1,241 distinct URLs. No push, deployment, release, production data change or owner device approval. See [rollout and limitations](flutter_app/RSS_COVERAGE.md) for publisher review, App Check and activation requirements.

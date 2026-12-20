@@ -29,7 +29,8 @@ class BoundedHttp {
     Uri url, {
     int limit = 2 * 1024 * 1024,
     Map<String, String> headers = const <String, String>{},
-  }) async => (await get(url, limit: limit, headers: headers)).bytes;
+    Future<void>? cancellation,
+  }) async => (await get(url, limit: limit, headers: headers, cancellation: cancellation)).bytes;
 
   Future<HttpPayload> get(
     Uri url, {
@@ -38,6 +39,7 @@ class BoundedHttp {
     bool prefixOnly = false,
     Object? jsonQuery,
     Duration? deadline,
+    Future<void>? cancellation,
   }) async {
     if (url.host.isEmpty ||
         url.userInfo.isNotEmpty ||
@@ -45,6 +47,10 @@ class BoundedHttp {
       throw const FormatException('Only HTTP or HTTPS URLs are supported');
     }
     final Completer<void> abort = Completer<void>();
+    void cancel() {
+      if (!abort.isCompleted) abort.complete();
+    }
+    if (cancellation != null) unawaited(cancellation.then((_) => cancel()));
     final http.AbortableRequest request = http.AbortableRequest(
       jsonQuery == null ? 'GET' : 'POST',
       url,
@@ -60,11 +66,15 @@ class BoundedHttp {
     }
     final Timer? timer = deadline == null
         ? null
-        : Timer(deadline, abort.complete);
+        : Timer(deadline, cancel);
+    final requestLimit = deadline != null && deadline < timeout ? deadline : timeout;
     try {
       final http.StreamedResponse response = await client
           .send(request)
-          .timeout(timeout);
+          .timeout(requestLimit, onTimeout: () {
+            cancel();
+            throw TimeoutException('Request timed out', requestLimit);
+          });
       if (response.statusCode == 304) {
         await response.stream.listen(null).cancel();
         return HttpPayload(Uint8List(0), response.headers, 304);
@@ -98,9 +108,9 @@ class BoundedHttp {
     }
   }
 
-  Future<String> text(Uri url, {int limit = 2 * 1024 * 1024}) async =>
-      utf8.decode(await bytes(url, limit: limit), allowMalformed: true);
+  Future<String> text(Uri url, {int limit = 2 * 1024 * 1024, Future<void>? cancellation}) async =>
+      utf8.decode(await bytes(url, limit: limit, cancellation: cancellation), allowMalformed: true);
 
-  Future<Object?> json(Uri url, {int limit = 2 * 1024 * 1024}) async =>
-      jsonDecode(await text(url, limit: limit));
+  Future<Object?> json(Uri url, {int limit = 2 * 1024 * 1024, Future<void>? cancellation}) async =>
+      jsonDecode(await text(url, limit: limit, cancellation: cancellation));
 }

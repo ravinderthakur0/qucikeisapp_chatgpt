@@ -122,19 +122,11 @@ class DemoFeedAd extends ChangeNotifier {
   }
 
   Widget buildAd(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: ColoredBox(
         color: colors.surface,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400, maxHeight: 400),
-            child: SizedBox.expand(child: AdWidget(ad: _ready!)),
-          ),
-        ),
+        child: SizedBox.expand(child: AdWidget(ad: _ready!)),
       ),
     );
   }

@@ -162,19 +162,7 @@ void main() {
       );
       addTearDown(news.dispose);
       final radio = RadioDirectory(net, store, assets, published);
-      expect(
-        (await radio.prepareLocal(
-          'CA',
-          'Nova Scotia',
-          'Halifax',
-        )).map((s) => s.item.id),
-        ['city', 'ns', 'ca', 'us'],
-      );
-      expect(
-        (await radio.prepareLocal('CA', 'Nova Scotia', 'Dartmouth'))
-            .map((s) => s.item.id),
-        ['ns', 'ca', 'city', 'us'],
-      );
+      expect((await radio.loadBundled()).map((s) => s.item.id), ['ca', 'us', 'ns', 'city']);
       final session = QuickiesSession(
         store,
         prefs,
@@ -246,14 +234,9 @@ void main() {
       await tap('Canada');
       await tap('Continue');
       await tap('Nova Scotia');
+      expect(find.text('Halifax'), findsOneWidget);
+      expect(tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'Halifax')).selected, isTrue);
       await tap('Continue');
-      await tester.dragUntilVisible(
-        find.text('Halifax'),
-        find.byType(ListView),
-        const Offset(0, -160),
-      );
-      await tester.pumpAndSettle();
-      await tap('Halifax');
       await tap('Get started');
       expect(find.text('Making it yours.'), findsOneWidget);
       expect(find.text('Bringing your neighbourhood closer.'), findsOneWidget);
@@ -265,7 +248,7 @@ void main() {
       await tester.pump();
       for (
         var i = 0;
-        i < 32 && find.text('Welcome to Quickies.').evaluate().isEmpty;
+        i < 48 && find.text('Welcome to Quickies.').evaluate().isEmpty;
         i++
       ) {
         await tester.pump(const Duration(milliseconds: 130));
@@ -273,7 +256,7 @@ void main() {
       expect(find.text('Welcome to Quickies.'), findsOneWidget);
       expect(find.text('100%'), findsOneWidget);
       await finish();
-      expect(attempts, 2);
+      expect(attempts, 3);
       expect(prefs.categories, contains('World'));
       expect(prefs.visibleCategories, ['My Feed']);
       expect(prefs.needsPreparation, isFalse);

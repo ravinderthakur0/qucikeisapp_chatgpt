@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
@@ -39,14 +40,22 @@ class CachedArtwork extends StatelessWidget {
   );
   static final Map<Uri, DateTime> _recentFailures = <Uri, DateTime>{};
 
-  static Future<void> preload(Uri image) async {
+  static Future<void> preload(Uri image, {bool decode = false}) async {
     if (_recentFailures.containsKey(image) &&
         DateTime.now().difference(_recentFailures[image]!) <
             const Duration(minutes: 4)) {
       return;
     }
     try {
-      await _articles.getImageFile(image.toString(), maxWidth: 1200).last;
+      final cached = await _articles.getImageFile(image.toString(), maxWidth: 1200).last;
+      if (decode && cached is FileInfo) {
+        final codec = await ui.instantiateImageCodec(await cached.file.readAsBytes(), targetWidth: 480);
+        try {
+          (await codec.getNextFrame()).image.dispose();
+        } finally {
+          codec.dispose();
+        }
+      }
     } on Exception {
       _recentFailures[image] = DateTime.now();
       if (_recentFailures.length > 400) {

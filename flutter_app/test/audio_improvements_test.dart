@@ -106,7 +106,7 @@ void main() {
     () async {
       final AudioArtworkCache shared = AudioArtworkCache.instance;
       final bool verified = await shared.verifyBundledArtwork(rootBundle);
-      expect(verified, isFalse);
+      expect(verified, isTrue);
       expect(shared.bundledCounts['radio'], 100);
       expect(shared.bundledCounts['news_briefs'], 100);
       expect(shared.bundledCounts['podcasts'], 100);

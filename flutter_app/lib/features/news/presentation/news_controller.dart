@@ -231,7 +231,7 @@ class NewsController extends ChangeNotifier {
     _quietUntil = (since ?? DateTime.now()).add(const Duration(minutes: 10));
   }
 
-  Future<void> prepareFeed(FeedProgress progress, {required bool force}) async {
+  Future<void> prepareFeed(FeedProgress progress, {required bool force, int? setupRevision}) async {
     _preparing = true;
     report = null;
     _pending = false;
@@ -244,7 +244,7 @@ class NewsController extends ChangeNotifier {
     try {
       await _idle?.future;
       for (var attempt = 0; !_disposed && generation == _generation; attempt++) {
-        await refresh(force: force, progress: progress);
+        await refresh(force: force, progress: progress, setupRevision: setupRevision);
         if (report?.busy != true) break;
         if (attempt >= 60) throw StateError('News storage is busy');
         await Future<void>.delayed(const Duration(seconds: 1));
@@ -258,7 +258,7 @@ class NewsController extends ChangeNotifier {
     }
   }
 
-  Future<void> refresh({bool force = false, FeedProgress? progress}) async {
+  Future<void> refresh({bool force = false, FeedProgress? progress, int? setupRevision}) async {
     if (_disposed ||
         progress == null && (_preparing || _quiet && !force) ||
         !_readerVisible && !force ||
@@ -297,6 +297,7 @@ class NewsController extends ChangeNotifier {
         force: force,
         existing: _articles.values,
         progress: progress,
+        setupRevision: setupRevision,
         onArticles: (articles) => _merge(articles, incremental: true),
         isCurrent: current,
         onStage: (NewsLoadStage value) {

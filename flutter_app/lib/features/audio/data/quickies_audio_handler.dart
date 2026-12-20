@@ -278,7 +278,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     final previous = transport.value;
     if (previous.current?.id != item?.id ||
         previous.playing != playing ||
-        previous.loading != loading) {
+        previous.loading != loading || previous.error != _error) {
       transport.value = snapshot.value;
     }
     final second = snapshot.value.position.inSeconds;

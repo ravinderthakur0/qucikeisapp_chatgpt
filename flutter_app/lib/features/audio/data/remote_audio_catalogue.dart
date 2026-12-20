@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:http/http.dart' show RequestAbortedException;
+
 import '../../../core/data/bounded_http.dart';
 import '../../../core/data/quickies_store.dart';
 import 'package:crypto/crypto.dart';
@@ -27,6 +29,7 @@ class RemoteAudioCatalogue {
     required String country,
     required String category,
     required int page,
+    Future<void>? cancellation,
   }) async {
     final parameters = {
       'kind': kind,
@@ -67,6 +70,7 @@ class RemoteAudioCatalogue {
           'cursor': ?cursor,
         }),
         deadline: const Duration(seconds: 3),
+        cancellation: cancellation,
         limit: 128 * 1024,
       );
       final data = asMap(jsonDecode(utf8.decode(response.bytes)));
@@ -90,6 +94,8 @@ class RemoteAudioCatalogue {
         hasMore: next is String,
         complete: data['complete'] != false,
       );
+    } on RequestAbortedException {
+      return null;
     } on HttpFailure catch (error) {
       health?.failure(operation, 'quickies_audio', error);
       if (error.status == 429 || error.status >= 500) {

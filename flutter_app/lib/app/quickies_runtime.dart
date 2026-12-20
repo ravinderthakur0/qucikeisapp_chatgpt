@@ -35,7 +35,9 @@ import '../features/settings/data/reader_settings.dart';
 import '../features/settings/presentation/profile_screen.dart';
 import '../features/settings/presentation/rss_setup.dart';
 import '../features/settings/presentation/experience_screen.dart';
+import '../features/settings/presentation/setup_radio_preview.dart';
 import '../features/settings/data/experience_preparation.dart';
+import '../features/settings/data/setup_scan.dart';
 
 import 'quickies_app.dart';
 import 'tab_shell.dart';
@@ -478,11 +480,15 @@ class _ReaderState extends State<QuickiesReader> {
   bool _editing = false;
   int _homeRevision = 0;
   ExperiencePreparation? _preparation;
+  SetupScan? _scan;
+  SetupScan _newScan() => SetupScan(widget.session.news.repository, widget.session.settings.rssRevision + 1);
+
 
   @override
   void initState() {
     super.initState();
     final settings = widget.session.settings;
+    if (!settings.setupComplete) _scan = _newScan();
     if (settings.needsPreparation) {
       final progress = ExperiencePreparation(settings.categories.skip(1));
       _preparation = progress;
@@ -492,7 +498,11 @@ class _ReaderState extends State<QuickiesReader> {
     }
   }
 
-  void _edit() => setState(() => _editing = true);
+  void _edit() => setState(() {
+    _scan?.dispose();
+    _scan = _newScan();
+    _editing = true;
+  });
 
   void _prepare({bool force = false}) {
     if (_preparation != null) return;
@@ -502,10 +512,13 @@ class _ReaderState extends State<QuickiesReader> {
       _homeRevision++;
       _preparation = progress;
     });
-    _runPreparation(progress, force: force);
+    final early = _scan;
+    _scan = null;
+    if (early != null) progress.seed(early);
+    _runPreparation(progress, force: force, earlyScan: early);
   }
 
-  void _runPreparation(ExperiencePreparation progress, {required bool force}) {
+  void _runPreparation(ExperiencePreparation progress, {required bool force, SetupScan? earlyScan}) {
     final session = widget.session;
     unawaited(
       progress.run(
@@ -515,15 +528,17 @@ class _ReaderState extends State<QuickiesReader> {
         spoken: session.spoken,
         daily: session.daily,
         force: force,
+        earlyScan: earlyScan,
       ).onError<Object>((error, _) {
         session.news.repository.sources.health?.failure('rss_sync', 'reader', error);
         progress.fail();
-      }),
+      }).whenComplete(() => earlyScan?.dispose()),
     );
   }
 
   @override
   void dispose() {
+    _scan?.dispose();
     _preparation?.dispose();
     super.dispose();
   }
@@ -545,14 +560,23 @@ class _ReaderState extends State<QuickiesReader> {
                 sources: session.news.repository.sources,
                 platform: platform,
                 onSaved: _prepare,
+                scan: _scan,
                 onCancel: settings.setupComplete
-                    ? () => setState(() => _editing = false)
+                    ? () => setState(() {
+                        _scan?.dispose();
+                        _scan = null;
+                        _editing = false;
+                      })
                     : null,
               )
             : _preparation == null
             ? null
             : ExperienceScreen(
                 progress: _preparation!,
+                radioPreview: SetupRadioPreview(
+                  player: session.player, radio: session.radio,
+                  country: settings.country,
+                ),
                 onRetry: () {
                   final failed = _preparation;
                   _preparation = null;

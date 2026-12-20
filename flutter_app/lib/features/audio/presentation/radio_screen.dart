@@ -49,6 +49,8 @@ class RadioScreen extends StatefulWidget {
 
 class _RadioScreenState extends State<RadioScreen> {
   Timer? _debounce;
+  Completer<void>? _searchCancel;
+  bool _broadened = false;
   int _generation = 0;
   bool _refreshing = false;
   bool _more = false;
@@ -80,6 +82,8 @@ class _RadioScreenState extends State<RadioScreen> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _searchCancel?.complete();
+    _searchCancel = null;
     _scroll.dispose();
     super.dispose();
   }
@@ -108,6 +112,12 @@ class _RadioScreenState extends State<RadioScreen> {
     _debounce?.cancel();
     final int generation = ++_generation;
     _resetPage();
+    _searchCancel?.complete();
+    _searchCancel = Completer<void>();
+    if (_query.trim().isNotEmpty) {
+      _broadened = false;
+      unawaited(_preview(generation));
+    }
     if (immediate) {
       unawaited(_load(generation));
     } else {
@@ -126,6 +136,20 @@ class _RadioScreenState extends State<RadioScreen> {
     languageCode: _language,
   );
 
+  Future<void> _preview(int generation) async {
+    try {
+      final result = await widget.directory.search(_filter, 0, shouldFetchRemote: () => false);
+      if (mounted && generation == _generation && _page == 0 && !_refreshing) {
+        setState(() {
+          _stations = result.stations;
+          _broadened = result.broadened;
+        });
+      }
+    } on Exception {
+      // The debounced request can still return provider results.
+    }
+  }
+
   Future<void> _load(int generation, {bool append = false}) async {
     if (!mounted || generation != _generation) return;
     if (_inFlight) {
@@ -141,6 +165,7 @@ class _RadioScreenState extends State<RadioScreen> {
         page,
         shouldFetchRemote: () =>
             mounted && _visible && generation == _generation,
+        cancellation: _searchCancel?.future,
         onBundled: (List<RadioStation> items) {
           if (mounted && generation == _generation && !append) {
             setState(() => _stations = items);
@@ -156,6 +181,7 @@ class _RadioScreenState extends State<RadioScreen> {
               ])
             : result.stations;
         _more = result.hasMore;
+        _broadened = result.broadened;
         _page = page;
       });
     } on Exception {
@@ -194,7 +220,7 @@ class _RadioScreenState extends State<RadioScreen> {
       rows.add(
         _RadioHeader(
           _query.isNotEmpty
-              ? 'Search results'
+              ? (_broadened ? 'Related results' : 'Search results')
               : (_category.isEmpty ? 'Popular' : _category),
         ),
       );

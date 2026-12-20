@@ -15,6 +15,11 @@ class DecodeCounts {
 class RssDecoder {
   const RssDecoder();
 
+  static String repair(String raw) => raw
+      .replaceFirst(RegExp(r'^\uFEFF'), '')
+      .replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]'), '')
+      .replaceAll(RegExp(r'&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)'), '&amp;');
+
   List<NewsArticle> decode(
     String raw,
     NewsSource source,
@@ -38,7 +43,7 @@ class RssDecoder {
           (XmlElement element) =>
               <String>{'item', 'entry'}.contains(element.name.local),
         );
-    for (final XmlElement entry in entries.take(150)) {
+    for (final XmlElement entry in entries) {
       counts?.received++;
       final String headline = cleanFeedText(
         _firstText(entry, <String>['title']),

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'setup_glass.dart';
+import '../data/setup_scan.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -11,12 +14,14 @@ class RssSetup extends StatefulWidget {
     super.key,
     this.onSaved,
     this.onCancel,
+    this.scan,
     required this.settings,
     required this.regions,
     required this.platform,
     required this.sources,
   });
   final VoidCallback? onSaved, onCancel;
+  final SetupScan? scan;
   final ReaderSettings settings;
   final List<NewsRegion> regions;
   final PlatformServices platform;
@@ -37,6 +42,84 @@ class _RssSetupState extends State<RssSetup> {
   final topics = <String>{}, cities = <String>{};
   List<String> available = [];
   Future<List<Map<String, Object?>>>? _catalogue;
+  Future<void>? _citiesReady;
+  int _locationChange = 0;
+  String? _scanningCountry;
+  String? _scanningLocation, _scanningProvince;
+
+  void _startCountry() {
+    if (_scanningCountry == country) return;
+    _scanningCountry = country;
+    _scanningLocation = null;
+    _scanningProvince = null;
+    _startLocation();
+    _catalogue = widget.sources.priorityRows(country, localOnly: true);
+    widget.scan?.start('country', NewsSelection(
+      scoped: true, country: country,
+      categories: ['My Feed', ...rssInterests.where((name) => name != 'Local')],
+    ));
+  }
+
+  void _startLocation() {
+    final place = region;
+    final key = '${place?.code}:${cities.join(',')}';
+    if (_scanningLocation == key) return;
+    _scanningLocation = key;
+    NewsSelection selection(List<String> selected) => NewsSelection(
+      scoped: true, country: country, region: place?.code, province: place?.label,
+      cities: selected, city: selected.firstOrNull,
+      categories: const ['My Feed', 'Local'],
+    );
+    final provinceKey = '$country:${place?.code}';
+    if (_scanningProvince != provinceKey) {
+      _scanningProvince = provinceKey;
+      widget.scan?.start('province', selection(const []));
+    }
+    widget.scan?.start('city', selection(cities.toList()),
+      filter: (source) => source.city?.isNotEmpty == true);
+  }
+
+  Future<void> _supportedCities() async {
+    final place = region;
+    final revision = ++_locationChange;
+    if (place == null) return;
+    final List<Map<String, Object?>> rows;
+    try {
+      rows = await (_catalogue ??= widget.sources.priorityRows(country, localOnly: true));
+    } on Exception {
+      if (mounted && revision == _locationChange) _startLocation();
+      return;
+    }
+    if (!mounted || revision != _locationChange) return;
+    setState(() {
+      available = rows
+          .where((row) => row['category'] == 'Local' &&
+              NewsSources.matchesProvince(row, place.code, place.label))
+          .map((row) => row['city']! as String)
+          .where((city) => city.isNotEmpty)
+          .toSet()
+          .toList()..sort();
+      cities.retainAll(available);
+      final match = available.where((city) => city.toLowerCase() == detected?.city?.toLowerCase()).firstOrNull;
+      if (available.length == 1) {
+        cities.add(available.single);
+      } else if (autoCity && match != null) {
+        cities.add(match);
+      }
+      autoCity = false;
+    });
+    _startLocation();
+  }
+
+  void _chooseRegion(NewsRegion? place) {
+    if (region?.code == place?.code) return;
+    choose(place);
+    available = [];
+    if (place == null) _locationChange++;
+    _startLocation();
+    _citiesReady = _supportedCities();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -101,7 +184,7 @@ class _RssSetupState extends State<RssSetup> {
       if (match == null || match.country != country || match.code == country) {
         message = 'Choose a region below or change your country.';
       } else {
-        choose(match);
+        _chooseRegion(match);
         detected = location;
         autoCity = true;
         query = '';
@@ -113,7 +196,11 @@ class _RssSetupState extends State<RssSetup> {
   Future<void> next() async {
     FocusScope.of(context).unfocus();
     if (step == 0) {
-      _catalogue = widget.sources.priorityRows(country, localOnly: true);
+      _startCountry();
+      if (region != null && _citiesReady == null) {
+        _startLocation();
+        _citiesReady = _supportedCities();
+      }
       setState(() {
         step++;
         query = '';
@@ -128,26 +215,8 @@ class _RssSetupState extends State<RssSetup> {
     try {
       final place = region!;
       if (step == 1) {
-        final rows = await (_catalogue ?? widget.sources.priorityRows(country, localOnly: true));
+        await _citiesReady;
         if (!mounted) return;
-        available =
-            rows
-                .where(
-                  (r) =>
-                      r['category'] == 'Local' &&
-                      NewsSources.matchesProvince(r, place.code, place.label),
-                )
-                .map((r) => r['city']! as String)
-                .where((s) => s.isNotEmpty)
-                .toSet()
-                .toList()
-              ..sort();
-        cities.retainAll(available);
-        final match = available
-            .where((s) => s.toLowerCase() == detected?.city?.toLowerCase())
-            .firstOrNull;
-        if (match != null && autoCity) cities.add(match);
-        autoCity = false;
         step++;
       } else {
         final editing = widget.settings.setupComplete;
@@ -258,6 +327,7 @@ class _RssSetupState extends State<RssSetup> {
               } else {
                 group.remove(label);
               }
+              if (identical(group, cities)) _startLocation();
             }),
     );
     return PopScope(
@@ -305,8 +375,9 @@ class _RssSetupState extends State<RssSetup> {
                             () => setState(() {
                               if (country != code) {
                                 country = code;
-                                choose(null);
+                                _chooseRegion(null);
                               }
+                              _startCountry();
                             }),
                           ),
                         ],
@@ -324,6 +395,11 @@ class _RssSetupState extends State<RssSetup> {
                             region!.label,
                             textAlign: TextAlign.center,
                             style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        if (available.isNotEmpty)
+                          Wrap(
+                            spacing: 6,
+                            children: [for (final city in available) pill(city, cities)],
                           ),
                         const SizedBox(height: 8),
                         TextField(
@@ -351,7 +427,7 @@ class _RssSetupState extends State<RssSetup> {
                             r.label,
                             null,
                             r.code == region?.code,
-                            () => setState(() => choose(r)),
+                            () => setState(() => _chooseRegion(r)),
                           ),
                       ],
                       if (step == 2) ...[
@@ -385,29 +461,7 @@ class _RssSetupState extends State<RssSetup> {
                               pill(topic, topics),
                           ],
                         ),
-                        if (topics.contains('Local')) ...[
-                          Divider(height: 24, color: line),
-                          const Text(
-                            'Local coverage',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 16,
-                            ),
-                          ),
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: Icon(Icons.place_outlined, color: tint),
-                            title: Text(region!.label),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: busy ? null : back,
-                          ),
-                          Wrap(
-                            spacing: 6,
-                            children: [
-                              for (final city in available) pill(city, cities),
-                            ],
-                          ),
-                        ] else if (topics.isEmpty)
+                        if (topics.isEmpty)
                           const Text(
                             'Your feed will be empty until you select an interest.',
                           ),

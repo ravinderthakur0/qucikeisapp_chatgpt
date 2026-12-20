@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../../core/models/catalogue.dart';
@@ -9,6 +11,7 @@ import '../../audio/data/spoken_directory.dart';
 import '../../news/data/news_repository.dart';
 import '../../news/presentation/news_controller.dart';
 import 'reader_settings.dart';
+import 'setup_scan.dart';
 
 class TopicProgress {
   int total = 0;
@@ -55,9 +58,33 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
     if (!_closed) notifyListeners();
   }
 
+  bool _early = false;
+
+  void seed(SetupScan scan) {
+    if (_closed) return;
+    _early = true;
+    for (final topic in topics.values) {
+      topic.total = topic.done = topic.active = 0;
+    }
+    for (final source in scan.progress) {
+      final topic = topics[source.category];
+      if (topic == null) continue;
+      topic.total += source.total;
+      topic.done += source.done;
+      topic.active += source.active;
+    }
+    _update();
+  }
+
   @override
   void plan(List<NewsSource> sources) {
     if (_closed) return;
+    if (_early) {
+      _early = false;
+      for (final topic in topics.values) {
+        topic.total = topic.done = topic.active = 0;
+      }
+    }
     for (final source in sources) {
       topics[source.category]?.total++;
     }
@@ -112,6 +139,7 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
     required SpokenDirectory spoken,
     required DailyRepository daily,
     required bool force,
+    SetupScan? earlyScan,
   }) async {
     void countCards() {
       if (!_closed) cards = news.section('My Feed').length;
@@ -121,7 +149,19 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
     try {
       await Future.wait([
         () async {
-          await news.prepareFeed(this, force: force);
+          if (earlyScan != null) {
+            void update() => seed(earlyScan);
+            earlyScan.addListener(update);
+            try {
+              await earlyScan.handOff(news.selection);
+              await news.load();
+            } finally {
+              earlyScan.removeListener(update);
+            }
+          }
+          await news.prepareFeed(this, force: force,
+            setupRevision: settings.needsPreparation ? settings.rssRevision : null,
+          );
           countCards();
           newsDone = true;
           _update();
@@ -133,12 +173,12 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
             settings.regionLabel,
             settings.city ?? settings.savedLocation?.city,
           );
-          stations = rows.length;
+          stations = (await radio.loadBundled()).length;
           final cache = AudioArtworkCache.instance;
           await cache.ensureManifestLoaded(radio.assets);
-          await _artwork(rows.map(
-            (row) => row.item.artwork ?? cache.fallbackArtworkUri(row.item.id),
-          ));
+          unawaited(_artwork(rows
+              .where((row) => cache.bundledAssetFor(sourceId: row.item.id) == null)
+              .map((row) => row.item.artwork ?? cache.fallbackArtworkUri(row.item.id))));
           radioDone = true;
           _update();
         }(),
@@ -153,9 +193,11 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
               ),
           ]);
           shows = pages.fold(0, (n, p) => n + p.shows.length);
-          await _artwork(pages.expand((page) => page.shows).map(
-            (show) => show.artwork ?? AudioArtworkCache.instance.fallbackArtworkUri(show.id),
-          ));
+          final cache = AudioArtworkCache.instance;
+          await cache.ensureManifestLoaded(radio.assets);
+          unawaited(_artwork(pages.expand((page) => page.shows)
+              .where((show) => cache.bundledAssetFor(sourceId: show.id) == null)
+              .map((show) => show.artwork ?? cache.fallbackArtworkUri(show.id))));
           spokenDone = true;
           _update();
         }(),
@@ -195,13 +237,13 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
     ).toList();
     final images = [
       for (final name in ['My Feed', ...available])
-        for (final story in news.section(name).take(3)) story.lead.imageUrl,
+        for (final story in news.section(name).take(name == 'My Feed' ? 3 : 1)) story.lead.imageUrl,
     ].whereType<Uri>().toSet().iterator;
-    await Future.wait(List.generate(6, (_) async {
+    await Future.wait(List.generate(4, (_) async {
       while (!_closed && images.moveNext()) {
-        await CachedArtwork.preload(images.current);
+        await CachedArtwork.preload(images.current, decode: true);
       }
-    }));
+    })).timeout(const Duration(seconds: 4), onTimeout: () => []);
     if (_closed) return;
     await settings.finishPreparation(available);
     news.holdPreparedFeed();

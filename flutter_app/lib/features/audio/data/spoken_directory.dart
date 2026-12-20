@@ -25,10 +25,11 @@ class SpokenFeed {
 }
 
 class SpokenPage {
-  const SpokenPage(this.shows, {this.hasMore = false});
+  const SpokenPage(this.shows, {this.hasMore = false, this.broadened = false});
 
   final List<SpokenShow> shows;
   final bool hasMore;
+  final bool broadened;
 }
 
 class SpokenDirectory {
@@ -71,21 +72,7 @@ class SpokenDirectory {
     final knownBlocks = published.blocked(await published.cachedProviders());
     final available = (await catalogue()).where((show) =>
         show.briefing == briefings && !published.isBlocked(show, knownBlocks));
-    final wanted = country.isEmpty ? preferredCountry : country;
-    final all = [
-      ...available.where((show) => show.country.toUpperCase() == wanted),
-      ...available.where((show) => show.country.toUpperCase() != wanted),
-    ];
-    final saved = await store.get(Buckets.providerCache, 'setup:spoken:$briefings:$wanted');
-    final ids = (saved?.payload['shows'] as List?)?.whereType<Map<String, Object?>>();
-    final byId = {for (final show in all) show.id: show};
-    final ranked = _dedupeShows([
-      if (ids != null)
-        for (final row in ids)
-          if (SpokenShow.fromJson(row) case final SpokenShow show)
-            if (byId[show.id] case final SpokenShow allowed) allowed,
-      ...all,
-    ]);
+    final ranked = _dedupeShows(available);
     return _preparedDefaults[key] = ranked;
   }
 
@@ -155,6 +142,31 @@ class SpokenDirectory {
     int page = 0,
     void Function(List<SpokenShow>)? onBundled,
     bool Function()? shouldFetchRemote,
+    Future<void>? cancellation,
+  }) async {
+    final filtered = await _searchPage(text,
+      briefings: briefings, category: category, country: country, language: language,
+      page: page, onBundled: onBundled, shouldFetchRemote: shouldFetchRemote,
+      cancellation: cancellation,
+    );
+    if (filtered.shows.isNotEmpty || text.trim().isEmpty || page > 0) return filtered;
+    if (category.isEmpty && country.isEmpty && language.isEmpty) return filtered;
+    final broader = await _searchPage(text, briefings: briefings,
+      shouldFetchRemote: shouldFetchRemote, cancellation: cancellation,
+    );
+    return SpokenPage(broader.shows, broadened: broader.shows.isNotEmpty);
+  }
+
+  Future<SpokenPage> _searchPage(
+    String text, {
+    required bool briefings,
+    String category = '',
+    String country = '',
+    String language = '',
+    int page = 0,
+    void Function(List<SpokenShow>)? onBundled,
+    bool Function()? shouldFetchRemote,
+    Future<void>? cancellation,
   }) async {
     if (text.trim().isEmpty && category.isEmpty && language.isEmpty) {
       final defaults = await _defaultRows(briefings, country);
@@ -246,6 +258,7 @@ class SpokenDirectory {
             country: effectiveCountry,
             category: category,
             page: page,
+            cancellation: cancellation,
           )
         : null;
     final apiRows = (remote?.items ?? const <Map<String, Object?>>[])
@@ -303,6 +316,7 @@ class SpokenDirectory {
     final List<SpokenShow> external = await _apple(
       text,
       country.isNotEmpty ? country : 'US',
+      cancellation: cancellation,
     );
     final Map<String, SpokenShow> known = <String, SpokenShow>{
       for (final SpokenShow show in <SpokenShow>[...bundled, ...configured])
@@ -407,7 +421,7 @@ class SpokenDirectory {
     );
   }
 
-  Future<List<SpokenShow>> _apple(String text, String country) async {
+  Future<List<SpokenShow>> _apple(String text, String country, {Future<void>? cancellation}) async {
     final Uri url = Uri.https('itunes.apple.com', '/search', <String, String>{
       'term': text,
       'country': country.toLowerCase(),
@@ -426,7 +440,7 @@ class SpokenDirectory {
         (_appleBackoff == null || now.isAfter(_appleBackoff!))) {
       _lastAppleRequest = now;
       try {
-        response = await http.json(url, limit: 1500000);
+        response = await http.json(url, limit: 1500000, cancellation: cancellation);
         health?.success('podcast_search', 'apple');
         await store.put(
           Buckets.providerCache,

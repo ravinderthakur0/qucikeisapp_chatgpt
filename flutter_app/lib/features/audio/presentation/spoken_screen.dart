@@ -37,6 +37,8 @@ class SpokenScreen extends StatefulWidget {
 
 class _SpokenScreenState extends State<SpokenScreen> {
   Timer? _debounce;
+  Completer<void>? _searchCancel;
+  bool _broadened = false;
   String _query = '';
   String _category = '';
   String _language = '';
@@ -68,6 +70,8 @@ class _SpokenScreenState extends State<SpokenScreen> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _searchCancel?.complete();
+    _searchCancel = null;
     _scroll.dispose();
     super.dispose();
   }
@@ -76,6 +80,12 @@ class _SpokenScreenState extends State<SpokenScreen> {
     final int revision = ++_revision;
     _debounce?.cancel();
     _resetPage();
+    _searchCancel?.complete();
+    _searchCancel = Completer<void>();
+    if (_query.trim().isNotEmpty) {
+      _broadened = false;
+      unawaited(_preview(revision));
+    }
     if (immediate) {
       unawaited(_load(revision));
     } else {
@@ -83,6 +93,23 @@ class _SpokenScreenState extends State<SpokenScreen> {
         const Duration(milliseconds: 280),
         () => unawaited(_load(revision)),
       );
+    }
+  }
+
+  Future<void> _preview(int revision) async {
+    try {
+      final result = await widget.directory.searchPage(_query,
+        briefings: widget.briefings, category: _category, language: _language,
+        shouldFetchRemote: () => false,
+      );
+      if (mounted && revision == _revision && _page == 0 && !_loading) {
+        setState(() {
+          _shows = result.shows;
+          _broadened = result.broadened;
+        });
+      }
+    } on Exception {
+      // The debounced request can still return provider results.
     }
   }
 
@@ -109,6 +136,7 @@ class _SpokenScreenState extends State<SpokenScreen> {
         shouldFetchRemote: () =>
             mounted && _visible && revision == _revision &&
             (append || _query.trim().isNotEmpty || _category.isNotEmpty || _language.isNotEmpty),
+        cancellation: _searchCancel?.future,
         onBundled: (List<SpokenShow> local) {
           if (mounted && _revision == revision && !append) {
             setState(() {
@@ -130,6 +158,7 @@ class _SpokenScreenState extends State<SpokenScreen> {
           _shows = result.shows;
         }
         _hasMore = result.hasMore;
+        _broadened = result.broadened;
         _page = page;
         _favorites = favorites;
       });
@@ -308,6 +337,11 @@ class _SpokenScreenState extends State<SpokenScreen> {
           ),
         ),
         const SizedBox(height: 4),
+        if (_broadened && !_favoritesOnly && _query.trim().isNotEmpty && visible.isNotEmpty)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(14, 3, 14, 4),
+            child: Text('Related results', style: TextStyle(color: QuickiesColors.muted)),
+          ),
         if (_loading)
           const LinearProgressIndicator(
             minHeight: 2,

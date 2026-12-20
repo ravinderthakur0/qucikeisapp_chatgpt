@@ -16,6 +16,7 @@ import 'package:quickies/core/data/bounded_http.dart';
 import 'package:quickies/core/data/quickies_store.dart';
 import 'package:quickies/core/models/news_article.dart';
 import 'package:quickies/features/news/data/news_repository.dart';
+import 'package:quickies/features/news/data/feed_scan_checkpoint.dart';
 import 'package:quickies/features/news/data/news_sources.dart';
 import 'package:quickies/features/settings/data/reader_settings.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -250,6 +251,15 @@ void main() {
     expect(changed.affected, 1);
     expect(delta.single.headline, 'Latest');
     expect(await repo.cached(), hasLength(4));
+    final checkpoint = FeedScanCheckpoint(store, 19);
+    final key = 'CA:CA:null:National:${url}a';
+    await checkpoint.save(key, 2, done: true);
+    final reopened = NewsRepository(store, net, NewsSources(net, rootBundle, store));
+    final aBefore = hits.where((path) => path == 'a').length;
+    await reopened.refresh(plan, setupRevision: 19, force: false);
+    expect((await checkpoint.load())[key]?.attempts, 2);
+    expect(hits.where((path) => path == 'a').length, aBefore);
+
     offline = true;
     await store.delete(Buckets.providerCache, 'published-news:rss-CA');
     await store.put(
@@ -270,7 +280,7 @@ void main() {
       }, DateTime.now()),
     );
     await repo.refresh(plan);
-    expect(hits.where((v) => v == 'offline').length, 2);
+    expect(hits.where((v) => v == 'offline').length, 3);
     expect(await repo.cached(), hasLength(4));
     final reader = NewsController(repo, PublishedReader(net, store));
     addTearDown(reader.dispose);

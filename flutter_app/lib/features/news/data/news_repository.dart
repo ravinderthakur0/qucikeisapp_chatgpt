@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
 import 'dart:convert';
 import 'dart:isolate';
@@ -13,6 +14,7 @@ import '../../../core/models/news_article.dart';
 import '../domain/reader_categories.dart';
 import 'news_sources.dart';
 import 'feed_scan_pool.dart';
+import 'feed_scan_checkpoint.dart';
 import 'rss_decoder.dart';
 import 'rss_health.dart';
 
@@ -45,14 +47,16 @@ class NewsRepository {
   final BoundedHttp http;
   final NewsSources sources;
   static Future<(List<NewsArticle>, Map<String, List<Uri>>, DecodeCounts)>
-  _parse(Uint8List bytes, NewsSource source, DateTime now, DateTime cutoff) =>
+  _parse(Uint8List bytes, NewsSource source, DateTime now, DateTime cutoff, {required bool repair}) =>
       Isolate.run(() {
         final counts = DecodeCounts();
         final options = <String, List<Uri>>{};
         final rows =
             const RssDecoder()
                 .decode(
-                  utf8.decode(bytes, allowMalformed: true),
+                  repair
+                      ? RssDecoder.repair(utf8.decode(bytes, allowMalformed: true))
+                      : utf8.decode(bytes, allowMalformed: true),
                   source,
                   now,
                   imageOptions: options,
@@ -67,12 +71,14 @@ class NewsRepository {
       {};
   final Map<Uri, Future<bool>> _images = {};
   final _inFlight = <Uri, Future<HttpPayload>>{};
-  FeedScanPool? _activePool;
+  final _activePools = <FeedScanPool>{};
 
   void memoryPressure() {
     _downloads.clear();
     _images.clear();
-    _activePool?.pressure();
+    for (final pool in _activePools) {
+      pool.pressure();
+    }
   }
 
   Future<List<NewsArticle>> cached() => _articles(Buckets.articles);
@@ -107,11 +113,16 @@ class NewsRepository {
     Future<bool> Function()? checkSelection,
     void Function(NewsLoadStage)? onStage,
     FeedProgress? progress,
+    int? setupRevision,
+    String? earlyScope,
+    bool Function(NewsSource)? keepSource,
+    Future<void> Function(NewsSource)? cancelSource,
   }) async {
-    const String work = 'rss-refresh';
+    final work = earlyScope == null ? 'rss-refresh' : 'rss-setup:$earlyScope';
+    final lease = Duration(seconds: setupRevision == null ? 60 : 12);
     final String owner =
         '${DateTime.now().microsecondsSinceEpoch}-${math.Random.secure().nextInt(1 << 31)}';
-    if (!await store.beginWork(work, owner, const Duration(minutes: 1))) {
+    if (!await store.beginWork(work, owner, lease)) {
       return const RefreshReport(0, 0, 0, busy: true);
     }
     try {
@@ -119,7 +130,7 @@ class NewsRepository {
       Future<bool> allowed() async {
         if (checkSelection != null && !await checkSelection()) return false;
         if (store is QuickiesStore &&
-            DateTime.now().difference(lastLease).inSeconds >= 15) {
+            DateTime.now().difference(lastLease).inSeconds >= (setupRevision == null ? 15 : 4)) {
           if (!await (store as QuickiesStore).renewWork(work, owner)) {
             return false;
           }
@@ -138,9 +149,12 @@ class NewsRepository {
         allowed,
         onStage,
         progress,
+        setupRevision,
+        earlyScope,
+        keepSource,
+        cancelSource,
       );
     } finally {
-      _activePool = null;
       await store.finishWork(work, owner);
     }
   }
@@ -155,12 +169,22 @@ class NewsRepository {
     Future<bool> Function() allowed,
     void Function(NewsLoadStage)? onStage,
     FeedProgress? progress,
+    int? setupRevision,
+    String? earlyScope,
+    bool Function(NewsSource)? keepSource,
+    Future<void> Function(NewsSource)? cancelSource,
   ) async {
     bool current() => selected();
-    final pool = _activePool = FeedScanPool(
-      maximum: progress == null ? 8 : 28,
+    final pool = FeedScanPool(
+      maximum: earlyScope != null || progress == null ? 8 : 50,
       initial: progress == null ? 3 : 6,
     );
+    _activePools.add(pool);
+    try {
+    final journal = setupRevision == null ? null : FeedScanCheckpoint(store, setupRevision);
+    final receipts = await journal?.load() ?? {};
+    final attempts = <String, int>{};
+    String receiptKey(NewsSource source) => '${selection.country}:${source.region}:${source.city}:${source.category}:${source.url}';
     onStage?.call(NewsLoadStage.sources);
     final DateTime now = DateTime.now();
     final DateTime cutoff = now.subtract(const Duration(days: 7));
@@ -205,7 +229,7 @@ class NewsRepository {
       if (!current()) break;
       final List<NewsSource> candidates =
           selection.scoped
-                ? await sources.selected(selection, tab, force: force || progress != null)
+                ? await sources.selected(selection, tab, force: force)
                 : (await sources.forScope(scope, force: force)).where((
                     NewsSource source,
                   ) {
@@ -255,27 +279,36 @@ class NewsRepository {
                   .compareTo(_firstPageOrder(b));
               return knownResponse != 0 ? knownResponse : a.id.compareTo(b.id);
             });
-      progress?.plan(candidates);
-      final retry = <NewsSource>[];
-      final phases = selection.scoped
-          ? [
-              for (int rank = 0; rank < 3; rank++)
-                candidates.where((s) => s.priority == rank).toList(),
-              candidates.where((s) => s.priority == 3).toList(),
-              retry,
-            ]
-          : [candidates, retry];
-      for (final entries in phases) {
-        final retrying = identical(entries, retry);
+      final retained = candidates.where((source) => keepSource?.call(source) ?? true).toList();
+      progress?.plan(retained);
+      final pending = <NewsSource>[];
+      for (final source in retained) {
+        final key = receiptKey(source);
+        final receipt = receipts[key];
+        if (receipt != null && (receipt.done || receipt.attempts >= 3)) {
+          progress?.finished(source.category, failed: receipt.reason.isNotEmpty);
+        } else {
+          attempts[key] = receipt?.attempts ?? 0;
+          pending.add(source);
+        }
+      }
+      var entries = pending;
+      for (var pass = 0; pass < 3 && entries.isNotEmpty && current(); pass++) {
+        final retry = <NewsSource>[];
+        final retrying = pass > 0;
         if (entries.isNotEmpty && current()) {
           onStage?.call(NewsLoadStage.articles);
         }
         if (retrying && entries.isNotEmpty) {
-          await Future<void>.delayed(const Duration(seconds: 1));
+          await Future<void>.delayed(Duration(milliseconds: 650 * pass));
         }
         Future<void> worker(NewsSource source) async {
-          if (!current()) return;
-            progress?.started(source.category);
+          bool active() => current() && (keepSource?.call(source) ?? true);
+          if (!active()) return;
+          final receipt = receiptKey(source);
+          final attempt = (attempts[receipt] ?? 0) + 1;
+          if (attempt > 3) return;
+          progress?.started(source.category);
             final cooldown = 'rss-backoff:${source.url.host}';
             final scoped = selection.scoped;
             if (scoped) {
@@ -284,7 +317,8 @@ class NewsRepository {
                 cooldown,
               ))?.payload['until'];
               if (time is int && time > DateTime.now().millisecondsSinceEpoch) {
-                if (current()) {
+                if (active()) {
+                  await journal?.save(receipt, attempts[receipt] ?? 0, done: true, reason: 'rate_limited');
                   progress?.finished(source.category, failed: true);
                 }
                 return;
@@ -293,6 +327,7 @@ class NewsRepository {
             int received = 0, accepted = 0, rejected = 0, status = 0;
             String reason = '';
             Stopwatch? clock;
+            final repair = receipts[receipt]?.reason == 'invalid';
             DateTime? retryAt;
             final String key = scoped
                 ? 'rss-v5:$scope:${source.region}:${source.city}:${source.category}:${source.url}'
@@ -302,21 +337,26 @@ class NewsRepository {
                 Buckets.providerCache,
                 key,
               );
-              if (!current() ||
+              if (!active() ||
                   !force &&
                       stamp != null &&
                       now.difference(stamp.updatedAt) <
                           const Duration(minutes: 15)) {
                 return;
               }
-              if (!await allowed() || !current()) return;
+              if (!await allowed() || !active()) return;
+              attempts[receipt] = attempt;
+              await journal?.save(receipt, attempt, done: false, reason: 'interrupted');
+              if (!active()) return;
               clock = Stopwatch()..start();
               final HttpPayload response = await _download(
                 source.url,
-                stamp,
+                repair ? null : stamp,
                 retrying || force && forced.add(source.url),
+                attempt: attempt,
+                cancellation: cancelSource?.call(source),
               );
-              if (!current()) return;
+              if (!active()) return;
               status = response.status;
               bool exhausted = true;
               bool usable = response.status == 304;
@@ -326,15 +366,36 @@ class NewsRepository {
                   source,
                   now,
                   cutoff,
+                  repair: repair,
                 );
-                if (!current()) return;
+                if (!active()) return;
                 received = counts.received;
                 rejected = counts.missing;
                 if (scoped && received == 0) reason = 'empty';
                 final validRows = <NewsArticle>[];
                 final stagedKeys = <String>{};
+                Future<void> saveArticles() async {
+                if (!active()) return;
+                final stored = validRows.where((row) => knownKeys.add(cacheKey(row))).toList();
+                validRows.clear();
+                stagedKeys.clear();
+                if (stored.isNotEmpty) {
+                  try {
+                    await store.putMany(Buckets.articles, [
+                      for (final row in stored)
+                        StoredDocument(cacheKey(row), row.toJson(), row.publishedAt),
+                    ]);
+                  } on Exception {
+                    knownKeys.removeAll(stored.map(cacheKey));
+                    rethrow;
+                  }
+                  accepted += stored.length;
+                  added += stored.where((article) => counted.add(article.id)).length;
+                  if (active()) onArticles?.call(stored);
+                }
+                }
                 for (final NewsArticle article in parsed) {
-                  if (!current()) {
+                  if (!active()) {
                     exhausted = false;
                     break;
                   }
@@ -355,7 +416,7 @@ class NewsRepository {
                     onStage?.call(NewsLoadStage.preparing);
                   }
                   for (final Uri image in options[article.id] ?? <Uri>[]) {
-                    if (!current()) break;
+                    if (!active()) break;
                     try {
                       if (scoped && !await allowed()) {
                         return;
@@ -370,7 +431,7 @@ class NewsRepository {
                       exhausted = false;
                     }
                   }
-                  if (!current()) {
+                  if (!active()) {
                     exhausted = false;
                     break;
                   }
@@ -380,27 +441,15 @@ class NewsRepository {
                   }
                   usable = true;
                   if (stagedKeys.add(cacheKey(valid))) validRows.add(valid);
+                  if (validRows.length >= 8) await saveArticles();
                 }
-                final stored = validRows.where((row) => knownKeys.add(cacheKey(row))).toList();
-                if (stored.isNotEmpty) {
-                  try {
-                    await store.putMany(Buckets.articles, [
-                      for (final row in stored)
-                        StoredDocument(cacheKey(row), row.toJson(), row.publishedAt),
-                    ]);
-                  } on Exception {
-                    knownKeys.removeAll(stored.map(cacheKey));
-                    rethrow;
-                  }
-                  accepted = stored.length;
-                  added += stored.where((article) => counted.add(article.id)).length;
-                  if (current()) onArticles?.call(stored);
-                }
+                await saveArticles();
               }
               if (scoped && status != 304 && !usable && reason.isEmpty) {
-                reason = rejected > 0 ? 'invalid' : 'empty';
+                reason = exhausted ? 'empty' : 'image_unavailable';
               }
-              if (exhausted && usable && current()) {
+              if (!exhausted && reason.isEmpty) reason = 'image_unavailable';
+              if (exhausted && usable && active()) {
                 await store.put(
                   Buckets.providerCache,
                   StoredDocument(key, <String, Object?>{
@@ -450,25 +499,26 @@ class NewsRepository {
                   ? 'timeout'
                   : 'network';
             } finally {
-              if (clock != null && current()) {
+              if (clock != null && active()) {
                 clock.stop();
                 final temporary = status == 408 || status == 425 || status >= 500 ||
-                    reason == 'network' || reason == 'timeout';
+                    const {'network', 'timeout', 'image_unavailable'}.contains(reason);
                 final shortBackoff = retryAt != null &&
                     retryAt.difference(DateTime.now()) <= const Duration(seconds: 12);
                 pool.observe(clock.elapsed,
                   congested: temporary || status == 429,
                 );
                 completed++;
-                if (reason.isNotEmpty) {
-                  failed++;
-                  if (!retrying && (temporary || (status == 429 && shortBackoff))) {
-                    if (retryAt == null || shortBackoff) {
-                      retry.add(source);
-                      progress?.scheduledRetry(source.category);
-                    }
-                  }
+                final retryFeed = attempt < 3 &&
+                    (retryAt == null || shortBackoff) &&
+                    (temporary || reason == 'invalid' || (status == 429 && shortBackoff));
+                if (reason.isNotEmpty) failed++;
+                if (retryFeed) {
+                  receipts[receipt] = (attempts: attempt, done: false, reason: reason);
+                  retry.add(source);
+                  progress?.scheduledRetry(source.category);
                 }
+                await journal?.save(receipt, attempt, done: !retryFeed, reason: reason);
                 if (scoped) {
                   reports.add({
                     'url': source.url.toString(),
@@ -482,7 +532,7 @@ class NewsRepository {
                   if (reports.length >= 25) await saveReports();
                 }
               }
-              if (current()) {
+              if (active()) {
                 progress?.finished(source.category, failed: reason.isNotEmpty);
               }
             }
@@ -495,6 +545,7 @@ class NewsRepository {
           isCurrent: current,
         );
         await saveReports();
+        entries = retry;
       }
     }
     if (selection.scoped) unawaited(health.flush());
@@ -502,6 +553,9 @@ class NewsRepository {
       await store.prune(Buckets.articles, maxEntries: 20000, before: cutoff);
     }
     return RefreshReport(added, completed, failed);
+    } finally {
+      _activePools.remove(pool);
+    }
   }
 
   static int _firstPageOrder(NewsSource source) =>
@@ -513,8 +567,10 @@ class NewsRepository {
   Future<HttpPayload> _download(
     Uri url,
     StoredDocument? stamp,
-    bool force,
-  ) async {
+    bool force, {
+    required int attempt,
+    Future<void>? cancellation,
+  }) async {
     final running = _inFlight[url];
     if (running != null) {
       final result = await running;
@@ -537,7 +593,8 @@ class NewsRepository {
     final Future<HttpPayload> response = http.get(
       url,
       limit: 4 * 1024 * 1024,
-      deadline: const Duration(seconds: 7),
+      deadline: Duration(seconds: attempt == 1 ? 7 : 10),
+      cancellation: cancellation,
       headers: <String, String>{
         'Accept': 'application/rss+xml, application/atom+xml, application/xml, text/xml',
         if (stamp?.payload['etag'] case final String value)
@@ -578,46 +635,59 @@ class NewsRepository {
     }
   }
 
+  final _imageWaiters = Queue<Completer<void>>();
+  int _activeImages = 0;
+
   Future<bool> _imageOkay(Uri url) async {
-    final HttpPayload response = await http.get(
-      url,
-      limit: 96 * 1024,
-      prefixOnly: true,
-      deadline: const Duration(seconds: 3),
-      headers: <String, String>{'Range': 'bytes=0-98303', 'Accept': 'image/*'},
-    );
-    final bool? quick = await _imageDimensionsOkay(response);
-    if (quick != null) return quick;
-    if (response.status != 206 && response.bytes.length < 96 * 1024) {
-      return false;
+    if (_activeImages >= 8) {
+      final turn = Completer<void>();
+      _imageWaiters.addLast(turn);
+      await turn.future;
+    } else {
+      _activeImages++;
     }
-    final HttpPayload larger = await http.get(
-      url,
-      limit: 512 * 1024,
-      prefixOnly: true,
-      deadline: const Duration(seconds: 3),
-      headers: const <String, String>{'Accept': 'image/*'},
-    );
-    return await _imageDimensionsOkay(larger) ?? false;
+    try {
+      return await _decodeImage(url);
+    } finally {
+      if (_imageWaiters.isEmpty) {
+        _activeImages--;
+      } else {
+        _imageWaiters.removeFirst().complete();
+      }
+    }
   }
 
-  Future<bool?> _imageDimensionsOkay(HttpPayload response) async {
+  Future<bool> _decodeImage(Uri url) async {
+    final response = await http.get(
+      url,
+      limit: 3 * 1024 * 1024,
+      deadline: const Duration(seconds: 3),
+      headers: const {'Accept': 'image/*'},
+    );
     if (response.bytes.isEmpty ||
         (response.headers['content-type'] ?? '').startsWith('text/')) {
       return false;
     }
-    final ui.ImmutableBuffer buffer = await ui.ImmutableBuffer.fromUint8List(
-      response.bytes,
-    );
+    final buffer = await ui.ImmutableBuffer.fromUint8List(response.bytes);
     try {
-      final ui.ImageDescriptor image = await ui.ImageDescriptor.encoded(buffer);
+      final image = await ui.ImageDescriptor.encoded(buffer);
       try {
-        return image.width >= 120 && image.height >= 80;
+        if (image.width < 120 || image.height < 80 ||
+            image.width * image.height > 26000000) {
+          return false;
+        }
+        final codec = await image.instantiateCodec(targetWidth: 120, targetHeight: 80);
+        try {
+          (await codec.getNextFrame()).image.dispose();
+          return true;
+        } finally {
+          codec.dispose();
+        }
       } finally {
         image.dispose();
       }
     } on Exception {
-      return null;
+      return false;
     } finally {
       buffer.dispose();
     }
