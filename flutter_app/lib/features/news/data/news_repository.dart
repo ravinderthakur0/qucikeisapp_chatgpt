@@ -656,7 +656,9 @@ class NewsRepository {
     if (images.has(url)) return true;
     final rejected = _rejectedImages[url];
     if (rejected != null &&
-        DateTime.now().difference(rejected) < const Duration(seconds: 30)) return false;
+        DateTime.now().difference(rejected) < const Duration(seconds: 30)) {
+      return false;
+    }
     _rejectedImages.remove(url);
     final Future<bool> check = _imageOkay(url)
         .onError<HttpFailure>((HttpFailure error, StackTrace stack) {
@@ -667,7 +669,9 @@ class NewsRepository {
     try {
       final valid = await check;
       if (!valid) {
-        if (_rejectedImages.length >= 256) _rejectedImages.remove(_rejectedImages.keys.first);
+        if (_rejectedImages.length >= 256) {
+          _rejectedImages.remove(_rejectedImages.keys.first);
+        }
         _rejectedImages[url] = DateTime.now();
       }
       return valid;
