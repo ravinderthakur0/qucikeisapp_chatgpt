@@ -10,9 +10,18 @@ import '../../../core/data/bounded_http.dart';
 import '../../../core/data/quickies_store.dart';
 import '../../../core/models/catalogue.dart';
 import '../../../core/models/news_article.dart';
+import 'feed_scan_checkpoint.dart';
+import 'feed_scan_pool.dart';
 import 'news_sources.dart';
 import 'rss_decoder.dart';
 import 'rss_health.dart';
+
+abstract interface class FeedProgress {
+  void plan(List<NewsSource> sources);
+  void started(String category);
+  void finished(String category, {required bool failed});
+  void scheduledRetry(String category);
+}
 
 enum NewsLoadStage { region, sources, articles, preparing }
 
@@ -36,14 +45,16 @@ class NewsRepository {
   final BoundedHttp http;
   final NewsSources sources;
   static Future<(List<NewsArticle>, Map<String, List<Uri>>, DecodeCounts)>
-  _parse(Uint8List bytes, NewsSource source, DateTime now, DateTime cutoff) =>
+  _parse(Uint8List bytes, NewsSource source, DateTime now, DateTime cutoff, bool repair) =>
       Isolate.run(() {
         final counts = DecodeCounts();
         final options = <String, List<Uri>>{};
         final rows =
             const RssDecoder()
                 .decode(
-                  utf8.decode(bytes, allowMalformed: true),
+                  repair
+                      ? RssDecoder.repair(utf8.decode(bytes, allowMalformed: true))
+                      : utf8.decode(bytes, allowMalformed: true),
                   source,
                   now,
                   imageOptions: options,
@@ -57,6 +68,9 @@ class NewsRepository {
   final Map<Uri, ({DateTime time, Future<HttpPayload> response})> _downloads =
       {};
   final Map<Uri, Future<bool>> _images = {};
+
+  FeedScanPool? _pool;
+  void memoryPressure() => _pool?.pressure();
 
   Future<List<NewsArticle>> cached() => _articles(Buckets.articles);
   Future<List<NewsArticle>> bookmarks() => _articles(Buckets.bookmarks);
@@ -84,7 +98,8 @@ class NewsRepository {
     NewsSelection selection, {
     String tab = 'My Feed',
     bool force = false,
-    int limit = 10,
+    FeedProgress? progress,
+    int? preparationRevision,
     Iterable<NewsArticle>? existing,
     void Function(List<NewsArticle> articles)? onArticles,
     bool Function()? isCurrent,
@@ -92,9 +107,10 @@ class NewsRepository {
     void Function(NewsLoadStage)? onStage,
   }) async {
     const String work = 'rss-refresh';
+    final lease = Duration(seconds: preparationRevision == null ? 60 : 9);
     final String owner =
         '${DateTime.now().microsecondsSinceEpoch}-${math.Random.secure().nextInt(1 << 31)}';
-    if (!await store.beginWork(work, owner, const Duration(minutes: 1))) {
+    if (!await store.beginWork(work, owner, lease)) {
       return const RefreshReport(0, 0, 0, busy: true);
     }
     try {
@@ -102,7 +118,7 @@ class NewsRepository {
       Future<bool> allowed() async {
         if (checkSelection != null && !await checkSelection()) return false;
         if (store is QuickiesStore &&
-            DateTime.now().difference(lastLease).inSeconds >= 15) {
+            DateTime.now().difference(lastLease).inSeconds >= 3) {
           if (!await (store as QuickiesStore).renewWork(work, owner)) {
             return false;
           }
@@ -115,7 +131,8 @@ class NewsRepository {
         selection,
         tab,
         force,
-        limit,
+        progress,
+        preparationRevision,
         existing,
         onArticles,
         isCurrent ?? () => true,
@@ -131,7 +148,8 @@ class NewsRepository {
     NewsSelection selection,
     String tab,
     bool force,
-    int limit,
+    FeedProgress? progress,
+    int? preparationRevision,
     Iterable<NewsArticle>? existing,
     void Function(List<NewsArticle>)? onArticles,
     bool Function() selected,
@@ -172,156 +190,124 @@ class NewsRepository {
     int completed = 0;
     int failed = 0;
     int added = 0;
-    for (final String scope in scopes) {
-      if (!current()) break;
-      final candidates = await sources.selected(selection, tab, force: force);
-      final retry = <NewsSource>[];
-      final phases = [
-        for (int rank = 0; rank < 3; rank++)
-          candidates.where((s) => s.priority == rank).toList(),
-        retry,
-        candidates.where((s) => s.priority == 3).toList(),
-      ];
-      for (final entries in phases) {
-        final retrying = identical(entries, retry);
-        if (entries.isNotEmpty && current()) {
-          onStage?.call(NewsLoadStage.articles);
-        }
-        int next = 0;
-        Future<void> worker() async {
-          while (current() && next < entries.length) {
-            final NewsSource source = entries[next++];
-            if (!current()) return;
+    if (scopes.isEmpty || !current()) return const RefreshReport(0, 0, 0);
+    final selectedSources = await sources.selected(selection, tab, force: force);
+    final candidates = [
+      for (var rank = 0; rank <= 3; rank++)
+        ...selectedSources.where((source) => source.priority == rank),
+    ];
+    progress?.plan(candidates);
+    final journal = preparationRevision == null ? null : FeedScanCheckpoint(store, preparationRevision);
+    final receipts = await journal?.load() ?? {};
+    final attempts = <String, int>{};
+    final pending = <NewsSource>[];
+    String sourceKey(NewsSource source) => '${source.region}:${source.city}:${source.category}:${source.url}';
+    for (final source in candidates) {
+      final receipt = receipts[sourceKey(source)];
+      if (receipt != null && (receipt.done || receipt.attempts >= 3)) {
+        progress?.finished(source.category, failed: receipt.reason.isNotEmpty);
+      } else {
+        attempts[sourceKey(source)] = receipt?.attempts ?? 0;
+        pending.add(source);
+      }
+    }
+    final pool = _pool = FeedScanPool(maximum: progress == null ? 8 : 50);
+    try {
+      var entries = pending;
+      for (var pass = 0; pass < 3 && entries.isNotEmpty && current(); pass++) {
+        if (pass > 0) await Future<void>.delayed(Duration(milliseconds: 650 * pass));
+        final retry = <NewsSource>[];
+        onStage?.call(NewsLoadStage.articles);
+        await pool.run(
+          entries,
+          hostOf: (source) => source.url.host,
+          isCurrent: current,
+          work: (source) async {
+            if (!await allowed()) return;
+            final id = sourceKey(source);
+            final attempt = (attempts[id] ?? 0) + 1;
+            if (attempt > 3) return;
+            progress?.started(source.category);
+            final time = Stopwatch()..start();
+            var status = 0, received = 0, rejected = 0, accepted = 0;
+            var reason = '';
+            var repair = receipts[id]?.reason == 'invalid';
+            var imageUnavailable = false;
+            DateTime? retryAt;
             final cooldown = 'rss-backoff:${source.url.host}';
-            {
-              final time = (await store.get(
-                Buckets.providerCache,
-                cooldown,
-              ))?.payload['until'];
-              if (time is int && time > DateTime.now().millisecondsSinceEpoch) {
-                continue;
-              }
-            }
-            int received = 0, accepted = 0, rejected = 0, status = 0;
-            String reason = '';
-            Stopwatch? clock;
-            final key =
-                'rss-v5:$scope:${source.region}:${source.city}:${source.category}:${source.url}';
+            final key = 'rss-v5:${scopes.first}:$id';
             try {
-              final StoredDocument? stamp = await store.get(
-                Buckets.providerCache,
-                key,
-              );
-              if (!current() ||
-                  !force &&
-                      stamp != null &&
-                      now.difference(stamp.updatedAt) <
-                          const Duration(minutes: 15)) {
-                continue;
+              final savedCooldown = (await store.get(Buckets.providerCache, cooldown))?.payload['until'];
+              if (savedCooldown is int && savedCooldown > DateTime.now().millisecondsSinceEpoch) {
+                reason = 'rate_limited';
+                return;
               }
-              if (!await allowed() || !current()) return;
-              clock = Stopwatch()..start();
-              final HttpPayload response = await _download(
-                source.url,
-                stamp,
-                force || retrying,
-              );
-              if (!current()) return;
-              clock.stop();
+              final stamp = await store.get(Buckets.providerCache, key);
+              if (!force && stamp != null &&
+                  now.difference(stamp.updatedAt) < const Duration(minutes: 15)) return;
+              attempts[id] = attempt;
+              await journal?.save(id, attempt, done: false, reason: 'interrupted');
+              final response = await _download(source.url, repair ? null : stamp, force || attempt > 1);
               status = response.status;
-              bool partial = false;
-              bool usable = response.status == 304;
-              if (response.status != 304) {
-                final (parsed, options, counts) = await _parse(
-                  response.bytes,
-                  source,
-                  now,
-                  cutoff,
-                );
-                if (!current()) return;
+              if (status != 304) {
+                final (parsed, options, counts) = await _parse(response.bytes, source, now, cutoff, repair);
                 received = counts.received;
                 rejected = counts.missing;
-                if (received == 0) reason = 'empty';
-                final DateTime validationDeadline = DateTime.now().add(
-                  const Duration(seconds: 7),
-                );
-                for (final NewsArticle article in parsed) {
-                  if (accepted >= 3 && added >= limit) {
-                    partial = true;
-                    break;
+                final staged = <NewsArticle>[];
+                Future<void> saveArticles() async {
+                  final rows = staged.where((row) => knownKeys.add(cacheKey(row))).toList();
+                  staged.clear();
+                  if (rows.isEmpty) return;
+                  try {
+                    await store.putMany(Buckets.articles, [
+                      for (final row in rows) StoredDocument(cacheKey(row), row.toJson(), row.publishedAt),
+                    ]);
+                  } on Exception {
+                    knownKeys.removeAll(rows.map(cacheKey));
+                    rethrow;
                   }
-                  if (!current() ||
-                      DateTime.now().isAfter(validationDeadline)) {
-                    partial = true;
-                    break;
-                  }
-                  if (!selection.includes(
-                    tab,
-                    article.category,
-                    article.region,
-                    article.city,
-                  )) {
-                    continue;
-                  }
-                  if (knownKeys.contains(cacheKey(article))) {
-                    usable = true;
-                    continue;
-                  }
+                  accepted += rows.length;
+                  added += rows.where((row) => counted.add(row.id)).length;
+                  if (current()) onArticles?.call(rows);
+                }
+                for (final article in parsed) {
+                  if (!current()) break;
+                  if (!selection.includes(tab, article.category, article.region, article.city) ||
+                      knownKeys.contains(cacheKey(article))) continue;
                   NewsArticle? valid;
-                  if (options[article.id]?.isNotEmpty ?? false) {
-                    onStage?.call(NewsLoadStage.preparing);
-                  }
-                  for (final Uri image in options[article.id] ?? <Uri>[]) {
+                  for (final image in options[article.id] ?? const <Uri>[]) {
                     if (!current()) break;
                     try {
-                      if (!await allowed()) {
-                        return;
-                      }
-                      if (knownImages.contains(image) ||
-                          await _validImage(image)) {
+                      onStage?.call(NewsLoadStage.preparing);
+                      if (knownImages.contains(image) || await _validImage(image)) {
                         valid = article.withImage(image);
                         knownImages.add(image);
                         break;
                       }
                     } on Exception {
-                      continue;
+                      imageUnavailable = true;
                     }
                   }
-                  if (!current()) {
-                    break;
-                  }
+                  if (!current()) break;
                   if (valid == null) {
                     rejected++;
-                    continue;
+                  } else {
+                    staged.add(valid);
+                    if (staged.length >= 8) await saveArticles();
                   }
-                  if (!knownKeys.add(cacheKey(valid))) {
-                    continue;
-                  }
-                  usable = true;
-                  accepted++;
-                  if (counted.add(valid.id)) added++;
-                  await store.put(
-                    Buckets.articles,
-                    StoredDocument(
-                      cacheKey(valid),
-                      valid.toJson(),
-                      valid.publishedAt,
-                    ),
-                  );
-                  if (current()) onArticles?.call(<NewsArticle>[valid]);
+                }
+                await saveArticles();
+                if (imageUnavailable) {
+                  reason = 'image_unavailable';
+                } else if (received == 0) {
+                  reason = 'empty';
                 }
               }
-              if (!usable && reason.isEmpty) reason = 'empty';
-              if (usable && !partial && current()) {
-                await store.put(
-                  Buckets.providerCache,
-                  StoredDocument(key, <String, Object?>{
-                    'etag': response.headers['etag'] ?? stamp?.payload['etag'],
-                    'modified':
-                        response.headers['last-modified'] ??
-                        stamp?.payload['modified'],
-                  }, now),
-                );
+              if (reason.isEmpty && current()) {
+                await store.put(Buckets.providerCache, StoredDocument(key, {
+                  'etag': response.headers['etag'] ?? stamp?.payload['etag'],
+                  'modified': response.headers['last-modified'] ?? stamp?.payload['modified'],
+                }, now));
               }
             } on HttpFailure catch (error) {
               status = error.status;
@@ -330,71 +316,71 @@ class NewsRepository {
                 401 || 403 || 451 => 'blocked',
                 _ => 'http',
               };
-              if ((status == 429 || error.retryAfter != null)) {
+              if (status == 429 || error.retryAfter != null) {
                 final value = error.retryAfter ?? '';
-                DateTime until = DateTime.now().add(
-                  Duration(
-                    seconds: int.tryParse(value)?.clamp(1, 86400) ?? 900,
-                  ),
-                );
+                retryAt = DateTime.now().add(Duration(seconds: int.tryParse(value)?.clamp(1, 86400) ?? 900));
                 try {
-                  until = HttpDate.parse(value);
+                  retryAt = HttpDate.parse(value);
                 } on Exception {
-                  /* delay seconds or absent */
+                  // Retry-After may be given as a delay in seconds.
                 }
-                await store.put(
-                  Buckets.providerCache,
-                  StoredDocument(cooldown, {
-                    'until': until.millisecondsSinceEpoch,
-                  }, now),
-                );
+                if (retryAt.difference(DateTime.now()) <= const Duration(seconds: 4)) {
+                  pool.delayHost(source.url.host, retryAt);
+                }
+                await store.put(Buckets.providerCache, StoredDocument(cooldown, {
+                  'until': retryAt.millisecondsSinceEpoch,
+                }, now));
               }
             } on TimeoutException {
               reason = 'timeout';
             } on Exception {
-              reason = status != 0
-                  ? 'invalid'
-                  : (clock?.elapsed.inSeconds ?? 0) >= 7
-                  ? 'timeout'
-                  : 'network';
+              reason = status == 0 ? 'network' : 'invalid';
+              repair = true;
             } finally {
-              if (clock != null && current()) {
-                completed++;
-                if (reason.isNotEmpty) {
-                  failed++;
-                  if (!retrying &&
-                      source.priority != 3 &&
-                      reason != 'blocked' &&
-                      reason != 'rate_limited') {
-                    retry.add(source);
-                  }
+              if (current()) {
+                time.stop();
+                final transient = status == 408 || status == 425 || status >= 500 ||
+                    const {'network', 'timeout', 'image_unavailable'}.contains(reason);
+                final shortBackoff = retryAt != null &&
+                    retryAt.difference(DateTime.now()) <= const Duration(seconds: 4);
+                final requeue = attempt < 3 &&
+                    (retryAt == null || shortBackoff) &&
+                    (transient || reason == 'invalid' || (status == 429 && shortBackoff));
+                pool.observe(time.elapsed, congested: transient || status == 429);
+                try {
+                  await journal?.save(id, attempts[id] ?? 0, done: !requeue, reason: reason);
+                } on Exception {
+                  // A failed checkpoint never blocks ingestion of other sources.
                 }
-                {
+                if (requeue) {
+                  receipts[id] = (attempts: attempt, done: false, reason: repair ? 'invalid' : reason);
+                  retry.add(source);
+                  progress?.scheduledRetry(source.category);
+                }
+                progress?.finished(source.category, failed: reason.isNotEmpty);
+                completed++;
+                if (reason.isNotEmpty) failed++;
+                if (status != 0 || attempts[id] == attempt) {
                   reports.add({
-                    'url': source.url.toString(),
-                    'status': status,
-                    'reason': reason,
-                    'elapsedMs': clock.elapsedMilliseconds,
-                    'received': received,
-                    'accepted': accepted,
-                    'imageRejected': rejected,
+                    'url': source.url.toString(), 'status': status,
+                    'reason': reason, 'elapsedMs': time.elapsedMilliseconds,
+                    'received': received, 'accepted': accepted, 'imageRejected': rejected,
                   });
                   if (reports.length >= 25) await saveReports();
                 }
               }
             }
-          }
-        }
-
-        await Future.wait(
-          List.generate(math.min(3, entries.length), (_) => worker()),
+          },
         );
         await saveReports();
+        entries = retry;
       }
+    } finally {
+      if (identical(_pool, pool)) _pool = null;
     }
     if (RssHealth.enabled) unawaited(health.flush());
     if (current() && added > 0) {
-      await store.prune(Buckets.articles, maxEntries: 3500, before: cutoff);
+      await store.prune(Buckets.articles, maxEntries: 20000, before: cutoff);
     }
     return RefreshReport(added, completed, failed);
   }
@@ -421,7 +407,7 @@ class NewsRepository {
     final Future<HttpPayload> response = http.get(
       url,
       limit: 4 * 1024 * 1024,
-      deadline: const Duration(seconds: 7),
+      deadline: const Duration(seconds: 5),
       headers: <String, String>{
         'Accept': 'application/rss+xml, application/atom+xml, application/xml, text/xml',
         if (stamp?.payload['etag'] case final String value)
@@ -460,45 +446,34 @@ class NewsRepository {
   }
 
   Future<bool> _imageOkay(Uri url) async {
-    final HttpPayload response = await http.get(
+    final response = await http.get(
       url,
-      limit: 96 * 1024,
-      prefixOnly: true,
+      limit: 3 * 1024 * 1024,
       deadline: const Duration(seconds: 3),
-      headers: <String, String>{'Range': 'bytes=0-98303', 'Accept': 'image/*'},
+      headers: const {'Accept': 'image/*'},
     );
-    final bool? quick = await _imageDimensionsOkay(response);
-    if (quick != null) return quick;
-    if (response.status != 206 && response.bytes.length < 96 * 1024) {
-      return false;
-    }
-    final HttpPayload larger = await http.get(
-      url,
-      limit: 512 * 1024,
-      prefixOnly: true,
-      deadline: const Duration(seconds: 3),
-      headers: const <String, String>{'Accept': 'image/*'},
-    );
-    return await _imageDimensionsOkay(larger) ?? false;
-  }
-
-  Future<bool?> _imageDimensionsOkay(HttpPayload response) async {
     if (response.bytes.isEmpty ||
         (response.headers['content-type'] ?? '').startsWith('text/')) {
       return false;
     }
-    final ui.ImmutableBuffer buffer = await ui.ImmutableBuffer.fromUint8List(
-      response.bytes,
-    );
+    final buffer = await ui.ImmutableBuffer.fromUint8List(response.bytes);
     try {
-      final ui.ImageDescriptor image = await ui.ImageDescriptor.encoded(buffer);
+      final image = await ui.ImageDescriptor.encoded(buffer);
       try {
-        return image.width >= 120 && image.height >= 80;
+        if (image.width < 120 || image.height < 80 ||
+            image.width * image.height > 26000000) return false;
+        final codec = await image.instantiateCodec(targetWidth: 120, targetHeight: 80);
+        try {
+          (await codec.getNextFrame()).image.dispose();
+          return true;
+        } finally {
+          codec.dispose();
+        }
       } finally {
         image.dispose();
       }
     } on Exception {
-      return null;
+      return false;
     } finally {
       buffer.dispose();
     }

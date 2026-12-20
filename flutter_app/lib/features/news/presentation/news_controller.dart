@@ -19,7 +19,6 @@ class NewsController extends ChangeNotifier {
   final PublishedReader published;
   final ReaderRanking ranking;
   final Map<String, List<StoryCluster>> _sections = {};
-  final Map<String, int> _limits = {};
   final Map<String, List<String>> _readingOrder = {};
   final Map<String, NewsArticle> _articles = {};
   final Set<String> _checkedEditorial = {};
@@ -108,7 +107,7 @@ class NewsController extends ChangeNotifier {
           ]
         : stories;
     final List<String>? order = _readingOrder[tab];
-    if (order == null) return ranked.take(_limits[tab] ?? 10).toList();
+    if (order == null) return ranked;
     final Map<String, StoryCluster> byId = {
       for (final StoryCluster story in ranked) story.id: story,
     };
@@ -116,7 +115,7 @@ class NewsController extends ChangeNotifier {
       for (final String id in order)
         if (byId.remove(id) case final StoryCluster item) item,
       ...byId.values,
-    ].take(_limits[tab] ?? 10).toList();
+    ];
   }
 
   Future<void> load() async {
@@ -149,7 +148,6 @@ class NewsController extends ChangeNotifier {
     _updateState();
     _checkedEditorial.clear();
     _lastRefresh.clear();
-    _limits.clear();
     _readingOrder.clear();
     _sections.clear();
     _active = 'My Feed';
@@ -196,15 +194,33 @@ class NewsController extends ChangeNotifier {
     _readingOrder[category] = stories
         .map((StoryCluster story) => story.id)
         .toList();
-    if (category != _active || index < stories.length - 3) return;
-    if (index >= (_limits[category] ?? 10) - 3) {
-      _limits[category] = (_limits[category] ?? 10) + 10;
-      _sections.remove(category);
-      _notify();
+  }
+
+  void holdPreparedFeed([DateTime? prepared]) {
+    for (final tab in selection.categories) {
+      _lastRefresh[tab] = prepared ?? DateTime.now();
     }
-    if (section(category).length < (_limits[category] ?? 10) && !refreshing) {
-      unawaited(refresh());
+  }
+
+  Future<void> prepareFeed(FeedProgress progress, {required int revision, required bool force}) async {
+    final generation = _generation;
+    bool current() => !_disposed && generation == _generation;
+    unawaited(_configuration ??= _loadConfiguration());
+    if (selection.country == 'CA') unawaited(_editorial(selection, 'My Feed', current));
+    for (var retry = 0; retry < 6 && current(); retry++) {
+      report = await repository.refresh(
+        selection,
+        force: force,
+        progress: progress,
+        preparationRevision: revision,
+        existing: _articles.values,
+        onArticles: (articles) => _merge(articles, incremental: true),
+        isCurrent: current,
+      );
+      if (report?.busy != true) return;
+      await Future<void>.delayed(const Duration(seconds: 2));
     }
+    throw StateError('Another news refresh is still active.');
   }
 
   Future<void> refresh({bool force = false}) async {
@@ -234,12 +250,10 @@ class NewsController extends ChangeNotifier {
       unawaited(_editorial(plan, tab, current));
     }
     try {
-      final int goal = (_limits[tab] ?? 10) - section(tab).length;
       report = await repository.refresh(
         plan,
         tab: tab,
         force: force,
-        limit: force || goal <= 0 ? 10 : goal,
         existing: _articles.values,
         onArticles: (articles) => _merge(articles, incremental: true),
         isCurrent: current,

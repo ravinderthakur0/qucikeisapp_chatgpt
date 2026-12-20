@@ -17,4 +17,12 @@ for archive in sys.argv[1:]:
                 low += item['low']
         assert len(urls) == 1241 and low == 467
         assert not any(n.endswith('default-feeds.json') for n in package.namelist())
-        print(archive, 'verified 774 primary, 467 fallback')
+        assert not any(n.endswith('quickies_audio.db.gz') for n in package.namelist())
+        audio = prefix + 'assets/flutter_assets/assets/audio/'
+        catalogue = json.loads(package.read(audio + 'default-stations.json'))
+        assert [len(catalogue[key]) for key in ('radio', 'podcasts', 'newsBriefs')] == [67, 85, 19]
+        manifest = json.loads(package.read(audio + 'artwork/manifest.json'))
+        assert len(manifest['approvedAssets']) == 171
+        for path in manifest['approvedAssets']:
+            assert package.read(prefix + 'assets/flutter_assets/' + path)[8:12] == b'WEBP'
+        print(archive, 'verified 1241 RSS sources, 171 audio entries and local artwork')

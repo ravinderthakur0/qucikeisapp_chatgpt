@@ -13,7 +13,6 @@ import '../domain/audio_filter_options.dart';
 import '../domain/audio_normalization.dart';
 import '../domain/spoken_search.dart';
 import '../domain/spoken_show.dart';
-import 'audio_catalogue_db.dart';
 import 'published_audio.dart';
 import 'remote_audio_catalogue.dart';
 
@@ -37,18 +36,14 @@ class SpokenDirectory {
     this.store,
     this.assets,
     this.published, {
-    this.catalogueDb,
     this.filters,
-    this.openCatalogue,
   });
 
   final BoundedHttp http;
-  late final RemoteAudioCatalogue _remote = RemoteAudioCatalogue(http);
+  late final RemoteAudioCatalogue _remote = RemoteAudioCatalogue(http, store: store);
   final DocumentStore store;
   final AssetBundle assets;
   final PublishedAudio published;
-  final AudioCatalogueDb? catalogueDb;
-  final Future<AudioCatalogueDb?> Function()? openCatalogue;
   final AudioFilterOptions? filters;
   static const int _pageSize = 10;
   Future<List<SpokenShow>>? _catalogue;
@@ -62,6 +57,34 @@ class SpokenDirectory {
 
   SpokenShow enriched(SpokenShow show) => _enriched[show.id] ?? show;
   SpokenFeed? cachedFeed(SpokenShow show) => _feedMemory[show.id]?.$1;
+
+  String preferredCountry = '';
+  final _preparedDefaults = <(bool, String), List<SpokenShow>>{};
+
+  Future<List<SpokenShow>> _defaultRows(bool briefings, String country) async {
+    final key = (briefings, country);
+    final prepared = _preparedDefaults[key];
+    if (prepared != null) return prepared;
+    final knownBlocks = published.blocked(await published.cachedProviders());
+    final available = (await catalogue()).where((show) =>
+        show.briefing == briefings && !published.isBlocked(show, knownBlocks));
+    final ranked = _dedupeShows(available);
+    return _preparedDefaults[key] = ranked;
+  }
+
+  Future<SpokenPage> prepareDefault({required bool briefings, required String country}) async {
+    final defaults = await _defaultRows(briefings, country);
+    final head = defaults.take(12).toList();
+    final wanted = country.isEmpty ? preferredCountry : country;
+    await store.put(Buckets.providerCache, StoredDocument(
+      'setup:spoken:$briefings:$wanted',
+      {'shows': head.map((show) => show.toJson()).toList()},
+      DateTime.now(),
+    ));
+    return SpokenPage(head, hasMore: defaults.length > head.length);
+  }
+
+  void resetPreparedDefaults() => _preparedDefaults.clear();
 
   Future<List<SpokenShow>> catalogue() => _catalogue ??= _readCatalogue();
 
@@ -100,14 +123,6 @@ class SpokenDirectory {
       final String lang = normalizeLanguageCode(show.language);
       if (lang.isNotEmpty) languages.add(lang);
     }
-    if (catalogueDb != null) {
-      final ({Set<String> countries, Set<String> languages}) dbFilters =
-          await catalogueDb!.availableFilters(
-            briefings ? 'news_briefs' : 'podcasts',
-          );
-      countries.addAll(dbFilters.countries);
-      languages.addAll(dbFilters.languages);
-    }
     return base.filtered(
       allowedCountries: countries,
       allowedLanguages: languages,
@@ -124,6 +139,14 @@ class SpokenDirectory {
     void Function(List<SpokenShow>)? onBundled,
     bool Function()? shouldFetchRemote,
   }) async {
+    if (text.trim().isEmpty && category.isEmpty && language.isEmpty) {
+      final defaults = await _defaultRows(briefings, country);
+      final offset = page == 0 ? 0 : 12 + (page - 1) * _pageSize;
+      final count = page == 0 ? 12 : _pageSize;
+      final rows = defaults.skip(offset).take(count).toList();
+      if (page == 0) onBundled?.call(rows);
+      return SpokenPage(rows, hasMore: defaults.length > offset + count);
+    }
     final AudioFilterOptions effectiveFilters =
         filters ??
         const AudioFilterOptions(
@@ -164,6 +187,14 @@ class SpokenDirectory {
         if (score > 0) found.add((show, score));
       }
       found.sort(((SpokenShow, int) a, (SpokenShow, int) b) {
+        if (!briefings &&
+            text.trim().isEmpty &&
+            category.isEmpty &&
+            preferredCountry.isNotEmpty) {
+          final localA = a.$1.country.toUpperCase() == preferredCountry;
+          final localB = b.$1.country.toUpperCase() == preferredCountry;
+          if (localA != localB) return localA ? -1 : 1;
+        }
         final int relevance = b.$2.compareTo(a.$2);
         if (relevance != 0) return relevance;
         if (a.$1.featured != b.$1.featured) return a.$1.featured ? -1 : 1;
@@ -171,28 +202,6 @@ class SpokenDirectory {
         return priority != 0 ? priority : a.$1.title.compareTo(b.$1.title);
       });
       return found.map(((SpokenShow, int) row) => row.$1).toList();
-    }
-
-    Future<List<SpokenShow>> queryDb(AudioCatalogueDb database, int pageIndex) {
-      return briefings
-          ? database.searchNewsBriefs(
-              filters: effectiveFilters,
-              query: text,
-              category: category,
-              language: language,
-              country: country,
-              limit: _pageSize,
-              offset: pageIndex * _pageSize,
-            )
-          : database.searchPodcasts(
-              filters: effectiveFilters,
-              query: text,
-              category: category,
-              language: language,
-              country: country,
-              limit: _pageSize,
-              offset: pageIndex * _pageSize,
-            );
     }
 
     final Set<String> knownBlocks = published.blocked(
@@ -222,20 +231,16 @@ class SpokenDirectory {
             page: page,
           )
         : null;
-    final AudioCatalogueDb? database = discovery && remote == null
-        ? catalogueDb ?? await openCatalogue?.call()
-        : null;
-    final List<SpokenShow> dbRows = database == null
-        ? (remote?.items ?? const <Map<String, Object?>>[])
-              .map(SpokenShow.fromJson)
-              .whereType<SpokenShow>()
-              .toList()
-        : await queryDb(database, page);
+    final apiRows = (remote?.items ?? const <Map<String, Object?>>[])
+        .map(SpokenShow.fromJson)
+        .whereType<SpokenShow>()
+        .where((show) => effectiveCountry.isEmpty ||
+            show.country.toUpperCase() == effectiveCountry.toUpperCase());
     final List<SpokenShow> localInitial = _dedupeShows(<SpokenShow>[
-      ...curatedFirst,
-      ...dbRows.where(
+      ...apiRows.where(
         (SpokenShow show) => !published.isBlocked(show, knownBlocks),
       ),
+      ...curatedFirst,
     ]);
     if (page == 0 && onBundled != null) {
       onBundled(localInitial);
@@ -244,7 +249,7 @@ class SpokenDirectory {
     if (page > 0 || shouldFetchRemote?.call() == false) {
       return SpokenPage(
         localInitial,
-        hasMore: remote?.hasMore ?? dbRows.length == _pageSize,
+        hasMore: remote?.hasMore ?? false,
       );
     }
     final Future<Map<String, Object?>> settings = published.providers();
@@ -263,17 +268,17 @@ class SpokenDirectory {
         : const <SpokenShow>[];
 
     final List<SpokenShow> local = _dedupeShows(<SpokenShow>[
+      ...apiRows.where((SpokenShow show) => !published.isBlocked(show, blocked)),
       ...curatedMerged,
-      ...dbRows.where((SpokenShow show) => !published.isBlocked(show, blocked)),
     ]);
-    final bool dbHasMore = remote?.hasMore ?? dbRows.length >= _pageSize;
+    final bool dbHasMore = remote?.hasMore ?? false;
 
     final bool needAppleFallback =
         !briefings &&
         page == 0 &&
         text.trim().length >= 2 &&
         providers['apple'] != false &&
-        (remote == null || dbRows.length < _pageSize);
+        apiRows.length < _pageSize;
     if (!needAppleFallback || shouldFetchRemote?.call() == false) {
       return SpokenPage(local, hasMore: dbHasMore);
     }
@@ -368,11 +373,8 @@ class SpokenDirectory {
             language: language,
           )
         : <SpokenShow>[];
-    if (all.isEmpty && language.isNotEmpty) {
-      all = await search('', briefings: true, language: language);
-    }
     if (all.isEmpty) {
-      all = await search('', briefings: true);
+      all = await search('', briefings: true, country: country);
     }
     final Map<String, SpokenShow> eligible = <String, SpokenShow>{
       for (final SpokenShow item in all) item.id: item,

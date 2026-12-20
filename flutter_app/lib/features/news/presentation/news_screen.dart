@@ -107,7 +107,7 @@ class NewsScreenState extends State<NewsScreen> {
     }
   }
 
-  void _requestAd(String category, int after) {
+  void _requestAd(String category, int after, ColorScheme colors) {
     if (!mounted ||
         !TickerMode.valuesOf(context).enabled ||
         widget.controller.adFrequency == null ||
@@ -117,7 +117,7 @@ class NewsScreenState extends State<NewsScreen> {
     }
     final ads = _ads.putIfAbsent(category, () => {});
     if (ads.containsKey(after)) return;
-    final ad = DemoFeedAd();
+    final ad = DemoFeedAd(colors: colors);
     ads[after] = ad;
     ad.addListener(() {
       if (mounted && after >= (_passed[category] ?? 0)) setState(() {});
@@ -331,7 +331,7 @@ class NewsScreenState extends State<NewsScreen> {
         if (_ads[category]?[next] == null &&
             next <= stories.length + interval - 1) {
           WidgetsBinding.instance.addPostFrameCallback(
-            (_) => _requestAd(category, next),
+            (_) => _requestAd(category, next, quickiesTheme(widget.readingDark ? Brightness.dark : Brightness.light).colorScheme),
           );
         }
       }

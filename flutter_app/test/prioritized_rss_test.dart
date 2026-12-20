@@ -14,6 +14,7 @@ import 'package:http/testing.dart';
 import 'package:quickies/core/data/bounded_http.dart';
 import 'package:quickies/core/data/quickies_store.dart';
 import 'package:quickies/core/models/news_article.dart';
+import 'package:quickies/features/news/data/feed_scan_checkpoint.dart';
 import 'package:quickies/features/news/data/news_repository.dart';
 import 'package:quickies/features/news/data/news_sources.dart';
 import 'package:quickies/features/settings/data/reader_settings.dart';
@@ -218,7 +219,7 @@ void main() {
     );
     final received = <NewsArticle>[];
     await repo.refresh(plan, onArticles: received.addAll);
-    expect(hits, ['a', 'b', 'c', 'a', 'low']);
+    expect(hits, ['a', 'b', 'c', 'low', 'a']);
     expect(received.map((r) => r.category), everyElement('National'));
     expect(received.length, 3);
     final reports = (await store.read('rss-outbox'))
@@ -229,6 +230,19 @@ void main() {
         .toList();
     expect(reports.length, 5);
     expect(reports.where((e) => e['imageRejected'] == 1).length, 3);
+    final checkpoint = FeedScanCheckpoint(store, 19);
+    await checkpoint.save('CA:null:National:${url}a', 1, done: true);
+    await checkpoint.save('CA:null:National:${url}b', 3, done: false, reason: 'interrupted');
+    await checkpoint.save('CA:null:National:${url}low', 1, done: true, reason: 'blocked');
+    final beforeResume = hits.length;
+    final reopened = NewsRepository(store, net, NewsSources(net, rootBundle, store));
+    await reopened.refresh(plan, force: false, preparationRevision: 19);
+    expect(hits.length, beforeResume);
+    final receipts = await checkpoint.load();
+    expect(receipts['CA:null:National:${url}c']?.done, isTrue);
+    expect(receipts['CA:null:National:${url}b']?.attempts, 3);
+    expect(await repo.cached(), hasLength(3));
+
     offline = true;
     await store.delete(Buckets.providerCache, 'published-news:rss-CA');
     await store.put(
@@ -249,7 +263,7 @@ void main() {
       }, DateTime.now()),
     );
     await repo.refresh(plan);
-    expect(hits.where((v) => v == 'offline').length, 2);
+    expect(hits.where((v) => v == 'offline').length, 3);
     expect(await repo.cached(), hasLength(3));
     final reader = NewsController(repo, PublishedReader(net, store));
     addTearDown(reader.dispose);

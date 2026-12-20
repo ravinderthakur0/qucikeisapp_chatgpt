@@ -1,5 +1,13 @@
 # Quickies Flutter index
 
+## 19 December · Resumable Screen 4 and final audio catalogue
+
+- `lib/features/news/data/feed_scan_pool.dart` schedules the existing approved feeds by priority. Screen 4 grows from six workers to a ceiling of 50 based on responsiveness. It reduces concurrency on memory pressure, main-loop stalls, slow requests and rate limits. One feed runs per host at a time. Retry-After is respected and permanent HTTP errors finish without a retry.
+- `feed_scan_checkpoint.dart` keeps a SQLite receipt per source and setup revision. Successful articles are saved in batches during ingestion. Reopening loads these rows and scans only remaining sources. Each feed has up to three attempts. Malformed XML is repaired only on a retry. Image acceptance requires a decoded frame and usable dimensions. The existing seven-day eligibility rule applies, with no ten-story display or ingestion cap.
+- `assets/audio/default-stations.json` contains the 67 radio, 85 podcast and 19 News Brief entries from the owner-supplied Quickies-Audio-Final.zip. The archive marks the entries approved. The 171 supplied WebP files live under `assets/audio/artwork/final/`. The APK does not fetch these assets. Three legacy HTTP feed references use HTTPS. Search still uses the Cloudflare catalogue and existing providers. Radio adds up to 12 verified-by-directory matches for the saved city or province, with duplicate merging and the existing manual pagination. The old catalogue remains recoverable from `39e8cc3`.
+- `lib/features/settings/presentation/experience_screen.dart` and `setup_glass.dart` reuse the previously shipped Screen 4 design from `39774ce`. Empty-category filtering uses the same available-list rule. `lib/features/news/ads/demo_feed_ad.dart` fills the reader card bounds with the reading theme while retaining AdMob template attribution and the existing consent, editorial switch and five-story interval.
+- Verify RSS completion time on a physical device with real publisher connections, playable streams, and native ad rendering. The 10-second target depends on feed count, response time, and publisher backoff.
+
 ## 18 December · Six-country reader
 
 - See [RSS_COVERAGE.md](RSS_COVERAGE.md) for row counts, permissions and the release gates. Base 4b6fa42. Archived clients retain access to their own legacy config.

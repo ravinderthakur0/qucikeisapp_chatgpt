@@ -13,7 +13,6 @@ import '../core/models/news_article.dart';
 import '../core/platform/mobile_services.dart';
 import '../core/widgets/cached_artwork.dart';
 import '../core/platform/platform_services.dart';
-import '../features/audio/data/audio_preparation.dart';
 import '../features/audio/data/published_audio.dart';
 import '../features/audio/data/quickies_audio_handler.dart';
 import '../features/audio/data/radio_directory.dart';
@@ -31,6 +30,8 @@ import '../features/news/presentation/news_screen.dart';
 import '../features/research/data/research_prompt.dart';
 import '../features/research/presentation/research_button.dart';
 import '../features/settings/data/reader_settings.dart';
+import '../features/settings/data/experience_preparation.dart';
+import '../features/settings/presentation/experience_screen.dart';
 import '../features/settings/presentation/profile_screen.dart';
 import '../features/settings/presentation/rss_setup.dart';
 import '../core/theme/quickies_theme.dart';
@@ -193,6 +194,9 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     }
 
     configureNews();
+    if (settings.feedPreparedAt case final DateTime prepared) {
+      news.holdPreparedFeed(prepared);
+    }
     news.hidden = settings.hiddenArticles.toSet();
     NewsSelection previous = news.selection;
     settings.addListener(() {
@@ -206,7 +210,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
           !listEquals(previous.categories, next.categories) ||
           !setEquals(previous.following.toSet(), next.following.toSet());
       previous = next;
-      if (changed && settings.setupComplete) {
+      if (changed && settings.setupComplete && !settings.needsPreparation) {
         unawaited(news.refresh());
         WidgetsBinding.instance.addPostFrameCallback(
           (_) => _showPendingArticle(),
@@ -214,9 +218,6 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
       }
     });
     final PublishedAudio audioConfig = PublishedAudio(network, store);
-    final AudioPreparationController audioPrep = AudioPreparationController(
-      assets: rootBundle,
-    );
     final QuickiesSession session = QuickiesSession(
       store,
       settings,
@@ -228,7 +229,6 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
         rootBundle,
         audioConfig,
         filters: audioFilters,
-        openCatalogue: audioPrep.open,
       ),
       SpokenDirectory(
         network,
@@ -236,24 +236,27 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
         rootBundle,
         audioConfig,
         filters: audioFilters,
-        openCatalogue: audioPrep.open,
       ),
       DailyRepository(network, store, rootBundle),
       research,
       regions,
       audioFilters,
-      audioPrep,
     );
+    session.radio.localRevision = settings.rssRevision;
+    session.spoken.preferredCountry = settings.country;
     _loaded = session;
     news.addListener(_maybeShowAnnouncement);
-    if (!settings.setupComplete) return session;
+    if (!settings.setupComplete || settings.needsPreparation) return session;
     _showPendingArticle();
+    unawaited(session.radio.prepareLocal(
+      settings.country, settings.regionLabel, settings.city ?? settings.savedLocation?.city,
+    ).onError<Object>((_, _) => []));
     final bool needsInitialLocation =
         !settings.usesManualLocation && settings.savedLocation == null;
     if (needsInitialLocation) news.setIdentifyingRegion(true);
     // Start the default or saved feed even while Android asks about location.
     // A newly detected country invalidates this request through settings.
-    unawaited(news.refresh());
+    news.refreshIfStale();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         await _detectLocation();
@@ -347,11 +350,14 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _maybeShowAnnouncement();
-      if (_loaded?.settings.setupComplete != true) return;
+      if (_loaded?.settings.setupComplete != true || _loaded?.settings.needsPreparation == true) return;
       _loaded?.news.refreshIfStale();
       unawaited(_detectLocation());
     }
   }
+
+  @override
+  void didHaveMemoryPressure() => _loaded?.news.repository.memoryPressure();
 
   @override
   void dispose() {
@@ -363,7 +369,6 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     if (session != null) {
       session.news.dispose();
       session.settings.dispose();
-      session.audioPrep.dispose();
       unawaited(
         session.player.close().whenComplete(() async {
           await session.news.ranking.flush();
@@ -421,7 +426,6 @@ class QuickiesSession {
     this.research,
     this.regions,
     this.audioFilters,
-    this.audioPrep,
   );
 
   final QuickiesStore store;
@@ -434,7 +438,6 @@ class QuickiesSession {
   final ResearchInstructions research;
   final List<NewsRegion> regions;
   final AudioFilterOptions audioFilters;
-  final AudioPreparationController audioPrep;
 }
 
 class _Reader extends StatefulWidget {
@@ -455,6 +458,43 @@ class _Reader extends StatefulWidget {
 class _ReaderState extends State<_Reader> {
   final _news = GlobalKey<NewsScreenState>();
 
+  ExperiencePreparation? _preparation;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.session.settings.addListener(_resumePreparation);
+    _resumePreparation();
+  }
+
+  void _resumePreparation() {
+    final settings = widget.session.settings;
+    if (!settings.needsPreparation || _preparation != null) return;
+    final progress = ExperiencePreparation(settings.categories.skip(1));
+    setState(() => _preparation = progress);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _runPreparation(progress);
+    });
+  }
+
+  void _runPreparation(ExperiencePreparation progress) {
+    final session = widget.session;
+    unawaited(progress.run(
+      news: session.news,
+      settings: session.settings,
+      radio: session.radio,
+      spoken: session.spoken,
+      force: false,
+    ).onError<Object>((_, _) => progress.fail()));
+  }
+
+  @override
+  void dispose() {
+    widget.session.settings.removeListener(_resumePreparation);
+    _preparation?.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = widget.session;
@@ -473,6 +513,26 @@ class _ReaderState extends State<_Reader> {
                 platform: platform,
               ),
             )
+          : _preparation != null
+          ? MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: quickiesTheme(Brightness.dark),
+              home: ExperienceScreen(
+                progress: _preparation!,
+                onComplete: () {
+                  final completed = _preparation;
+                  setState(() => _preparation = null);
+                  WidgetsBinding.instance.addPostFrameCallback((_) => completed?.dispose());
+                },
+                onRetry: () {
+                  final failed = _preparation;
+                  final next = ExperiencePreparation(settings.categories.skip(1));
+                  setState(() => _preparation = next);
+                  WidgetsBinding.instance.addPostFrameCallback((_) => failed?.dispose());
+                  _runPreparation(next);
+                },
+              ),
+            )
           : QuickiesApp(
               navigatorKey: widget.navigator,
               onHomePressed: (reselected) =>
@@ -488,7 +548,7 @@ class _ReaderState extends State<_Reader> {
                   platform: platform,
                   readingDark: settings.darkReading,
                   beforeNarration: session.player.pause,
-                  categories: settings.categories,
+                  categories: settings.visibleCategories,
                   onRequestLocal: () async {
                     if (settings.region == null) {
                       await showRssSetup(

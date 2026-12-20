@@ -1,16 +1,24 @@
 import 'dart:convert';
 
 import '../../../core/data/bounded_http.dart';
+import '../../../core/data/quickies_store.dart';
+import 'package:crypto/crypto.dart';
 import '../../news/data/news_sources.dart';
 
 class RemoteAudioCatalogue {
-  RemoteAudioCatalogue(this.http);
+  RemoteAudioCatalogue(this.http, {required this.store});
 
+  static const _endpoint = String.fromEnvironment(
+    'QUICKIES_AUDIO_SEARCH_URL',
+    defaultValue: 'https://terminal.quickies.online/v1/search',
+  );
   final BoundedHttp http;
+  final DocumentStore store;
+  static const _cache = 'audio-search-pages';
   final Map<String, String?> _cursors = {};
   DateTime? _retryAfter;
 
-  Future<({List<Map<String, Object?>> items, bool hasMore})?> search({
+  Future<({List<Map<String, Object?>> items, bool hasMore, bool complete})?> search({
     required String kind,
     required String query,
     required String language,
@@ -18,7 +26,6 @@ class RemoteAudioCatalogue {
     required String category,
     required int page,
   }) async {
-    if (_retryAfter?.isAfter(DateTime.now()) ?? false) return null;
     final parameters = {
       'kind': kind,
       if (query.isNotEmpty) 'q': query,
@@ -29,10 +36,26 @@ class RemoteAudioCatalogue {
     final key = jsonEncode(parameters);
     final cursorKey = '$key/$page';
     final cursor = _cursors[cursorKey];
-    if (page > 0 && cursor == null) return null;
+    final cacheKey = sha256.convert(utf8.encode(cursorKey)).toString();
+    final now = DateTime.now();
+    Future<({List<Map<String, Object?>> items, bool hasMore, bool complete})?> cached() async {
+      try {
+        final saved = await store.get(_cache, cacheKey);
+        if (saved == null || now.difference(saved.updatedAt) > const Duration(days: 2)) return null;
+        final items = (saved.payload['items']! as List).whereType<Map<String, Object?>>().toList();
+        final next = saved.payload['cursor'];
+        if (next is String) _cursors['$key/${page + 1}'] = next;
+        return (items: items, hasMore: next is String, complete: false);
+      } on Exception {
+        return null;
+      }
+    }
+    if ((_retryAfter?.isAfter(now) ?? false) || (page > 0 && cursor == null)) {
+      return cached();
+    }
     try {
       final response = await http.get(
-        Uri.https('api.quickies.online', '/v1/search', {
+        Uri.parse(_endpoint).replace(queryParameters: {
           ...parameters,
           'cursor': ?cursor,
         }),
@@ -41,13 +64,23 @@ class RemoteAudioCatalogue {
       );
       final data = asMap(jsonDecode(utf8.decode(response.bytes)));
       final rows = data['items'];
-      if (rows is! List<Object?>) return null;
+      if (rows is! List<Object?>) throw const FormatException();
       final next = data['nextCursor'];
       _cursors['$key/${page + 1}'] = next is String ? next : null;
       if (_cursors.length > 100) _cursors.remove(_cursors.keys.first);
+      final items = rows.whereType<Map<String, Object?>>().toList();
+      if (items.isNotEmpty) {
+        try {
+          await store.put(_cache, StoredDocument(cacheKey, {'items': items, 'cursor': next}, now));
+          await store.prune(_cache, maxEntries: 100, before: now.subtract(const Duration(days: 2)));
+        } on Exception {
+          // Storage may be unavailable independently of the catalogue.
+        }
+      }
       return (
-        items: rows.whereType<Map<String, Object?>>().toList(),
+        items: items,
         hasMore: next is String,
+        complete: data['complete'] != false,
       );
     } on HttpFailure catch (error) {
       if (error.status == 429 || error.status >= 500) {
@@ -55,10 +88,10 @@ class RemoteAudioCatalogue {
           Duration(seconds: error.status == 429 ? 60 : 120),
         );
       }
-      return null;
+      return cached();
     } on Exception {
       _retryAfter = DateTime.now().add(const Duration(seconds: 30));
-      return null;
+      return cached();
     }
   }
 }

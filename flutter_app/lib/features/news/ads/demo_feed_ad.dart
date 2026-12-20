@@ -21,6 +21,10 @@ Map<int, T> feedAdSlots<T>(
 }
 
 class DemoFeedAd extends ChangeNotifier {
+  DemoFeedAd({required this.colors});
+
+  final ColorScheme colors;
+
   static const demo = bool.fromEnvironment('QUICKIES_DEMO_ADS');
   static const _unit = String.fromEnvironment('QUICKIES_ANDROID_AD_UNIT');
   static bool get enabled =>
@@ -90,6 +94,20 @@ class DemoFeedAd extends ChangeNotifier {
         request: const AdRequest(),
         nativeTemplateStyle: NativeTemplateStyle(
           templateType: TemplateType.medium,
+          mainBackgroundColor: colors.surface,
+          cornerRadius: 18,
+          primaryTextStyle: NativeTemplateTextStyle(
+            textColor: colors.onSurface, size: 22,
+          ),
+          secondaryTextStyle: NativeTemplateTextStyle(
+            textColor: colors.onSurfaceVariant, size: 15,
+          ),
+          tertiaryTextStyle: NativeTemplateTextStyle(
+            textColor: colors.onSurfaceVariant, size: 13,
+          ),
+          callToActionTextStyle: NativeTemplateTextStyle(
+            textColor: Colors.white, backgroundColor: const Color(0xffb80000),
+          ),
         ),
         listener: NativeAdListener(
           onAdLoaded: (Ad loaded) {
@@ -119,9 +137,10 @@ class DemoFeedAd extends ChangeNotifier {
 
   Widget buildAd() {
     final NativeAd ad = _ready!;
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 400, maxHeight: 400),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: ColoredBox(
+        color: colors.surface,
         child: SizedBox.expand(child: AdWidget(ad: ad)),
       ),
     );
