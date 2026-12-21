@@ -40,10 +40,18 @@ jobs:
           flutter test --no-pub --concurrency=1
       - name: Build isolated APK with Google test ads
         working-directory: flutter_app
+        env:
+          QUICKIES_PRIVACY_URL: ${{ vars.QUICKIES_PRIVACY_URL }}
+          QUICKIES_TERMS_URL: ${{ vars.QUICKIES_TERMS_URL }}
+          QUICKIES_CREDITS_URL: ${{ vars.QUICKIES_CREDITS_URL }}
+          QUICKIES_SUPPORT_URL: ${{ vars.QUICKIES_SUPPORT_URL }}
         run: |
           sed -i '/^        applicationId = /s/"$/.finaltest"/' android/app/build.gradle.kts
-          sed -i 's/android:label="Quickies Migration"/android:label="Quickies Integration Test"/' android/app/src/main/AndroidManifest.xml
-          flutter build apk --release --no-pub --target-platform android-arm64 --dart-define=QUICKIES_DEMO_ADS=true
+          flutter build apk --release --no-pub --target-platform android-arm64 --dart-define=QUICKIES_DEMO_ADS=true \
+            --dart-define="QUICKIES_PRIVACY_URL=$QUICKIES_PRIVACY_URL" \
+            --dart-define="QUICKIES_TERMS_URL=$QUICKIES_TERMS_URL" \
+            --dart-define="QUICKIES_CREDITS_URL=$QUICKIES_CREDITS_URL" \
+            --dart-define="QUICKIES_SUPPORT_URL=$QUICKIES_SUPPORT_URL"
           cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/Quickies.apk"
           unzip -tq "$RUNNER_TEMP/Quickies.apk"
           python3 -c 'import sys, zipfile; names = zipfile.ZipFile(sys.argv[1]).namelist(); assert not any(n.endswith("quickies_audio.db.gz") for n in names); assert sum("/audio/artwork/final/" in n and n.endswith(".webp") for n in names) == 171' "$RUNNER_TEMP/Quickies.apk"

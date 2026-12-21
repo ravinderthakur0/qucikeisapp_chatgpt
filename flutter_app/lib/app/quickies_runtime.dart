@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import '../features/audio/data/audio_artwork_cache.dart';
+
 import 'package:app_links/app_links.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -149,6 +151,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
   }
 
   Future<QuickiesSession> _open() async {
+    unawaited(AudioArtworkCache.instance.ensureManifestLoaded());
     final QuickiesStore store = await QuickiesStore.open();
     final BoundedHttp network = BoundedHttp(_client);
     try {
@@ -668,7 +671,7 @@ class _ReaderState extends State<QuickiesReader> {
                 progress: _preparation!,
                 onBack: _manualRefreshId == null ? null : _closePreparation,
                 onEnterEarly: _manualRefreshId == null ? _enterEarly : null,
-                radioPreview: SetupRadioPreview(
+                radioPreview: _manualRefreshId != null ? null : SetupRadioPreview(
                   player: session.player, radio: session.radio,
                   country: settings.country,
                 ),

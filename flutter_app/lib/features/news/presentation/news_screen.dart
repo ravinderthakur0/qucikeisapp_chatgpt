@@ -558,7 +558,10 @@ class NewsScreenState extends State<NewsScreen> {
   }
 
   Widget _newsProgressCard(BuildContext context, ExperiencePreparation? progress) {
-    final color = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final color = theme.colorScheme;
+    final bodyStyle = theme.textTheme.bodyMedium?.copyWith(color: color.onSurface) ??
+        TextStyle(color: color.onSurface);
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
       child: ColoredBox(
@@ -571,14 +574,14 @@ class NewsScreenState extends State<NewsScreen> {
               children: [
                 Icon(Icons.article_outlined, color: color.primary, size: 32),
                 const SizedBox(height: 14),
-                Text('More stories are on the way', style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
+                Text('More stories are on the way', style: theme.textTheme.titleLarge?.copyWith(color: color.onSurface), textAlign: TextAlign.center),
                 const SizedBox(height: 8),
-                const Text('We’re preparing more articles for your feed.', textAlign: TextAlign.center),
+                Text('We’re preparing more articles for your feed.', style: bodyStyle, textAlign: TextAlign.center),
                 if (progress != null) ...[
                   const SizedBox(height: 18),
                   LinearProgressIndicator(value: progress.fraction),
                   const SizedBox(height: 8),
-                  Text('${(progress.fraction * 100).round()}% synchronized'),
+                  Text('${(progress.fraction * 100).round()}% synchronized', style: bodyStyle),
                 ],
               ],
             ),

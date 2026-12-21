@@ -234,7 +234,9 @@ class ProfileScreen extends StatelessWidget {
             ExpansionTile(
               title: const Text('Privacy Policy'),
               children: [
-                const ListTile(subtitle: Text('Quickies stores your feed settings, bookmarks and playback preferences on your device. Location is used for local content and weather. Quickies uses Firebase for configuration and service diagnostics, and Google AdMob for advertising. The full release privacy policy is pending publication.')),
+                const ListTile(subtitle: Text('Quickies stores your feed settings, bookmarks and playback preferences on your device. Location is used for local content and weather. Quickies uses Firebase for configuration and service diagnostics, and Google AdMob for advertising.')),
+                if (_externalPage('Read the privacy policy', const String.fromEnvironment('QUICKIES_PRIVACY_URL')) case final Widget link)
+                  link,
                 _credit('Google Privacy Policy', 'https://policies.google.com/privacy'),
                 if (DemoFeedAd.enabled)
                   ValueListenableBuilder<bool>(
@@ -248,12 +250,18 @@ class ProfileScreen extends StatelessWidget {
                   ),
               ],
             ),
-            const ExpansionTile(
-              title: Text('Terms of Use'),
+            ExpansionTile(
+              title: const Text('Terms of Use'),
               children: [
-                ListTile(subtitle: Text('Quickies is independent of the listed publishers and providers. Their content remains subject to the original providers’ terms. The full Quickies release terms are pending publication.')),
+                if (_externalPage('Read the terms of use', const String.fromEnvironment('QUICKIES_TERMS_URL')) case final Widget link)
+                  link,
+                const ListTile(subtitle: Text('Quickies is independent of the listed publishers and providers. Their content remains subject to the original providers’ terms.')),
               ],
             ),
+            if (_externalPage('Credits', const String.fromEnvironment('QUICKIES_CREDITS_URL')) case final Widget link)
+              link,
+            if (_externalPage('Support', const String.fromEnvironment('QUICKIES_SUPPORT_URL')) case final Widget link)
+              link,
             ListTile(
               title: const Text('Open-Source Licences'),
               onTap: () => showLicensePage(context: context),
@@ -268,6 +276,14 @@ class ProfileScreen extends StatelessWidget {
       ),
     ),
   );
+  Widget? _externalPage(String label, String configuredUrl) {
+    final url = Uri.tryParse(configuredUrl.trim());
+    if (url == null || url.scheme != 'https' || url.host.isEmpty || url.userInfo.isNotEmpty) {
+      return null;
+    }
+    return _credit(label, url.toString());
+  }
+
   Widget _credit(String label, String link) => ListTile(
     title: Text(label),
     trailing: const Icon(Icons.open_in_new, size: 18),

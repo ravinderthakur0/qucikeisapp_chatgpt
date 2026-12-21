@@ -1,5 +1,13 @@
 # Quickies Flutter index
 
+## 21 December · Final polish
+
+- Android and iOS display **Quickies**. The Android test workflow retains the isolated package suffix and existing signing setup. The restored iOS workflow compiles and packages the ARM64 device target without codesigning.
+- Screen 4 offers **Explore Quickies** for early entry and **Get Started** after setup. Manual refresh reopens its saved job, displays feed progress and lets the reader return without stopping synchronization. The Android root shell asks for confirmation before exiting.
+- The shared region picker is used for onboarding and Change Region. It keeps manual selection available during detection and derives city choices from the selected country's supported RSS catalogue. The audio artwork widget starts visible cache reads after layout and displays the decoded thumbnail without a fade.
+- About Quickies is wired for optional HTTPS links. The app entry point is `lib/features/settings/presentation/profile_screen.dart`. The build keys are `QUICKIES_PRIVACY_URL`, `QUICKIES_TERMS_URL`, `QUICKIES_CREDITS_URL` and `QUICKIES_SUPPORT_URL`. The Android and iOS test workflows read these from GitHub repository variables. Leave the variables unset until the corresponding pages work in a browser.
+- Existing public-site configuration is [web-links/firebase.json](../web-links/firebase.json). It serves `web-links/public/` through the `quickies-links` Firebase Hosting target. The existing article page is `web-links/public/article/index.html`. There are no existing legal HTML files in this repository. Once approved, the intended paths are `web-links/public/privacy/index.html`, `web-links/public/terms/index.html`, `web-links/public/credits/index.html` and `web-links/public/support/index.html`. The Hosting target needs a Firebase site mapping and the public domain needs a verified Hosting connection before adding the final URLs. The admin site uses the separate `firebase.admin-hosting.json`.
+
 ## 20 December · Reader polish and production checks
 
 - Official branding is integrated in the Flutter Android resources and iOS `Runner/Assets.xcassets`. `branding/Stores` and `branding/Web` contain the supplied publication files. The Android and iOS launch screens use the original white Q on black. Verify real launcher appearances and signing on target devices.

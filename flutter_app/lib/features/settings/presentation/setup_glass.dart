@@ -75,12 +75,12 @@ class SetupGlass extends StatelessWidget {
 
 class SetupHeader extends StatelessWidget {
   const SetupHeader({
-    required this.step,
+    this.step,
     this.busy = false,
     this.back,
     super.key,
   });
-  final int step;
+  final int? step;
   final bool busy;
   final VoidCallback? back;
   @override
@@ -116,33 +116,36 @@ class SetupHeader extends StatelessWidget {
                 ),
               ),
             ),
-            Text(
-              'STEP ${step + 1} OF 4',
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.2,
-                fontSize: 11,
-                color: ink.withValues(alpha: .66),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        Row(
-          spacing: 5,
-          children: [
-            for (int i = 0; i < 4; i++)
-              Expanded(
-                child: Container(
-                  height: 3,
-                  decoration: BoxDecoration(
-                    color: i <= step ? tint : line,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
+            if (step case final int current)
+              Text(
+                'STEP ${current + 1} OF 4',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.2,
+                  fontSize: 11,
+                  color: ink.withValues(alpha: .66),
                 ),
               ),
           ],
         ),
+        if (step case final int current) ...[
+          const SizedBox(height: 14),
+          Row(
+            spacing: 5,
+            children: [
+              for (int i = 0; i < 4; i++)
+                Expanded(
+                  child: Container(
+                    height: 3,
+                    decoration: BoxDecoration(
+                      color: i <= current ? tint : line,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
       ],
     );
   }

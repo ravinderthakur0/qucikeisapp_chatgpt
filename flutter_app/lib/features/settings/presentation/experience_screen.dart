@@ -116,6 +116,14 @@ class _ExperienceScreenState extends State<ExperienceScreen>
   @override
   Widget build(BuildContext context) {
     final p = widget.progress;
+    final manual = widget.onBack != null;
+    final canExplore = !manual && !p.ready && !p.failed &&
+        p.cards >= 6 && widget.onEnterEarly != null;
+    final buttonStyle = FilledButton.styleFrom(
+      backgroundColor: const Color(0xFFA71313),
+      foregroundColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+    );
     final tint = setupTint(context);
     final percent = (p.fraction * 100).floor();
     final active = p.topics.entries.where((e) => e.value.active > 0);
@@ -208,7 +216,7 @@ class _ExperienceScreenState extends State<ExperienceScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SetupHeader(step: 3, back: widget.onBack),
+                SetupHeader(step: manual ? null : 3, back: widget.onBack),
                 Expanded(
                   child: ListView(
                     padding: const EdgeInsets.only(top: 18, bottom: 8),
@@ -286,7 +294,7 @@ class _ExperienceScreenState extends State<ExperienceScreen>
                       AnimatedSwitcher(
                         duration: const Duration(milliseconds: 240),
                         child: Text(
-                          p.ready ? 'Welcome to Quickies.' : 'Making it yours.',
+                          manual ? 'Refreshing your feed' : p.ready ? 'Welcome to Quickies.' : 'Making it yours.',
                           key: ValueKey(p.ready),
                           textAlign: TextAlign.center,
                           style: const TextStyle(
@@ -298,42 +306,34 @@ class _ExperienceScreenState extends State<ExperienceScreen>
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        widget.onBack == null
-                            ? 'Good things are coming together.'
-                            : p.ready
-                            ? 'Feed synchronized.'
-                            : 'You can continue using Quickies while your feed updates.',
+                        manual
+                            ? p.ready
+                                ? 'Feed synchronized.'
+                                : 'You can continue using Quickies while your feed updates.'
+                            : canExplore
+                                ? 'Your first stories are ready. The remaining feeds will update in the background.'
+                                : 'Good things are coming together.',
                         textAlign: TextAlign.center,
                       ),
-                      if (!p.ready && !p.failed && p.cards >= 6 &&
-                          widget.onEnterEarly != null) ...[
-                        const SizedBox(height: 12),
-                        const Text(
-                          'Your news is ready. We’ll continue updating your feed in the background.',
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 8),
-                        FilledButton(onPressed: widget.onEnterEarly, child: const Text('Enter App')),
-                      ],
-                      if (p.ready || p.failed)
+                      if (manual || canExplore || p.ready || p.failed)
                         Padding(
                           padding: const EdgeInsets.only(top: 12),
                           child: FilledButton(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFFA71313),
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(18),
-                              ),
-                            ),
-                            onPressed: p.ready ? _enter : widget.onRetry,
-                            child: Text(p.ready ? (widget.onBack == null ? 'Enter App' : 'Done') : 'Retry setup'),
+                            style: buttonStyle,
+                            onPressed: manual
+                                ? widget.onBack
+                                : p.ready ? _enter : p.failed ? widget.onRetry : widget.onEnterEarly,
+                            child: Text(manual
+                                ? 'Back to Quickies'
+                                : p.ready ? 'Get Started' : p.failed ? 'Retry setup' : 'Explore Quickies'),
                           ),
                         ),
-                      if (widget.radioPreview case final Widget radio)
+                      if (manual && p.failed)
+                        TextButton(onPressed: widget.onRetry, child: const Text('Retry refresh')),
+                      if (!manual && widget.radioPreview != null)
                         Padding(
                           padding: const EdgeInsets.only(top: 8),
-                          child: radio,
+                          child: widget.radioPreview,
                         ),
                       Padding(
                         padding: const EdgeInsets.symmetric(
@@ -432,31 +432,33 @@ class _ExperienceScreenState extends State<ExperienceScreen>
                                     ),
                                 ],
                               ),
-                              const Divider(height: 1),
-                              stage(
-                                1,
-                                'Local Radio',
-                                p.radioDone,
-                                p.radioDone
-                                    ? '${p.stations} stations ready'
-                                    : 'Finding stations near you.',
-                              ),
-                              const Divider(height: 1),
-                              stage(
-                                2,
-                                'Popular Podcasts and News Briefs',
-                                p.spokenDone,
-                                p.spokenDone
-                                    ? '${p.shows} shows and briefings ready'
-                                    : 'Preparing shows and artwork.',
-                              ),
-                              const Divider(height: 1),
-                              stage(
-                                3,
-                                'Final Touches',
-                                p.ready,
-                                'Dashboard, weather, markets and your first stories.',
-                              ),
+                              if (!manual) ...[
+                                const Divider(height: 1),
+                                stage(
+                                  1,
+                                  'Local Radio',
+                                  p.radioDone,
+                                  p.radioDone
+                                      ? '${p.stations} stations ready'
+                                      : 'Finding stations near you.',
+                                ),
+                                const Divider(height: 1),
+                                stage(
+                                  2,
+                                  'Popular Podcasts and News Briefs',
+                                  p.spokenDone,
+                                  p.spokenDone
+                                      ? '${p.shows} shows and briefings ready'
+                                      : 'Preparing shows and artwork.',
+                                ),
+                                const Divider(height: 1),
+                                stage(
+                                  3,
+                                  'Final Touches',
+                                  p.ready,
+                                  'Dashboard, weather and your first stories.',
+                                ),
+                              ],
                             ],
                           ),
                         ),

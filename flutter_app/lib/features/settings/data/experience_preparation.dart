@@ -26,6 +26,7 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
 
   final Map<String, TopicProgress> topics;
   bool _closed = false;
+  bool _manual = false;
   bool planned = false;
   bool newsDone = false;
   bool radioDone = false;
@@ -46,6 +47,7 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
         : total == 0
         ? 0.0
         : processed / total;
+    if (_manual) return news * .9 + (finishing ? .05 : 0);
     return (news +
             (radioDone ? 1 : 0) +
             (spokenDone ? 1 : 0) +
@@ -153,6 +155,7 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
     countCards();
     final manual = manualRefreshId != null;
     if (manual) {
+      _manual = true;
       radioDone = true;
       spokenDone = true;
     }

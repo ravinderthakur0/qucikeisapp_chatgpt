@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/theme/quickies_theme.dart';
@@ -24,6 +25,7 @@ class TabShell extends StatefulWidget {
     required this.profile,
     this.audioPlaying,
     this.homeRevision = 0,
+    this.guardExit = true,
     this.onTabChanged,
     this.onHomePressed,
     super.key,
@@ -34,6 +36,7 @@ class TabShell extends StatefulWidget {
   final Widget profile;
   final ValueListenable<bool>? audioPlaying;
   final int homeRevision;
+  final bool guardExit;
   final ValueChanged<QuickiesTab>? onTabChanged;
   final ValueChanged<bool>? onHomePressed;
 
@@ -50,9 +53,42 @@ class _TabShellState extends State<TabShell> {
   }
 
   final Set<QuickiesTab> _opened = {QuickiesTab.news};
+  bool _confirmingExit = false;
+
+  Future<void> _confirmExit() async {
+    if (_confirmingExit) return;
+    _confirmingExit = true;
+    try {
+      final exit = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Exit Quickies?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Stay')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Exit')),
+          ],
+        ),
+      );
+      if (exit == true && mounted) await SystemNavigator.pop();
+    } finally {
+      _confirmingExit = false;
+    }
+  }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    final shell = _buildShell(context);
+    if (!widget.guardExit || defaultTargetPlatform != TargetPlatform.android) return shell;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _confirmExit();
+      },
+      child: shell,
+    );
+  }
+
+  Widget _buildShell(BuildContext context) => Scaffold(
     backgroundColor: QuickiesColors.chrome,
     body: SafeArea(
       bottom: false,

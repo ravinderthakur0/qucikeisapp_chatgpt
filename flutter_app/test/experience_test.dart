@@ -163,13 +163,13 @@ void main() {
       onRetry: () {},
       onEnterEarly: () => entered = true,
     )));
-    expect(find.text('Enter App'), findsNothing);
+    expect(find.text('Explore Quickies'), findsNothing);
     progress.cards = 6;
     progress.plan([]);
     await tester.pump();
-    expect(find.text('Your news is ready. We’ll continue updating your feed in the background.'), findsOneWidget);
-    await tester.ensureVisible(find.text('Enter App'));
-    await tester.tap(find.text('Enter App'));
+    expect(find.text('Your first stories are ready. The remaining feeds will update in the background.'), findsOneWidget);
+    await tester.ensureVisible(find.text('Explore Quickies'));
+    await tester.tap(find.text('Explore Quickies'));
     expect(entered, isTrue);
   });
 
@@ -272,10 +272,12 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
       }
 
-      Future<void> finish({String label = 'Enter App'}) async {
+      Future<void> finish({String label = 'Get Started'}) async {
         for (
           int i = 0;
-          i < 110 && find.text(label).evaluate().isEmpty;
+          i < 110 && (label == 'Back to Quickies'
+              ? prefs.manualRefreshId != null
+              : find.text(label).evaluate().isEmpty);
           i++
         ) {
           await tester.pump(const Duration(milliseconds: 250));
@@ -292,7 +294,7 @@ void main() {
         await tap(label);
         await tester.pumpAndSettle();
         expect(find.byType(ExperienceScreen), findsNothing);
-        if (label == 'Enter App') {
+        if (label == 'Get Started') {
           expect(find.byType(DailyCard), findsOneWidget);
         } else {
           expect(find.text('Refresh Feed').hitTestable(), findsOneWidget);
@@ -312,7 +314,7 @@ void main() {
       expect(find.text('Bringing your neighbourhood closer.'), findsOneWidget);
       expect(find.byType(DailyCard), findsOneWidget);
       expect(attempts, 1);
-      expect(find.text('Enter App'), findsNothing);
+      expect(find.text('Explore Quickies'), findsNothing);
       expect(prefs.needsPreparation, isTrue);
       pending.complete();
       await tester.pump();
@@ -372,6 +374,13 @@ void main() {
       await tester.pumpAndSettle();
       await tap('Change Region');
       await tap('Continue');
+      final city = find.widgetWithText(FilterChip, 'Halifax');
+      expect(tester.widget<FilterChip>(city).selected, isTrue);
+      await tester.tap(city);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilterChip>(city).selected, isFalse);
+      await tester.tap(city);
+      await tester.pumpAndSettle();
       await tap('Continue');
       expect(find.text('16 selected'), findsOneWidget);
       await tap('Save changes');
@@ -381,7 +390,7 @@ void main() {
       await tap('Profile');
       await tap('Refresh Feed');
       expect(find.byType(ExperienceScreen), findsOneWidget);
-      await finish(label: 'Done');
+      await finish(label: 'Back to Quickies');
       expect(prefs.rssRevision, revision);
       expect(prefs.cities, ['Halifax']);
       expect(prefs.dailyEnabled('Weather'), isFalse);
@@ -401,7 +410,9 @@ void main() {
       await tap('Refresh Feed');
       expect(find.byType(ExperienceScreen), findsOneWidget);
       await tester.pump(const Duration(seconds: 8));
-      expect(find.text('Done'), findsNothing);
+      expect(find.text('Refreshing your feed'), findsOneWidget);
+      expect(find.text('STEP 4 OF 4'), findsNothing);
+      expect(find.byType(SetupRadioPreview), findsNothing);
       final refreshId = prefs.manualRefreshId;
       expect(refreshId, isNotNull);
       await tester.tap(find.byTooltip('Back').hitTestable());
@@ -410,7 +421,7 @@ void main() {
       expect(prefs.manualRefreshId, refreshId);
       await tap('Refresh Feed');
       expect(prefs.manualRefreshId, refreshId);
-      await finish(label: 'Done');
+      await finish(label: 'Back to Quickies');
       expect(find.text('Refresh Feed').hitTestable(), findsOneWidget);
       pending.complete();
       await tester.pump();

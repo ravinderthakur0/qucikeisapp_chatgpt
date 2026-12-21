@@ -30,21 +30,22 @@ class MobilePlatformServices extends MethodChannelPlatformServices {
     }
     _requestingPermission = requestPermission;
     return _locationRequest ??= _locate(requestPermission: requestPermission)
+        .timeout(const Duration(seconds: 48), onTimeout: () => null)
         .whenComplete(() {
           _locationRequest = null;
         });
   }
 
   Future<LocationReading?> _locate({bool requestPermission = true}) async {
-    LocationPermission permission = await Geolocator.checkPermission();
+    LocationPermission permission = await Geolocator.checkPermission().timeout(const Duration(seconds: 3));
     if (requestPermission && permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
+      permission = await Geolocator.requestPermission().timeout(const Duration(seconds: 30));
     }
     if (permission != LocationPermission.whileInUse &&
         permission != LocationPermission.always) {
       return null;
     }
-    if (!await Geolocator.isLocationServiceEnabled()) return null;
+    if (!await Geolocator.isLocationServiceEnabled().timeout(const Duration(seconds: 3))) return null;
     final DateTime now = DateTime.now();
     if (_locationTime case final DateTime time
         when now.difference(time) < const Duration(minutes: 5)) {
@@ -53,7 +54,7 @@ class MobilePlatformServices extends MethodChannelPlatformServices {
 
     Position? position;
     try {
-      final Position? last = await Geolocator.getLastKnownPosition();
+      final Position? last = await Geolocator.getLastKnownPosition().timeout(const Duration(seconds: 2));
       if (last != null &&
           now.difference(last.timestamp) < const Duration(minutes: 15)) {
         position = last;

@@ -1,0 +1,53 @@
+name: Quickies Flutter iPhone download
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quickies-iphone-download
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install pinned Flutter SDK
+        run: |
+          git clone -q --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build unsigned iOS device target
+        working-directory: flutter_app
+        env:
+          QUICKIES_PRIVACY_URL: ${{ vars.QUICKIES_PRIVACY_URL }}
+          QUICKIES_TERMS_URL: ${{ vars.QUICKIES_TERMS_URL }}
+          QUICKIES_CREDITS_URL: ${{ vars.QUICKIES_CREDITS_URL }}
+          QUICKIES_SUPPORT_URL: ${{ vars.QUICKIES_SUPPORT_URL }}
+        run: |
+          flutter build ios --release --no-codesign \
+            --dart-define="QUICKIES_PRIVACY_URL=$QUICKIES_PRIVACY_URL" \
+            --dart-define="QUICKIES_TERMS_URL=$QUICKIES_TERMS_URL" \
+            --dart-define="QUICKIES_CREDITS_URL=$QUICKIES_CREDITS_URL" \
+            --dart-define="QUICKIES_SUPPORT_URL=$QUICKIES_SUPPORT_URL"
+      - name: Package unsigned device IPA
+        run: |
+          app=flutter_app/build/ios/iphoneos/Runner.app
+          executable="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")"
+          lipo "$app/$executable" -verify_arch arm64
+          platform="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleSupportedPlatforms:0' "$app/Info.plist")"
+          test "$platform" = iPhoneOS
+          mkdir -p "$RUNNER_TEMP/Payload"
+          ditto "$app" "$RUNNER_TEMP/Payload/Runner.app"
+          ditto -c -k --keepParent "$RUNNER_TEMP/Payload" "$RUNNER_TEMP/Quickies.ipa"
+          unzip -tq "$RUNNER_TEMP/Quickies.ipa"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Quickies-Flutter-iOS-Unsigned
+          path: ${{ runner.temp }}/Quickies.ipa
+          if-no-files-found: error

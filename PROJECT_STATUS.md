@@ -1,5 +1,9 @@
 # Quickies Android development status
 
+## 21 December 2026 · Final polish
+
+The display name is Quickies on both platforms. Setup, manual refresh, location selection, loading-card contrast and artwork reuse preserve the existing reader and playback flows. The Android workflow produces an isolated test APK. The iPhone workflow packages an unsigned device build. Approved external legal pages are configured through the optional build variables documented in the [Flutter index](flutter_app/INDEX.md).
+
 ## 20 December 2026 · Repository of record
 
 [Quickies](https://github.com/ravinderthakur0/qucikeisapp_chatgpt) is the only official repository. All development and release workflows use `main`, the sole branch and GitHub default. The latest verified working app is `8fecf0f9deab7cdeb6bcfa9bcdc8de240913e79d`. Its test APK and older build records remain in the official release history.

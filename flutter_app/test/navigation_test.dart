@@ -81,6 +81,25 @@ void main() {
     expect(find.text('Profile content'), findsOneWidget);
   });
 
+  testWidgets('Android Back pops inner routes before confirming exit', (tester) async {
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(QuickiesApp(navigatorKey: navigator));
+    navigator.currentState!.push<void>(
+      MaterialPageRoute(builder: (_) => const Scaffold(body: Text('Details'))),
+    );
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Details'), findsNothing);
+    expect(find.text('Exit Quickies?'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Exit Quickies?'), findsOneWidget);
+    await tester.tap(find.text('Stay'));
+    await tester.pumpAndSettle();
+    expect(find.text('Exit Quickies?'), findsNothing);
+  }, variant: TargetPlatformVariant({TargetPlatform.android}));
+
   testWidgets('Home restores the last article then opens the dashboard', (
     tester,
   ) async {

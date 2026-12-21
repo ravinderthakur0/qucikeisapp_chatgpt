@@ -35,6 +35,8 @@ class _RssSetupState extends State<RssSetup> {
   static const flags = ['🇨🇦', '🇺🇸', '🇮🇳', '🇬🇧', '🇦🇺', '🇳🇿'];
   int step = 0;
   bool busy = false;
+  bool _detecting = false;
+  int _detection = 0;
   String query = '', message = '';
   late String country;
   NewsRegion? region;
@@ -79,7 +81,7 @@ class _RssSetupState extends State<RssSetup> {
       filter: (source) => source.city?.isNotEmpty == true);
   }
 
-  Future<void> _supportedCities() async {
+  Future<void> _supportedCities({bool preferDetected = false}) async {
     final place = region;
     final revision = ++_locationChange;
     if (place == null) return;
@@ -92,32 +94,43 @@ class _RssSetupState extends State<RssSetup> {
     }
     if (!mounted || revision != _locationChange) return;
     setState(() {
-      available = rows
-          .where((row) => row['category'] == 'Local' &&
+      final supported = <String, String>{
+        for (final row in rows)
+          if (row['category'] == 'Local' &&
               NewsSources.matchesProvince(row, place.code, place.label))
-          .map((row) => row['city']! as String)
-          .where((city) => city.isNotEmpty)
-          .toSet()
-          .toList()..sort();
-      cities.retainAll(available);
-      final match = available.where((city) => city.toLowerCase() == detected?.city?.toLowerCase()).firstOrNull;
-      if (available.length == 1) {
-        cities.add(available.single);
-      } else if (autoCity && match != null) {
-        cities.add(match);
-      }
-      autoCity = false;
+            (row['city']! as String).trim().toLowerCase(): (row['city']! as String).trim(),
+      }..remove('');
+      available = supported.values.toList()..sort();
+      final selected = cities.map((city) => supported[city.trim().toLowerCase()]).whereType<String>().toList();
+      final suggested = preferDetected ? supported[detected?.city?.trim().toLowerCase()] : null;
+      cities
+        ..clear()
+        ..addAll([
+          if (suggested != null) suggested,
+          ...selected,
+          if (available.length == 1) available.single,
+        ]);
     });
     _startLocation();
   }
 
-  void _chooseRegion(NewsRegion? place) {
-    if (region?.code == place?.code) return;
-    choose(place);
-    available = [];
-    if (place == null) _locationChange++;
+  void _cancelDetection() {
+    _detection++;
+    _detecting = false;
+  }
+
+  void _chooseRegion(NewsRegion? place, {LocationReading? location}) {
+    final changed = region?.code != place?.code;
+    if (!changed && location == null) return;
+    if (changed) {
+      cities.clear();
+      available = [];
+    }
+    region = place;
+    detected = location;
+    message = '';
     _startLocation();
-    _citiesReady = _supportedCities();
+    _citiesReady = _supportedCities(preferDetected: location != null);
   }
 
   @override
@@ -140,7 +153,6 @@ class _RssSetupState extends State<RssSetup> {
         .firstOrNull;
     if (region != null) {
       detected = settings.savedLocation;
-      autoCity = !settings.setupComplete && detected != null;
       cities.addAll(settings.cities);
     }
     topics.addAll(
@@ -150,51 +162,39 @@ class _RssSetupState extends State<RssSetup> {
     );
   }
 
-  void choose(NewsRegion? next) {
-    if (region?.code != next?.code) {
-      detected = null;
-      cities.clear();
-    }
-    region = next;
-    message = '';
-  }
-
   Future<void> detect() async {
+    if (_detecting) return;
+    final attempt = ++_detection;
     setState(() {
-      busy = true;
+      _detecting = true;
       message = '';
     });
-    LocationReading? result;
+    LocationReading? location;
     try {
-      result = await widget.platform.foregroundLocation().timeout(
-        const Duration(seconds: 15),
+      location = await widget.platform.foregroundLocation().timeout(
+        const Duration(seconds: 50),
       );
     } on Exception {
-      result = null;
+      // Keep manual selection available after a platform error or timeout.
     }
-    if (!mounted) return;
-    final location = result;
-    final match = NewsRegion.detected(
-      widget.regions,
-      location?.country,
-      location?.region,
-    );
+    if (!mounted || attempt != _detection) return;
+    final match = NewsRegion.detected(widget.regions, location?.country, location?.region);
     setState(() {
-      busy = false;
-      if (match == null || match.country != country || match.code == country) {
+      _detecting = false;
+      if (location == null || match == null) {
+        message = 'Location unavailable. Check location access, retry, or choose a region below.';
+      } else if (match.country != country || match.code == country) {
         message = 'Choose a region below or change your country.';
       } else {
-        _chooseRegion(match);
-        detected = location;
-        autoCity = true;
         query = '';
-        cities.clear();
+        _chooseRegion(match, location: location);
       }
     });
   }
 
   Future<void> next() async {
     FocusScope.of(context).unfocus();
+    _cancelDetection();
     if (step == 0) {
       _startCountry();
       if (region != null && _citiesReady == null) {
@@ -244,7 +244,6 @@ class _RssSetupState extends State<RssSetup> {
     }
   }
 
-  bool autoCity = false;
   void back() {
     if (step == 0) {
       if (widget.onCancel != null) {
@@ -255,6 +254,7 @@ class _RssSetupState extends State<RssSetup> {
       return;
     }
     setState(() {
+      _cancelDetection();
       step--;
       query = '';
       message = '';
@@ -383,10 +383,15 @@ class _RssSetupState extends State<RssSetup> {
                         ],
                       if (step == 1) ...[
                         TextButton.icon(
-                          onPressed: busy ? null : detect,
-                          icon: Icon(Icons.my_location_rounded, color: tint),
+                          onPressed: busy || _detecting ? null : detect,
+                          icon: _detecting
+                              ? SizedBox.square(
+                                  dimension: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: tint),
+                                )
+                              : Icon(Icons.my_location_rounded, color: tint),
                           label: Text(
-                            'Detect location',
+                            _detecting ? 'Detecting location…' : 'Detect location',
                             style: TextStyle(color: tint),
                           ),
                         ),
@@ -397,9 +402,14 @@ class _RssSetupState extends State<RssSetup> {
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                         if (available.isNotEmpty)
-                          Wrap(
-                            spacing: 6,
-                            children: [for (final city in available) pill(city, cities)],
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 8,
+                              runSpacing: 4,
+                              children: [for (final city in available) pill(city, cities)],
+                            ),
                           ),
                         const SizedBox(height: 8),
                         TextField(
@@ -427,7 +437,10 @@ class _RssSetupState extends State<RssSetup> {
                             r.label,
                             null,
                             r.code == region?.code,
-                            () => setState(() => _chooseRegion(r)),
+                            () => setState(() {
+                              _cancelDetection();
+                              _chooseRegion(r);
+                            }),
                           ),
                       ],
                       if (step == 2) ...[

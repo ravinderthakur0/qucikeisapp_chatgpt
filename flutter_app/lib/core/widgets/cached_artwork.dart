@@ -205,9 +205,8 @@ class _HybridAudioLogo extends StatefulWidget {
 
 class _HybridAudioLogoState extends State<_HybridAudioLogo> {
   Uint8List? _bytes;
-  bool _fadeIn = false;
   ScrollPosition? _position;
-  Timer? _delay;
+  bool _scheduled = false;
   int _generation = 0;
   bool _enabled = true;
   bool _loading = false;
@@ -237,7 +236,6 @@ class _HybridAudioLogoState extends State<_HybridAudioLogo> {
         oldWidget.publisherSite != widget.publisherSite) {
       _generation++;
       _bytes = null;
-      _fadeIn = false;
       _settled = _loading = false;
       _restoreMemoryThumbnail();
       _schedule();
@@ -291,17 +289,18 @@ class _HybridAudioLogoState extends State<_HybridAudioLogo> {
       if (cached == null) continue;
       _bytes = cached;
       _settled = true;
-      _fadeIn = false;
       return;
     }
   }
 
   void _schedule() {
-    _delay?.cancel();
-    if (_settled || _loading || !_enabled) return;
-    _delay = Timer(const Duration(milliseconds: 250), () {
-      if (_priority() > 0) unawaited(_resolve());
+    if (_scheduled || _settled || _loading || !_enabled) return;
+    _scheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduled = false;
+      if (!_settled && !_loading && _priority() > 0) unawaited(_resolve());
     });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   Future<void> _resolve() async {
@@ -312,7 +311,6 @@ class _HybridAudioLogoState extends State<_HybridAudioLogo> {
     await cache.ensureManifestLoaded();
     if (!mounted || generation != _generation) return;
     Uint8List? bytes;
-    bool fadeIn = false;
     final String? asset = cache.bundledAssetFor(
       sourceId: widget.sourceId,
       url: widget.url,
@@ -337,7 +335,6 @@ class _HybridAudioLogoState extends State<_HybridAudioLogo> {
           contain: candidate.site || widget.fit == BoxFit.contain,
           priority: priority,
         );
-        fadeIn = bytes != null;
       }
     }
     if (!mounted || generation != _generation) return;
@@ -346,7 +343,6 @@ class _HybridAudioLogoState extends State<_HybridAudioLogo> {
       _loading = false;
       _settled = settled;
       _bytes = bytes;
-      _fadeIn = fadeIn;
     });
   }
 
@@ -354,46 +350,26 @@ class _HybridAudioLogoState extends State<_HybridAudioLogo> {
   void dispose() {
     _generation++;
     _position?.removeListener(_schedule);
-    _delay?.cancel();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final String? bundled = AudioArtworkCache.instance.bundledAssetFor(
+    final bundled = AudioArtworkCache.instance.bundledAssetFor(
       sourceId: widget.sourceId,
       url: widget.url,
     );
-    if (bundled != null) {
-      return Image.asset(
-        bundled,
-        fit: widget.fit,
-        cacheWidth: 64,
-        cacheHeight: 64,
-        gaplessPlayback: true,
-        errorBuilder: (_, _, _) => widget.fallback,
-      );
-    }
-    if (_bytes != null) {
-      return Image.memory(
-        _bytes!,
-        fit: widget.fit,
-        cacheWidth: 64,
-        cacheHeight: 64,
-        gaplessPlayback: true,
-        frameBuilder: (context, child, frame, synchronous) =>
-            !_fadeIn || synchronous
-            ? child
-            : AnimatedOpacity(
-                opacity: frame == null ? 0 : 1,
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 170),
-                child: child,
-              ),
-        errorBuilder: (_, _, _) => widget.fallback,
-      );
-    }
-    return widget.fallback;
+    final ImageProvider? provider = bundled != null
+        ? AssetImage(bundled)
+        : _bytes != null ? MemoryImage(_bytes!) : null;
+    if (provider == null) return widget.fallback;
+    return Image(
+      image: ResizeImage.resizeIfNeeded(64, 64, provider),
+      fit: widget.fit,
+      gaplessPlayback: true,
+      frameBuilder: (context, child, frame, synchronous) =>
+          synchronous || frame != null ? child : widget.fallback,
+      errorBuilder: (_, _, _) => widget.fallback,
+    );
   }
 }

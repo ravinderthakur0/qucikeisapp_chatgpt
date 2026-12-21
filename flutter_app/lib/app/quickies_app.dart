@@ -52,6 +52,7 @@ class QuickiesApp extends StatelessWidget {
             child: IgnorePointer(
               ignoring: cover != null,
               child: TabShell(
+                guardExit: cover == null,
                 audio: audio,
                 news: news,
                 profile: profile,
