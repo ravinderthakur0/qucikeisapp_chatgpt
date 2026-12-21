@@ -41,6 +41,7 @@ class NewsScreen extends StatefulWidget {
     this.onHide,
     this.beforeNarration,
     this.preparation,
+    this.onRetryPreparation,
     super.key,
   });
 
@@ -56,6 +57,7 @@ class NewsScreen extends StatefulWidget {
   final ValueChanged<NewsArticle>? onHide;
   final Future<void> Function()? beforeNarration;
   final ExperiencePreparation? preparation;
+  final VoidCallback? onRetryPreparation;
 
   @override
   NewsScreenState createState() => NewsScreenState();
@@ -560,6 +562,7 @@ class NewsScreenState extends State<NewsScreen> {
   Widget _newsProgressCard(BuildContext context, ExperiencePreparation? progress) {
     final theme = Theme.of(context);
     final color = theme.colorScheme;
+    final failed = progress?.failed == true;
     final bodyStyle = theme.textTheme.bodyMedium?.copyWith(color: color.onSurface) ??
         TextStyle(color: color.onSurface);
     return ClipRRect(
@@ -574,10 +577,16 @@ class NewsScreenState extends State<NewsScreen> {
               children: [
                 Icon(Icons.article_outlined, color: color.primary, size: 32),
                 const SizedBox(height: 14),
-                Text('More stories are on the way', style: theme.textTheme.titleLarge?.copyWith(color: color.onSurface), textAlign: TextAlign.center),
+                Text(failed ? 'Feed update interrupted' : 'More stories are on the way', style: theme.textTheme.titleLarge?.copyWith(color: color.onSurface), textAlign: TextAlign.center),
                 const SizedBox(height: 8),
-                Text('We’re preparing more articles for your feed.', style: bodyStyle, textAlign: TextAlign.center),
-                if (progress != null) ...[
+                Text(
+                  failed ? 'Your ready stories are still available.' : 'We’re preparing more articles for your feed.',
+                  style: bodyStyle,
+                  textAlign: TextAlign.center,
+                ),
+                if (failed && widget.onRetryPreparation != null)
+                  TextButton(onPressed: widget.onRetryPreparation, child: const Text('Retry feed update')),
+                if (progress != null && !failed) ...[
                   const SizedBox(height: 18),
                   LinearProgressIndicator(value: progress.fraction),
                   const SizedBox(height: 8),

@@ -594,6 +594,22 @@ class _ReaderState extends State<QuickiesReader> {
     _runPreparation(progress, force: force, earlyScan: early);
   }
 
+  void _retryPreparation() {
+    final failed = _preparation;
+    if (failed?.failed != true) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => failed?.dispose());
+    if (_manualRefreshId case final int id) {
+      setState(() => _startManual(id, show: true));
+    } else if (_showPreparation) {
+      _preparation = null;
+      _prepare(force: true);
+    } else {
+      final progress = ExperiencePreparation(widget.session.settings.categories.skip(1));
+      setState(() => _preparation = progress);
+      _runPreparation(progress, force: true);
+    }
+  }
+
   void _runPreparation(ExperiencePreparation progress, {required bool force, SetupScan? earlyScan}) {
     final session = widget.session;
     if (DemoFeedAd.enabled) {
@@ -675,18 +691,7 @@ class _ReaderState extends State<QuickiesReader> {
                   player: session.player, radio: session.radio,
                   country: settings.country,
                 ),
-                onRetry: () {
-                  final failed = _preparation;
-                  _preparation = null;
-                  if (failed != null) {
-                    WidgetsBinding.instance.addPostFrameCallback((_) => failed.dispose());
-                  }
-                  if (_manualRefreshId case final int id) {
-                    setState(() => _startManual(id, show: true));
-                  } else {
-                    _prepare(force: true);
-                  }
-                },
+                onRetry: _retryPreparation,
                 onComplete: _closePreparation,
               ),
         navigatorKey: widget.navigator,
@@ -706,6 +711,7 @@ class _ReaderState extends State<QuickiesReader> {
             categories: settings.visibleCategories,
             preparation: settings.needsPreparation && !_showPreparation && _manualRefreshId == null
                 ? _preparation : null,
+            onRetryPreparation: _retryPreparation,
             onRequestLocal: () async {
               if (settings.region == null) _edit();
             },

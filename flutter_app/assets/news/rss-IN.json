@@ -667,7 +667,9 @@
   "publisher": "The Hindu Delhi",
   "url": "https://www.thehindu.com/news/cities/Delhi/feeder/default.rss",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -677,7 +679,9 @@
   "publisher": "Times of India Delhi",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128839596.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -687,7 +691,9 @@
   "publisher": "Indian Express Delhi",
   "url": "https://indianexpress.com/section/cities/delhi/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -697,7 +703,9 @@
   "publisher": "Hindustan Times Delhi",
   "url": "https://www.hindustantimes.com/feeds/rss/cities/delhi-news/rssfeed.xml",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -707,7 +715,9 @@
   "publisher": "The Hindu Mumbai",
   "url": "https://www.thehindu.com/news/cities/mumbai/feeder/default.rss",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -717,7 +727,9 @@
   "publisher": "Times of India Mumbai",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128838597.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -727,7 +739,9 @@
   "publisher": "Indian Express Mumbai",
   "url": "https://indianexpress.com/section/cities/mumbai/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -737,7 +751,9 @@
   "publisher": "Hindustan Times Mumbai",
   "url": "https://www.hindustantimes.com/feeds/rss/cities/mumbai-news/rssfeed.xml",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -747,7 +763,9 @@
   "publisher": "Mid-Day Mumbai",
   "url": "https://www.mid-day.com/Resources/midday/rss/mumbai-news.xml",
   "grade": "B",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -757,7 +775,9 @@
   "publisher": "Times of India Pune",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128821991.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -767,7 +787,9 @@
   "publisher": "Indian Express Pune",
   "url": "https://indianexpress.com/section/cities/pune/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -777,7 +799,9 @@
   "publisher": "Hindustan Times Pune",
   "url": "https://www.hindustantimes.com/feeds/rss/cities/pune-news/rssfeed.xml",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -787,7 +811,9 @@
   "publisher": "Times of India Nagpur",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/442002.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -797,7 +823,9 @@
   "publisher": "The Hindu Bengaluru",
   "url": "https://www.thehindu.com/news/cities/bangalore/feeder/default.rss",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -807,7 +835,9 @@
   "publisher": "Times of India Bengaluru",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128833038.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -817,7 +847,9 @@
   "publisher": "Indian Express Bengaluru",
   "url": "https://indianexpress.com/section/cities/bangalore/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -827,7 +859,9 @@
   "publisher": "Hindustan Times Bengaluru",
   "url": "https://www.hindustantimes.com/feeds/rss/cities/bengaluru-news/rssfeed.xml",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -837,7 +871,9 @@
   "publisher": "The Hindu Chennai",
   "url": "https://www.thehindu.com/news/cities/chennai/feeder/default.rss",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -847,7 +883,9 @@
   "publisher": "Times of India Chennai",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/2950623.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -857,7 +895,9 @@
   "publisher": "The Hindu Coimbatore",
   "url": "https://www.thehindu.com/news/cities/Coimbatore/feeder/default.rss",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -867,7 +907,9 @@
   "publisher": "The Hindu Hyderabad",
   "url": "https://www.thehindu.com/news/cities/Hyderabad/feeder/default.rss",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -877,7 +919,9 @@
   "publisher": "Times of India Hyderabad",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128816011.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -887,7 +931,9 @@
   "publisher": "Telangana Today",
   "url": "https://telanganatoday.com/feed",
   "grade": "B",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -897,7 +943,9 @@
   "publisher": "The Hindu Kolkata",
   "url": "https://www.thehindu.com/news/cities/kolkata/feeder/default.rss",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -907,7 +955,9 @@
   "publisher": "Times of India Kolkata",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128830821.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -917,7 +967,9 @@
   "publisher": "Indian Express Kolkata",
   "url": "https://indianexpress.com/section/cities/kolkata/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -927,7 +979,9 @@
   "publisher": "Hindustan Times Kolkata",
   "url": "https://www.hindustantimes.com/feeds/rss/cities/kolkata-news/rssfeed.xml",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -937,7 +991,9 @@
   "publisher": "Times of India Ahmedabad",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128821153.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -947,7 +1003,9 @@
   "publisher": "Indian Express Ahmedabad",
   "url": "https://indianexpress.com/section/cities/ahmedabad/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -957,7 +1015,9 @@
   "publisher": "Times of India Surat",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/3942660.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -967,7 +1027,9 @@
   "publisher": "Times of India Jaipur",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/3012544.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -977,7 +1039,9 @@
   "publisher": "Times of India Lucknow",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128819658.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -987,7 +1051,9 @@
   "publisher": "Indian Express Lucknow",
   "url": "https://indianexpress.com/section/cities/lucknow/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -997,7 +1063,9 @@
   "publisher": "Hindustan Times Lucknow",
   "url": "https://www.hindustantimes.com/feeds/rss/cities/lucknow-news/rssfeed.xml",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1007,7 +1075,9 @@
   "publisher": "Hindustan Times Noida",
   "url": "https://www.hindustantimes.com/feeds/rss/cities/noida-news/rssfeed.xml",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1017,7 +1087,9 @@
   "publisher": "Times of India Chandigarh",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128816762.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1027,7 +1099,9 @@
   "publisher": "Indian Express Chandigarh",
   "url": "https://indianexpress.com/section/cities/chandigarh/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1037,7 +1111,9 @@
   "publisher": "Hindustan Times Chandigarh",
   "url": "https://www.hindustantimes.com/feeds/rss/cities/chandigarh-news/rssfeed.xml",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1047,7 +1123,9 @@
   "publisher": "The Hindu Kochi",
   "url": "https://www.thehindu.com/news/cities/Kochi/feeder/default.rss",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1057,7 +1135,9 @@
   "publisher": "The Hindu Thiruvananthapuram",
   "url": "https://www.thehindu.com/news/cities/Thiruvananthapuram/feeder/default.rss",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1067,7 +1147,9 @@
   "publisher": "Onmanorama Kerala",
   "url": "https://www.onmanorama.com/news/kerala.feeds.onmrss.xml",
   "grade": "B",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1077,7 +1159,9 @@
   "publisher": "Times of India Bhopal",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/3942695.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1087,7 +1171,9 @@
   "publisher": "Times of India Indore",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/3942690.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1097,7 +1183,9 @@
   "publisher": "Times of India Patna",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128817995.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1107,7 +1195,9 @@
   "publisher": "Hindustan Times Patna",
   "url": "https://www.hindustantimes.com/feeds/rss/cities/patna-news/rssfeed.xml",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1117,7 +1207,9 @@
   "publisher": "Times of India Bhubaneswar",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/4118215.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1127,7 +1219,9 @@
   "publisher": "Times of India Guwahati",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/4118245.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1137,7 +1231,9 @@
   "publisher": "Times of India Goa",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/3012535.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1147,7 +1243,9 @@
   "publisher": "Greater Kashmir",
   "url": "https://www.greaterkashmir.com/feed",
   "grade": "B",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1157,7 +1255,9 @@
   "publisher": "The Hindu Visakhapatnam",
   "url": "https://www.thehindu.com/news/cities/Visakhapatnam/feeder/default.rss",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1167,7 +1267,9 @@
   "publisher": "Indian Express Amritsar",
   "url": "https://indianexpress.com/section/cities/amritsar/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1177,7 +1279,9 @@
   "publisher": "Indian Express Vadodara",
   "url": "https://indianexpress.com/section/cities/baroda/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1187,7 +1291,9 @@
   "publisher": "Indian Express Bhopal",
   "url": "https://indianexpress.com/section/cities/bhopal/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1197,7 +1303,9 @@
   "publisher": "Indian Express Bhubaneswar",
   "url": "https://indianexpress.com/section/cities/bhubaneswar/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1207,7 +1315,9 @@
   "publisher": "Indian Express Chennai",
   "url": "https://indianexpress.com/section/cities/chennai/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1217,7 +1327,9 @@
   "publisher": "Indian Express Hyderabad",
   "url": "https://indianexpress.com/section/cities/hyderabad/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1227,7 +1339,9 @@
   "publisher": "Indian Express Jaipur",
   "url": "https://indianexpress.com/section/cities/jaipur/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1237,7 +1351,9 @@
   "publisher": "Indian Express Jalandhar",
   "url": "https://indianexpress.com/section/cities/jalandhar/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1247,7 +1363,9 @@
   "publisher": "Indian Express Jammu",
   "url": "https://indianexpress.com/section/cities/jammu/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1257,7 +1375,9 @@
   "publisher": "Indian Express Ludhiana",
   "url": "https://indianexpress.com/section/cities/ludhiana/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1267,7 +1387,9 @@
   "publisher": "Indian Express Mangaluru",
   "url": "https://indianexpress.com/section/cities/mangaluru/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1277,7 +1399,9 @@
   "publisher": "Indian Express Mysuru",
   "url": "https://indianexpress.com/section/cities/mysuru/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1287,7 +1411,9 @@
   "publisher": "Indian Express Nagpur",
   "url": "https://indianexpress.com/section/cities/nagpur/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1297,7 +1423,9 @@
   "publisher": "Indian Express Nashik",
   "url": "https://indianexpress.com/section/cities/nashik/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1307,7 +1435,9 @@
   "publisher": "Indian Express Navi Mumbai",
   "url": "https://indianexpress.com/section/cities/navi-mumbai/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1907,7 +2037,9 @@
   "publisher": "Times of India Gurugram",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/6547154.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1917,7 +2049,9 @@
   "publisher": "Times of India Noida",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/8021716.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1927,7 +2061,9 @@
   "publisher": "Times of India Thane",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/3831863.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1937,7 +2073,9 @@
   "publisher": "Times of India Bhubaneswar",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/4118235.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1947,7 +2085,9 @@
   "publisher": "Times of India Prayagraj",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/3947060.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1957,7 +2097,9 @@
   "publisher": "Times of India Kanpur",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/3947067.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1967,7 +2109,9 @@
   "publisher": "Times of India Varanasi",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/3947071.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1977,7 +2121,9 @@
   "publisher": "Times of India Ludhiana",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/3947051.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1987,7 +2133,9 @@
   "publisher": "Times of India Coimbatore",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/7503091.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1997,7 +2145,9 @@
   "publisher": "Times of India Thiruvananthapuram",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/878156304.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -2007,7 +2157,9 @@
   "publisher": "Times of India Mysuru",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/3942693.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -2017,7 +2169,9 @@
   "publisher": "Times of India Rajkot",
   "url": "https://timesofindia.indiatimes.com/rssfeeds/3942663.cms",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Environment",
@@ -2327,7 +2481,9 @@
   "publisher": "The Hindu",
   "url": "https://www.thehindu.com/news/cities/puducherry/feeder/default.rss",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Trending",
@@ -2637,7 +2793,9 @@
   "publisher": "Deccan Herald Bengaluru",
   "url": "https://www.deccanherald.com/rss/bengaluru.rss",
   "grade": "B",
-  "low": true
+  "low": true,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -2647,7 +2805,9 @@
   "publisher": "The News Minute Tamil Nadu",
   "url": "https://www.thenewsminute.com/rss.xml",
   "grade": "B",
-  "low": true
+  "low": true,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -2657,7 +2817,9 @@
   "publisher": "Hindustan Times Jaipur",
   "url": "https://www.hindustantimes.com/feeds/rss/cities/jaipur-news/rssfeed.xml",
   "grade": "A",
-  "low": true
+  "low": true,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -2667,7 +2829,9 @@
   "publisher": "The Tribune Punjab",
   "url": "https://www.tribuneindia.com/rss/feed?catId=16",
   "grade": "B",
-  "low": true
+  "low": true,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Sports",

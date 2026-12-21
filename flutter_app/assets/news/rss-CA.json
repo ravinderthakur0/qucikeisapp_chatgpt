@@ -437,7 +437,9 @@
   "publisher": "Global News Calgary",
   "url": "https://globalnews.ca/calgary/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -447,7 +449,9 @@
   "publisher": "Global News Lethbridge",
   "url": "https://globalnews.ca/lethbridge/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -497,7 +501,9 @@
   "publisher": "CBC News Kamloops",
   "url": "https://www.cbc.ca/webfeed/rss/rss-canada-kamloops",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -507,7 +513,9 @@
   "publisher": "Global News Okanagan",
   "url": "https://globalnews.ca/okanagan/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -517,7 +525,9 @@
   "publisher": "CityNews Vancouver (Local)",
   "url": "https://vancouver.citynews.ca/category/local/feed/",
   "grade": "B",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -647,7 +657,9 @@
   "publisher": "Halifax Examiner",
   "url": "https://www.halifaxexaminer.ca/feed/",
   "grade": "B",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -697,7 +709,9 @@
   "publisher": "CBC News Hamilton",
   "url": "https://www.cbc.ca/webfeed/rss/rss-canada-hamiltonnews",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -707,7 +721,9 @@
   "publisher": "CBC News Kitchener-Waterloo",
   "url": "https://www.cbc.ca/webfeed/rss/rss-canada-kitchenerwaterloo",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -717,7 +733,9 @@
   "publisher": "CBC News London",
   "url": "https://www.cbc.ca/webfeed/rss/rss-canada-london",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -727,7 +745,9 @@
   "publisher": "Global News Peterborough",
   "url": "https://globalnews.ca/peterborough/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -737,7 +757,9 @@
   "publisher": "Global News Toronto",
   "url": "https://globalnews.ca/toronto/feed/",
   "grade": "A",
-  "low": false
+  "low": false,
+  "enabled": true,
+  "usagePermission": "approved"
  },
  {
   "category": "Local",
@@ -1217,6 +1239,8 @@
   "publisher": "The Coast Halifax",
   "url": "https://www.thecoast.ca/halifax/Rss.xml",
   "grade": "B",
-  "low": true
+  "low": true,
+  "enabled": true,
+  "usagePermission": "approved"
  }
 ]

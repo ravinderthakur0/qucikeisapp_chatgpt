@@ -172,6 +172,15 @@ class _QuickiesAudioScreenState extends State<QuickiesAudioScreen> {
       AudioFavorites(radio: radio, spoken: spoken, player: widget.player);
 }
 
+String _stationStatus(AudioSnapshot state) => state.stationOffline
+    ? 'Station offline. Try again later.'
+    : 'Station unavailable. Try again later.';
+
+TextStyle? _stationStatusStyle(AudioSnapshot state) =>
+    state.current?.live == true && state.stationOffline
+    ? const TextStyle(color: Color(0xFFD4AD68))
+    : null;
+
 class QuickiesMiniPlayer extends StatelessWidget {
   const QuickiesMiniPlayer({required this.player, super.key});
 
@@ -191,9 +200,10 @@ class QuickiesMiniPlayer extends StatelessWidget {
         ),
         subtitle: Text(
           (state.error != null && state.current!.live
-              ? 'Currently unavailable. Try again later.'
+              ? _stationStatus(state)
               : state.error) ??
               (state.loading ? 'Buffering…' : state.current!.publisher),
+          style: _stationStatusStyle(state),
           maxLines: 1,
         ),
         onTap: () => showModalBottomSheet<void>(
@@ -246,7 +256,7 @@ class _Controls extends StatelessWidget {
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               if (state.error != null && state.current?.live == true)
-                const Text('Currently unavailable. Try again later.'),
+                Text(_stationStatus(state), style: _stationStatusStyle(state)),
               if (spoken && duration > 0)
                 Slider(
                   value: state.position.inMilliseconds

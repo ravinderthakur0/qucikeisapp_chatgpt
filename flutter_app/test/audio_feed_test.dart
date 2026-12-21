@@ -11,7 +11,28 @@ import 'package:quickies/features/audio/domain/radio_station.dart';
 import 'package:quickies/features/audio/domain/spoken_show.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'package:quickies/features/audio/data/quickies_audio_handler.dart';
+
 void main() {
+  test('only confirmed missing streams make a station offline', () async {
+    var status = 410;
+    final client = MockClient((request) async => http.Response(
+      '', request.url.path == '/primary' ? 404 : status,
+    ));
+    addTearDown(client.close);
+    final network = BoundedHttp(client);
+    final streams = [
+      Uri.parse('https://radio.example.com/primary'),
+      Uri.parse('https://radio.example.com/backup'),
+    ];
+    expect(await stationStreamsOffline(network, streams), isTrue);
+    for (final other in [200, 403, 503]) {
+      status = other;
+      expect(await stationStreamsOffline(network, streams), isFalse);
+    }
+  });
+
+
   TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
 

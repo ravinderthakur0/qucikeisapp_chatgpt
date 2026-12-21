@@ -55,7 +55,7 @@ class _RssSetupState extends State<RssSetup> {
     _scanningLocation = null;
     _scanningProvince = null;
     _startLocation();
-    _catalogue = widget.sources.priorityRows(country, localOnly: true);
+    _catalogue = widget.sources.priorityRows(country);
     widget.scan?.start('country', NewsSelection(
       scoped: true, country: country,
       categories: ['My Feed', ...rssInterests.where((name) => name != 'Local')],
@@ -87,7 +87,7 @@ class _RssSetupState extends State<RssSetup> {
     if (place == null) return;
     final List<Map<String, Object?>> rows;
     try {
-      rows = await (_catalogue ??= widget.sources.priorityRows(country, localOnly: true));
+      rows = await (_catalogue ??= widget.sources.priorityRows(country));
     } on Exception {
       if (mounted && revision == _locationChange) _startLocation();
       return;

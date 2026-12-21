@@ -34,7 +34,7 @@ void main() {
       final store = _Store();
       final prefs = ReaderSettings(store);
       final net = BoundedHttp(MockClient((_) async => http.Response('', 404)));
-      final sources = NewsSources(net, rootBundle, store);
+      final sources = NewsSources(net, rootBundle, store, requireApproved: true);
       await tester.pumpWidget(
         MaterialApp(
           home: RssSetup(
@@ -79,6 +79,27 @@ void main() {
       expect(prefs.cities, permitted ? ['Halifax'] : []);
     });
   }
+  test('empty database offers approved city feeds in the Local tab', () async {
+    final store = await QuickiesStore.open(
+      factory: databaseFactoryFfi, filename: inMemoryDatabasePath,
+    );
+    addTearDown(store.database.close);
+    final client = MockClient((_) async => http.Response('', 503));
+    addTearDown(client.close);
+    final sources = NewsSources(BoundedHttp(client), rootBundle, store, requireApproved: true);
+    expect(await store.read(Buckets.providerCache), isEmpty);
+    const selection = NewsSelection(
+      scoped: true, country: 'CA', region: 'NS', province: 'Nova Scotia',
+      cities: ['Halifax'], categories: ['My Feed', 'Local'],
+    );
+    expect((await sources.selected(selection, 'Local', force: false)).map((row) => row.city), contains('Halifax'));
+    expect((await sources.selected(selection, 'My Feed', force: false)).map((row) => row.city), contains('Halifax'));
+    await store.put(Buckets.providerCache, StoredDocument(
+      'published-news:rss-CA', {'sources': <Object?>[]}, DateTime.now(),
+    ));
+    expect(await sources.selected(selection, 'Local', force: false), isEmpty);
+  });
+
   test('all six countries filter local and World before requests', () async {
     final store = await QuickiesStore.open(
       factory: databaseFactoryFfi,
@@ -377,19 +398,5 @@ class _Store extends Fake implements DocumentStore {
   @override
   Future<void> put(String bucket, StoredDocument document) async {}
   @override
-  Future<StoredDocument?> get(String bucket, String id) async =>
-      StoredDocument(id, {
-        'sources': [
-          {
-            'grade': 'A',
-            'publisher': 'Local',
-            'url': 'https://news.example.org/local',
-            'country': 'CA',
-            'category': 'Local',
-            'province': 'Nova Scotia',
-            'city': 'Halifax',
-            'low': false,
-          },
-        ],
-      }, DateTime.now());
+  Future<StoredDocument?> get(String bucket, String id) async => null;
 }

@@ -3,11 +3,33 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
 
+import '../../../core/data/bounded_http.dart';
 import '../../../core/data/quickies_store.dart';
 import '../../news/data/rss_health.dart';
 import '../../../core/models/catalogue.dart';
+
+/// A bounded check after playback fails. Timeouts, access restrictions and
+/// temporary server errors cannot confirm that the station is offline.
+Future<bool> stationStreamsOffline(BoundedHttp network, List<Uri> streams) async {
+  if (streams.isEmpty || streams.length > 3) return false;
+  final results = await Future.wait(streams.map((url) async {
+    try {
+      await network.get(url, limit: 1, prefixOnly: true,
+        headers: const {'Range': 'bytes=0-0'},
+        deadline: const Duration(seconds: 2),
+      );
+      return false;
+    } on HttpFailure catch (failure) {
+      return failure.status == 404 || failure.status == 410;
+    } on Exception {
+      return false;
+    }
+  }));
+  return results.every((offline) => offline);
+}
 
 class AudioSnapshot {
   const AudioSnapshot({
@@ -18,6 +40,7 @@ class AudioSnapshot {
     this.duration,
     this.speed = 1,
     this.error,
+    this.stationOffline = false,
     this.index = 0,
     this.total = 0,
   });
@@ -29,6 +52,7 @@ class AudioSnapshot {
   final Duration? duration;
   final double speed;
   final String? error;
+  final bool stationOffline;
   final int index;
   final int total;
 }
@@ -86,6 +110,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   bool _canAutoPlay = false;
   bool _complete = false;
   String? _error;
+  bool _stationOffline = false;
   Timer? _sleep;
   int? _lastSystemSecond;
   DateTime _lastStore = DateTime.fromMillisecondsSinceEpoch(0);
@@ -137,6 +162,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     _complete = false;
     _stream = 0;
     _error = null;
+    _stationOffline = false;
     mediaItem.add(_metadata(item));
     await _load(item, from: 0);
   }
@@ -201,21 +227,39 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     }
     if (generation == _generation) {
       _loading = false;
-      _error = 'This stream is unavailable.';
-      _broadcast();
+      _publishFailure(item, 'This stream is unavailable.');
+    }
+  }
+
+  void _publishFailure(AudioItem item, String message) {
+    _error = message;
+    _broadcast();
+    if (item.live) unawaited(_confirmOffline(item, _generation));
+  }
+
+  Future<void> _confirmOffline(AudioItem item, int generation) async {
+    final client = http.Client();
+    try {
+      final offline = await stationStreamsOffline(BoundedHttp(client), item.streams)
+          .timeout(const Duration(seconds: 3), onTimeout: () => false);
+      if (offline && generation == _generation && _error != null) {
+        _stationOffline = true;
+        _broadcast();
+      }
+    } finally {
+      client.close();
     }
   }
 
   Future<void> _recover() async {
     final AudioItem? item = _current;
-    if (item == null || _loading || !_canAutoPlay) return;
+    if (item == null || _loading || !_canAutoPlay || _error != null) return;
     if (_stream + 1 < item.streams.length) {
       await _load(item, from: _stream + 1);
     } else if (!item.live && _index + 1 < _items.length) {
       await skipToNext();
     } else {
-      _error = 'Playback interrupted. Try again.';
-      _broadcast();
+      _publishFailure(item, 'Playback interrupted. Try again.');
     }
   }
 
@@ -273,13 +317,15 @@ class QuickiesAudioHandler extends BaseAudioHandler {
       duration: _player.duration ?? item?.duration,
       speed: _player.speed,
       error: _error,
+      stationOffline: _stationOffline,
       index: _index,
       total: _items.length,
     );
     final previous = transport.value;
     if (previous.current?.id != item?.id ||
         previous.playing != playing ||
-        previous.loading != loading || previous.error != _error) {
+        previous.loading != loading || previous.error != _error ||
+        previous.stationOffline != _stationOffline) {
       transport.value = snapshot.value;
     }
     final second = snapshot.value.position.inSeconds;

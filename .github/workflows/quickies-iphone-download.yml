@@ -40,14 +40,15 @@ jobs:
           app=flutter_app/build/ios/iphoneos/Runner.app
           executable="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")"
           lipo "$app/$executable" -verify_arch arm64
+          otool -l "$app/$executable" | awk '/cryptid/ && $2 != 0 { encrypted=1 } END { exit encrypted }'
           platform="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleSupportedPlatforms:0' "$app/Info.plist")"
           test "$platform" = iPhoneOS
           mkdir -p "$RUNNER_TEMP/Payload"
           ditto "$app" "$RUNNER_TEMP/Payload/Runner.app"
-          ditto -c -k --keepParent "$RUNNER_TEMP/Payload" "$RUNNER_TEMP/Quickies.ipa"
-          unzip -tq "$RUNNER_TEMP/Quickies.ipa"
+          ditto -c -k --keepParent "$RUNNER_TEMP/Payload" "$RUNNER_TEMP/Quickies-Unsigned.ipa"
+          unzip -tq "$RUNNER_TEMP/Quickies-Unsigned.ipa"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Quickies-Flutter-iOS-Unsigned
-          path: ${{ runner.temp }}/Quickies.ipa
+          path: ${{ runner.temp }}/Quickies-Unsigned.ipa
           if-no-files-found: error

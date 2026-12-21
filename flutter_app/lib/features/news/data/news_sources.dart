@@ -166,12 +166,16 @@ class NewsSelection {
 }
 
 class NewsSources {
-  NewsSources(this.http, this.bundle, this.store, {this.health});
+  NewsSources(this.http, this.bundle, this.store, {
+    this.health,
+    bool requireApproved = false,
+  }) : _requireApproved = kReleaseMode || requireApproved;
 
   final BoundedHttp http;
   final AssetBundle bundle;
   final DocumentStore store;
   final RssHealth? health;
+  final bool _requireApproved;
   Future<List<NewsSource>>? _bundledFeeds;
 
   static const String firestoreRoot =
@@ -189,7 +193,7 @@ class NewsSources {
       force: force,
       localOnly: localOnly,
     );
-    final prior = kReleaseMode && remote.isEmpty
+    final prior = _requireApproved && remote == null
         ? (await (_bundledFeeds ??= _bundled()))
               .where(
                 (s) =>
@@ -198,17 +202,15 @@ class NewsSources {
               .map((s) => s.url.toString())
               .toSet()
         : const <String>{};
-    // Never activate the test workbook as a release permission grant.
-    final rows = remote.isNotEmpty
-        ? remote
-        : (jsonDecode(
+    // A published catalogue, even an empty one, supersedes the offline seed.
+    final rows = remote ?? (jsonDecode(
             await bundle.loadString('assets/news/rss-$country.json'),
           ) as List).whereType<Map<String, Object?>>();
     return rows
         .where(
           (row) =>
               row['country'] == country &&
-              (!kReleaseMode ||
+              (!_requireApproved ||
                   prior.contains(row['url']) ||
                   row['enabled'] == true &&
                       row['usagePermission'] == 'approved') &&
@@ -282,7 +284,7 @@ class NewsSources {
     final List<Map<String, Object?>> published = await _remote(
       region == null ? 'rss' : 'local-$region',
       force: force,
-    );
+    ) ?? [];
     // Match the native reader: configured rows take precedence over the bundled
     // catalogue. An explicit disabled or restricted row also shadows its seed.
     final Set<String> blockedUrls = <String>{};
@@ -392,9 +394,9 @@ class NewsSources {
     }
   }
 
-  final _readsInFlight = <String, Future<List<Map<String, Object?>>>>{};
+  final _readsInFlight = <String, Future<List<Map<String, Object?>>?>>{};
 
-  Future<List<Map<String, Object?>>> _remote(String key, {required bool force, bool localOnly = false}) {
+  Future<List<Map<String, Object?>>?> _remote(String key, {required bool force, bool localOnly = false}) {
     if (localOnly) return _readRemote(key, force: false, localOnly: true);
     return _readsInFlight.putIfAbsent(key, () async {
       try {
@@ -405,7 +407,7 @@ class NewsSources {
     });
   }
 
-  Future<List<Map<String, Object?>>> _readRemote(
+  Future<List<Map<String, Object?>>?> _readRemote(
     String key, {
     required bool force,
     bool localOnly = false,
@@ -476,7 +478,7 @@ class NewsSources {
     }
     return entries is List<Object?>
         ? entries.whereType<Map<String, Object?>>().toList()
-        : const <Map<String, Object?>>[];
+        : null;
   }
 
   static int _priority(Map<String, Object?> row) =>

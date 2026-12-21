@@ -18,6 +18,9 @@ import 'package:quickies/features/news/domain/story_cluster.dart';
 import 'package:quickies/features/news/presentation/news_controller.dart';
 import 'package:quickies/features/news/presentation/news_screen.dart';
 
+import 'package:quickies/core/models/catalogue.dart';
+import 'package:quickies/features/settings/data/experience_preparation.dart';
+
 class _Store extends Fake implements QuickiesStore {}
 
 class _Ranking extends ReaderRanking {
@@ -99,6 +102,46 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Exit Quickies?'), findsNothing);
   }, variant: TargetPlatformVariant({TargetPlatform.android}));
+
+  testWidgets('Feed card updates live and offers retry only after a failure', (tester) async {
+    final store = _Store();
+    final client = MockClient((_) async => http.Response('', 503));
+    addTearDown(client.close);
+    final httpClient = BoundedHttp(client);
+    final news = _News(
+      NewsRepository(store, httpClient, NewsSources(httpClient, rootBundle, store)),
+      PublishedReader(httpClient, store),
+    );
+    addTearDown(news.dispose);
+    final progress = ExperiencePreparation(['Local']);
+    addTearDown(progress.dispose);
+    var retries = 0;
+    Widget view(ExperiencePreparation? current) => MaterialApp(
+      home: NewsScreen(
+        controller: news,
+        platform: const MethodChannelPlatformServices(),
+        categories: const ['My Feed'],
+        onChooseRegion: () {},
+        preparation: current,
+        onRetryPreparation: () => retries++,
+      ),
+    );
+    await tester.pumpWidget(view(progress));
+    expect(find.text('0% synchronized'), findsOneWidget);
+    progress.plan([NewsSource(
+      id: 'local', publisher: 'Example', url: Uri.parse('https://example.com/feed'), category: 'Local',
+    )]);
+    progress.finished('Local', failed: false);
+    await tester.pump();
+    expect(find.text('25% synchronized'), findsOneWidget);
+    progress.fail();
+    await tester.pumpAndSettle();
+    expect(find.text('25% synchronized'), findsNothing);
+    await tester.tap(find.text('Retry feed update'));
+    expect(retries, 1);
+    await tester.pumpWidget(view(null));
+    expect(find.text('Feed update interrupted'), findsNothing);
+  });
 
   testWidgets('Home restores the last article then opens the dashboard', (
     tester,
