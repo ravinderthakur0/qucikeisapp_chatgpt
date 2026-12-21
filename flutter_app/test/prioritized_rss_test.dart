@@ -6,6 +6,7 @@ import 'package:quickies/features/settings/presentation/rss_setup.dart';
 import 'package:quickies/features/settings/data/experience_preparation.dart';
 import 'package:quickies/core/platform/platform_services.dart';
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -34,8 +35,15 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final store = _Store();
       final prefs = ReaderSettings(store);
-      final net = BoundedHttp(MockClient((_) async => http.Response('', 404)));
-      final sources = NewsSources(net, _RssAssets(), store, requireApproved: true);
+      final client = MockClient((_) async => http.Response('', 404));
+      addTearDown(client.close);
+      final net = BoundedHttp(client);
+      final catalogue = await tester.runAsync(() => NewsSources(
+        net, _RssAssets(), store, requireApproved: true,
+      ).priorityRows('CA', localOnly: true));
+      expect(catalogue, isNotNull);
+      final pending = Completer<List<Map<String, Object?>>>();
+      final sources = _PendingCountry(net, _RssAssets(), store, pending.future);
       await tester.pumpWidget(
         MaterialApp(
           home: RssSetup(
@@ -62,6 +70,9 @@ void main() {
         await tester.pumpAndSettle();
       }
       final halifax = find.widgetWithText(FilterChip, 'Halifax');
+      expect(halifax, findsNothing);
+      pending.complete(catalogue!);
+      await tester.pumpAndSettle();
       expect(tester.widget<FilterChip>(halifax).selected, isTrue);
       if (!permitted) {
         await tester.tap(halifax);
@@ -393,6 +404,19 @@ class _Platform extends Fake implements PlatformServices {
           city: 'Halifax',
         )
       : null;
+}
+
+class _PendingCountry extends NewsSources {
+  _PendingCountry(super.http, super.bundle, super.store, this.rows);
+
+  final Future<List<Map<String, Object?>>> rows;
+
+  @override
+  Future<List<Map<String, Object?>>> priorityRows(
+    String country, {
+    bool force = false,
+    bool localOnly = false,
+  }) => rows;
 }
 
 class _RssAssets extends CachingAssetBundle {
