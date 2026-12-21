@@ -106,7 +106,7 @@ class _RssSetupState extends State<RssSetup> {
       cities
         ..clear()
         ..addAll([
-          if (suggested != null) suggested,
+          ?suggested,
           ...selected,
           if (available.length == 1) available.single,
         ]);
