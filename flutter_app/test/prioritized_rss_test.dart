@@ -6,6 +6,7 @@ import 'package:quickies/features/settings/presentation/rss_setup.dart';
 import 'package:quickies/features/settings/data/experience_preparation.dart';
 import 'package:quickies/core/platform/platform_services.dart';
 
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
@@ -34,7 +35,7 @@ void main() {
       final store = _Store();
       final prefs = ReaderSettings(store);
       final net = BoundedHttp(MockClient((_) async => http.Response('', 404)));
-      final sources = NewsSources(net, rootBundle, store, requireApproved: true);
+      final sources = NewsSources(net, _RssAssets(), store, requireApproved: true);
       await tester.pumpWidget(
         MaterialApp(
           home: RssSetup(
@@ -86,7 +87,7 @@ void main() {
     addTearDown(store.database.close);
     final client = MockClient((_) async => http.Response('', 503));
     addTearDown(client.close);
-    final sources = NewsSources(BoundedHttp(client), rootBundle, store, requireApproved: true);
+    final sources = NewsSources(BoundedHttp(client), _RssAssets(), store, requireApproved: true);
     expect(await store.read(Buckets.providerCache), isEmpty);
     const selection = NewsSelection(
       scoped: true, country: 'CA', region: 'NS', province: 'Nova Scotia',
@@ -392,6 +393,14 @@ class _Platform extends Fake implements PlatformServices {
           city: 'Halifax',
         )
       : null;
+}
+
+class _RssAssets extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) async => ByteData.sublistView(File(key).readAsBytesSync());
+
+  @override
+  Future<String> loadString(String key, {bool cache = true}) async => File(key).readAsStringSync();
 }
 
 class _Store extends Fake implements DocumentStore {

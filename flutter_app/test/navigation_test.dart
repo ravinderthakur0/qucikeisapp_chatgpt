@@ -117,14 +117,14 @@ void main() {
     addTearDown(progress.dispose);
     var retries = 0;
     Widget view(ExperiencePreparation? current) => MaterialApp(
-      home: NewsScreen(
+      home: Scaffold(body: NewsScreen(
         controller: news,
         platform: const MethodChannelPlatformServices(),
         categories: const ['My Feed'],
         onChooseRegion: () {},
         preparation: current,
         onRetryPreparation: () => retries++,
-      ),
+      )),
     );
     await tester.pumpWidget(view(progress));
     expect(find.text('0% synchronized'), findsOneWidget);
