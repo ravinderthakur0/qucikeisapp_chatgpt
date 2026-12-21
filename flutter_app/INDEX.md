@@ -2,7 +2,7 @@
 
 ## First-install cities and device test builds
 
-- The setup picker loads the same published country catalogue as RSS scanning. Fresh offline storage can use approved city rows shipped in `assets/news/rss-*.json`. These rows were checked against the six published country configurations, and newer snapshots, including empty ones, replace the seed. The Local category continues to use the saved region and city choices.
+- The setup picker loads the same published country catalogue as RSS scanning. Fresh offline storage can use approved city rows shipped in `assets/news/approved-local-cities.json`. These rows were checked against the six published country configurations, and newer snapshots, including empty ones, replace the seed. The Local category continues to use the saved region and city choices.
 - The audio player confirms an offline station only when every configured stream returns HTTP 404 or 410 in a bounded follow-up request. Other playback failures use the existing retry controls and an unavailable status.
 - The reader's full-size setup card uses actual feed progress. If synchronization fails after early entry, the card offers an in-place retry using the saved job. The iOS workflow checks the ARM64 application executable for encryption and packages `Quickies-Unsigned.ipa`.
 

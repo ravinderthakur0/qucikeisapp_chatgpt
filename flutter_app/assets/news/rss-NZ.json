@@ -197,9 +197,7 @@
   "publisher": "NZ Herald Auckland",
   "url": "https://www.nzherald.co.nz/arc/outboundfeeds/rss/section/nz/auckland/?outputType=xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -209,9 +207,7 @@
   "publisher": "The Press",
   "url": "https://www.thepress.co.nz/rss",
   "grade": "B",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -221,9 +217,7 @@
   "publisher": "Waikato Times",
   "url": "https://www.waikatotimes.co.nz/rss",
   "grade": "B",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -233,9 +227,7 @@
   "publisher": "Cambridge News",
   "url": "https://www.cambridgenews.nz/feed/",
   "grade": "B",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -245,9 +237,7 @@
   "publisher": "Rotorua Daily Post",
   "url": "https://www.nzherald.co.nz/arc/outboundfeeds/rss/section/rotorua-daily-post/?outputType=xml",
   "grade": "B",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -257,9 +247,7 @@
   "publisher": "Bay of Plenty Times",
   "url": "https://www.nzherald.co.nz/arc/outboundfeeds/rss/section/bay-of-plenty-times/?outputType=xml",
   "grade": "B",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -269,9 +257,7 @@
   "publisher": "WhatsonInvers",
   "url": "https://whatsoninvers.nz/feed/",
   "grade": "B",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -281,9 +267,7 @@
   "publisher": "Hawke's Bay Today",
   "url": "https://www.nzherald.co.nz/arc/outboundfeeds/rss/section/hawkes-bay-today/?outputType=xml",
   "grade": "B",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "National",
@@ -913,9 +897,7 @@
   "publisher": "RNZ Auckland",
   "url": "https://www.rnz.co.nz/rss/auckland.xml",
   "grade": "A",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -925,9 +907,7 @@
   "publisher": "Stuff Auckland",
   "url": "https://www.stuff.co.nz/auckland/rss",
   "grade": "A",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -937,9 +917,7 @@
   "publisher": "OurAuckland Council",
   "url": "https://ourauckland.aucklandcouncil.govt.nz/rss/",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -949,9 +927,7 @@
   "publisher": "Greater Auckland",
   "url": "https://www.greaterauckland.org.nz/feed/",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -961,9 +937,7 @@
   "publisher": "Stuff Wellington",
   "url": "https://www.stuff.co.nz/dominion-post/rss",
   "grade": "A",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -973,9 +947,7 @@
   "publisher": "Wellington City Council",
   "url": "https://wellington.govt.nz/news-and-events/news-and-information/our-wellington/rss",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -985,9 +957,7 @@
   "publisher": "The Post Wellington",
   "url": "https://www.thepost.co.nz/nz-news/wellington/rss",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -997,9 +967,7 @@
   "publisher": "Wairarapa Times-Age",
   "url": "https://times-age.co.nz/feed/",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1009,9 +977,7 @@
   "publisher": "Hutt City Council News",
   "url": "https://www.huttcity.govt.nz/news/rss",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1021,9 +987,7 @@
   "publisher": "Stuff Canterbury",
   "url": "https://www.stuff.co.nz/the-press/rss",
   "grade": "A",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1033,9 +997,7 @@
   "publisher": "Christchurch City Council",
   "url": "https://newsline.ccc.govt.nz/rss/",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1045,9 +1007,7 @@
   "publisher": "Timaru Herald",
   "url": "https://www.stuff.co.nz/timaru-herald/rss",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1057,9 +1017,7 @@
   "publisher": "Ashburton Guardian",
   "url": "https://www.ashburtonguardian.co.nz/feed/",
   "grade": "A",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1069,9 +1027,7 @@
   "publisher": "Hamilton City Council",
   "url": "https://hamilton.govt.nz/news/rss",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1081,9 +1037,7 @@
   "publisher": "Taupō & Tūrangi News",
   "url": "https://www.stuff.co.nz/waikato-times/rss",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1093,9 +1047,7 @@
   "publisher": "SunLive",
   "url": "https://www.sunlive.co.nz/rss/",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1105,9 +1057,7 @@
   "publisher": "Otago Daily Times Otago",
   "url": "https://www.odt.co.nz/regions/feed",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1117,9 +1067,7 @@
   "publisher": "Crux NZ",
   "url": "https://crux.org.nz/feed/",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1129,9 +1077,7 @@
   "publisher": "Lakes Weekly Bulletin",
   "url": "https://www.lwb.co.nz/feed/",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1141,9 +1087,7 @@
   "publisher": "Oamaru Mail",
   "url": "https://www.oamarumail.co.nz/feed/",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1153,9 +1097,7 @@
   "publisher": "Dunedin City Council",
   "url": "https://www.dunedin.govt.nz/news-and-events/news/rss",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1165,9 +1107,7 @@
   "publisher": "Southland Times",
   "url": "https://www.stuff.co.nz/southland-times/rss",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1177,9 +1117,7 @@
   "publisher": "The Ensign",
   "url": "https://www.theensign.co.nz/feed/",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1189,9 +1127,7 @@
   "publisher": "Manawatū Standard",
   "url": "https://www.stuff.co.nz/manawatu-standard/rss",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1201,9 +1137,7 @@
   "publisher": "Whanganui Chronicle",
   "url": "https://www.nzherald.co.nz/arc/outboundfeeds/rss/section/whanganui-chronicle/?outputType=xml",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1213,9 +1147,7 @@
   "publisher": "Hawke's Bay App",
   "url": "https://hawkesbayapp.nz/feed/",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1225,9 +1157,7 @@
   "publisher": "Taranaki Daily News",
   "url": "https://www.stuff.co.nz/taranaki-daily-news/rss",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1237,9 +1167,7 @@
   "publisher": "New Plymouth District",
   "url": "https://www.npdc.govt.nz/news/rss",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1249,9 +1177,7 @@
   "publisher": "Northern Advocate",
   "url": "https://www.nzherald.co.nz/arc/outboundfeeds/rss/section/northern-advocate/?outputType=xml",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1261,9 +1187,7 @@
   "publisher": "Northland Age",
   "url": "https://www.nzherald.co.nz/arc/outboundfeeds/rss/section/northland-age/?outputType=xml",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1273,9 +1197,7 @@
   "publisher": "Nelson Mail",
   "url": "https://www.stuff.co.nz/nelson-mail/rss",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1285,9 +1207,7 @@
   "publisher": "Nelson App",
   "url": "https://nelsonapp.co.nz/feed/",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1297,9 +1217,7 @@
   "publisher": "Marlborough Express",
   "url": "https://www.stuff.co.nz/marlborough-express/rss",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1309,9 +1227,7 @@
   "publisher": "Marlborough Weekly",
   "url": "https://www.marlboroughweekly.co.nz/feed/",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1321,9 +1237,7 @@
   "publisher": "Gisborne Herald",
   "url": "https://www.gisborneherald.co.nz/feed/",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1333,9 +1247,7 @@
   "publisher": "Greymouth Star",
   "url": "https://www.odt.co.nz/star-news/feed",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1345,9 +1257,7 @@
   "publisher": "Westport News",
   "url": "https://www.westportnews.co.nz/feed/",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "National",
@@ -1597,9 +1507,7 @@
   "publisher": "Stuff North Shore",
   "url": "https://www.stuff.co.nz/auckland/local-news/north-shore-times/rss",
   "grade": "A",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1609,9 +1517,7 @@
   "publisher": "RNZ Wellington",
   "url": "https://www.rnz.co.nz/rss/wellington.xml",
   "grade": "A",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",

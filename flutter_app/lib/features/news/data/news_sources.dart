@@ -203,9 +203,7 @@ class NewsSources {
               .toSet()
         : const <String>{};
     // A published catalogue, even an empty one, supersedes the offline seed.
-    final rows = remote ?? (jsonDecode(
-            await bundle.loadString('assets/news/rss-$country.json'),
-          ) as List).whereType<Map<String, Object?>>();
+    final rows = remote ?? await _prioritySeed(country);
     return rows
         .where(
           (row) =>
@@ -231,6 +229,22 @@ class NewsSources {
               parseWebUri(row['url']) != null,
         )
         .toList();
+  }
+
+  Future<Iterable<Map<String, Object?>>> _prioritySeed(String country) async {
+    final rows = (jsonDecode(await bundle.loadString('assets/news/rss-$country.json')) as List)
+        .whereType<Map<String, Object?>>();
+    if (!_requireApproved) return rows;
+    final approved = asMap(jsonDecode(
+      await bundle.loadString('assets/news/approved-local-cities.json'),
+    ))[country] as List? ?? [];
+    (Object?, Object?, Object?) identity(Map<String, Object?> row) =>
+        (row['url'], row['province'], row['city']);
+    return {
+      for (final row in rows) identity(row): row,
+      for (final row in approved.whereType<Map<String, Object?>>())
+        identity(row): row,
+    }.values;
   }
 
   static bool matchesProvince(

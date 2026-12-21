@@ -427,9 +427,7 @@
   "publisher": "BBC News London",
   "url": "https://feeds.bbci.co.uk/news/england/london/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -439,9 +437,7 @@
   "publisher": "MyLondon",
   "url": "https://www.mylondon.news/?service=rss",
   "grade": "B",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -451,9 +447,7 @@
   "publisher": "Londonist",
   "url": "https://londonist.com/feed",
   "grade": "B",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -463,9 +457,7 @@
   "publisher": "BBC News Sussex",
   "url": "https://feeds.bbci.co.uk/news/england/sussex/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -475,9 +467,7 @@
   "publisher": "BBC News Oxford",
   "url": "https://feeds.bbci.co.uk/news/england/oxford/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -487,9 +477,7 @@
   "publisher": "BBC News Berkshire",
   "url": "https://feeds.bbci.co.uk/news/england/berkshire/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -499,9 +487,7 @@
   "publisher": "BBC News Hampshire",
   "url": "https://feeds.bbci.co.uk/news/england/hampshire/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -511,9 +497,7 @@
   "publisher": "BBC News Kent",
   "url": "https://feeds.bbci.co.uk/news/england/kent/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -523,9 +507,7 @@
   "publisher": "BBC News Manchester",
   "url": "https://feeds.bbci.co.uk/news/england/manchester/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -535,9 +517,7 @@
   "publisher": "Manchester Evening News",
   "url": "https://www.manchestereveningnews.co.uk/?service=rss",
   "grade": "B",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -547,9 +527,7 @@
   "publisher": "BBC News Merseyside",
   "url": "https://feeds.bbci.co.uk/news/england/merseyside/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -559,9 +537,7 @@
   "publisher": "Liverpool Echo",
   "url": "https://www.liverpoolecho.co.uk/?service=rss",
   "grade": "B",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -571,9 +547,7 @@
   "publisher": "BBC News Lancashire",
   "url": "https://feeds.bbci.co.uk/news/england/lancashire/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -583,9 +557,7 @@
   "publisher": "BBC News Cumbria",
   "url": "https://feeds.bbci.co.uk/news/england/cumbria/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -595,9 +567,7 @@
   "publisher": "BBC News Birmingham",
   "url": "https://feeds.bbci.co.uk/news/england/birmingham_and_black_country/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -607,9 +577,7 @@
   "publisher": "BirminghamLive",
   "url": "https://www.birminghammail.co.uk/?service=rss",
   "grade": "B",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -619,9 +587,7 @@
   "publisher": "BBC News Nottingham",
   "url": "https://feeds.bbci.co.uk/news/england/nottingham/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -631,9 +597,7 @@
   "publisher": "BBC News Leicester",
   "url": "https://feeds.bbci.co.uk/news/england/leicester/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -643,9 +607,7 @@
   "publisher": "BBC News Coventry",
   "url": "https://feeds.bbci.co.uk/news/england/coventry_and_warwickshire/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -655,9 +617,7 @@
   "publisher": "BBC News Tyne & Wear",
   "url": "https://feeds.bbci.co.uk/news/england/tyne/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -667,9 +627,7 @@
   "publisher": "ChronicleLive",
   "url": "https://www.chroniclelive.co.uk/?service=rss",
   "grade": "B",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -679,9 +637,7 @@
   "publisher": "BBC News Bristol",
   "url": "https://feeds.bbci.co.uk/news/england/bristol/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -691,9 +647,7 @@
   "publisher": "BristolLive",
   "url": "https://www.bristolpost.co.uk/?service=rss",
   "grade": "B",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -703,9 +657,7 @@
   "publisher": "BBC News Devon",
   "url": "https://feeds.bbci.co.uk/news/england/devon/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -715,9 +667,7 @@
   "publisher": "BBC News Cornwall",
   "url": "https://feeds.bbci.co.uk/news/england/cornwall/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -727,9 +677,7 @@
   "publisher": "BBC News Cambridgeshire",
   "url": "https://feeds.bbci.co.uk/news/england/cambridgeshire/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -739,9 +687,7 @@
   "publisher": "BBC News Norfolk",
   "url": "https://feeds.bbci.co.uk/news/england/norfolk/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -751,9 +697,7 @@
   "publisher": "BBC News Scotland",
   "url": "https://feeds.bbci.co.uk/news/scotland/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -763,9 +707,7 @@
   "publisher": "Daily Record",
   "url": "https://www.dailyrecord.co.uk/news/?service=rss",
   "grade": "B",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -775,9 +717,7 @@
   "publisher": "Glasgow Times",
   "url": "https://www.glasgowtimes.co.uk/news/rss/",
   "grade": "B",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -787,9 +727,7 @@
   "publisher": "Edinburgh Live",
   "url": "https://www.edinburghlive.co.uk/?service=rss",
   "grade": "B",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -799,9 +737,7 @@
   "publisher": "BBC Highlands & Islands",
   "url": "https://feeds.bbci.co.uk/news/scotland/highlands_and_islands/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -811,9 +747,7 @@
   "publisher": "BBC News Wales",
   "url": "https://feeds.bbci.co.uk/news/wales/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -823,9 +757,7 @@
   "publisher": "WalesOnline",
   "url": "https://www.walesonline.co.uk/?service=rss",
   "grade": "B",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -835,9 +767,7 @@
   "publisher": "BBC South West Wales",
   "url": "https://feeds.bbci.co.uk/news/wales/south_west_wales/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -847,9 +777,7 @@
   "publisher": "BBC North East Wales",
   "url": "https://feeds.bbci.co.uk/news/wales/north_east_wales/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -859,9 +787,7 @@
   "publisher": "Nation.Cymru",
   "url": "https://nation.cymru/feed/",
   "grade": "B",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -871,9 +797,7 @@
   "publisher": "BBC News Northern Ireland",
   "url": "https://feeds.bbci.co.uk/news/northern_ireland/rss.xml",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -883,9 +807,7 @@
   "publisher": "Belfast Telegraph",
   "url": "https://www.belfasttelegraph.co.uk/rss",
   "grade": "A",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -895,9 +817,7 @@
   "publisher": "Belfast Live",
   "url": "https://www.belfastlive.co.uk/?service=rss",
   "grade": "B",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -907,9 +827,7 @@
   "publisher": "Derry Journal",
   "url": "https://www.derryjournal.com/rss",
   "grade": "B",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "Local",
@@ -919,9 +837,7 @@
   "publisher": "The Irish News",
   "url": "https://www.irishnews.com/arc/outboundfeeds/rss/",
   "grade": "B",
-  "low": false,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": false
  },
  {
   "category": "National",
@@ -1351,9 +1267,7 @@
   "publisher": "BBC News Derby",
   "url": "https://feeds.bbci.co.uk/news/england/derby/rss.xml",
   "grade": "A",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1363,9 +1277,7 @@
   "publisher": "BBC News Leeds",
   "url": "https://feeds.bbci.co.uk/news/england/leeds/rss.xml",
   "grade": "A",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1375,9 +1287,7 @@
   "publisher": "Yorkshire Evening Post",
   "url": "https://www.yorkshireeveningpost.co.uk/rss",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1387,9 +1297,7 @@
   "publisher": "BBC News Sheffield",
   "url": "https://feeds.bbci.co.uk/news/england/sheffield/rss.xml",
   "grade": "A",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1399,9 +1307,7 @@
   "publisher": "BBC News York",
   "url": "https://feeds.bbci.co.uk/news/england/york/rss.xml",
   "grade": "A",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1411,9 +1317,7 @@
   "publisher": "The Scotsman",
   "url": "https://www.scotsman.com/rss",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1423,9 +1327,7 @@
   "publisher": "Press and Journal",
   "url": "https://www.pressandjournal.co.uk/feed/",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1435,9 +1337,7 @@
   "publisher": "Welsh Government News",
   "url": "https://www.gov.wales/news/rss",
   "grade": "B",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1447,9 +1347,7 @@
   "publisher": "The Guardian - London",
   "url": "https://www.theguardian.com/uk-news/london/rss",
   "grade": "A",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1489,9 +1387,7 @@
   "publisher": "The Guardian - Manchester",
   "url": "https://www.theguardian.com/uk-news/manchester/rss",
   "grade": "A",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Local",
@@ -1501,9 +1397,7 @@
   "publisher": "The Guardian - Liverpool",
   "url": "https://www.theguardian.com/uk-news/liverpool/rss",
   "grade": "A",
-  "low": true,
-  "enabled": true,
-  "usagePermission": "approved"
+  "low": true
  },
  {
   "category": "Health",
