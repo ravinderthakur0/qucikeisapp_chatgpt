@@ -780,6 +780,7 @@ class _ReaderState extends State<QuickiesReader> {
           platform: platform,
         ),
         audioPlaying: session.player.audible,
+        playerBar: QuickiesMiniPlayer(player: session.player),
       ),
     );
   }

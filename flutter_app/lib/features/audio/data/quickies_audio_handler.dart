@@ -41,6 +41,8 @@ class AudioSnapshot {
     this.speed = 1,
     this.error,
     this.stationOffline = false,
+    this.unavailable = const {},
+    this.sleepMinutes,
     this.index = 0,
     this.total = 0,
   });
@@ -53,6 +55,8 @@ class AudioSnapshot {
   final double speed;
   final String? error;
   final bool stationOffline;
+  final Set<String> unavailable;
+  final int? sleepMinutes;
   final int index;
   final int total;
 }
@@ -135,6 +139,28 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   String? _error;
   bool _stationOffline = false;
   Timer? _sleep;
+  int? _sleepMinutes;
+  final _failed = <String, Timer>{};
+  Set<String> _unavailable = const {};
+
+  void _markFailed(AudioItem item) {
+    for (final id in {item.id, ?item.sourceId}) {
+      _failed.remove(id)?.cancel();
+      _failed[id] = Timer(const Duration(seconds: 45), () {
+        _failed.remove(id);
+        _unavailable = Set.unmodifiable(_failed.keys);
+        _broadcast();
+      });
+    }
+    _unavailable = Set.unmodifiable(_failed.keys);
+  }
+
+  void _clearFailure(AudioItem item) {
+    for (final id in {item.id, ?item.sourceId}) {
+      _failed.remove(id)?.cancel();
+    }
+    _unavailable = Set.unmodifiable(_failed.keys);
+  }
   final _attempts = PlaybackAttempts();
   Timer? _bufferTimer;
   Timer? _stable;
@@ -255,6 +281,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
         if (generation != _generation) return;
         _loading = false;
         _stream = i;
+        _clearFailure(item);
         health?.success('playback', item.live ? 'radio_stream' : 'spoken_stream');
         _broadcast();
         if (!_canAutoPlay) return;
@@ -287,6 +314,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
       for (var next = _index + 1; next < _items.length; next++) {
         final candidate = _items[next];
         if (candidate.live != item.live || candidate.streams.isEmpty) continue;
+        _markFailed(item);
         _index = next;
         await _openCurrent();
         return;
@@ -300,6 +328,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     _loading = false;
     _canAutoPlay = false;
     unawaited(_player.stop().onError<Object>((_, _) {}));
+    _markFailed(item);
     _error = message;
     _broadcast();
     if (item.live) unawaited(_confirmOffline(item, _generation));
@@ -377,7 +406,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     final bool loading =
         _loading || (_error == null && _player.processingState == ProcessingState.buffering);
     audible.value =
-        item != null &&
+        item?.live == true &&
         playing &&
         !_loading &&
         _player.processingState == ProcessingState.ready;
@@ -385,8 +414,10 @@ class QuickiesAudioHandler extends BaseAudioHandler {
       current: item,
       loading: loading,
       playing: playing,
-      position: _player.position,
-      duration: _player.duration ?? item?.duration,
+      position: _loading ? Duration.zero : _player.position,
+      duration: _loading ? item?.duration : _player.duration ?? item?.duration,
+      unavailable: _unavailable,
+      sleepMinutes: _sleepMinutes,
       speed: _player.speed,
       error: _error,
       stationOffline: _stationOffline,
@@ -394,7 +425,9 @@ class QuickiesAudioHandler extends BaseAudioHandler {
       total: _items.length,
     );
     final previous = transport.value;
-    if (previous.current?.id != item?.id ||
+    if (previous.current != item || previous.index != _index ||
+        previous.total != _items.length || previous.unavailable != _unavailable ||
+        previous.speed != _player.speed || previous.sleepMinutes != _sleepMinutes ||
         previous.playing != playing ||
         previous.loading != loading || previous.error != _error ||
         previous.stationOffline != _stationOffline) {
@@ -484,7 +517,10 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   }
 
   @override
-  Future<void> setSpeed(double speed) => _player.setSpeed(speed);
+  Future<void> setSpeed(double speed) async {
+    await _player.setSpeed(speed);
+    _broadcast();
+  }
 
   @override
   Future<void> skipToQueueItem(int index) async {
@@ -518,11 +554,20 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     _index = _items.indexOf(active);
     queue.add(_items.map(_metadata).toList());
     _broadcast();
+    if (transport.value != snapshot.value) transport.value = snapshot.value;
   }
 
   void sleepAfter(Duration? time) {
     _sleep?.cancel();
-    if (time != null) _sleep = Timer(time, () => unawaited(pause()));
+    _sleepMinutes = time?.inMinutes;
+    if (time != null) {
+      _sleep = Timer(time, () {
+        _sleepMinutes = null;
+        _broadcast();
+        unawaited(pause());
+      });
+    }
+    _broadcast();
   }
 
   @override
@@ -531,6 +576,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     _canAutoPlay = false;
     _cancelTimers();
     _sleep?.cancel();
+    _sleepMinutes = null;
     _loading = false;
     final AudioItem? item = _current;
     if (item != null) await _savePosition(item, _player.position);
@@ -548,6 +594,9 @@ class QuickiesAudioHandler extends BaseAudioHandler {
 
   Future<void> close() async {
     await stop();
+    for (final timer in _failed.values) {
+      timer.cancel();
+    }
     await _disconnect?.cancel();
     await _events.cancel();
     await _positions.cancel();

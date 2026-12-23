@@ -56,17 +56,17 @@ class _AudioFavoritesState extends State<AudioFavorites> {
           if (index < stations.length) {
             final RadioStation station = stations[index];
             return _entry(
-              title: station.item.title, metadata: station.subtitle, icon: Icons.radio_outlined,
+              id: station.item.id, title: station.item.title, metadata: station.subtitle, icon: Icons.radio_outlined,
               onOpen: () async {
                 await widget.radio.save(Buckets.recentStations, station);
-                await widget.player.open(stations.skip(index).take(5).map((s) => s.item).toList());
+                await widget.player.open(stations.take(index + 5).map((s) => s.playbackItem).toList(), index: index);
               },
               onRemove: () => widget.radio.remove(Buckets.stations, station),
             );
           }
           final SpokenShow show = shows[index - stations.length];
           return _entry(
-            title: show.title, metadata: show.subtitle,
+            id: show.id, title: show.title, metadata: show.subtitle,
             icon: show.briefing ? Icons.headphones_outlined : Icons.podcasts,
             onOpen: () => show.briefing
                 ? _playBriefing(shows.skip(index - stations.length).where((s) => s.briefing).take(3).toList()) : openPodcastEpisodes(context, show, widget.spoken, widget.player),
@@ -88,6 +88,7 @@ class _AudioFavoritesState extends State<AudioFavorites> {
   }
 
   Widget _entry({
+    required String id,
     required String title,
     required String metadata,
     required IconData icon,
@@ -96,7 +97,12 @@ class _AudioFavoritesState extends State<AudioFavorites> {
   }) => ListTile(
     leading: Icon(icon),
     title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-    subtitle: Text(metadata, maxLines: 1, overflow: TextOverflow.ellipsis),
+    subtitle: ValueListenableBuilder<AudioSnapshot>(
+      valueListenable: widget.player.transport,
+      builder: (_, state, _) => state.unavailable.contains(id)
+          ? const Text('Currently unavailable', style: TextStyle(color: Color(0xffff8080)))
+          : Text(metadata, maxLines: 1, overflow: TextOverflow.ellipsis),
+    ),
     onTap: onOpen,
     trailing: IconButton(
       tooltip: 'Remove favorite',

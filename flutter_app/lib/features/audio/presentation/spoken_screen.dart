@@ -11,7 +11,7 @@ import '../domain/audio_filter_options.dart';
 import '../domain/audio_normalization.dart';
 import '../domain/spoken_show.dart';
 import 'audio_filter_menu.dart';
-import 'audio_shell.dart';
+import 'player_panel.dart';
 
 class SpokenScreen extends StatefulWidget {
   const SpokenScreen({
@@ -371,6 +371,7 @@ class _SpokenScreenState extends State<SpokenScreen> {
                     );
                     return _SpokenShowRow(
                       key: ValueKey<String>(show.id),
+                      player: widget.player,
                       show: show,
                       briefings: widget.briefings,
                       favorited: isFav,
@@ -484,7 +485,10 @@ class _SpokenScreenState extends State<SpokenScreen> {
 }
 
 class _SpokenShowRow extends StatelessWidget {
+  final QuickiesAudioHandler player;
+
   const _SpokenShowRow({
+    required this.player,
     required this.show,
     required this.briefings,
     required this.favorited,
@@ -574,16 +578,17 @@ class _SpokenShowRow extends StatelessWidget {
                           color: Colors.white,
                         ),
                       ),
-                      if (meta.isNotEmpty)
-                        Text(
-                          meta,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: QuickiesColors.muted,
-                          ),
-                        ),
+                      ValueListenableBuilder<AudioSnapshot>(
+                        valueListenable: player.transport,
+                        builder: (_, state, _) {
+                          final failed = briefings && state.unavailable.contains(show.id);
+                          return Text(failed ? 'Currently unavailable' : meta,
+                            maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12,
+                              color: failed ? const Color(0xffff8080) : QuickiesColors.muted),
+                          );
+                        },
+                      ),
                     ],
                   ),
                 ),
@@ -789,7 +794,9 @@ class _EpisodeScreenState extends State<_EpisodeScreen> {
                             color: Colors.white,
                           ),
                         ),
-                        subtitle: Column(
+                        subtitle: playback.unavailable.contains(episode.item.id)
+                            ? const Text('Currently unavailable', style: TextStyle(color: Color(0xffff8080)))
+                            : Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
                             if (meta.isNotEmpty)

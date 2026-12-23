@@ -16,6 +16,8 @@ import 'package:quickies/features/audio/data/radio_directory.dart';
 import 'package:quickies/features/audio/data/spoken_directory.dart';
 import 'package:quickies/features/audio/domain/audio_filter_options.dart';
 import 'package:quickies/features/audio/domain/radio_station.dart';
+import 'package:quickies/features/audio/presentation/player_panel.dart';
+import 'package:quickies/features/audio/presentation/playback_wave.dart';
 import 'package:quickies/features/audio/presentation/radio_screen.dart';
 import 'package:quickies/features/audio/presentation/spoken_screen.dart';
 import 'package:quickies/features/daily/data/daily_repository.dart';
@@ -84,10 +86,13 @@ class _Player extends Fake implements QuickiesAudioHandler {
   @override
   ValueNotifier<AudioSnapshot> get snapshot => transport;
 
+  @override
+  List<AudioItem> items = [];
   int opened = 0;
 
   @override
   Future<void> open(List<AudioItem> items, {int index = 0, bool singleBrief = false}) async {
+    this.items = items;
     opened++;
     transport.value = AudioSnapshot(current: items[index], playing: true);
   }
@@ -127,6 +132,44 @@ class _Assets extends CachingAssetBundle {
 }
 
 void main() {
+  testWidgets('player follows skips and collapses without stopping playback', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 820));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final player = _Player();
+    const station = AudioItem(id: 'station', title: 'Radio One', publisher: 'Halifax', streams: [], live: true);
+    const second = AudioItem(id: 'second', title: 'Radio Two', publisher: 'Dartmouth', streams: [], live: true);
+    player.items = [station, second];
+    player.transport.value = const AudioSnapshot(current: station, playing: true, total: 2);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(
+      bottomNavigationBar: QuickiesMiniPlayer(player: player),
+    )));
+    expect(find.text('Up Next'), findsNothing);
+    await tester.drag(find.text('Radio One'), const Offset(0, -130));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(PlaybackWave), findsOneWidget);
+    player.transport.value = const AudioSnapshot(current: second, total: 2, index: 1,
+        unavailable: {'station'});
+    await tester.pumpAndSettle();
+    expect(find.byType(PlaybackWave), findsNothing);
+    expect(find.text('Currently unavailable'), findsOneWidget);
+    expect(find.text('Up Next'), findsOneWidget);
+    const episode = AudioItem(id: 'ep', title: 'Report', publisher: 'News', streams: [], live: false);
+    player.items = [episode];
+    player.transport.value = const AudioSnapshot(current: episode, total: 1, playing: true,
+        position: Duration(seconds: 67), duration: Duration(minutes: 8));
+    await tester.pumpAndSettle();
+    expect(find.text('01:07'), findsOneWidget);
+    expect(find.text('08:00'), findsOneWidget);
+    expect(find.byType(Slider), findsOneWidget);
+    expect(find.byType(PlaybackWave), findsNothing);
+    await tester.drag(find.text('Up Next'), const Offset(0, 550));
+    await tester.pumpAndSettle();
+    expect(find.text('Up Next'), findsNothing);
+    expect(player.transport.value.playing, isTrue);
+    expect(find.text('Report'), findsOneWidget);
+  });
+
   test('saved location and recent forecast survive reopening during an outage', () async {
     final store = _Store();
     final prefs = ReaderSettings(store);

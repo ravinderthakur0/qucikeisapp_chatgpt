@@ -1,10 +1,9 @@
-import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/theme/quickies_theme.dart';
+import '../features/audio/presentation/playback_wave.dart';
 
 enum QuickiesTab {
   audio('Audio', Icons.radio_outlined, Icons.radio),
@@ -24,6 +23,7 @@ class TabShell extends StatefulWidget {
     required this.news,
     required this.profile,
     this.audioPlaying,
+    this.playerBar,
     this.homeRevision = 0,
     this.guardExit = true,
     this.onTabChanged,
@@ -31,6 +31,7 @@ class TabShell extends StatefulWidget {
     super.key,
   });
 
+  final Widget? playerBar;
   final Widget audio;
   final Widget news;
   final Widget profile;
@@ -112,6 +113,7 @@ class _TabShellState extends State<TabShell> {
               ],
             ),
           ),
+          ?widget.playerBar,
         ],
       ),
     ),
@@ -159,7 +161,7 @@ class _TabShellState extends State<TabShell> {
                                       : QuickiesColors.muted,
                                 ),
                                 builder: (context, playing, child) =>
-                                    playing ? const _PlaybackWave() : child!,
+                                    playing ? const PlaybackWave() : child!,
                               )
                             else
                               Icon(
@@ -198,102 +200,4 @@ class MigrationScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Center(child: Text(label, style: Theme.of(context).textTheme.titleLarge));
-}
-
-class _PlaybackWave extends StatefulWidget {
-  const _PlaybackWave();
-
-  @override
-  State<_PlaybackWave> createState() => _PlaybackWaveState();
-}
-
-class _PlaybackWaveState extends State<_PlaybackWave>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  late final AnimationController _motion = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 950),
-    animationBehavior: AnimationBehavior.preserve,
-  );
-  bool _animate = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _updateMotion();
-  }
-
-  void _updateMotion() {
-    final lifecycle = WidgetsBinding.instance.lifecycleState;
-    _animate =
-        TickerMode.valuesOf(context).enabled &&
-        (lifecycle == null || lifecycle == AppLifecycleState.resumed);
-    if (_animate) {
-      if (!_motion.isAnimating) _motion.repeat();
-    } else {
-      _motion.stop();
-      _motion.value = 0;
-    }
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    _updateMotion();
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _motion.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: 'Audio playing',
-    child: RepaintBoundary(
-      child: CustomPaint(
-        size: const Size.square(24),
-        painter: _WavePainter(_motion),
-      ),
-    ),
-  );
-}
-
-class _WavePainter extends CustomPainter {
-  _WavePainter(this.phase) : super(repaint: phase);
-  final Animation<double> phase;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = QuickiesColors.red
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round;
-    final path = Path();
-    for (var i = 0; i <= 24; i++) {
-      final t = i / 24;
-      final y =
-          size.height / 2 +
-          7 *
-              math.sin(math.pi * t) *
-              math.sin(4 * math.pi * t - 2 * math.pi * phase.value);
-      final x = 2 + (size.width - 4) * t;
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
-    }
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(_WavePainter oldDelegate) => phase != oldDelegate.phase;
 }

@@ -34,6 +34,7 @@ class AudioItem {
     this.artwork,
     this.duration,
     this.subtitle = '',
+    this.sourceId,
   });
 
   factory AudioItem.fromJson(Map<String, Object?> json) => AudioItem(
@@ -60,6 +61,7 @@ class AudioItem {
   final Uri? artwork;
   final Duration? duration;
   final String subtitle;
+  final String? sourceId;
 
   Map<String, Object?> toJson() => <String, Object?>{
     'id': id,

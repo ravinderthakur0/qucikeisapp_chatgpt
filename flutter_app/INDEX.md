@@ -309,3 +309,7 @@ Local work on quickies/dashboard-ai-insights at base 4b6fa42 preserves the in-pr
 - Quickies runtime, reader settings, preparation and news controller retain the saved revision through interruptions. News repository retries failed receipts on explicit retry and preserves successful ones. News and setup screens show activity separately from measured progress.
 - Regression coverage in audio_improvements, experience, navigation and prioritized_rss tests includes attempt limits, saved Canadian weather during a temporary outage, replacement progress and checkpoint recovery. Weather retains the existing two-hour fallback limit.
 - Check on Android and iPhone with real audio failures, pause during recovery, loss of connectivity, force-close during setup and manual refresh, and weather after relaunch. Device approval remains pending.
+
+## December 23, 2026 · Shared bottom player
+
+The app shell hosts the compact player above navigation, including dashboard playback. The episode route uses the same panel. Audio presentation lives in `player_panel.dart` and `playback_wave.dart`. The panel reads the shared handler's current queue and transport. Only the spoken timeline listens to position ticks. Radio rows pass location metadata, and episodes carry their show ID for artwork and temporary availability. Failed items display “Currently unavailable” for 45 seconds or until a successful reload. Verify slide gestures, live radio, queue changes, seeking and the timer on devices. Rollback build is `efbe377`.

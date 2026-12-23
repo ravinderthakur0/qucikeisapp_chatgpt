@@ -618,6 +618,8 @@ class SpokenDirectory {
         SpokenEpisode(
           AudioItem(
             id: key,
+            sourceId: show.id,
+            subtitle: show.title,
             title: title,
             publisher: show.publisher.isEmpty ? show.title : show.publisher,
             streams: <Uri>[audio],

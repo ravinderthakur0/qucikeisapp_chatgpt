@@ -1,5 +1,9 @@
 # Quickies Android development status
 
+## 23 December 2026 · Audio player
+
+The owner reported that the previous app and automatic skipping work well. The shared Flutter player now opens compactly above navigation and expands for live radio waves, spoken seeking, the sleep timer and Up Next. The existing recovery budget is unchanged. Android and iOS physical checks remain open. Rollback tag is `quickies-android-efbe377-51449887695`.
+
 ## 23 December 2026 · Flutter playback and feed recovery
 
 [Android build efbe377](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/actions/runs/51449887695) passed analysis, tests and packaging. [Download the ARM64 test APK](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/download/quickies-android-efbe377-51449887695/Quickies.apk). Physical Android and iPhone checks remain pending.

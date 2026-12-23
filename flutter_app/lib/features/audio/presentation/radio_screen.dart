@@ -391,7 +391,7 @@ class _RadioScreenState extends State<RadioScreen> {
                             _RadioStationRow(:final RadioStation station) =>
                               KeyedSubtree(
                                 key: ValueKey(station.item.id),
-                                child: _stationTile(station, playback, rows.skip(index)),
+                                child: _stationTile(station, playback, rows),
                               ),
                           };
                         },
@@ -456,7 +456,7 @@ class _RadioScreenState extends State<RadioScreen> {
     ),
   );
 
-  Widget _stationTile(RadioStation row, AudioSnapshot playback, Iterable<_RadioRow> remaining) {
+  Widget _stationTile(RadioStation row, AudioSnapshot playback, List<_RadioRow> rows) {
     final bool saved = _saved.any(
       (RadioStation item) => item.item.id == row.item.id,
     );
@@ -477,8 +477,12 @@ class _RadioScreenState extends State<RadioScreen> {
               return;
             }
             await widget.directory.save(Buckets.recentStations, row);
-            unawaited(widget.player.open(remaining.whereType<_RadioStationRow>()
-                .map((entry) => entry.station.item).take(5).toList()));
+            final stations = rows.whereType<_RadioStationRow>().map((entry) => entry.station).toList();
+            final index = stations.indexOf(row);
+            unawaited(widget.player.open(
+              stations.take(index + 5).map((station) => station.playbackItem).toList(),
+              index: index,
+            ));
             await _readLocal();
           },
           onLongPress: row.item.id.startsWith('manual_')
@@ -538,7 +542,9 @@ class _RadioScreenState extends State<RadioScreen> {
                           color: Colors.white,
                         ),
                       ),
-                      if (row.subtitle.isNotEmpty)
+                      if (playback.unavailable.contains(row.item.id))
+                        const Text('Currently unavailable', style: TextStyle(color: Color(0xffff8080), fontSize: 12))
+                      else if (row.subtitle.isNotEmpty)
                         Text(
                           row.subtitle,
                           maxLines: 1,

@@ -39,6 +39,17 @@ class RadioStation {
   final Uri? site;
   final List<Uri> alternateArtwork;
 
+  AudioItem get playbackItem => AudioItem(
+    id: item.id,
+    title: item.title,
+    publisher: item.publisher,
+    streams: item.streams,
+    live: item.live,
+    artwork: item.artwork,
+    subtitle: [city, state.isEmpty ? country : state]
+        .where((part) => part.isNotEmpty).toSet().join(', '),
+  );
+
   String get subtitle => <String>[
     <String>[
       city.isNotEmpty ? city : state,

@@ -10,6 +10,7 @@ class QuickiesApp extends StatelessWidget {
     this.news = const MigrationScreen(label: 'My Feed'),
     this.profile = const MigrationScreen(label: 'Profile'),
     this.audioPlaying,
+    this.playerBar,
     this.homeRevision = 0,
     this.cover,
     this.showReader = true,
@@ -21,6 +22,7 @@ class QuickiesApp extends StatelessWidget {
     super.key,
   });
 
+  final Widget? playerBar;
   final Widget audio;
   final Widget news;
   final Widget profile;
@@ -57,6 +59,7 @@ class QuickiesApp extends StatelessWidget {
                 news: news,
                 profile: profile,
                 audioPlaying: audioPlaying,
+                playerBar: playerBar,
                 homeRevision: homeRevision,
                 onTabChanged: onTabChanged,
                 onHomePressed: onHomePressed,
