@@ -87,7 +87,7 @@ class _Player extends Fake implements QuickiesAudioHandler {
   int opened = 0;
 
   @override
-  Future<void> open(List<AudioItem> items, {int index = 0}) async {
+  Future<void> open(List<AudioItem> items, {int index = 0, bool singleBrief = false}) async {
     opened++;
     transport.value = AudioSnapshot(current: items[index], playing: true);
   }
@@ -127,6 +127,37 @@ class _Assets extends CachingAssetBundle {
 }
 
 void main() {
+  test('saved location and recent forecast survive reopening during an outage', () async {
+    final store = _Store();
+    final prefs = ReaderSettings(store);
+    addTearDown(prefs.dispose);
+    await prefs.load();
+    await prefs.saveSetup(const NewsRegion('NS', 'Nova Scotia', 'CA'), ['Local'], ['Halifax'],
+        const LocationReading(latitude: 44.65, longitude: -63.57,
+            city: 'Halifax', country: 'CA', region: 'Nova Scotia'));
+    final earlier = DateTime.now().subtract(const Duration(minutes: 25));
+    await store.put(Buckets.weather, StoredDocument('ca:fixture', {
+      'value': {
+        'properties': {
+          'currentConditions': {
+            'timestamp': {'en': earlier.toUtc().toIso8601String()},
+            'temperature': {'value': {'en': 8}},
+            'condition': {'en': 'Cloudy'},
+          },
+        },
+      },
+    }, earlier));
+    final reopened = ReaderSettings(store);
+    addTearDown(reopened.dispose);
+    await reopened.load();
+    final client = MockClient((_) async => http.Response('', 503));
+    addTearDown(client.close);
+    final daily = DailyRepository(BoundedHttp(client), store, _Assets());
+    final forecast = await daily.weather(reopened.savedLocation!);
+    expect(forecast?.temperature, 8);
+    expect(reopened.savedLocation?.city, 'Halifax');
+  });
+
 
   testWidgets('radio preview waits for play and leaves playback running on exit', (tester) async {
     final store = _Store();

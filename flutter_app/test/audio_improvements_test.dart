@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:quickies/core/models/catalogue.dart';
+import 'package:quickies/features/audio/data/quickies_audio_handler.dart';
 import 'package:quickies/features/audio/data/audio_artwork_cache.dart';
 import 'package:quickies/features/audio/domain/audio_filter_options.dart';
 import 'package:quickies/features/audio/domain/radio_station.dart';
@@ -14,6 +15,19 @@ import 'package:quickies/features/audio/presentation/audio_filter_menu.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('automatic recovery shares a bounded budget and skips duplicate URLs', () {
+    final attempts = PlaybackAttempts();
+    final first = Uri.parse('https://example.org/0');
+    expect(attempts.take(first), isTrue);
+    expect(attempts.take(first), isFalse);
+    for (var i = 1; i < 5; i++) {
+      expect(attempts.take(first.resolve('/$i')), isTrue);
+    }
+    expect(attempts.take(first.resolve('/6')), isFalse);
+    attempts.reset();
+    expect(attempts.take(first), isTrue);
+  });
 
   test(
     'language filter options keep exact order and cover all required languages',

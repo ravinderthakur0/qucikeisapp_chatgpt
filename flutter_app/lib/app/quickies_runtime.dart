@@ -526,6 +526,10 @@ class _ReaderState extends State<QuickiesReader> {
 
   Future<void> _refreshFeed() async {
     if (_startingRefresh) return;
+    if (_preparation?.failed == true) {
+      _retryPreparation();
+      return;
+    }
     if (_preparation != null) {
       if (_manualRefreshId != null) setState(() => _showPreparation = true);
       return;
@@ -594,11 +598,15 @@ class _ReaderState extends State<QuickiesReader> {
     _runPreparation(progress, force: force, earlyScan: early);
   }
 
-  void _retryPreparation() {
+  void _retryPreparation({bool automatic = false}) {
     final failed = _preparation;
     if (failed?.failed != true) return;
     WidgetsBinding.instance.addPostFrameCallback((_) => failed?.dispose());
-    if (_manualRefreshId case final int id) {
+    if (automatic) {
+      final progress = ExperiencePreparation(widget.session.settings.categories.skip(1));
+      setState(() => _preparation = progress);
+      _runPreparation(progress, force: false, allowRetry: false);
+    } else if (_manualRefreshId case final int id) {
       setState(() => _startManual(id, show: true));
     } else if (_showPreparation) {
       _preparation = null;
@@ -610,7 +618,15 @@ class _ReaderState extends State<QuickiesReader> {
     }
   }
 
-  void _runPreparation(ExperiencePreparation progress, {required bool force, SetupScan? earlyScan}) {
+  void _scheduleRetry(ExperiencePreparation failed) {
+    Future<void>.delayed(const Duration(seconds: 3), () {
+      if (mounted && _preparation == failed && !_editing) {
+        _retryPreparation(automatic: true);
+      }
+    });
+  }
+
+  void _runPreparation(ExperiencePreparation progress, {required bool force, SetupScan? earlyScan, bool allowRetry = true}) {
     final session = widget.session;
     if (DemoFeedAd.enabled) {
       unawaited(session.news.prepareEditorial().then((_) {
@@ -643,7 +659,11 @@ class _ReaderState extends State<QuickiesReader> {
         }
       }).onError<Object>((error, _) {
         session.news.repository.sources.health?.failure('rss_sync', 'reader', error);
+        if (!mounted || _preparation != progress) return;
         progress.fail();
+        if (allowRetry) {
+          _scheduleRetry(progress);
+        }
       }).whenComplete(() => earlyScan?.dispose()),
     );
   }

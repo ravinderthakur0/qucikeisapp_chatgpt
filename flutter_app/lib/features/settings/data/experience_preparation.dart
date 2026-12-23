@@ -102,7 +102,9 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
 
   @override
   void scheduledRetry(String category) {
-    if (!_closed) topics[category]?.total++;
+    if (_closed) return;
+    topics[category]?.total++;
+    _update();
   }
 
   @override
@@ -159,6 +161,15 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
       radioDone = true;
       spokenDone = true;
     }
+    Future<void> optional(Future<void> Function() work) async {
+      try {
+        await work();
+      } on Object catch (error) {
+        // Optional caches must not invalidate an otherwise complete RSS scan.
+        news.repository.sources.health?.failure('rss_sync', 'preparation', error);
+      }
+    }
+
     news.addListener(countCards);
     try {
       await Future.wait([
@@ -186,7 +197,7 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
           _update();
         }(),
         if (!manual) ...[
-        () async {
+        optional(() async {
           radio.localRevision = settings.rssRevision;
           final rows = await radio.prepareLocal(
             settings.country,
@@ -199,10 +210,11 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
           unawaited(_artwork(rows
               .where((row) => cache.bundledAssetFor(sourceId: row.item.id) == null)
               .map((row) => row.item.artwork ?? cache.fallbackArtworkUri(row.item.id))));
+        }).whenComplete(() {
           radioDone = true;
           _update();
-        }(),
-        () async {
+        }),
+        optional(() async {
           spoken.preferredCountry = settings.country;
           spoken.resetPreparedDefaults();
           final pages = await Future.wait([
@@ -218,10 +230,11 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
           unawaited(_artwork(pages.expand((page) => page.shows)
               .where((show) => cache.bundledAssetFor(sourceId: show.id) == null)
               .map((show) => show.artwork ?? cache.fallbackArtworkUri(show.id))));
+        }).whenComplete(() {
           spokenDone = true;
           _update();
-        }(),
-        () async {
+        }),
+        optional(() async {
           var location = settings.savedLocation;
           if (location == null && settings.country == 'CA') {
             final cities = await daily.canadianCities();
@@ -244,7 +257,7 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
             await daily.prepareWeather(location);
           }
           await daily.read(DateTime.now());
-        }(),
+        }),
         ],
       ]);
     } finally {
@@ -262,7 +275,7 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
     ].whereType<Uri>().toSet().iterator;
     await Future.wait(List.generate(4, (_) async {
       while (!_closed && images.moveNext()) {
-        await news.repository.images.warm(images.current);
+        await optional(() => news.repository.images.warm(images.current));
       }
     })).timeout(const Duration(seconds: 4), onTimeout: () => []);
     if (_closed) return;

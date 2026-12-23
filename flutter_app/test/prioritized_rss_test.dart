@@ -293,6 +293,17 @@ void main() {
     expect((await checkpoint.load())[key]?.attempts, 2);
     expect(hits.where((path) => path == 'a').length, aBefore);
 
+    final failedKey = 'CA:CA:null:National:${url}b';
+    await checkpoint.save(failedKey, 3, done: true, reason: 'timeout');
+    final bBefore = hits.where((path) => path == 'b').length;
+    final resumed = ExperiencePreparation(plan.categories.skip(1));
+    addTearDown(resumed.dispose);
+    await reopened.refresh(plan, setupRevision: 19, force: true, progress: resumed);
+    expect(hits.where((path) => path == 'a').length, aBefore);
+    expect(hits.where((path) => path == 'b').length, bBefore + 1);
+    expect(resumed.processed, resumed.total);
+    expect(await reopened.cached(), hasLength(4));
+
     offline = true;
     await store.delete(Buckets.providerCache, 'published-news:rss-CA');
     await store.put(

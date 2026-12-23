@@ -667,7 +667,7 @@ class SpokenDirectory {
               .where((SpokenEpisode e) => e.published?.isAfter(cutoff) == true)
               .firstOrNull ??
           feed.episodes.firstOrNull;
-      if (item != null && seen.add(item.item.streams.first)) {
+      if (item != null && item.item.streams.isNotEmpty && seen.add(item.item.streams.first)) {
         result.add(item.item);
       }
     }

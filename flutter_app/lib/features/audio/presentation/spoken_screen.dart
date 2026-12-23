@@ -377,7 +377,7 @@ class _SpokenScreenState extends State<SpokenScreen> {
                       directory: widget.directory,
                       filters: widget.filters,
                       onTap: () => widget.briefings
-                          ? _latest(<SpokenShow>[show])
+                          ? _latest(visible.skip(index).take(3).toList())
                           : _episodes(show),
                       onFavorite: () async {
                         await widget.directory.toggleFavorite(show);
@@ -468,9 +468,9 @@ class _SpokenScreenState extends State<SpokenScreen> {
   }
 
   Future<void> _latest(List<SpokenShow> shows) =>
-      _play(awaiting: widget.directory.latest(shows));
+      _play(awaiting: widget.directory.latest(shows), singleBrief: true);
 
-  Future<void> _play({required Future<List<AudioItem>> awaiting}) async {
+  Future<void> _play({required Future<List<AudioItem>> awaiting, bool singleBrief = false}) async {
     final List<AudioItem> tracks = await awaiting;
     if (!mounted) return;
     if (tracks.isEmpty) {
@@ -478,7 +478,7 @@ class _SpokenScreenState extends State<SpokenScreen> {
         const SnackBar(content: Text('No recent briefings available')),
       );
     } else {
-      await widget.player.open(tracks);
+      await widget.player.open(tracks, singleBrief: singleBrief);
     }
   }
 }

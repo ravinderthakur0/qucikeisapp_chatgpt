@@ -121,8 +121,8 @@ class ReaderSettings extends ChangeNotifier {
       'rssPreparedAt': DateTime.now().millisecondsSinceEpoch,
       'rssAvailable': available.toList(),
     };
-    _data.addAll(next);
     await store.put(Buckets.preferences, StoredDocument(_id, next, DateTime.now()));
+    _data.addAll(next);
     notifyListeners();
   }
 

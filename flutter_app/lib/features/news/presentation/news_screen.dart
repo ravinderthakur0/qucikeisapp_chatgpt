@@ -575,7 +575,14 @@ class NewsScreenState extends State<NewsScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.article_outlined, color: color.primary, size: 32),
+                if (progress != null && !failed && !progress.ready &&
+                    !MediaQuery.disableAnimationsOf(context))
+                  SizedBox.square(
+                    dimension: 32,
+                    child: CircularProgressIndicator(color: color.primary, strokeWidth: 2),
+                  )
+                else
+                  Icon(Icons.article_outlined, color: color.primary, size: 32),
                 const SizedBox(height: 14),
                 Text(failed ? 'Feed update interrupted' : 'More stories are on the way', style: theme.textTheme.titleLarge?.copyWith(color: color.onSurface), textAlign: TextAlign.center),
                 const SizedBox(height: 8),
@@ -590,7 +597,7 @@ class NewsScreenState extends State<NewsScreen> {
                   const SizedBox(height: 18),
                   LinearProgressIndicator(value: progress.fraction),
                   const SizedBox(height: 8),
-                  Text('${(progress.fraction * 100).round()}% synchronized', style: bodyStyle),
+                  Text('${(progress.fraction * 100).floor()}% synchronized', style: bodyStyle),
                 ],
               ],
             ),

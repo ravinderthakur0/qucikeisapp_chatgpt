@@ -343,12 +343,17 @@ class _ExperienceScreenState extends State<ExperienceScreen>
                         child: Row(
                           children: [
                             Expanded(
-                              child: LinearProgressIndicator(
-                                value: p.fraction,
-                                color: tint,
-                                minHeight: 5,
-                                borderRadius: BorderRadius.circular(8),
-                                backgroundColor: tint.withValues(alpha: .14),
+                              child: FadeTransition(
+                                opacity: pulse.isAnimating && !p.failed && !p.ready
+                                    ? Tween<double>(begin: .72, end: 1).animate(pulse)
+                                    : const AlwaysStoppedAnimation(1.0),
+                                child: LinearProgressIndicator(
+                                  value: p.fraction == 0 && pulse.isAnimating ? null : p.fraction,
+                                  color: tint,
+                                  minHeight: 5,
+                                  borderRadius: BorderRadius.circular(8),
+                                  backgroundColor: tint.withValues(alpha: .14),
+                                ),
                               ),
                             ),
                             SizedBox(

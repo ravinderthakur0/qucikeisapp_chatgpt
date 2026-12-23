@@ -289,6 +289,9 @@ class NewsController extends ChangeNotifier {
         if (attempt >= 60) throw StateError('News storage is busy');
         await Future<void>.delayed(const Duration(seconds: 1));
       }
+      if (!_disposed && generation != _generation) {
+        throw StateError('Feed selection changed during preparation');
+      }
       _publish?.cancel();
       _publish = null;
       _updateState();

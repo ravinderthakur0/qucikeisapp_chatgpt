@@ -391,7 +391,7 @@ class _RadioScreenState extends State<RadioScreen> {
                             _RadioStationRow(:final RadioStation station) =>
                               KeyedSubtree(
                                 key: ValueKey(station.item.id),
-                                child: _stationTile(station, playback),
+                                child: _stationTile(station, playback, rows.skip(index)),
                               ),
                           };
                         },
@@ -456,7 +456,7 @@ class _RadioScreenState extends State<RadioScreen> {
     ),
   );
 
-  Widget _stationTile(RadioStation row, AudioSnapshot playback) {
+  Widget _stationTile(RadioStation row, AudioSnapshot playback, Iterable<_RadioRow> remaining) {
     final bool saved = _saved.any(
       (RadioStation item) => item.item.id == row.item.id,
     );
@@ -477,7 +477,8 @@ class _RadioScreenState extends State<RadioScreen> {
               return;
             }
             await widget.directory.save(Buckets.recentStations, row);
-            unawaited(widget.player.open(<AudioItem>[row.item]));
+            unawaited(widget.player.open(remaining.whereType<_RadioStationRow>()
+                .map((entry) => entry.station.item).take(5).toList()));
             await _readLocal();
           },
           onLongPress: row.item.id.startsWith('manual_')

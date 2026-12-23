@@ -139,6 +139,11 @@ void main() {
     expect(find.text('25% synchronized'), findsNothing);
     await tester.tap(find.text('Retry feed update'));
     expect(retries, 1);
+    final resumed = ExperiencePreparation(['Local']);
+    addTearDown(resumed.dispose);
+    await tester.pumpWidget(view(resumed));
+    expect(find.text('0% synchronized'), findsOneWidget);
+    expect(find.text('Retry feed update'), findsNothing);
     await tester.pumpWidget(view(null));
     expect(find.text('Feed update interrupted'), findsNothing);
   });

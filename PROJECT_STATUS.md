@@ -1,5 +1,9 @@
 # Quickies Android development status
 
+## 23 December 2026 · Flutter playback and feed recovery
+
+The Android and iOS Flutter player now tries alternate streams and subsequent queue items within a bounded recovery budget. Feed preparation reuses saved results, retries interruptions once automatically and lets readers restart failed work. The location and weather cache policy is unchanged. See the Flutter index for test coverage and device checks. Roll back to `quickies-android-1329233-50820711326-2`. No backend changes or production release.
+
 ## 21 December 2026 · Final polish
 
 The display name is Quickies on both platforms. Setup, manual refresh, location selection, loading-card contrast and artwork reuse preserve the existing reader and playback flows. The Android workflow produces an isolated test APK. The iPhone workflow packages an unsigned device build. Approved external legal pages are configured through the optional build variables documented in the [Flutter index](flutter_app/INDEX.md).

@@ -59,7 +59,7 @@ class _AudioFavoritesState extends State<AudioFavorites> {
               title: station.item.title, metadata: station.subtitle, icon: Icons.radio_outlined,
               onOpen: () async {
                 await widget.radio.save(Buckets.recentStations, station);
-                await widget.player.open(<AudioItem>[station.item]);
+                await widget.player.open(stations.skip(index).take(5).map((s) => s.item).toList());
               },
               onRemove: () => widget.radio.remove(Buckets.stations, station),
             );
@@ -69,7 +69,7 @@ class _AudioFavoritesState extends State<AudioFavorites> {
             title: show.title, metadata: show.subtitle,
             icon: show.briefing ? Icons.headphones_outlined : Icons.podcasts,
             onOpen: () => show.briefing
-                ? _playBriefing(show) : openPodcastEpisodes(context, show, widget.spoken, widget.player),
+                ? _playBriefing(shows.skip(index - stations.length).where((s) => s.briefing).take(3).toList()) : openPodcastEpisodes(context, show, widget.spoken, widget.player),
             onRemove: () => widget.spoken.toggleFavorite(show),
           );
         },
@@ -77,13 +77,13 @@ class _AudioFavoritesState extends State<AudioFavorites> {
     },
   );
 
-  Future<void> _playBriefing(SpokenShow show) async {
-    final List<AudioItem> tracks = await widget.spoken.latest(<SpokenShow>[show]);
+  Future<void> _playBriefing(List<SpokenShow> shows) async {
+    final List<AudioItem> tracks = await widget.spoken.latest(shows);
     if (!mounted) return;
     if (tracks.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No recent briefing available')));
     } else {
-      await widget.player.open(tracks);
+      await widget.player.open(tracks, singleBrief: true);
     }
   }
 

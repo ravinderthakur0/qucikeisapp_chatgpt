@@ -305,7 +305,12 @@ class NewsRepository {
         for (final source in retained) {
           final key = receiptKey(source);
           final receipt = receipts[key];
-          if (receipt != null && (receipt.done || receipt.attempts >= 3)) {
+          // Explicit recovery reopens failures only. Keep successful work
+          // and enforce publisher backoff in the worker below.
+          if (force && receipt != null && receipt.reason.isNotEmpty) {
+            attempts[key] = 0;
+            pending.add(source);
+          } else if (receipt != null && (receipt.done || receipt.attempts >= 3)) {
             progress?.finished(source.category, failed: receipt.reason.isNotEmpty);
           } else {
             attempts[key] = receipt?.attempts ?? 0;
@@ -359,6 +364,7 @@ class NewsRepository {
                 );
                 if (!active() ||
                     !force &&
+                        !receipts.containsKey(receipt) &&
                         stamp != null &&
                         now.difference(stamp.updatedAt) <
                             const Duration(minutes: 15)) {
