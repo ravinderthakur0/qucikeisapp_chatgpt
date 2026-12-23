@@ -2,6 +2,8 @@
 
 ## 23 December 2026 · Flutter playback and feed recovery
 
+[Android build efbe377](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/actions/runs/51449887695) passed analysis, tests and packaging. [Download the ARM64 test APK](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/download/quickies-android-efbe377-51449887695/Quickies.apk). Physical Android and iPhone checks remain pending.
+
 The Android and iOS Flutter player now tries alternate streams and subsequent queue items within a bounded recovery budget. Feed preparation reuses saved results, retries interruptions once automatically and lets readers restart failed work. The location and weather cache policy is unchanged. See the Flutter index for test coverage and device checks. Roll back to `quickies-android-1329233-50820711326-2`. No backend changes or production release.
 
 ## 21 December 2026 · Final polish
