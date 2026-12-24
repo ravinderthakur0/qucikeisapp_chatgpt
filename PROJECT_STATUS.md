@@ -1,5 +1,9 @@
 # Quickies Android development status
 
+## 23 December 2026 · Audio refinements
+
+[Build dff2c03](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/actions/runs/51478019903) passed analysis and 47 Flutter tests. [ARM64 test APK](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/download/quickies-android-dff2c03-51478019903/Quickies.apk) verified by checksum. The compact player stays in Audio and navigation reflects all playback. Failed items hide on return for up to 24 hours with fresh search and successful retry available. Physical checks pending. Rollback to the owner-tested player at `dc90ede`.
+
 ## 23 December 2026 · Audio player
 
 [Build dc90ede](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/actions/runs/51468884497) passed Flutter analysis, all 45 tests and Android packaging after the artwork fixture fix. [Direct ARM64 APK](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/download/quickies-android-dc90ede-51468884497/Quickies.apk). Release checksum matched the workflow artifact.
