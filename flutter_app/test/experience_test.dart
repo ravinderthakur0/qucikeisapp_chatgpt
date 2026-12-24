@@ -35,6 +35,10 @@ import 'package:quickies/features/settings/presentation/setup_radio_preview.dart
 
 class _Store extends Fake implements QuickiesStore {
   @override
+  Future<void> readArticlePages(void Function(List<StoredDocument>) receive) async {
+    receive(await read(Buckets.articles));
+  }
+  @override
   Future<void> prune(
     String bucket, {
     required int maxEntries,
@@ -135,6 +139,31 @@ class _Assets extends CachingAssetBundle {
 }
 
 void main() {
+  testWidgets('stalled database open offers branded retry and ignores late results', (tester) async {
+    final first = Completer<QuickiesStore>();
+    final second = Completer<QuickiesStore>();
+    var opens = 0;
+    await tester.pumpWidget(QuickiesRuntime(
+      openStore: () => ++opens == 1 ? first.future : second.future,
+    ));
+    expect(find.text('Quickies'), findsOneWidget);
+    expect(Theme.of(tester.element(find.text('Quickies'))).brightness, Brightness.dark);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump();
+    expect(find.text('Try again'), findsOneWidget);
+    await tester.tap(find.text('Try again'));
+    await tester.pump();
+    expect(opens, 2);
+    first.complete(_Store());
+    await tester.pump();
+    expect(find.text('Try again'), findsNothing);
+    second.completeError(StateError('still unavailable'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Try again'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   test('failed sources stay for this visit, hide on return and recover after retry', () async {
     final store = _Store();
     final visibility = AudioVisibility(store);
@@ -223,6 +252,10 @@ void main() {
     final forecast = await daily.weather(reopened.savedLocation!);
     expect(forecast?.temperature, 8);
     expect(reopened.savedLocation?.city, 'Halifax');
+    await reopened.saveSetup(const NewsRegion('AU-NSW', 'New South Wales', 'AU'), ['World'], [], null);
+    expect(reopened.country, 'AU');
+    expect(reopened.savedLocation?.city, 'Halifax');
+    expect(reopened.savedLocation?.country, 'CA');
   });
 
 
@@ -408,10 +441,15 @@ void main() {
       expect(tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'Halifax')).selected, isTrue);
       await tap('Continue');
       await tap('Get started');
+      await tester.pump();
       expect(find.text('Making it yours.'), findsOneWidget);
+      final progress = tester.widget<ExperienceScreen>(find.byType(ExperienceScreen)).progress;
+      expect(attempts, 1, reason: 'categories=${prefs.categories} cities=${prefs.cities} '
+        'stage=${news.stage} failed=${progress.failed} plan=${progress.planned} '
+        'total=${progress.total} stored=${store.data.keys}');
       expect(find.text('Bringing your neighbourhood closer.'), findsOneWidget);
       expect(find.byType(DailyCard), findsOneWidget);
-      expect(attempts, 1);
+      expect(Theme.of(tester.element(find.byType(DailyCard))).brightness, Brightness.dark);
       expect(find.text('Explore Quickies'), findsNothing);
       expect(prefs.needsPreparation, isTrue);
       pending.complete();
@@ -468,12 +506,18 @@ void main() {
       ]) {
         expect(find.text(label), findsOneWidget);
       }
-      await tap(prefs.darkReading ? 'Dark Theme' : 'Light Theme');
-      expect(find.text(prefs.darkReading ? 'Dark Theme' : 'Light Theme'), findsOneWidget);
+      for (var i = 0; i < 4; i++) {
+        final before = prefs.darkReading;
+        await tap(before ? 'Dark Theme' : 'Light Theme');
+        expect(prefs.darkReading, !before);
+        final label = find.text(prefs.darkReading ? 'Dark Theme' : 'Light Theme');
+        expect(Theme.of(tester.element(label)).brightness, Brightness.dark);
+      }
       await tap('Support Quickies');
       await tester.pumpAndSettle();
       expect(find.text('One-time support for Quickies'), findsOneWidget);
       expect(find.text('Monthly support'), findsOneWidget);
+      expect(Theme.of(tester.element(find.text('Monthly support'))).brightness, Brightness.dark);
       expect(tester.takeException(), isNull);
       await tester.pageBack();
       await tester.pumpAndSettle();

@@ -9,7 +9,27 @@ import '../../../core/models/news_article.dart';
 import '../domain/reader_categories.dart';
 
 class DecodeCounts {
-  int received = 0, missing = 0;
+  int received = 0, missing = 0, headlines = 0, descriptions = 0, duplicates = 0;
+}
+
+final _word = RegExp(r'[\p{L}\p{N}][\p{L}\p{M}\p{N}’\-]*', unicode: true);
+final _url = RegExp(r'(?:https?://|www\.)\S+', caseSensitive: false);
+final _boilerplate = RegExp(
+  r'\b(?:click here|read (?:the )?(?:full (?:article|story)|more)|continue reading|learn more|'
+  r'(?:no |this )?(?:summary|description|content) (?:is )?(?:currently )?(?:not available|unavailable|available)|'
+  r'the post .*? appeared first on .*)\b',
+  caseSensitive: false,
+);
+
+bool validHeadline(String text) {
+  final title = text.trim().toLowerCase();
+  return !const {'untitled', 'no title', 'n/a', 'null', 'undefined', 'read more'}.contains(title) &&
+      _word.hasMatch(title.replaceAll(_url, ''));
+}
+
+bool validSummary(String text) {
+  final plain = text.replaceAll(_url, ' ').replaceAll(_boilerplate, ' ');
+  return _word.allMatches(plain).take(6).length == 6;
 }
 
 class RssDecoder {
@@ -49,7 +69,11 @@ class RssDecoder {
         _firstText(entry, <String>['title']),
       );
       final Uri? url = _articleLink(entry, source.url);
-      if (headline.isEmpty || url == null) continue;
+      if (!validHeadline(headline)) {
+        counts?.headlines++;
+        continue;
+      }
+      if (url == null) continue;
       final List<Uri> images = _images(entry, url).take(4).toList();
       if (images.isEmpty) {
         counts?.missing++;
@@ -63,15 +87,18 @@ class RssDecoder {
         continue;
       }
       final String id = articleId(url);
+      final summary = const ['description', 'summary', 'encoded', 'content']
+          .map((tag) => cleanFeedText(_firstText(entry, [tag])))
+          .where(validSummary).firstOrNull;
+      if (summary == null) {
+        counts?.descriptions++;
+        continue;
+      }
+      if (rows.containsKey(id)) {
+        counts?.duplicates++;
+        continue;
+      }
       imageOptions?[id] = images;
-      final String summary = cleanFeedText(
-        _firstText(entry, <String>[
-          'description',
-          'summary',
-          'encoded',
-          'content',
-        ]),
-      );
       final Iterable<String> categories = entry.childElements
           .where((XmlElement child) => child.name.local == 'category')
           .map(
@@ -232,7 +259,9 @@ String cleanFeedText(String raw) {
     RegExp(r'<(script|style)\b[^>]*>[\s\S]*?</\1>', caseSensitive: false),
     ' ',
   );
-  var plain = html.parseFragment(clean).text ?? '';
+  var plain = html.parseFragment(clean.replaceAll(
+    RegExp(r'</?(?:br|p|div|li|h[1-6])\b[^>]*>', caseSensitive: false), ' ',
+  )).text ?? '';
   if (RegExp(
     r'&(?:#x?[0-9a-f]+|[a-z]+);',
     caseSensitive: false,

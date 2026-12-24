@@ -11,9 +11,9 @@ class FeedScanCheckpoint {
       {
         for (final row in await store.read(bucket))
           row.id: (
-            attempts: row.payload['attempts'] as int? ?? 0,
+            attempts: switch (row.payload['attempts']) { int n => n.clamp(0, 3), _ => 0 },
             done: row.payload['done'] == true,
-            reason: row.payload['reason'] as String? ?? '',
+            reason: switch (row.payload['reason']) { String value => value, _ => '' },
           ),
       };
 

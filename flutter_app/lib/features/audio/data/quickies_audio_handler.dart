@@ -248,28 +248,33 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   AudioItem? get _current => _items.isEmpty ? null : _items[_index];
   List<AudioItem> get items => List<AudioItem>.unmodifiable(_items);
 
-  static Future<QuickiesAudioHandler> start(
-    DocumentStore store, {
-    Future<void> Function()? beforePlay,
-    RssHealth? health,
-  }) async {
-    final AudioSession session = await AudioSession.instance;
-    await session.configure(const AudioSessionConfiguration.music());
-    final QuickiesAudioHandler handler =
-        await AudioService.init<QuickiesAudioHandler>(
-          builder: () => QuickiesAudioHandler(store, beforePlay: beforePlay, health: health),
-          config: const AudioServiceConfig(
-            androidNotificationIcon: 'drawable/ic_stat_quickies',
-            androidNotificationChannelId: 'online.quickies.migration.audio',
-            androidNotificationChannelName: 'Quickies audio',
-            androidStopForegroundOnPause: false,
-          ),
-        );
-    await handler.visibility.restore();
-    handler._disconnect = session.becomingNoisyEventStream.listen(
-      (_) => unawaited(handler.pause()),
-    );
-    return handler;
+  // Keep the same player usable even if the platform media service is slow.
+  bool _closed = false;
+  Future<void> connect() async {
+    try {
+      await visibility.restore().timeout(const Duration(seconds: 5));
+    } on Object {
+      // Offline indicators can be restored on the next launch.
+    }
+    if (_closed) return;
+    try {
+      final session = await AudioSession.instance.timeout(const Duration(seconds: 6));
+      await session.configure(const AudioSessionConfiguration.music())
+          .timeout(const Duration(seconds: 6));
+      if (_closed) return;
+      _disconnect = session.becomingNoisyEventStream.listen((_) => unawaited(pause()));
+      await AudioService.init<QuickiesAudioHandler>(
+        builder: () => this,
+        config: const AudioServiceConfig(
+          androidNotificationIcon: 'drawable/ic_stat_quickies',
+          androidNotificationChannelId: 'online.quickies.migration.audio',
+          androidNotificationChannelName: 'Quickies audio',
+          androidStopForegroundOnPause: false,
+        ),
+      ).timeout(const Duration(seconds: 8));
+    } on Object {
+      // A platform media session failure must not prevent local playback.
+    }
   }
 
   Future<void> open(List<AudioItem> items, {int index = 0, bool singleBrief = false}) async {
@@ -657,6 +662,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   }
 
   Future<void> close() async {
+    _closed = true;
     await stop();
     for (final timer in _failed.values) {
       timer.cancel();

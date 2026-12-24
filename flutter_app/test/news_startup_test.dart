@@ -139,7 +139,7 @@ void main() {
           '''
       <rss xmlns:media="urn:media"><channel>
         ${List<String>.generate(22, (int index) => '''
-          <item><title>Headline $index</title>
+          <item><title>Headline $index</title><description>Local residents celebrate the new museum opening.</description>
             <link>https://reader.example.com/$index</link>
             <pubDate>${now.subtract(Duration(minutes: index)).toIso8601String()}</pubDate>
             ${index == 20

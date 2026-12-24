@@ -17,7 +17,7 @@ class LegacyImport {
     if (await destination.get(Buckets.importMarkers, 'native-v1') != null) {
       return 0;
     }
-    final Map<String, Object?>? legacy = await platform.legacySnapshot();
+    final Map<String, Object?>? legacy = await platform.legacySnapshot().timeout(const Duration(seconds: 4));
     if (legacy == null) return 0;
     final DateTime now = DateTime.now();
     int imported = 0;

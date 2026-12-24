@@ -1,5 +1,12 @@
 # Quickies Flutter index
 
+## 24 December 2026 · Startup and reader stability
+
+- `lib/app/quickies_runtime.dart` opens local settings with bounded waits and a dark retry screen. Media service connection and cached article restoration run independently. `QuickiesStore.readArticlePages` uses the existing time index and skips unreadable rows without deleting them. Saved setup resumes in the reader.
+- `ReaderSettings`, `RssSetup` and `NewsSources` keep physical weather coordinates separate from news scope, preserve valid choices and allow an empty catalogue to recover. The light preference applies to reading cards. Settings, support and the introductory card stay dark.
+- `RssDecoder` checks cleaned headlines and summaries before image work. The repository applies the same gate to the feed cache, excluding bookmarks from filtering. Interrupted attempts resume in their existing slot. Daily `RssHealth` documents include local-only `quality` totals per SHA-256 feed URL key. Only the original entries enter weekly reports.
+- Regression fixtures live in `test/experience_test.dart`, `store_test.dart`, `prioritized_rss_test.dart`, `news_startup_test.dart` and `rss_reader_test.dart`. See the [release log](../PROJECT_STATUS.md) for builds and remaining device checks.
+
 ## First-install cities and device test builds
 
 - The setup picker loads the same published country catalogue as RSS scanning. Fresh offline storage can use approved city rows shipped in `assets/news/approved-local-cities.json`. These rows were checked against the six published country configurations, and newer snapshots, including empty ones, replace the seed. The Local category continues to use the saved region and city choices.

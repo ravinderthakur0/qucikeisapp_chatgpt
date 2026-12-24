@@ -94,9 +94,15 @@ class ReaderSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  T? _value<T>(String key) {
+    final value = _data[key];
+    return value is T ? value : null;
+  }
+
   bool get setupComplete => _data['rssSetup'] == true;
   DateTime? get feedPreparedAt => switch (_data['rssPreparedAt']) {
-    final int millis => DateTime.fromMillisecondsSinceEpoch(millis),
+    final int millis when millis > 0 && millis <= DateTime.now().millisecondsSinceEpoch =>
+      DateTime.fromMillisecondsSinceEpoch(millis),
     _ => null,
   };
   bool get needsPreparation =>
@@ -143,7 +149,7 @@ class ReaderSettings extends ChangeNotifier {
     notifyListeners();
   }
 
-  int? get manualRefreshId => _data['manualRefreshId'] as int?;
+  int? get manualRefreshId => _value<int>('manualRefreshId');
 
   Future<void> beginManualRefresh() async {
     if (manualRefreshId == null) {
@@ -152,7 +158,7 @@ class ReaderSettings extends ChangeNotifier {
   }
 
   List<String> get cities => _strings('rssCities');
-  int get rssRevision => _data['rssRevision'] as int? ?? 0;
+  int get rssRevision => _value<int>('rssRevision') ?? 0;
   Future<void> saveSetup(
     NewsRegion place,
     List<String> interests,
@@ -181,12 +187,14 @@ class ReaderSettings extends ChangeNotifier {
       'rssCities': cities,
       'manualLocation': true,
       'city': cities.firstOrNull,
-      'locationLatitude': location?.latitude,
-      'locationLongitude': location?.longitude,
-      'locationArea': location?.region,
-      'locationCountry': location?.country,
-      'weatherCity': location?.city,
-      'automaticWeather': location != null,
+      if (location != null) ...{
+        'locationLatitude': location.latitude,
+        'locationLongitude': location.longitude,
+        'locationArea': location.region,
+        'locationCountry': location.country,
+        'weatherCity': location.city,
+        'automaticWeather': true,
+      },
     };
     await store.put(
       Buckets.preferences,
@@ -198,10 +206,10 @@ class ReaderSettings extends ChangeNotifier {
   }
 
   bool get darkReading => _data['darkReading'] == true;
-  String? get region => _data['region'] as String?;
-  String? get regionLabel => _data['regionLabel'] as String?;
+  String? get region => _value<String>('region');
+  String? get regionLabel => _value<String>('regionLabel');
   String get country =>
-      _data['country'] as String? ??
+      _value<String>('country') ??
       switch (region) {
         'US' => 'US',
         'IN' => 'IN',
@@ -210,7 +218,7 @@ class ReaderSettings extends ChangeNotifier {
           code.substring(0, 2),
         _ => 'CA',
       };
-  String? get city => _data['city'] as String?;
+  String? get city => _value<String>('city');
   LocationReading? get savedLocation {
     final latitude = _data['locationLatitude'];
     final longitude = _data['locationLongitude'];
@@ -218,17 +226,17 @@ class ReaderSettings extends ChangeNotifier {
     return LocationReading(
       latitude: latitude.toDouble(),
       longitude: longitude.toDouble(),
-      country: _data['locationCountry'] as String? ?? country,
-      region: _data['locationArea'] as String? ?? regionLabel,
-      city: setupComplete ? _data['weatherCity'] as String? : city,
+      country: _value<String>('locationCountry') ?? country,
+      region: _value<String>('locationArea') ?? regionLabel,
+      city: setupComplete ? _value<String>('weatherCity') : city,
     );
   }
 
   bool get usesManualLocation =>
-      _data['manualLocation'] as bool? ?? region != null;
+      _value<bool>('manualLocation') ?? region != null;
   bool get attemptedLocation => _data['locationAttempted'] == true;
   bool get locationFresh => switch (_data['locationChecked']) {
-    final int value =>
+    final int value when value > 0 && value <= DateTime.now().millisecondsSinceEpoch =>
       DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(value)) <
           const Duration(days: 1),
     _ => false,
@@ -238,7 +246,7 @@ class ReaderSettings extends ChangeNotifier {
       : _strings('additionalRegions')
             .where((String code) => code != region)
             .toList();
-  String get research => _data['research'] as String? ?? '';
+  String get research => _value<String>('research') ?? '';
   bool get automaticWeather =>
       setupComplete ? savedLocation != null : _data['automaticWeather'] == true;
   List<String> get hiddenCategories =>
@@ -250,10 +258,11 @@ class ReaderSettings extends ChangeNotifier {
           _ => 'Canada',
         }
       : key;
+  List<String> get _selected => _strings('rssInterests').where(rssInterests.contains).toSet().toList();
   List<String> get categories => setupComplete
       ? ['My Feed', ...(_supported == null
-          ? _strings('rssInterests')
-          : allInterests ? _supported! : _strings('rssInterests').where(_supported!.contains))]
+          ? _selected
+          : allInterests ? _supported! : _selected.where(_supported!.contains))]
       : <String>[
           'My Feed',
           'Local',

@@ -27,6 +27,36 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
 
+  testWidgets('out-of-country detection leaves manual region selection available', (tester) async {
+    final store = _Store();
+    final prefs = ReaderSettings(store);
+    final client = MockClient((_) async => http.Response('', 503));
+    addTearDown(client.close);
+    await tester.pumpWidget(MaterialApp(home: RssSetup(
+      settings: prefs,
+      regions: const [NewsRegion('AU-NSW', 'New South Wales', 'AU')],
+      platform: _Platform(true),
+      sources: _PendingCountry(BoundedHttp(client), _RssAssets(), store, Future.value([])),
+    )));
+    await tester.ensureVisible(find.text('Australia'));
+    await tester.tap(find.text('Australia'));
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Detect location'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your current location is outside the selected country. Please choose your region manually.'), findsOneWidget);
+    expect(find.text('Detecting location…'), findsNothing);
+    await tester.tap(find.text('New South Wales'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('0 selected'), findsOneWidget);
+    await tester.tap(find.text('Get started'));
+    await tester.pumpAndSettle();
+    expect(prefs.country, 'AU');
+    expect(prefs.region, 'AU-NSW');
+  });
+
   for (final permitted in [true, false]) {
     testWidgets('compact setup location granted = $permitted', (tester) async {
       tester.view.physicalSize = const Size(360, 660);
@@ -238,10 +268,10 @@ void main() {
       }
       if (path == 'low') return http.Response('blocked', 403);
       final extra = path == 'a' && newStory
-          ? '<item><title>Latest</title><link>${url}latest</link><pubDate>${DateTime.now().toUtc().toIso8601String()}</pubDate><enclosure url="${url}image.png" type="image/png"/></item>'
+          ? '<item><title>Latest</title><description>Local residents celebrate the new museum opening.</description><link>${url}latest</link><pubDate>${DateTime.now().toUtc().toIso8601String()}</pubDate><enclosure url="${url}image.png" type="image/png"/></item>'
           : '';
       return http.Response(
-        '<rss><channel>$extra<item><title>Test</title><link>$url$path/read</link><pubDate>${DateTime.now().toUtc().toIso8601String()}</pubDate><enclosure url="${url}image.png" type="image/png"/></item><item><title>Missing</title><link>${url}blank</link></item></channel></rss>',
+        '<rss><channel>$extra<item><title>Test</title><description>Local residents celebrate the new museum opening.</description><link>$url$path/read</link><pubDate>${DateTime.now().toUtc().toIso8601String()}</pubDate><enclosure url="${url}image.png" type="image/png"/></item><item><title>Missing</title><link>${url}blank</link></item></channel></rss>',
         200,
       );
     });
@@ -295,6 +325,13 @@ void main() {
     expect(received.length, 3);
     final day = (await store.read('client-health-daily')).single;
     final reports = (day.payload['entries']! as Map).values.cast<Map>();
+    final quality = (day.payload['quality']! as Map).values.cast<Map>();
+    expect(quality, hasLength(4));
+    int sum(String field) => quality.fold<int>(0, (n, row) => n + (row[field] as int));
+    expect(sum('accepted'), 3);
+    expect(sum('imageRejected'), 3);
+    expect(quality.where((row) => row['lastSuccessUtc'] is int), hasLength(3));
+    expect(reports.any((row) => row.containsKey('quality')), isFalse);
     expect(reports.fold<int>(0, (count, row) => count + (row['count'] as int)), 5);
     expect(reports.where((row) => row['reason'] != '').length, 2);
     newStory = true;
@@ -326,6 +363,12 @@ void main() {
     expect(hits.where((path) => path == 'b').length, bBefore + 1);
     expect(resumed.processed, resumed.total);
     expect(await reopened.cached(), hasLength(4));
+
+    await checkpoint.save(failedKey, 3, done: false, reason: 'interrupted');
+    final afterStop = NewsRepository(store, net, NewsSources(net, rootBundle, store));
+    await afterStop.refresh(plan, setupRevision: 19);
+    expect(hits.where((path) => path == 'b').length, bBefore + 2);
+    expect((await checkpoint.load())[failedKey]?.done, isTrue);
 
     offline = true;
     await store.delete(Buckets.providerCache, 'published-news:rss-CA');

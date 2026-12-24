@@ -139,20 +139,28 @@ class NewsController extends ChangeNotifier {
 
   final _missingImages = <(String?, String?, String), List<NewsArticle>>{};
 
-  Future<void> load() async {
+  Future<void>? _restoring;
+  Future<void> load() => _restoring ??= _loadCache().whenComplete(() => _restoring = null);
+
+  Future<void> _loadCache() async {
     final results = await (
-      repository.cached(onMissing: (article) {
+      repository.cached(onFirstPage: (articles) {
+        if (!_disposed) _merge(articles);
+      }, onMissing: (article) {
         final group = _missingImages.putIfAbsent(
           (article.region, article.city, article.category), () => [],
         );
         if (group.length < 3 && !group.any((row) => row.id == article.id)) {
           group.add(article);
         }
-      }),
-      repository.bookmarks(),
-      ranking.load(),
+      }).onError<Object>((_, _) => <NewsArticle>[]),
+      repository.bookmarks().timeout(const Duration(seconds: 8))
+          .onError<Object>((_, _) => saved),
+      ranking.load().timeout(const Duration(seconds: 8)).onError<Object>((_, _) {}),
     ).wait;
+    if (_disposed) return;
     saved = results.$2;
+    _sections.clear();
     _merge(results.$1);
   }
 
@@ -304,8 +312,7 @@ class NewsController extends ChangeNotifier {
   Future<void> refresh({bool force = false, FeedProgress? progress, int? setupRevision, bool preparingAll = false}) async {
     if (_disposed ||
         progress == null && (_preparing || _quiet && !force) ||
-        !_readerVisible && !force && progress == null ||
-        selection.scoped && selection.categories.length == 1) {
+        !_readerVisible && !force && progress == null) {
       return;
     }
     if (refreshing) {
@@ -334,6 +341,12 @@ class NewsController extends ChangeNotifier {
       unawaited(editorial);
     }
     try {
+      await _restoring?.onError<Object>((_, _) {});
+      if (!current()) return;
+      if (plan.scoped && plan.categories.length == 1) {
+        await repository.sources.priorityRows(plan.country, force: force);
+        return;
+      }
       report = await repository.refresh(
         plan,
         tab: tab,
@@ -352,8 +365,12 @@ class NewsController extends ChangeNotifier {
       );
       if (progress != null) await Future.wait([configuration, editorial]);
       if (current() && report?.busy == true) {
-        final List<NewsArticle> cached = await repository.cached();
-        if (current()) _merge(cached);
+        // The preparation loop waits for the lease. Do not rescan the entire
+        // cache once per second while the other writer is still active.
+        if (progress == null && _articles.isEmpty) {
+          final cached = await repository.cached();
+          if (current()) _merge(cached);
+        }
       } else if (current() &&
           (plan.scoped || (report?.failures ?? 0) == 0) &&
           section(tab).isNotEmpty) {

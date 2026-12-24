@@ -87,24 +87,63 @@ class NewsRepository {
 
   DateTime? _lastImagePrune;
 
-  Future<List<NewsArticle>> cached({void Function(NewsArticle)? onMissing}) async {
+  Future<List<NewsArticle>> cached({
+    void Function(NewsArticle)? onMissing,
+    void Function(List<NewsArticle>)? onFirstPage,
+  }) async {
     images.open();
     final cache = <Uri?, bool>{};
     final ready = <NewsArticle>[];
-    for (final article in await _articles(Buckets.articles)) {
-      if (cache.putIfAbsent(article.imageUrl, () => images.has(article.imageUrl))) {
-        ready.add(article);
-      } else if (article.imageUrl != null) {
-        onMissing?.call(article);
+    final db = store;
+    void receive(List<StoredDocument> rows) {
+      for (final article in _articles(rows, feed: true)) {
+        if (cache.putIfAbsent(article.imageUrl, () => images.has(article.imageUrl))) {
+          ready.add(article);
+        } else if (article.imageUrl != null) {
+          onMissing?.call(article);
+        }
       }
+      if (ready.isNotEmpty && onFirstPage != null) {
+        onFirstPage!(ready.toList());
+        onFirstPage = null;
+      }
+    }
+    if (db is QuickiesStore) {
+      await db.readArticlePages(receive);
+    } else {
+      receive(await db.read(Buckets.articles).timeout(const Duration(seconds: 8)));
     }
     return ready;
   }
-  Future<List<NewsArticle>> bookmarks() => _articles(Buckets.bookmarks);
-  Future<List<NewsArticle>> _articles(String bucket) async =>
-      (await store.read(bucket))
-          .map((StoredDocument row) => NewsArticle.fromJson(row.payload))
-          .toList();
+
+  Future<List<NewsArticle>> bookmarks() async =>
+      _articles(await store.read(Buckets.bookmarks)).toList();
+
+  Iterable<NewsArticle> _articles(List<StoredDocument> rows, {bool feed = false}) sync* {
+    for (final row in rows) {
+      try {
+        var data = row.payload;
+        if (feed) {
+          for (final key in ['headline', 'summary']) {
+            final value = data[key];
+            if (value is String && value.contains('<')) {
+              data = {...data, key: cleanFeedText(value)};
+            }
+          }
+        }
+        final article = NewsArticle.fromJson(data);
+        if (!feed || validHeadline(article.headline) && validSummary(article.summary)) {
+          yield article;
+        }
+      } on TypeError {
+        continue;
+      } on FormatException {
+        continue;
+      } on ArgumentError {
+        continue;
+      }
+    }
+  }
 
   Future<void> save(NewsArticle article) => store.put(
     Buckets.bookmarks,
@@ -237,7 +276,7 @@ class NewsRepository {
         reports.clear();
         try {
           await health.enqueue(selection.country, batch);
-        } on Exception {
+        } on Object {
           /* Telemetry must never stop ingestion. */
         }
       }
@@ -307,7 +346,11 @@ class NewsRepository {
           final receipt = receipts[key];
           // Explicit recovery reopens failures only. Keep successful work
           // and enforce publisher backoff in the worker below.
-          if (force && receipt != null && receipt.reason.isNotEmpty) {
+          if (receipt != null && receipt.reason == 'interrupted' && !receipt.done) {
+            // A killed process did not finish this attempt. Resume that slot.
+            attempts[key] = (receipt.attempts - 1).clamp(0, 2);
+            pending.add(source);
+          } else if (force && receipt != null && receipt.reason.isNotEmpty) {
             attempts[key] = 0;
             pending.add(source);
           } else if (receipt != null && (receipt.done || receipt.attempts >= 3)) {
@@ -350,6 +393,7 @@ class NewsRepository {
                 }
               }
               int received = 0, accepted = 0, rejected = 0, status = 0;
+              int duplicates = 0, headlines = 0, descriptions = 0;
               String reason = '';
               Stopwatch? clock;
               final repair = receipts[receipt]?.reason == 'invalid';
@@ -397,12 +441,16 @@ class NewsRepository {
                   if (!active()) return;
                   received = counts.received;
                   rejected = counts.missing;
+                  duplicates = counts.duplicates;
+                  headlines = counts.headlines;
+                  descriptions = counts.descriptions;
                   if (scoped && received == 0) reason = 'empty';
                   final validRows = <NewsArticle>[];
                   final stagedKeys = <String>{};
                   Future<void> saveArticles() async {
                   if (!active()) return;
                   final stored = validRows.where((row) => knownKeys.add(cacheKey(row))).toList();
+                  duplicates += validRows.length - stored.length;
                   validRows.clear();
                   stagedKeys.clear();
                   if (stored.isNotEmpty) {
@@ -437,6 +485,7 @@ class NewsRepository {
                       continue;
                     }
                     if (knownKeys.contains(cacheKey(article)) || stagedKeys.contains(cacheKey(article))) {
+                      duplicates++;
                       usable = true;
                       continue;
                     }
@@ -555,6 +604,9 @@ class NewsRepository {
                       'received': received,
                       'accepted': accepted,
                       'imageRejected': rejected,
+                      'invalidHeadlines': headlines,
+                      'shortDescriptions': descriptions,
+                      'duplicates': duplicates,
                     });
                     if (reports.length >= 25) await saveReports();
                   }

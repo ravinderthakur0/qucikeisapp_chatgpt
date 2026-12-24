@@ -44,7 +44,7 @@ void quickiesBackgroundNews() {
       await settings.load();
       final prepared = settings.feedPreparedAt;
       if (!settings.setupComplete || settings.needsPreparation ||
-          settings.categories.length == 1 ||
+          settings.manualRefreshId != null ||
           prepared != null &&
               DateTime.now().difference(prepared) < const Duration(minutes: 10)) {
         return true;
@@ -56,6 +56,9 @@ void quickiesBackgroundNews() {
         NewsSources(http, rootBundle, store),
         imageDatabasePath: store.database.path,
       );
+      settings.updateCatalogue(settings.country,
+          await repository.sources.priorityRows(settings.country, localOnly: true));
+      if (settings.categories.length == 1) return true;
       final revision = settings.rssRevision;
       final db = store;
       final RefreshReport result = await repository.refresh(

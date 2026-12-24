@@ -103,7 +103,7 @@ class ProfileScreen extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: settings,
     builder: (context, _) => Theme(
-      data: quickiesTheme(settings.darkReading ? Brightness.dark : Brightness.light),
+      data: quickiesTheme(Brightness.dark),
       child: _panel(context, 'Settings', [
       _row(
         settings.darkReading ? Icons.dark_mode_outlined : Icons.light_mode_outlined,

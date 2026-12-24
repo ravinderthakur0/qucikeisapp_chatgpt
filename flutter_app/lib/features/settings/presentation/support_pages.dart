@@ -6,7 +6,7 @@ extension _SupportPages on ProfileScreen {
     var percent = 100;
     double? budget = 100;
     var selected = 0;
-    final theme = quickiesTheme(settings.darkReading ? Brightness.dark : Brightness.light);
+    final theme = quickiesTheme(Brightness.dark);
     Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => Theme(
       data: theme,
       child: Scaffold(body: StatefulBuilder(builder: (context, update) =>

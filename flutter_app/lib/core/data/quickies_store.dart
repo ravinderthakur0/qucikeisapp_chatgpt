@@ -89,11 +89,12 @@ class QuickiesStore implements DocumentStore {
         final DateTime now = DateTime.now();
         await transaction.delete(
           'documents',
-          where: 'bucket = ? AND id = ? AND updated_at < ?',
+          where: 'bucket = ? AND id = ? AND (updated_at < ? OR updated_at > ?)',
           whereArgs: <Object?>[
             Buckets.backgroundWork,
             name,
             now.subtract(expiresAfter).millisecondsSinceEpoch,
+            now.add(expiresAfter).millisecondsSinceEpoch,
           ],
         );
         await transaction.insert('documents', <String, Object?>{
@@ -135,7 +136,43 @@ class QuickiesStore implements DocumentStore {
       orderBy: 'updated_at DESC, id',
       limit: limit,
     );
-    return rows.map(_decode).toList(growable: false);
+    return _readable(rows);
+  }
+
+  // Cursor over the existing time index. Never hold a read transaction across
+  // frames or let a corrupt payload hide the next page.
+  Future<void> readArticlePages(void Function(List<StoredDocument>) receive) async {
+    const size = 128;
+    int? time, rowId;
+    while (true) {
+      final rows = await database.rawQuery(
+        'SELECT rowid, id, payload, updated_at FROM documents WHERE bucket = ? '
+        '${time == null ? '' : 'AND (updated_at < ? OR (updated_at = ? AND rowid > ?)) '}'
+        'ORDER BY updated_at DESC, rowid LIMIT ?',
+        [Buckets.articles, if (time != null) ...[time, time, rowId], size],
+      ).timeout(const Duration(seconds: 8));
+      if (rows.isEmpty) return;
+      receive(_readable(rows));
+      if (rows.length < size) return;
+      time = rows.last['updated_at']! as int;
+      rowId = rows.last['rowid']! as int;
+    }
+  }
+
+  static List<StoredDocument> _readable(List<Map<String, Object?>> rows) {
+    final result = <StoredDocument>[];
+    for (final row in rows) {
+      try {
+        result.add(_decode(row));
+      } on FormatException {
+        continue;
+      } on TypeError {
+        continue;
+      } on ArgumentError {
+        continue;
+      }
+    }
+    return result;
   }
 
   @override
@@ -146,7 +183,9 @@ class QuickiesStore implements DocumentStore {
       whereArgs: <Object?>[bucket, id],
       limit: 1,
     );
-    return rows.isEmpty ? null : _decode(rows.single);
+    if (rows.isEmpty) return null;
+    if (bucket == Buckets.providerCache) return _readable(rows).firstOrNull;
+    return _decode(rows.single);
   }
 
   Future<void> updateDocument(

@@ -450,11 +450,12 @@ class NewsSources {
     final priority = key.startsWith('rss-');
     final country = priority ? key.substring(4) : '';
     final hint = priority ? await store.get(Buckets.providerCache, 'rss-revision-hint:$country') : null;
-    final diskRevision = hint?.payload['revision'] as int? ?? 0;
+    final diskRevision = switch (hint?.payload['revision']) { int n => n, _ => 0 };
     final memoryRevision = _countryRevisions[country] ?? 0;
     final requestedRevision = diskRevision > memoryRevision ? diskRevision : memoryRevision;
     final cachedRevision = cached?.payload['revision'];
-    final revisionChanged = requestedRevision > (cachedRevision is int ? cachedRevision : 0);
+    if (priority && entries is! List) entries = null;
+    final revisionChanged = entries == null || requestedRevision > (cachedRevision is int ? cachedRevision : 0);
     final ttl = priority ? const Duration(days: 1) : const Duration(minutes: 15);
     if (!localOnly &&
         (force ||
@@ -486,7 +487,11 @@ class NewsSources {
         final Object? fresh = fields['sources'];
         if (fresh is List<Object?> &&
             fresh.length <= (key.startsWith('rss-') ? 1000 : 400) &&
-            fresh.every((Object? row) => row is Map<String, Object?>)) {
+            fresh.every((Object? row) => row is Map<String, Object?> &&
+                (!priority || row['country'] == country && row['category'] is String &&
+                    row['url'] is String && row['publisher'] is String &&
+                    row['province'] is String && row['city'] is String &&
+                    row['low'] is bool && row['grade'] is String))) {
           entries = fresh;
           await store.put(
             Buckets.providerCache,

@@ -52,7 +52,7 @@ class _RssSetupState extends State<RssSetup> {
     try {
       return await widget.sources.priorityRows(code).timeout(const Duration(seconds: 3));
     } on Exception {
-      return widget.sources.priorityRows(code, localOnly: true);
+      return widget.sources.priorityRows(code, localOnly: true).timeout(const Duration(seconds: 5));
     }
   }
   int _locationChange = 0;
@@ -139,7 +139,10 @@ class _RssSetupState extends State<RssSetup> {
 
   void _chooseRegion(NewsRegion? place, {LocationReading? location}) {
     final changed = region?.code != place?.code;
-    if (!changed && location == null) return;
+    if (!changed && location == null) {
+      message = '';
+      return;
+    }
     if (changed) {
       cities.clear();
       available = [];
@@ -170,7 +173,7 @@ class _RssSetupState extends State<RssSetup> {
         )
         .firstOrNull;
     if (region != null) {
-      detected = settings.savedLocation;
+      if (settings.savedLocation?.country == country) detected = settings.savedLocation;
       cities.addAll(settings.cities);
     }
     topics.addAll(
@@ -192,17 +195,18 @@ class _RssSetupState extends State<RssSetup> {
       location = await widget.platform.foregroundLocation().timeout(
         const Duration(seconds: 50),
       );
-    } on Exception {
+    } on Object {
       // Keep manual selection available after a platform error or timeout.
     }
     if (!mounted || attempt != _detection) return;
     final match = NewsRegion.detected(widget.regions, location?.country, location?.region);
     setState(() {
       _detecting = false;
-      if (location == null || match == null) {
+      final code = location?.country?.trim().toUpperCase();
+      if (code != null && code.isNotEmpty && code != country) {
+        message = 'Your current location is outside the selected country. Please choose your region manually.';
+      } else if (location == null || match == null || match.country != country || match.code == country) {
         message = 'Location unavailable. Check location access, retry, or choose a region below.';
-      } else if (match.country != country || match.code == country) {
-        message = 'Choose a region below or change your country.';
       } else {
         query = '';
         _chooseRegion(match, location: location);
@@ -252,12 +256,17 @@ class _RssSetupState extends State<RssSetup> {
         final editing = widget.settings.setupComplete;
         await widget.settings.saveSetup(
           place,
-          supported.where(topics.contains).toList(),
+          supported.isEmpty && widget.settings.country == country
+              ? widget.settings.categories.where(rssInterests.contains).toList()
+              : supported.where(topics.contains).toList(),
           cities.toList(),
           detected,
-          selectAll: supported.isNotEmpty && topics.length == supported.length,
+          selectAll: supported.isEmpty
+              ? !editing || widget.settings.allInterests
+              : topics.length == supported.length,
         );
         if (!mounted) return;
+        if (_rows != null) widget.settings.updateCatalogue(country, _rows!);
         if (widget.onSaved != null) {
           widget.onSaved!();
         } else if (editing) {
@@ -360,7 +369,10 @@ class _RssSetupState extends State<RssSetup> {
               } else {
                 group.remove(label);
               }
-              if (identical(group, cities)) _startLocation();
+              if (identical(group, cities)) {
+                _cancelDetection();
+                _startLocation();
+              }
             }),
     );
     return PopScope(
@@ -529,7 +541,7 @@ class _RssSetupState extends State<RssSetup> {
                     borderRadius: BorderRadius.circular(18),
                   ),
                 ),
-                onPressed: busy || step == 1 && region == null || step == 2 && supported.isEmpty ? null : next,
+                onPressed: busy || step == 1 && region == null ? null : next,
                 child: busy
                     ? const SizedBox.square(
                         dimension: 18,

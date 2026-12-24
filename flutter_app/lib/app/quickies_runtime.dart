@@ -48,7 +48,9 @@ import 'quickies_app.dart';
 import 'tab_shell.dart';
 
 class QuickiesRuntime extends StatefulWidget {
-  const QuickiesRuntime({super.key});
+  const QuickiesRuntime({super.key, this.openStore = QuickiesStore.open});
+
+  final Future<QuickiesStore> Function() openStore;
 
   @override
   State<QuickiesRuntime> createState() => _QuickiesRuntimeState();
@@ -152,16 +154,16 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
   }
 
   Future<QuickiesSession> _open() async {
-    unawaited(AudioArtworkCache.instance.ensureManifestLoaded());
-    final QuickiesStore store = await QuickiesStore.open();
+    final QuickiesStore store = await widget.openStore()
+        .timeout(const Duration(seconds: 9));
     final BoundedHttp network = BoundedHttp(_client);
     try {
-      await LegacyImport(store, _platform).copyExistingData();
-    } on Exception catch (error) {
+      await LegacyImport(store, _platform).copyExistingData().timeout(const Duration(seconds: 10));
+    } on Object catch (error) {
       debugPrint('Legacy import deferred: ${error.runtimeType}');
     }
     final ReaderSettings settings = ReaderSettings(store);
-    await settings.load();
+    await settings.load().timeout(const Duration(seconds: 6));
     final health = RssHealth(store, network)..country = settings.country;
     final NewsController news = NewsController(
       NewsRepository(store, network, NewsSources(network, rootBundle, store, health: health), imageDatabasePath: store.database.path),
@@ -169,17 +171,13 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     );
     final results = await (
       NewsRegion.all(rootBundle),
-      QuickiesAudioHandler.start(store, beforePlay: _platform.stopReading, health: health),
       AudioFilterOptions.load(rootBundle),
       ResearchInstructions.load(rootBundle),
-      news.load(),
-    ).wait;
+    ).wait.timeout(const Duration(seconds: 8));
     final (
       List<NewsRegion> regions,
-      QuickiesAudioHandler player,
       AudioFilterOptions audioFilters,
       ResearchInstructions research,
-      _,
     ) = results;
     void configureNews() {
       health.country = settings.country;
@@ -212,11 +210,13 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     if (settings.setupComplete) {
       try {
         settings.updateCatalogue(settings.country,
-            await sources.priorityRows(settings.country, localOnly: true));
-      } on Exception {
+            await sources.priorityRows(settings.country, localOnly: true)
+                .timeout(const Duration(seconds: 2)));
+      } on Object {
         // Retain saved interests until a valid catalogue is available.
       }
     }
+    if (!mounted) throw StateError('Reader closed');
     configureNews();
     if (settings.feedPreparedAt case final DateTime prepared) {
       news.holdPreparedFeed(prepared);
@@ -244,6 +244,12 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
           (_) => _showPendingArticle(),
         );
       }
+    });
+    unawaited(AudioArtworkCache.instance.ensureManifestLoaded());
+    final player = QuickiesAudioHandler(store, beforePlay: _platform.stopReading, health: health);
+    unawaited(player.connect());
+    final restored = news.load().onError<Object>((error, _) {
+      debugPrint('Reader cache deferred: ${error.runtimeType}');
     });
     final PublishedAudio audioConfig = PublishedAudio(network, store);
     final QuickiesSession session = QuickiesSession(
@@ -286,8 +292,11 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     // Start the default or saved feed even while Android asks about location.
     // A newly detected country invalidates this request through settings.
     if (settings.manualRefreshId == null) {
-      unawaited(news.refresh());
-      unawaited(news.recoverFirstImages());
+      unawaited(restored.then((_) {
+        if (!mounted || settings.needsPreparation || settings.manualRefreshId != null) return;
+        unawaited(news.refresh());
+        unawaited(news.recoverFirstImages().onError<Object>((_, _) {}));
+      }));
     }
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
@@ -432,20 +441,33 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
       }
       return MaterialApp(
         debugShowCheckedModeBanner: false,
+        theme: quickiesTheme(Brightness.dark),
         home: Scaffold(
           body: Center(
-            child: snapshot.hasError
-                ? Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      const Text('Quickies could not start.'),
-                      TextButton(
-                        onPressed: () => setState(() => _future = _open()),
-                        child: const Text('Try again'),
-                      ),
-                    ],
-                  )
-                : const CircularProgressIndicator(),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Quickies', style: TextStyle(
+                  fontFamily: 'Fraunces', fontSize: 32, fontWeight: FontWeight.bold,
+                )),
+                const SizedBox(height: 16),
+                if (snapshot.connectionState == ConnectionState.done && snapshot.hasError) ...[
+                  const Text('Could not open your saved data.'),
+                  TextButton(
+                    onPressed: () {
+                      final retry = _open();
+                      setState(() {
+                        _future = retry;
+                      });
+                    },
+                    child: const Text('Try again'),
+                  ),
+                ] else
+                  const SizedBox.square(dimension: 24, child: CircularProgressIndicator(
+                    color: QuickiesColors.active, strokeWidth: 2,
+                  )),
+              ],
+            ),
           ),
         ),
       );
@@ -518,7 +540,9 @@ class _ReaderState extends State<QuickiesReader> {
     final settings = widget.session.settings;
     if (!settings.setupComplete) _scan = _newScan();
     if (settings.needsPreparation) {
-      _showPreparation = !settings.enteredDuringPreparation;
+      // A saved setup can open immediately. Resume its receipts in the reader,
+      // even if the process was killed before early entry was available.
+      _showPreparation = false;
       final progress = ExperiencePreparation(settings.categories.skip(1));
       _preparation = progress;
       WidgetsBinding.instance.addPostFrameCallback((_) {

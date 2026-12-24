@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' show ClientException;
 
 import 'package:firebase_app_check/firebase_app_check.dart';
@@ -102,7 +103,8 @@ class RssHealth {
         'status': status, if (source != '') 'source': source, 'count': count + 1,
       };
     }
-    if (additions.isEmpty) return Future<void>.value();
+    final feeds = events.where((e) => e['url'] is String && e['received'] is int);
+    if (additions.isEmpty && feeds.isEmpty) return Future<void>.value();
     Map<String, Object?> merge(Map<String, Object?>? before) {
       final entries = Map<String, Object?>.from(before?['entries'] as Map? ?? {});
       for (final row in additions.entries) {
@@ -112,7 +114,29 @@ class RssHealth {
           'count': (count + (row.value['count'] as int)).clamp(0, 120000),
         };
       }
+      // The upload contract reads only entries. Keep quality counters local,
+      // on the same daily receipt with the same retention and write queue.
+      final quality = Map<String, Object?>.from(before?['quality'] as Map? ?? {});
+      for (final event in feeds) {
+        final key = sha256.convert(utf8.encode(event['url']! as String)).toString();
+        if (quality.length >= 1000 && !quality.containsKey(key)) continue;
+        final counts = Map<String, Object?>.from(quality[key] as Map? ?? {});
+        void add(String name, int value) {
+          counts[name] = ((counts[name] as int? ?? 0) + value).clamp(0, 9999999);
+        }
+        for (final name in const ['received', 'accepted', 'imageRejected',
+            'invalidHeadlines', 'shortDescriptions', 'duplicates']) {
+          add(name, event[name] as int? ?? 0);
+        }
+        final reason = event['reason'];
+        add('parseFailures', reason == 'invalid' ? 1 : 0);
+        add('requestFailures', const {'network', 'timeout', 'http', 'blocked', 'rate_limited'}
+            .contains(reason) ? 1 : 0);
+        if (reason == '') counts['lastSuccessUtc'] = utc.millisecondsSinceEpoch;
+        quality[key] = counts;
+      }
       return {
+        if (quality.isNotEmpty) 'quality': quality,
         'day': day, 'country': country,
         'receipt': before?['receipt'] ?? _id(), 'entries': entries,
       };

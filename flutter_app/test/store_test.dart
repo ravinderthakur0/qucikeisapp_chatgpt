@@ -7,6 +7,56 @@ import 'package:quickies/core/models/news_article.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
+  test('overnight reopen recovers an interrupted writer and isolates bad cache rows', () async {
+    sqfliteFfiInit();
+    final folder = await Directory.systemTemp.createTemp('overnight-test');
+    addTearDown(() => folder.delete(recursive: true));
+    Future<QuickiesStore> open() => QuickiesStore.open(
+        factory: databaseFactoryFfi, filename: '${folder.path}/reader.db');
+    final initial = await open();
+    final yesterday = DateTime.now().subtract(const Duration(days: 1));
+    await initial.put(Buckets.preferences, StoredDocument('reader', {
+      'rssSetup': true, 'country': 'NZ', 'rssPreparing': true,
+      'rssInterests': ['World', null, 'unknown', 'World'],
+      'rssPreparedAt': yesterday.millisecondsSinceEpoch, 'rssRevision': 'invalid',
+      'manualRefreshId': {}, 'locationChecked': 9000000000000000,
+    }, yesterday));
+    await initial.put(Buckets.bookmarks, StoredDocument('saved', {'title': 'Keep'}, yesterday));
+    await initial.putMany(Buckets.articles, [
+      for (var i = 0; i < 260; i++) StoredDocument('a$i', {'n': i}, yesterday),
+    ]);
+    await initial.database.rawUpdate(
+        'UPDATE documents SET payload = ? WHERE id = ?', ['{', 'a127']);
+    await initial.database.rawInsert('INSERT INTO documents VALUES (?, ?, ?, ?)',
+        [Buckets.backgroundWork, 'rss-refresh', 'dead', yesterday.millisecondsSinceEpoch]);
+    await expectLater(initial.database.transaction<void>((txn) async {
+      await txn.delete('documents', where: 'bucket = ?', whereArgs: [Buckets.bookmarks]);
+      throw StateError('interrupted');
+    }), throwsStateError);
+    await initial.database.close();
+    for (var i = 0; i < 3; i++) {
+      final reopened = await open();
+      final prefs = ReaderSettings(reopened);
+      await prefs.load();
+      expect(prefs.needsPreparation, isTrue);
+      expect(prefs.country, 'NZ');
+      expect(prefs.categories, ['My Feed', 'World']);
+      expect(prefs.rssRevision, 0);
+      expect(prefs.manualRefreshId, isNull);
+      expect(prefs.locationFresh, isFalse);
+      expect(prefs.feedPreparedAt?.millisecondsSinceEpoch, yesterday.millisecondsSinceEpoch);
+      expect((await reopened.read(Buckets.bookmarks)).single.id, 'saved');
+      final pages = <List<StoredDocument>>[];
+      await reopened.readArticlePages(pages.add);
+      expect(pages.first, hasLength(127));
+      expect(pages.expand((p) => p).map((r) => r.id).toSet(), hasLength(259));
+      expect(await reopened.beginWork('rss-refresh', 'reader', const Duration(minutes: 1)), isTrue);
+      await reopened.finishWork('rss-refresh', 'reader');
+      prefs.dispose();
+      await reopened.database.close();
+    }
+  });
+
   test('background close leaves the reader able to save a new country', () async {
     sqfliteFfiInit();
     final folder = await Directory.systemTemp.createTemp('reader-test');

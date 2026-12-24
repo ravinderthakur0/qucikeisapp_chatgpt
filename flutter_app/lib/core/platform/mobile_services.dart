@@ -12,7 +12,7 @@ import 'platform_services.dart';
 class MobilePlatformServices extends MethodChannelPlatformServices {
   MobilePlatformServices();
 
-  final geocoding.Geocoding _geocoder = geocoding.Geocoding();
+  late final geocoding.Geocoding _geocoder = geocoding.Geocoding();
   final FlutterTts _speech = FlutterTts();
   String? _spokenText;
   LocationReading? _cachedLocation;
@@ -80,7 +80,8 @@ class MobilePlatformServices extends MethodChannelPlatformServices {
           .placemarkFromCoordinates(position.latitude, position.longitude)
           .timeout(const Duration(seconds: 4));
       mark = results.firstOrNull;
-    } on Exception {
+    } on Object {
+      // The platform geocoder may itself be unavailable.
       mark = null;
     }
     _cachedLocation = LocationReading(

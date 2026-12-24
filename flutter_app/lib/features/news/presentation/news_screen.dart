@@ -469,7 +469,9 @@ class NewsScreenState extends State<NewsScreen> {
                 enabled:
                     index == _activeCategory &&
                     (_positions[category] ?? 0) == 0,
-                child: widget.dailyIntro!(context, () {
+                child: Theme(
+                  data: quickiesTheme(Brightness.dark),
+                  child: Builder(builder: (context) => widget.dailyIntro!(context, () {
                   if (stories.isNotEmpty &&
                       page.hasClients &&
                       !page.position.isScrollingNotifier.value) {
@@ -479,7 +481,8 @@ class NewsScreenState extends State<NewsScreen> {
                       curve: Curves.easeOut,
                     );
                   }
-                }, _openLocal),
+                }, _openLocal)),
+                ),
               ),
             );
           }
