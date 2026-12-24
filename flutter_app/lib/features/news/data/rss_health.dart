@@ -50,6 +50,16 @@ class RssHealth {
     ]).onError<Object>((_, _) {}));
   }
 
+  static Future<String?> appCheckToken() async {
+    try {
+      await (_ready ??= _activate()).timeout(const Duration(seconds: 8));
+      return await FirebaseAppCheck.instance.getToken().timeout(const Duration(seconds: 6));
+    } on Object {
+      _ready = null;
+      rethrow;
+    }
+  }
+
   static Future<void> _activate() async {
     if (Firebase.apps.isEmpty) {
       await Firebase.initializeApp(
@@ -141,8 +151,7 @@ class RssHealth {
         (row) => (row.payload['day']! as String).compareTo(boundary) < 0,
       ).toList();
       if (pending.isEmpty) return;
-      await (_ready ??= _activate()).timeout(const Duration(seconds: 8));
-      final token = await FirebaseAppCheck.instance.getToken().timeout(const Duration(seconds: 6));
+      final token = await appCheckToken();
       if (token == null) return;
       for (final row in pending.reversed) {
         final entries = (row.payload['entries']! as Map).entries.toList()

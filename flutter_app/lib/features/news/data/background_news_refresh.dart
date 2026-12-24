@@ -39,7 +39,7 @@ void quickiesBackgroundNews() {
     QuickiesStore? store;
     ReaderSettings? settings;
     try {
-      store = await QuickiesStore.open();
+      store = await QuickiesStore.open(background: true);
       settings = ReaderSettings(store);
       await settings.load();
       final prepared = settings.feedPreparedAt;

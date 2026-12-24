@@ -245,3 +245,12 @@ exports.notifyRssRevision = onDocumentWritten({
     },
   });
 });
+
+// Disabled unless an operator explicitly configures this environment and app.
+exports.verifySupport = onCall({...common, timeoutSeconds: 30}, async request => {
+  try {
+    return await require("./support").verifySupport(request, store());
+  } catch {
+    throw new HttpsError("failed-precondition", "Store verification unavailable.");
+  }
+});

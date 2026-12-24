@@ -52,6 +52,7 @@ class QuickiesStore implements DocumentStore {
   static Future<QuickiesStore> open({
     DatabaseFactory? factory,
     String? filename,
+    bool background = false,
   }) async {
     final DatabaseFactory backend = factory ?? databaseFactory;
     final String path =
@@ -60,6 +61,11 @@ class QuickiesStore implements DocumentStore {
     final Database database = await backend.openDatabase(
       path,
       options: OpenDatabaseOptions(
+        // Background engines close their own connection after each job.
+        singleInstance: !background,
+        onConfigure: (db) async {
+          await db.rawQuery('PRAGMA busy_timeout = 4000');
+        },
         version: 1,
         onCreate: (Database db, int version) async {
           await db.execute('''

@@ -81,7 +81,17 @@ void main() {
       }
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
-      expect(find.text('16 selected'), findsOneWidget);
+      final offered = NewsSources.supported(catalogue, NewsSelection(
+        scoped: true, region: 'NS', province: 'Nova Scotia',
+        cities: permitted ? ['Halifax'] : [],
+      ));
+      expect(find.text('${offered.length} selected'), findsOneWidget);
+      expect(find.text('Trending'), findsNothing);
+      await tester.tap(find.text('Clear all'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Select all'));
+      await tester.pumpAndSettle();
+      expect(find.text('${offered.length} selected'), findsOneWidget);
       await tester.tap(find.text('World'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Get started'));
@@ -122,9 +132,22 @@ void main() {
     final client = MockClient((request) async => http.Response('', 404));
     addTearDown(client.close);
     final sources = NewsSources(BoundedHttp(client), rootBundle, store);
+    final switching = ReaderSettings(store);
+    addTearDown(switching.dispose);
     int primary = 0, low = 0;
     for (final country in rssCountries.keys) {
       final rows = await sources.priorityRows(country);
+      final place = regions.firstWhere((r) => r.country == country && r.code != country);
+      final scope = NewsSelection(scoped: true, country: country, region: place.code,
+          province: place.label, categories: ['My Feed', ...rssInterests]);
+      final offered = NewsSources.supported(rows, scope);
+      final eligible = await sources.selected(scope, 'My Feed', force: false);
+      expect(offered.toSet(), eligible.map((source) => source.category).toSet());
+      await switching.saveSetup(place, offered, [], null, selectAll: true);
+      await switching.finishPreparation([]);
+      switching.updateCatalogue(country, rows);
+      expect(switching.visibleCategories, ['My Feed', ...offered]);
+      expect(switching.country, country);
       primary += rows.where((r) => r['low'] == false).length;
       low += rows.where((r) => r['low'] == true).length;
       for (final r in rows.where((r) => r['category'] == 'Local')) {

@@ -44,7 +44,17 @@ class _RssSetupState extends State<RssSetup> {
   final topics = <String>{}, cities = <String>{};
   List<String> available = [];
   Future<List<Map<String, Object?>>>? _catalogue;
+  List<Map<String, Object?>>? _rows;
+  List<String> supported = [];
   Future<void>? _citiesReady;
+
+  Future<List<Map<String, Object?>>> _load(String code) async {
+    try {
+      return await widget.sources.priorityRows(code).timeout(const Duration(seconds: 3));
+    } on Exception {
+      return widget.sources.priorityRows(code, localOnly: true);
+    }
+  }
   int _locationChange = 0;
   String? _scanningCountry;
   String? _scanningLocation, _scanningProvince;
@@ -55,7 +65,10 @@ class _RssSetupState extends State<RssSetup> {
     _scanningLocation = null;
     _scanningProvince = null;
     _startLocation();
-    _catalogue = widget.sources.priorityRows(country);
+    _rows = null;
+    _catalogue = _load(country);
+    // Attach the failure handler immediately, even before a region is chosen.
+    unawaited(_catalogue!.then<void>((_) {}, onError: (Object _) {}));
     widget.scan?.start('country', NewsSelection(
       scoped: true, country: country,
       categories: ['My Feed', ...rssInterests.where((name) => name != 'Local')],
@@ -87,13 +100,18 @@ class _RssSetupState extends State<RssSetup> {
     if (place == null) return;
     final List<Map<String, Object?>> rows;
     try {
-      rows = await (_catalogue ??= widget.sources.priorityRows(country));
+      rows = await (_catalogue ??= _load(country));
     } on Exception {
-      if (mounted && revision == _locationChange) _startLocation();
+      if (mounted && revision == _locationChange) {
+        _catalogue = null;
+        _rows = null;
+        _startLocation();
+      }
       return;
     }
     if (!mounted || revision != _locationChange) return;
     setState(() {
+      _rows = rows;
       final supported = <String, String>{
         for (final row in rows)
           if (row['category'] == 'Local' &&
@@ -156,7 +174,7 @@ class _RssSetupState extends State<RssSetup> {
       cities.addAll(settings.cities);
     }
     topics.addAll(
-      settings.setupComplete
+      settings.setupComplete && !settings.allInterests
           ? settings.categories.where(rssInterests.contains)
           : rssInterests,
     );
@@ -217,14 +235,27 @@ class _RssSetupState extends State<RssSetup> {
       if (step == 1) {
         await _citiesReady;
         if (!mounted) return;
+        if (_rows == null) {
+          _citiesReady = _supportedCities();
+          message = 'Catalogue unavailable. Try Continue again.';
+          return;
+        }
+        final keepAll = supported.isNotEmpty && topics.length == supported.length;
+        supported = NewsSources.supported(_rows!, NewsSelection(
+          scoped: true, country: country, region: place.code,
+          province: place.label, cities: cities.toList(),
+        ));
+        if (keepAll) topics.addAll(supported);
+        topics.retainAll(supported);
         step++;
       } else {
         final editing = widget.settings.setupComplete;
         await widget.settings.saveSetup(
           place,
-          rssInterests.where(topics.contains).toList(),
+          supported.where(topics.contains).toList(),
           cities.toList(),
           detected,
+          selectAll: supported.isNotEmpty && topics.length == supported.length,
         );
         if (!mounted) return;
         if (widget.onSaved != null) {
@@ -233,8 +264,10 @@ class _RssSetupState extends State<RssSetup> {
           Navigator.pop(context);
         }
       }
-    } on Exception {
-      message = 'Could not save your choices. Please try again.';
+    } on Exception catch (error) {
+      debugPrint('Setup step $step failed: ${error.runtimeType}');
+      message = step == 1 ? 'Could not load this catalogue. Try again.'
+          : 'Could not save to device storage. Check free space and retry.';
     } finally {
       if (mounted) {
         setState(() {
@@ -451,15 +484,14 @@ class _RssSetupState extends State<RssSetup> {
                               onPressed: busy
                                   ? null
                                   : () => setState(() {
-                                      if (topics.length ==
-                                          rssInterests.length) {
+                                      if (topics.length == supported.length) {
                                         topics.clear();
                                       } else {
-                                        topics.addAll(rssInterests);
+                                        topics.addAll(supported);
                                       }
                                     }),
                               child: Text(
-                                topics.length == rssInterests.length
+                                topics.length == supported.length
                                     ? 'Clear all'
                                     : 'Select all',
                                 style: TextStyle(color: tint),
@@ -470,11 +502,13 @@ class _RssSetupState extends State<RssSetup> {
                         Wrap(
                           spacing: 6,
                           children: [
-                            for (final topic in rssInterests)
+                            for (final topic in supported)
                               pill(topic, topics),
                           ],
                         ),
-                        if (topics.isEmpty)
+                        if (supported.isEmpty)
+                          const Text('No approved feeds for this selection. Try another region or city.')
+                        else if (topics.isEmpty)
                           const Text(
                             'Your feed will be empty until you select an interest.',
                           ),
@@ -495,7 +529,7 @@ class _RssSetupState extends State<RssSetup> {
                     borderRadius: BorderRadius.circular(18),
                   ),
                 ),
-                onPressed: busy || step == 1 && region == null ? null : next,
+                onPressed: busy || step == 1 && region == null || step == 2 && supported.isEmpty ? null : next,
                 child: busy
                     ? const SizedBox.square(
                         dimension: 18,

@@ -1,3 +1,5 @@
+import 'dart:ui' show PlatformDispatcher, Rect;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:geocoding/geocoding.dart' as geocoding;
@@ -105,7 +107,12 @@ class MobilePlatformServices extends MethodChannelPlatformServices {
 
   @override
   Future<void> share(String text) async {
-    await SharePlus.instance.share(ShareParams(text: text));
+    final view = PlatformDispatcher.instance.views.first;
+    final size = view.physicalSize / view.devicePixelRatio;
+    await SharePlus.instance.share(ShareParams(
+      text: text,
+      sharePositionOrigin: Rect.fromLTWH(size.width / 2, size.height / 2, 1, 1),
+    ));
   }
 
   @override

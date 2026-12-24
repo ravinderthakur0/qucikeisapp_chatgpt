@@ -295,7 +295,7 @@ void main() {
     expect(prefs.needsPreparation, isFalse);
     expect(prefs.enteredDuringPreparation, isFalse);
     expect(prefs.categories, ['My Feed', 'World', 'Health']);
-    expect(prefs.visibleCategories, ['My Feed', 'World']);
+    expect(prefs.visibleCategories, ['My Feed', 'World', 'Health']);
   });
 
   testWidgets(
@@ -427,8 +427,8 @@ void main() {
       expect(find.text('100%'), findsOneWidget);
       await finish();
       expect(attempts, 3);
-      expect(prefs.categories, contains('World'));
-      expect(prefs.visibleCategories, ['My Feed']);
+      expect(prefs.categories, ['My Feed', 'Local']);
+      expect(prefs.visibleCategories, ['My Feed', 'Local']);
       expect(prefs.needsPreparation, isFalse);
     expect(prefs.enteredDuringPreparation, isFalse);
       expect(prefs.savedLocation?.city, 'Halifax');
@@ -456,15 +456,32 @@ void main() {
       expect(broader.stations.first.item.id, 'city');
       await tap('Profile');
       for (final label in [
-        'Theme',
+        prefs.darkReading ? 'Dark Theme' : 'Light Theme',
         'Saved Articles',
         'Change Region',
         'Dashboard',
         'Refresh Feed',
+        'Support Quickies',
+        'Support a Cause',
+        'Share Quickies',
         'About Quickies',
       ]) {
         expect(find.text(label), findsOneWidget);
       }
+      await tap(prefs.darkReading ? 'Dark Theme' : 'Light Theme');
+      expect(find.text(prefs.darkReading ? 'Dark Theme' : 'Light Theme'), findsOneWidget);
+      await tap('Support Quickies');
+      await tester.pumpAndSettle();
+      expect(find.text('One-time support for Quickies'), findsOneWidget);
+      expect(find.text('Monthly support'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tap('Support a Cause');
+      await tester.pumpAndSettle();
+      expect(find.text('Quickies 100%'), findsOneWidget);
+      expect(find.text('Charity 0%'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await tap('Dashboard');
       await tap('Weather');
       expect(prefs.dailyEnabled('Weather'), isFalse);
@@ -480,7 +497,7 @@ void main() {
       await tester.tap(city);
       await tester.pumpAndSettle();
       await tap('Continue');
-      expect(find.text('16 selected'), findsOneWidget);
+      expect(find.text('1 selected'), findsOneWidget);
       await tap('Save changes');
       expect(find.byType(ExperienceScreen), findsOneWidget);
       await finish();

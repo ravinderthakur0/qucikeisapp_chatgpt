@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../../core/data/quickies_store.dart';
 import '../../../core/models/catalogue.dart';
+import '../../news/data/news_sources.dart';
 import '../../../core/platform/platform_services.dart';
 
 class NewsRegion {
@@ -106,11 +107,25 @@ class ReaderSettings extends ChangeNotifier {
     if (needsPreparation) await _change('rssEarlyEntered', true);
   }
 
-  List<String> get visibleCategories {
-    if (_data['rssAvailable'] is! List || needsPreparation) return categories;
-    final available = _strings('rssAvailable').toSet();
-    return categories.where((name) => name == 'My Feed' || available.contains(name)).toList();
+  List<String>? _supported, _pendingSupported;
+  bool get allInterests => _data['rssSelectAll'] == true ||
+      _data['rssSelectAll'] == null && _strings('rssInterests').length == rssInterests.length;
+
+  void updateCatalogue(String code, List<Map<String, Object?>> rows) {
+    if (!setupComplete || country != code) return;
+    final next = NewsSources.supported(rows, NewsSelection(
+      country: code, region: region, province: regionLabel, cities: cities, scoped: true,
+    ));
+    if (needsPreparation || manualRefreshId != null) {
+      _pendingSupported = next;
+      return;
+    }
+    final before = categories;
+    _supported = next;
+    if (!listEquals(before, categories)) notifyListeners();
   }
+
+  List<String> get visibleCategories => categories;
 
   Future<void> finishPreparation(Iterable<String> available) async {
     final next = <String, Object?>{
@@ -122,6 +137,8 @@ class ReaderSettings extends ChangeNotifier {
       'rssAvailable': available.toList(),
     };
     await store.put(Buckets.preferences, StoredDocument(_id, next, DateTime.now()));
+    _supported = _pendingSupported ?? _supported;
+    _pendingSupported = null;
     _data.addAll(next);
     notifyListeners();
   }
@@ -140,8 +157,9 @@ class ReaderSettings extends ChangeNotifier {
     NewsRegion place,
     List<String> interests,
     List<String> cities,
-    LocationReading? location,
-  ) async {
+    LocationReading? location, {
+    bool selectAll = false,
+  }) async {
     final locationRegion = location?.region?.trim().toLowerCase();
     final inSelectedRegion = location?.country == place.country &&
         (locationRegion == place.label.toLowerCase() ||
@@ -159,6 +177,7 @@ class ReaderSettings extends ChangeNotifier {
       'region': place.code,
       'regionLabel': place.label,
       'rssInterests': interests,
+      'rssSelectAll': selectAll,
       'rssCities': cities,
       'manualLocation': true,
       'city': cities.firstOrNull,
@@ -173,6 +192,7 @@ class ReaderSettings extends ChangeNotifier {
       Buckets.preferences,
       StoredDocument(_id, next, DateTime.now()),
     );
+    _supported = _pendingSupported = null;
     _data.addAll(next);
     notifyListeners();
   }
@@ -231,7 +251,9 @@ class ReaderSettings extends ChangeNotifier {
         }
       : key;
   List<String> get categories => setupComplete
-      ? ['My Feed', ..._strings('rssInterests')]
+      ? ['My Feed', ...(_supported == null
+          ? _strings('rssInterests')
+          : allInterests ? _supported! : _strings('rssInterests').where(_supported!.contains))]
       : <String>[
           'My Feed',
           'Local',

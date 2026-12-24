@@ -49,7 +49,7 @@ Future<void> _applyRevision(
 @pragma('vm:entry-point')
 Future<void> handleBackgroundRssRevision(RemoteMessage message) async {
   if (!await _initializeMessaging()) return;
-  final store = await QuickiesStore.open();
+  final store = await QuickiesStore.open(background: true);
   final client = http.Client();
   final settings = ReaderSettings(store);
   try {

@@ -1,4 +1,10 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
+
+import '../../../core/theme/quickies_theme.dart';
+import '../data/support_links.dart';
+import '../data/support_store.dart';
 
 import '../../../core/models/news_article.dart';
 import '../../../core/platform/platform_services.dart';
@@ -8,9 +14,12 @@ import '../data/reader_settings.dart';
 import 'setup_glass.dart';
 import 'about_quickies.dart';
 
+part 'support_pages.dart';
+
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
     required this.settings,
+    required this.billing,
     required this.news,
     required this.platform,
     required this.onChangeRegion,
@@ -18,6 +27,7 @@ class ProfileScreen extends StatelessWidget {
     super.key,
   });
   final ReaderSettings settings;
+  final SupportStore billing;
   final NewsController news;
   final PlatformServices platform;
   final VoidCallback onChangeRegion, onRefresh;
@@ -92,10 +102,12 @@ class ProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: settings,
-    builder: (context, _) => _panel(context, 'Settings', [
+    builder: (context, _) => Theme(
+      data: quickiesTheme(settings.darkReading ? Brightness.dark : Brightness.light),
+      child: _panel(context, 'Settings', [
       _row(
-        Icons.dark_mode_outlined,
-        'Theme',
+        settings.darkReading ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
+        settings.darkReading ? 'Dark Theme' : 'Light Theme',
         () => settings.setDarkReading(!settings.darkReading),
         value: settings.darkReading,
       ),
@@ -103,8 +115,12 @@ class ProfileScreen extends StatelessWidget {
       _row(Icons.location_on_outlined, 'Change Region', onChangeRegion),
       _row(Icons.dashboard_outlined, 'Dashboard', () => _daily(context)),
       _row(Icons.refresh, 'Refresh Feed', onRefresh),
+      _row(Icons.favorite_border, 'Support Quickies', () => _openSupport(context)),
+      _row(Icons.volunteer_activism_outlined, 'Support a Cause', () => _openSupport(context, cause: true)),
+      _row(Icons.share_outlined, 'Share Quickies', () => _shareApp(context)),
       _row(Icons.info_outline, 'About Quickies', () => _about(context)),
-    ]),
+      ]),
+    ),
   );
 
   void _bookmarks(BuildContext context) => Navigator.of(context).push<void>(

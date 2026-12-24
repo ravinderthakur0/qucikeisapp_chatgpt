@@ -321,3 +321,10 @@ The tab shell now mounts the content-sized player only in Audio. The episode rou
 ## December 23, 2026 · Temporary audio visibility
 
 Failed sources stay visible during the current visit with retry guidance. The next Audio visit, app resume or restart filters them from browsing for up to 24 hours using a bounded local cache. A fresh search bypasses the filter. Successful reload clears the entry. A failed podcast episode does not hide its whole series. No catalogue or favourite records are removed. Confirmed offline and uncertain stream failures retain distinct wording.
+
+## December 23, 2026 · Settings, voluntary support and catalogue scope
+
+- Profile and support pages reuse SetupCanvas, SetupGlass and the saved reading theme. SupportLinks accepts reviewed same-host charity paths and official store listings. Sharing uses the existing mobile sharing adapter.
+- SupportStore listens to Flutter in_app_purchase updates and recovers unfinished transactions. The Firebase verifier and configuration are documented in [PAYMENTS.md](../PAYMENTS.md). Store checkout defaults off. Recurring support is disabled and all existing content stays free.
+- NewsSources.supported uses the same eligibility checks as selected. Setup retains compatible selections and navigation uses the catalogue instead of article counts. Background workers own their SQLite connections. Test coverage includes six-country switching, delayed selection, background close, settings, link validation and allocation rounding.
+- Device, live store, charity destination and publishing checks remain open. Rollback build is dff2c03.

@@ -176,6 +176,21 @@ class NewsSources {
   final DocumentStore store;
   final RssHealth? health;
   final bool _requireApproved;
+  void Function(String, List<Map<String, Object?>>)? onCatalogue;
+
+  static bool eligible(Map<String, Object?> row, NewsSelection s) {
+    final url = parseWebUri(row['url']);
+    if (row['country'] != s.country || row['enabled'] == false ||
+        url == null || url.scheme != 'https' || url.userInfo.isNotEmpty) return false;
+    if (row['category'] != 'Local') return row['city'] == '' && row['province'] == '';
+    return matchesProvince(row, s.region, s.province) &&
+        (row['city'] == '' || s.cities.contains(row['city']));
+  }
+
+  static List<String> supported(Iterable<Map<String, Object?>> rows, NewsSelection selection) {
+    final names = rows.where((row) => eligible(row, selection)).map((row) => row['category']).toSet();
+    return rssInterests.where(names.contains).toList();
+  }
   Future<List<NewsSource>>? _bundledFeeds;
 
   static const String firestoreRoot =
@@ -204,7 +219,7 @@ class NewsSources {
         : const <String>{};
     // A published catalogue, even an empty one, supersedes the offline seed.
     final rows = remote ?? await _prioritySeed(country);
-    return rows
+    final approved = rows
         .where(
           (row) =>
               row['country'] == country &&
@@ -229,6 +244,8 @@ class NewsSources {
               parseWebUri(row['url']) != null,
         )
         .toList();
+    if (!localOnly) onCatalogue?.call(country, approved);
+    return approved;
   }
 
   Future<Iterable<Map<String, Object?>>> _prioritySeed(String country) async {
@@ -266,15 +283,10 @@ class NewsSources {
       final category = row['category']! as String;
       final city = row['city']! as String;
       final local = category == 'Local';
-      if (local
-          ? !matchesProvince(row, s.region, s.province)
-          : city.isNotEmpty || row['province'] != '') {
-        continue;
-      }
+      if (!eligible(row, s)) continue;
       final scope = local ? s.region : s.country;
       if (!s.includes(tab, category, scope, city)) continue;
       final url = parseWebUri(row['url'])!;
-      if(url.scheme!='https'||url.userInfo.isNotEmpty) continue;
       result.add(
         NewsSource(
           id: 'rss-${s.country}:$url',

@@ -1,9 +1,27 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:quickies/features/settings/data/reader_settings.dart';
 import 'package:quickies/core/data/quickies_store.dart';
 import 'package:quickies/core/models/news_article.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
+  test('background close leaves the reader able to save a new country', () async {
+    sqfliteFfiInit();
+    final folder = await Directory.systemTemp.createTemp('reader-test');
+    addTearDown(() => folder.delete(recursive: true));
+    final path = '${folder.path}/reader.db';
+    final main = await QuickiesStore.open(factory: databaseFactoryFfi, filename: path);
+    addTearDown(main.database.close);
+    final task = await QuickiesStore.open(factory: databaseFactoryFfi, filename: path, background: true);
+    await task.database.close();
+    final reader = ReaderSettings(main);
+    addTearDown(reader.dispose);
+    await reader.saveSetup(const NewsRegion('AU-NSW', 'New South Wales', 'AU'), ['Local'], [], null);
+    expect((await main.get(Buckets.preferences, 'reader'))?.payload['country'], 'AU');
+  });
+
   test('replace and trim disposable entries without changing user data', () async {
     sqfliteFfiInit();
     final QuickiesStore store = await QuickiesStore.open(

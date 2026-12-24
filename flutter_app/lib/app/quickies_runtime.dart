@@ -41,6 +41,7 @@ import '../features/settings/presentation/rss_setup.dart';
 import '../features/settings/presentation/experience_screen.dart';
 import '../features/settings/presentation/setup_radio_preview.dart';
 import '../features/settings/data/experience_preparation.dart';
+import '../features/settings/data/support_store.dart';
 import '../features/settings/data/setup_scan.dart';
 
 import 'quickies_app.dart';
@@ -206,6 +207,16 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
       );
     }
 
+    final sources = news.repository.sources;
+    sources.onCatalogue = settings.updateCatalogue;
+    if (settings.setupComplete) {
+      try {
+        settings.updateCatalogue(settings.country,
+            await sources.priorityRows(settings.country, localOnly: true));
+      } on Exception {
+        // Retain saved interests until a valid catalogue is available.
+      }
+    }
     configureNews();
     if (settings.feedPreparedAt case final DateTime prepared) {
       news.holdPreparedFeed(prepared);
@@ -491,6 +502,7 @@ class _ReaderState extends State<QuickiesReader> {
   bool _showPreparation = true;
   bool _startingRefresh = false;
   bool _inAudio = false;
+  late final SupportStore _billing;
   int? _manualRefreshId;
 
   int _homeRevision = 0;
@@ -502,6 +514,7 @@ class _ReaderState extends State<QuickiesReader> {
   @override
   void initState() {
     super.initState();
+    _billing = SupportStore(widget.session.news.repository.http)..start();
     final settings = widget.session.settings;
     if (!settings.setupComplete) _scan = _newScan();
     if (settings.needsPreparation) {
@@ -672,6 +685,7 @@ class _ReaderState extends State<QuickiesReader> {
 
   @override
   void dispose() {
+    _billing.dispose();
     _scan?.dispose();
     _preparation?.dispose();
     super.dispose();
@@ -777,6 +791,7 @@ class _ReaderState extends State<QuickiesReader> {
           filters: session.audioFilters,
         ),
         profile: ProfileScreen(
+          billing: _billing,
           settings: settings,
           news: session.news,
           onChangeRegion: _edit,

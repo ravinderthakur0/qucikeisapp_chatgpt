@@ -18,6 +18,9 @@ dependencies:
   url_launcher: ^6.3.3
   audio_service: ^0.18.19
   audio_session: ^0.2.4
+  in_app_purchase: 3.3.2
+  in_app_purchase_android: 0.5.5
+  in_app_purchase_storekit: 0.4.17+1
   just_audio: ^0.10.6
   cached_network_image: ^4.1.2
   flutter_cache_manager: ^3.6.0
