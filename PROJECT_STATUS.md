@@ -1,5 +1,11 @@
 # Quickies Android development status
 
+## 23 December 2026 · Settings, voluntary support and country-aware interests
+
+[Build c627628](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/tag/quickies-support-c627628) includes a test APK and unsigned ARM64 device IPA. Both downloads and checksums verified. [Android checks](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/actions/runs/51497083434) passed analysis, 50 Flutter tests and the workflow backend checks. [iOS](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/actions/runs/51497408123/attempts/2) compiled after a runner capacity retry.
+
+Settings now includes dynamic theme labels, support, direct charity links and native sharing. Store checkout remains disabled pending [payment setup](PAYMENTS.md). No deployment or store publication. Confirm website DNS, charity redirects, signed device testing and payment approvals. Monthly plans require recurring value. Setup and tabs use eligible feeds across six countries. Background SQLite connections are isolated. The exact device save exception remains unconfirmed. Rollback tag is `quickies-android-dff2c03-51478019903`.
+
 ## 23 December 2026 · Audio refinements
 
 [Build dff2c03](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/actions/runs/51478019903) passed analysis and 47 Flutter tests. [ARM64 test APK](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/download/quickies-android-dff2c03-51478019903/Quickies.apk) verified by checksum. The compact player stays in Audio and navigation reflects all playback. Failed items hide on return for up to 24 hours with fresh search and successful retry available. Physical checks pending. Rollback to the owner-tested player at `dc90ede`.
