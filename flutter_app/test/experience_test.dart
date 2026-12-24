@@ -10,6 +10,7 @@ import 'package:quickies/core/data/bounded_http.dart';
 import 'package:quickies/core/data/quickies_store.dart';
 import 'package:quickies/core/models/catalogue.dart';
 import 'package:quickies/core/platform/platform_services.dart';
+import 'package:quickies/features/audio/data/audio_artwork_cache.dart';
 import 'package:quickies/features/audio/data/published_audio.dart';
 import 'package:quickies/features/audio/data/quickies_audio_handler.dart';
 import 'package:quickies/features/audio/data/radio_directory.dart';
@@ -133,6 +134,8 @@ class _Assets extends CachingAssetBundle {
 
 void main() {
   testWidgets('player follows skips and collapses without stopping playback', (tester) async {
+    // Keep shared artwork loading inside the test bundle and fake clock.
+    await AudioArtworkCache.instance.ensureManifestLoaded(_Assets());
     await tester.binding.setSurfaceSize(const Size(390, 820));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final player = _Player();
