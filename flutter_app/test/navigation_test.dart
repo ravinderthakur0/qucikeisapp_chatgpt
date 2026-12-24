@@ -6,6 +6,8 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quickies/app/quickies_app.dart';
+import 'package:quickies/app/tab_shell.dart';
+import 'package:quickies/features/audio/presentation/playback_wave.dart';
 import 'package:quickies/core/data/bounded_http.dart';
 import 'package:quickies/core/data/quickies_store.dart';
 import 'package:quickies/core/models/news_article.dart';
@@ -69,6 +71,35 @@ class _News extends NewsController {
 }
 
 void main() {
+  testWidgets('audio panel stays in Audio while playback status follows every tab', (tester) async {
+    final playing = ValueNotifier(false);
+    addTearDown(playing.dispose);
+    await tester.pumpWidget(MaterialApp(home: MediaQuery(
+      data: const MediaQueryData(disableAnimations: true),
+      child: TabShell(
+        audio: const SizedBox(), news: const SizedBox(), profile: const SizedBox(),
+        audioPlaying: playing, playerBar: const Text('Player panel'),
+      ),
+    )));
+    expect(find.text('Player panel'), findsNothing);
+    playing.value = true;
+    await tester.pump();
+    expect(find.byType(PlaybackWave), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.hasRunningAnimations, isTrue);
+    await tester.tap(find.byType(PlaybackWave));
+    await tester.pump();
+    expect(find.text('Player panel'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.person_outline));
+    await tester.pump();
+    expect(find.text('Player panel'), findsNothing);
+    expect(find.byType(PlaybackWave), findsOneWidget);
+    playing.value = false;
+    await tester.pumpAndSettle();
+    expect(find.byType(PlaybackWave), findsNothing);
+    expect(find.byIcon(Icons.radio_outlined), findsOneWidget);
+  });
+
   testWidgets('opens the feed and moves between the three destinations', (WidgetTester tester) async {
     await tester.pumpWidget(const QuickiesApp(
       news: Text('Feed content'),

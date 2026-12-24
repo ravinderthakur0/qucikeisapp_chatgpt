@@ -406,7 +406,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     final bool loading =
         _loading || (_error == null && _player.processingState == ProcessingState.buffering);
     audible.value =
-        item?.live == true &&
+        item != null &&
         playing &&
         !_loading &&
         _player.processingState == ProcessingState.ready;

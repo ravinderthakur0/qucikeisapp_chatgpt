@@ -36,7 +36,8 @@ class PlaybackWaveState extends State<PlaybackWave>
   void _updateMotion() {
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     _animate =
-        TickerMode.valuesOf(context).enabled && !MediaQuery.disableAnimationsOf(context) &&
+        TickerMode.valuesOf(context).enabled &&
+        (!widget.wide || !MediaQuery.disableAnimationsOf(context)) &&
         (lifecycle == null || lifecycle == AppLifecycleState.resumed);
     if (_animate) {
       if (!_motion.isAnimating) _motion.repeat();

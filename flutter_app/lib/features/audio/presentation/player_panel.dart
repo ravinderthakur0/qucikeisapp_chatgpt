@@ -67,21 +67,16 @@ class _MiniState extends State<QuickiesMiniPlayer> {
               _expand(context);
             }
           },
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minHeight: (MediaQuery.sizeOf(context).height * .19).clamp(92.0, 148.0).toDouble(),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 6, 16),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const _Handle(),
-                const SizedBox(height: 12),
-                Row(children: [
-                  Expanded(child: _Identity(state: state)),
-                  _Transport(player: player, state: state),
-                ]),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 9, 6, 10),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const _Handle(),
+              const SizedBox(height: 9),
+              Row(children: [
+                Expanded(child: _Identity(state: state)),
+                _Transport(player: player, state: state),
               ]),
-            ),
+            ]),
           ),
         ),
       ),
@@ -231,7 +226,7 @@ class _ExpandedPlayer extends StatelessWidget {
           header: Column(children: [
             Semantics(button: true, label: 'Collapse player', child: InkWell(
               onTap: () => Navigator.pop(context),
-              child: const SizedBox(height: 40, width: double.infinity, child: Center(child: _Handle())),
+              child: const SizedBox(height: 36, width: double.infinity, child: Center(child: _Handle())),
             )),
             Row(children: [
               Expanded(child: _Identity(state: state, large: true)),
@@ -241,14 +236,14 @@ class _ExpandedPlayer extends StatelessWidget {
                   player.stop();
                 }),
             ]),
-            const SizedBox(height: 18),
+            const SizedBox(height: 12),
             if (item.live)
               SizedBox(height: 58, child: Center(child: state.playing && !state.loading
                   ? const PlaybackWave(wide: true)
                   : const Divider(color: Colors.white24)))
             else
               _Timeline(key: ValueKey(item.id), player: player),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             FittedBox(fit: BoxFit.scaleDown, child: _Transport(player: player, state: state, large: true)),
             const SizedBox(height: 6),
             Wrap(alignment: WrapAlignment.center, children: [
@@ -280,7 +275,7 @@ class _ExpandedPlayer extends StatelessWidget {
                   ])),
               ),
             ]),
-            const Divider(height: 32, color: Colors.white24),
+            const Divider(height: 24, color: Colors.white24),
             const Align(alignment: Alignment.centerLeft,
               child: Text('Up Next', style: TextStyle(fontSize: 18, color: Colors.white, fontWeight: FontWeight.bold))),
             for (var i = 0; i < state.index; i++)

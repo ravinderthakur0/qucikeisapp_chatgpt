@@ -147,6 +147,7 @@ void main() {
       bottomNavigationBar: QuickiesMiniPlayer(player: player),
     )));
     expect(find.text('Up Next'), findsNothing);
+    expect(tester.getSize(find.byType(QuickiesMiniPlayer)).height, lessThan(110));
     await tester.drag(find.text('Radio One'), const Offset(0, -130));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));

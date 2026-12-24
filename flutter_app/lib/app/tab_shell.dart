@@ -113,7 +113,7 @@ class _TabShellState extends State<TabShell> {
               ],
             ),
           ),
-          ?widget.playerBar,
+          if (_tab == QuickiesTab.audio && widget.playerBar != null) widget.playerBar!,
         ],
       ),
     ),

@@ -313,3 +313,7 @@ Local work on quickies/dashboard-ai-insights at base 4b6fa42 preserves the in-pr
 ## December 23, 2026 · Shared bottom player
 
 The app shell hosts the compact player above navigation, including dashboard playback. The episode route uses the same panel. Audio presentation lives in `player_panel.dart` and `playback_wave.dart`. The panel reads the shared handler's current queue and transport. Only the spoken timeline listens to position ticks. Radio rows pass location metadata, and episodes carry their show ID for artwork and temporary availability. Failed items display “Currently unavailable” for 45 seconds or until a successful reload. Verify slide gestures, live radio, queue changes, seeking and the timer on devices. Rollback build is `efbe377`.
+
+## December 23, 2026 · Audio panel visibility
+
+The tab shell now mounts the content-sized player only in Audio. The episode route keeps its existing panel. The shared playback handler remains active across tabs. The navigation waveform follows all audible items even with system animations disabled. The expanded radio visualization retains its motion preference. Navigation and experience tests cover tab changes, motion and compact height.
