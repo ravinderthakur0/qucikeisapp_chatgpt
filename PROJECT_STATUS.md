@@ -2,6 +2,8 @@
 
 ## 23 December 2026 · Audio player
 
+[Build dc90ede](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/actions/runs/51468884497) passed Flutter analysis, all 45 tests and Android packaging after the artwork fixture fix. [Direct ARM64 APK](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/download/quickies-android-dc90ede-51468884497/Quickies.apk). Release checksum matched the workflow artifact.
+
 The owner reported that the previous app and automatic skipping work well. The shared Flutter player now opens compactly above navigation and expands for live radio waves, spoken seeking, the sleep timer and Up Next. The existing recovery budget is unchanged. Android and iOS physical checks remain open. Rollback tag is `quickies-android-efbe377-51449887695`.
 
 ## 23 December 2026 · Flutter playback and feed recovery
