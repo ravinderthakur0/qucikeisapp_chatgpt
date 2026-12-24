@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/quickies_theme.dart';
+import '../data/backend_diagnostics.dart';
 import '../data/support_links.dart';
 import '../data/support_store.dart';
 
@@ -209,15 +210,51 @@ class ProfileScreen extends StatelessWidget {
     if (value != null) await settings.setResearch(value);
   }
 
+  void _diagnostics(BuildContext context) {
+    var running = false;
+    var report = '';
+    Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => Scaffold(
+      appBar: AppBar(title: const Text('Backend Diagnostics')),
+      body: StatefulBuilder(builder: (context, update) => ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          FilledButton.icon(
+            icon: const Icon(Icons.monitor_heart_outlined),
+            label: Text(running ? 'Checking…' : 'Run All Checks'),
+            onPressed: running ? null : () async {
+              update(() { running = true; });
+              try {
+                report = await backendReport(settings, news.repository.sources)
+                    .timeout(const Duration(seconds: 24));
+              } on Object {
+                report = 'Checks interrupted. Please retry.';
+              } finally {
+                if (context.mounted) update(() { running = false; });
+              }
+            },
+          ),
+          if (report.isNotEmpty) ...[
+            Wrap(children: [
+              TextButton(onPressed: () => platform.copyText(report), child: const Text('Copy')),
+              TextButton(onPressed: () => platform.share(report), child: const Text('Export Text Report')),
+            ]),
+            SelectableText(report),
+          ],
+        ],
+      )),
+    )));
+  }
+
   void _about(BuildContext context) => Navigator.of(context).push<void>(
     MaterialPageRoute<void>(
       builder: (_) => Scaffold(
         appBar: AppBar(title: const Text('About Quickies')),
         body: ListView(
           children: <Widget>[
-            const ListTile(
-              title: Text('About Quickies'),
-              subtitle: Text('An independent news, live radio and podcast reader.'),
+            ListTile(
+              onLongPress: () => _diagnostics(context),
+              title: const Text('About Quickies'),
+              subtitle: const Text('An independent news, live radio and podcast reader.'),
             ),
             ListTile(
               title: const Text('News Sources'),

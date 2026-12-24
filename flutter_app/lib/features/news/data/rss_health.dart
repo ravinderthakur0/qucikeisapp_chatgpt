@@ -22,6 +22,15 @@ class RssHealth {
     'QUICKIES_RSS_REPORT_URL',
     defaultValue: 'https://us-central1-quickiesnewsapp.cloudfunctions.net/reportRssHealth',
   );
+  static const options = FirebaseOptions(
+    apiKey: String.fromEnvironment('QUICKIES_FIREBASE_API_KEY'),
+    appId: String.fromEnvironment('QUICKIES_FIREBASE_APP_ID'),
+    messagingSenderId: String.fromEnvironment('QUICKIES_FIREBASE_SENDER_ID'),
+    projectId: 'quickiesnewsapp',
+  );
+  static bool get configured => options.appId.isNotEmpty &&
+      options.apiKey.isNotEmpty && options.messagingSenderId.isNotEmpty;
+  static Future<void>? _initializing;
   static Future<void>? _ready;
   static bool _flushing = false;
   static DateTime? _nextAttempt;
@@ -61,22 +70,23 @@ class RssHealth {
     }
   }
 
+  static Future<void> initialize() => _initializing ??= _initialize()
+      .timeout(const Duration(seconds: 8)).onError<Object>((error, trace) {
+    _initializing = null;
+    Error.throwWithStackTrace(error, trace);
+  });
+
+  static Future<void> _initialize() async {
+    if (!configured) throw const FormatException('Missing app registration');
+    if (Firebase.apps.isEmpty) await Firebase.initializeApp(options: options);
+    final current = Firebase.app().options;
+    if (current.projectId != options.projectId || current.appId != options.appId) {
+      throw const FormatException('Unexpected app registration');
+    }
+  }
+
   static Future<void> _activate() async {
-    if (Firebase.apps.isEmpty) {
-      await Firebase.initializeApp(
-        options: const FirebaseOptions(
-          apiKey: String.fromEnvironment('QUICKIES_FIREBASE_API_KEY'),
-          appId: String.fromEnvironment('QUICKIES_FIREBASE_APP_ID'),
-          messagingSenderId: String.fromEnvironment(
-            'QUICKIES_FIREBASE_SENDER_ID',
-          ),
-          projectId: 'quickiesnewsapp',
-        ),
-      );
-    }
-    if (Firebase.app().options.projectId != 'quickiesnewsapp') {
-      throw const FormatException();
-    }
+    await initialize();
     await FirebaseAppCheck.instance.activate();
   }
 
@@ -96,10 +106,12 @@ class RssHealth {
       final provider = event['provider'] ?? 'publisher';
       final status = event['status'] ?? 0;
       final source = event['url'] ?? '';
+      if (source is! String || source.length > 2000) continue;
       final key = '$operation|$provider|$status|$reason|$source';
       final count = additions[key]?['count'] as int? ?? 0;
       additions[key] = {
         'operation': operation, 'provider': provider, 'reason': reason,
+        if (operation == 'rss_feed' && reason == '') 'successUtc': utc.millisecondsSinceEpoch,
         'status': status, if (source != '') 'source': source, 'count': count + 1,
       };
     }
@@ -109,6 +121,7 @@ class RssHealth {
       final entries = Map<String, Object?>.from(before?['entries'] as Map? ?? {});
       for (final row in additions.entries) {
         final count = (entries[row.key] as Map?)?['count'] as int? ?? 0;
+        if (count == 0 && entries.length >= 2000) continue;
         entries[row.key] = {
           ...row.value,
           'count': (count + (row.value['count'] as int)).clamp(0, 120000),
@@ -170,41 +183,49 @@ class RssHealth {
           .subtract(Duration(days: now.weekday - DateTime.monday));
       final boundary = monday.toIso8601String().substring(0, 10);
       await store.prune(bucket, maxEntries: 180, before: now.subtract(const Duration(days: 28)));
-      if (!enabled) return;
+      if (!enabled || !configured || Uri.tryParse(reporter)?.scheme != 'https') return;
+      await _writes;
       final pending = (await store.read(bucket, limit: 180)).where(
-        (row) => (row.payload['day']! as String).compareTo(boundary) < 0,
+        (row) => row.payload['day'] is String && row.payload['entries'] is Map &&
+            (row.payload['entries']! as Map).isNotEmpty &&
+            (row.payload['day']! as String).compareTo(boundary) < 0,
       ).toList();
       if (pending.isEmpty) return;
       final token = await appCheckToken();
       if (token == null) return;
       for (final row in pending.reversed) {
-        final entries = (row.payload['entries']! as Map).entries.toList()
-          ..sort((a, b) => (a.key as String).compareTo(b.key as String));
-        for (var i = 0; i < entries.length; i += 25) {
-          final response = await http.get(
-            Uri.parse(reporter),
-            headers: {'X-Firebase-AppCheck': token},
-            jsonQuery: {'data': {'summary': {
-              'country': row.payload['country'],
-              'day': row.payload['day'],
-              'batch': "${row.payload['receipt']}-${i ~/ 25}",
-              'entries': entries.skip(i).take(25).map((entry) => entry.value).toList(),
-            }}},
-            limit: 4096,
-            deadline: const Duration(seconds: 6),
-          );
-          final acknowledgement = jsonDecode(utf8.decode(response.bytes));
-          final result = acknowledgement is Map ? acknowledgement['result'] : null;
-          if (result is! Map || result['ok'] != true) {
-            throw const FormatException('The reporting endpoint did not acknowledge the batch');
-          }
-        }
-        await store.delete(bucket, row.id);
+        await sendDay(row, token);
       }
-    } on Exception {
+    } on Object {
       _ready = null;
     } finally {
       _flushing = false;
     }
+  }
+
+  // A failed acknowledgement leaves the original receipt and chunk order intact.
+  Future<void> sendDay(StoredDocument row, String token) async {
+    final entries = (row.payload['entries']! as Map).entries.toList()
+      ..sort((a, b) => (a.key as String).compareTo(b.key as String));
+    for (var i = 0; i < entries.length; i += 25) {
+      final response = await http.get(
+        Uri.parse(reporter),
+        headers: {'X-Firebase-AppCheck': token},
+        jsonQuery: {'data': {'summary': {
+          'country': row.payload['country'],
+          'day': row.payload['day'],
+          'batch': "${row.payload['receipt']}-${i ~/ 25}",
+          'entries': entries.skip(i).take(25).map((entry) => entry.value).toList(),
+        }}},
+        limit: 4096,
+        deadline: const Duration(seconds: 6),
+      );
+      final acknowledgement = jsonDecode(utf8.decode(response.bytes));
+      final result = acknowledgement is Map ? acknowledgement['result'] : null;
+      if (result is! Map || result['ok'] != true) {
+        throw const FormatException('The reporting endpoint did not acknowledge the batch');
+      }
+    }
+    await store.delete(bucket, row.id);
   }
 }

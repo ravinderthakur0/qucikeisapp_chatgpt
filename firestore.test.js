@@ -387,5 +387,31 @@ test("RSS catalogue accepts expanded admin lists and keeps the size and access b
   assert.ok(row.lastSuccess);
   await assert.rejects(send('c',[{...event,accepted:5000}]));
 
+  const {reportSummary} = require('./functions/rss-health');
+  const {healthOverview} = await import('./admin-web/diagnostics.mjs');
+  const now = require('firebase/compat/app').default.firestore.Timestamp.now();
+  const successUtc = now.toMillis() - 8 * 86400000;
+  const summary = {country:'CA', day:new Date(successUtc).toISOString().slice(0,10),
+    batch:'d'.repeat(32)+'-0', entries:[
+      {operation:'rss_feed',provider:'publisher',source:event.url,status:200,reason:'',count:5,successUtc},
+      {operation:'rss_feed',provider:'publisher',source:event.url,status:503,reason:'http',count:2},
+      {operation:'playback',provider:'radio_stream',status:0,reason:'timeout',count:3},
+      {operation:'podcast_feed',provider:'podcast_publisher',status:0,reason:'invalid',count:1},
+    ]};
+  await testEnv.withSecurityRulesDisabled(async ctx => {
+    const db = ctx.firestore();
+    await reportSummary(db, summary, now);
+    await reportSummary(db, summary, now);
+  });
+  const snapshots = await admin.collection('client_health_days').get();
+  const result = healthOverview(snapshots.docs.map(doc => doc.data()));
+  assert.equal(result.sync, successUtc);
+  assert.equal(result.upload, now.toMillis());
+  assert.deepEqual(result.services.RSS, {failed:2,total:7});
+  assert.equal(result.services.Radio.failed, 3);
+  assert.equal(result.services['Podcasts and briefs'].failed, 1);
+  await assertFails(guest.collection('client_health_days').get());
+  await assertFails(guest.doc('client_health_days/fake').set({country:'CA'}));
+
   await assertFails(admin.doc("public_config/rss").set({ sources: Array(401).fill(sources[0]) }));
 });

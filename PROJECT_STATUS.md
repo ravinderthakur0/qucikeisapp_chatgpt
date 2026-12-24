@@ -1,5 +1,15 @@
 # Quickies Android development status
 
+## 24 December 2026 · Backend integration and diagnostics
+
+Shared client registration, silent RSS revision handling and weekly report receipts use the existing Firebase or relay path. The authenticated admin portal has **Backend Diagnostics**. Long-press the introductory row in **Settings → About Quickies** for on-demand device checks and text export. See the [release checklist](cloudflare/rss-bridge/README.md) and [test builds](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases) for the source tag and CI results. Rollback to `25c2a59`.
+
+Read-only checks found revision 1 in six country catalogues, the admin domain authorized in Firebase Auth, and a weather forecast. The D1 endpoint reported importing. Radio returned a partial result, with no podcast or brief results in the samples. The default reporting endpoint returned 404. No production deployment, credential changes, paid services or store publication. The demo rules tests verified receipt deduplication and administrator-only access. Live APNs/FCM, App Check uploads and an authenticated admin round trip still need registered builds and a configured backend. Neither test build has physical owner approval.
+
+## 24 December 2026 · Reader stability
+
+[25c2a59](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/tag/quickies-stability-25c2a59) passed Flutter analysis and 54 tests. The APK uses a different CI test certificate than c627628. macOS runner capacity prevented the separate stability IPA. The following combined build includes those changes. Startup no longer waits on the whole cache or media session. Database reopens, interrupted setup, reading-only themes, manual country selection, RSS quality and local diagnostics have regression coverage. The original device hang was not reproduced. Rollback tag `quickies-recovery-pre-stability-af66bb7`.
+
 ## 23 December 2026 · Settings, voluntary support and country-aware interests
 
 [Build c627628](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/tag/quickies-support-c627628) includes a test APK and unsigned ARM64 device IPA. Both downloads and checksums verified. [Android checks](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/actions/runs/51497083434) passed analysis, 50 Flutter tests and the workflow backend checks. [iOS](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/actions/runs/51497408123/attempts/2) compiled after a runner capacity retry.

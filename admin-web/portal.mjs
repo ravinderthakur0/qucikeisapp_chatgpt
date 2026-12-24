@@ -1,3 +1,4 @@
+import {healthOverview, catalogueRevision, workerStatus, sameRows} from './diagnostics.mjs';
 import {readPriorityWorkbook,stagePriority,countries,exportPriority} from './prioritized.mjs';
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {
@@ -5,7 +6,7 @@ import {
   setPersistence, browserSessionPersistence,
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {
-  collection, doc, deleteDoc, documentId, getDoc, getDocs, getFirestore, limit, orderBy, query,
+  collection, doc, deleteDoc, documentId, getDoc, getDocs, getDocsFromServer, getFirestore, limit, orderBy, query,
   runTransaction, serverTimestamp, setDoc, startAfter, updateDoc, where,
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 import { categories, checkFeed, loadImage, publicHttps, regions, requiredText } from "./validation.mjs";
@@ -116,6 +117,7 @@ async function loadPanel() {
   else if (kind) await showContent(ticket, area.value, kind);
   else if (panel === "radio") await showRadio(ticket);
   else if (panel === "briefs" || panel === "podcasts") await showAudioSources(ticket, panel);
+  else if (panel === "diagnostics") await showDiagnostics(ticket);
   else if (panel === "analytics") {
     editor.append(el("p", "Aggregate app usage is unavailable in this portal."));
     const link = el("a", "Open Firebase Analytics");
@@ -123,6 +125,49 @@ async function loadPanel() {
     editor.append(link);
   } else await showSettings(ticket, panel === "prompts");
   if (ticket === view) message("");
+}
+
+async function showDiagnostics(ticket) {
+  editor.append(action('Refresh checks', () => loadPanel()));
+  const codes = Object.values(countries);
+  const cutoff = new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10);
+  const [reports, ...checks] = await Promise.allSettled([
+    getDocsFromServer(query(collection(db, 'client_health_days'),
+      where('day', '>=', cutoff), orderBy('day', 'desc'), limit(180))),
+    ...codes.map(code => catalogueRevision(project, database, code)),
+    ...['D1', 'Radio', 'Podcasts', 'Weather'].map(workerStatus),
+  ]);
+  if (ticket !== view || !auth.currentUser) return;
+  const status = index => checks[index].status === 'fulfilled'
+    ? checks[index].value : 'Unavailable or blocked by browser';
+  const sections = [
+    'Firebase Auth · signed in',
+    'Firestore reports · ' + (reports.status === 'fulfilled' ? 'connected' : 'access unavailable'),
+    ...['D1', 'Radio', 'Podcasts', 'Weather'].map((label,i) => label + ' · ' + status(i + codes.length)),
+  ];
+  results.append(el('h3','Connections'), ...sections.map(line => el('p', line)),
+    el('h3','Published country revisions'),
+    el('p', codes.map((code,i) => code + ' · ' + status(i)).join('   /   ')),
+    el('h3','Reporting activity · last 30 UTC days'));
+  if (reports.status === 'rejected') {
+    results.append(el('p','Reports unavailable. Check administrator access and Firestore rules.'));
+    return;
+  }
+  const summary = healthOverview(reports.value.docs.map(doc => doc.data()));
+  const stamp = ms => ms ? new Date(ms).toISOString() : 'No report yet';
+  results.append(el('p', 'Latest upload · ' + stamp(summary.upload)),
+    el('p', 'Last successful RSS sync reported by a device · ' + stamp(summary.sync)),
+    el('p', 'Weekly aggregates can lag current activity. Published revisions do not confirm device delivery.'));
+  if (!summary.upload) return;
+  const table = el('table');
+  const header = table.createTHead().insertRow();
+  for (const name of ['Service','Failures','Observed attempts']) header.append(el('th', name));
+  const body = table.createTBody();
+  for (const [name, counts] of Object.entries(summary.services)) {
+    const row = body.insertRow();
+    for (const value of [name, counts.failed, counts.total]) row.insertCell().textContent = value;
+  }
+  results.append(table);
 }
 
 async function changeList(ref, property, operation, fallback = []) {
@@ -194,11 +239,12 @@ function workbookControls(ticket) {
           const previous=snap.data();
           const sources=staged[refs[i].id.slice(4)];
           if(sources.length>1000) throw Error('Country document exceeds the feed limit.');
+          if (sameRows(previous?.sources, sources)) return;
           tx.set(refs[i],{sources,revision:(previous?.revision??0)+1});
         });
       });
       await loadPanel();
-      message('Updated six country catalogues. Previous rows retained. Review pending sources before enabling.');
+      message('Applied changed country catalogues. Previous rows retained. Review pending sources before enabling.');
       return;
     }
     const entries = parsed;

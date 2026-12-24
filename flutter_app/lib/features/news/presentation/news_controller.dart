@@ -234,6 +234,17 @@ class NewsController extends ChangeNotifier {
     }
   }
 
+  void catalogueChanged() {
+    if (_disposed || _preparing) return;
+    _lastRefresh.clear();
+    _quietUntil = null;
+    if (refreshing) {
+      _pending = true;
+    } else {
+      refreshIfStale();
+    }
+  }
+
   void refreshIfStale() {
     if (!_readerVisible || identifyingRegion || _disposed || _preparing || _quiet) return;
     final DateTime? last = _lastRefresh[_active];

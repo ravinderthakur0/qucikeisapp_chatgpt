@@ -68,8 +68,10 @@
 	</array>
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>Quickies uses your approximate location for regional news and forecasts while you use the app.</string>
+    <key>FirebaseMessagingInstallationIdEnabled</key>
+    <true/>
     <key>UIBackgroundModes</key>
-    <array><string>audio</string></array>
+    <array><string>audio</string><string>remote-notification</string></array>
     <key>GADApplicationIdentifier</key>
     <string>ca-app-pub-3940256099942544~1458002511</string>
     <key>FlutterDeepLinkingEnabled</key>

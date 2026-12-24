@@ -28,7 +28,7 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - name: Backend and admin unit tests
         run: |
-          node --test functions/*.test.js scripts/feed-workbook.test.mjs scripts/audio-admin.test.mjs
+          node --test functions/*.test.js scripts/feed-workbook.test.mjs scripts/audio-admin.test.mjs scripts/backend-diagnostics.test.mjs
           npm ci --ignore-scripts --prefix cloudflare/rss-bridge
           npm test --prefix cloudflare/rss-bridge
           node --test cloudflare/weather-proxy/weather.test.mjs
@@ -41,13 +41,21 @@ jobs:
       - name: Build isolated APK with Google test ads
         working-directory: flutter_app
         env:
+          QUICKIES_FIREBASE_APP_ID: ${{ vars.QUICKIES_ANDROID_FIREBASE_APP_ID }}
+          QUICKIES_FIREBASE_API_KEY: ${{ secrets.QUICKIES_ANDROID_FIREBASE_API_KEY }}
+          QUICKIES_FIREBASE_SENDER_ID: ${{ vars.QUICKIES_FIREBASE_SENDER_ID }}
+          QUICKIES_RSS_PUSH: ${{ vars.QUICKIES_ANDROID_RSS_PUSH }}
+          QUICKIES_RSS_REPORTS: ${{ vars.QUICKIES_ANDROID_RSS_REPORTS }}
+          QUICKIES_RSS_REPORT_URL: ${{ vars.QUICKIES_RSS_REPORT_URL }}
           QUICKIES_PRIVACY_URL: ${{ vars.QUICKIES_PRIVACY_URL }}
           QUICKIES_TERMS_URL: ${{ vars.QUICKIES_TERMS_URL }}
           QUICKIES_CREDITS_URL: ${{ vars.QUICKIES_CREDITS_URL }}
           QUICKIES_SUPPORT_URL: ${{ vars.QUICKIES_SUPPORT_URL }}
         run: |
           sed -i '/^        applicationId = /s/"$/.finaltest"/' android/app/build.gradle.kts
+          python3 ../scripts/flutter-backend-config.py android "$RUNNER_TEMP/backend.json"
           flutter build apk --release --no-pub --target-platform android-arm64 --dart-define=QUICKIES_DEMO_ADS=true \
+            --dart-define-from-file="$RUNNER_TEMP/backend.json" \
             --dart-define="QUICKIES_PRIVACY_URL=$QUICKIES_PRIVACY_URL" \
             --dart-define="QUICKIES_TERMS_URL=$QUICKIES_TERMS_URL" \
             --dart-define="QUICKIES_CREDITS_URL=$QUICKIES_CREDITS_URL" \

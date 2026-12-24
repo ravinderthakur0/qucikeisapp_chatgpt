@@ -218,6 +218,7 @@ exports.readPopularity = onCall(common, async request => {
 const {report:reportHealth,reportFailure,reportSummary}=require('./rss-health');
 exports.reportRssHealth=onCall(common, async request=>{
   try {
+    if (request.data?.diagnostic === true) return {diagnostic:true};
     if (request.data?.summary) return await reportSummary(store(), request.data.summary, Timestamp.now());
     const handler = request.data?.failure ? reportFailure : reportHealth;
     return await handler(store(), request.data, Timestamp.now());

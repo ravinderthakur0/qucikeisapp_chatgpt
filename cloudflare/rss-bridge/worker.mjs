@@ -93,7 +93,9 @@ export default {
     try {
       const body = await request.text();
       if (body.length > 64000) return Response.json({error: 'Invalid report size'}, {status: 413});
-      summary = JSON.parse(body).data?.summary;
+      const data = JSON.parse(body).data;
+      if (data?.diagnostic === true) return Response.json({result:{diagnostic:true}});
+      summary = data?.summary;
     } catch {
       return Response.json({error: 'Invalid JSON'}, {status: 400});
     }

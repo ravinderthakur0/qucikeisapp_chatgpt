@@ -25,12 +25,20 @@ jobs:
       - name: Build unsigned iOS device target
         working-directory: flutter_app
         env:
+          QUICKIES_FIREBASE_APP_ID: ${{ vars.QUICKIES_IOS_FIREBASE_APP_ID }}
+          QUICKIES_FIREBASE_API_KEY: ${{ secrets.QUICKIES_IOS_FIREBASE_API_KEY }}
+          QUICKIES_FIREBASE_SENDER_ID: ${{ vars.QUICKIES_FIREBASE_SENDER_ID }}
+          QUICKIES_RSS_PUSH: ${{ vars.QUICKIES_IOS_RSS_PUSH }}
+          QUICKIES_RSS_REPORTS: ${{ vars.QUICKIES_IOS_RSS_REPORTS }}
+          QUICKIES_RSS_REPORT_URL: ${{ vars.QUICKIES_RSS_REPORT_URL }}
           QUICKIES_PRIVACY_URL: ${{ vars.QUICKIES_PRIVACY_URL }}
           QUICKIES_TERMS_URL: ${{ vars.QUICKIES_TERMS_URL }}
           QUICKIES_CREDITS_URL: ${{ vars.QUICKIES_CREDITS_URL }}
           QUICKIES_SUPPORT_URL: ${{ vars.QUICKIES_SUPPORT_URL }}
         run: |
+          python3 ../scripts/flutter-backend-config.py ios "$RUNNER_TEMP/backend.json"
           flutter build ios --release --no-codesign \
+            --dart-define-from-file="$RUNNER_TEMP/backend.json" \
             --dart-define="QUICKIES_PRIVACY_URL=$QUICKIES_PRIVACY_URL" \
             --dart-define="QUICKIES_TERMS_URL=$QUICKIES_TERMS_URL" \
             --dart-define="QUICKIES_CREDITS_URL=$QUICKIES_CREDITS_URL" \

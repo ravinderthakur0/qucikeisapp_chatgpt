@@ -143,6 +143,7 @@ export function clientForecast(reply, now = Date.now()) {
   const age = Math.floor((Date.parse(headers.get('Expires') || '') - now) / seconds);
   headers.set('Cache-Control', reply.ok && age > 0 ? `private, max-age=${age}` : 'private, no-store');
   headers.delete('Age');
+  headers.set('Access-Control-Allow-Origin', 'https://admin.quickies.online');
   return new Response(reply.body, {status: reply.status, headers});
 }
 

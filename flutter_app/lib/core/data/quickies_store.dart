@@ -202,10 +202,12 @@ class QuickiesStore implements DocumentStore {
     final before = rows.isEmpty
         ? null
         : jsonDecode(rows.single['payload']! as String) as Map<String, Object?>;
+    final next = change(before);
+    if (identical(next, before)) return;
     await transaction.insert('documents', {
       'bucket': bucket,
       'id': id,
-      'payload': jsonEncode(change(before)),
+      'payload': jsonEncode(next),
       'updated_at': DateTime.now().millisecondsSinceEpoch,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   });

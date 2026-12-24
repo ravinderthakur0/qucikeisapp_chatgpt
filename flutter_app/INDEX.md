@@ -1,5 +1,11 @@
 # Quickies Flutter index
 
+## 24 December 2026 · Backend diagnostics
+
+- Long-press the introductory About Quickies row in Settings to open the optional checks in `features/settings/data/backend_diagnostics.dart`. No user location, account identifiers, tokens or feed URLs appear in the export.
+- `rss_revision_sync.dart` handles registration, selected-country topics, entry from a background isolate and resume. `news_sources.dart` keeps the per-country revision hint and daily comparison. `rss_health.dart` reuses daily receipts, App Check and weekly uploads. See the [setup and device checks](../cloudflare/rss-bridge/README.md) before enabling either flag.
+- Admin connection and reporting summaries are in `admin-web/diagnostics.mjs`. They use the existing restricted reports, public revision fields and Worker responses. Flutter and emulator coverage is in `test/backend_test.dart` and `../firestore.test.js`.
+
 ## 24 December 2026 · Startup and reader stability
 
 - `lib/app/quickies_runtime.dart` opens local settings with bounded waits and a dark retry screen. Media service connection and cached article restoration run independently. `QuickiesStore.readArticlePages` uses the existing time index and skips unreadable rows without deleting them. Saved setup resumes in the reader.

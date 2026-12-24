@@ -1,5 +1,6 @@
 const kinds = new Set(["radio", "podcast", "brief"]);
-const publicCache = { "Cache-Control": "public, max-age=300" };
+const adminOrigin = { "Access-Control-Allow-Origin": "https://admin.quickies.online" };
+const publicCache = { ...adminOrigin, "Cache-Control": "public, max-age=300" };
 
 export function searchKey(text) {
   return text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
@@ -75,8 +76,13 @@ export default {
       return new Response(null, { status: 405, headers: { Allow: "GET" } });
     }
     if (url.pathname === "/health") {
-      const ready = await env.DB.prepare("SELECT value FROM migration WHERE key = 'ready'").first("value");
-      if (!ready) return Response.json({ status: "importing" }, { status: 503 });
+      let ready;
+      try {
+        ready = await env.DB.prepare("SELECT value FROM migration WHERE key = 'ready'").first("value");
+      } catch {
+        return Response.json({status:"unavailable"}, {status:503, headers:adminOrigin});
+      }
+      if (!ready) return Response.json({ status: "importing" }, { status: 503, headers: adminOrigin });
       return Response.json({ status: "ok", records: Number(ready) }, { headers: publicCache });
     }
     if (url.pathname !== "/v1/search") return new Response(null, { status: 404 });
@@ -99,6 +105,7 @@ export default {
       const page = results.slice(0, query.limit);
       const last = page.at(-1);
       const response = Response.json({
+        complete: true,
         items: page.map(({ payload }) => JSON.parse(payload).item),
         nextCursor: results.length > query.limit
           ? JSON.stringify([last.title_key, last.id])

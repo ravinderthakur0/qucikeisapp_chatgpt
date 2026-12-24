@@ -406,16 +406,37 @@ class NewsSources {
         .toList(growable: false);
   }
 
+  final _observed = <String, int>{};
+  int observedRevision(String country) => _observed[country] ?? 0;
+
+  Future<int> localRevision(String country) async {
+    final doc = await store.get(Buckets.providerCache, 'published-news:rss-$country');
+    return switch (doc?.payload['revision']) { int revision => revision, _ => 0 };
+  }
+
+  Future<int?> serverRevision(String country) async {
+    final document = Uri.parse('$firestoreRoot/public_config/rss-$country');
+    final stamp = await http.get(
+      document.replace(queryParameters: {'mask.fieldPaths': 'revision'}),
+      limit: 4096,
+      deadline: const Duration(milliseconds: 2500),
+    );
+    final fields = firestoreFields(asMap(jsonDecode(utf8.decode(stamp.bytes)))['fields']);
+    return switch (fields['revision']) { int revision => revision, _ => null };
+  }
+
   final _nextAttempt = <String, DateTime>{};
   final _countryRevisions = <String, int>{};
   Future<void> noteRevision(String country, int revision) async {
     if (!rssCountries.containsKey(country) || revision <= (_countryRevisions[country] ?? 0)) return;
     _countryRevisions[country] = revision;
+    _nextAttempt.remove('rss-$country');
     final key = 'rss-revision-hint:$country';
     if (store case final QuickiesStore db) {
       await db.updateDocument(Buckets.providerCache, key, (previous) {
-        final value = previous?['revision'] as int? ?? 0;
-        return {'revision': value > revision ? value : revision};
+        final value = previous?['revision'];
+        if (value is int && value >= revision) return previous!;
+        return {'revision': revision};
       });
     } else {
       await store.put(Buckets.providerCache, StoredDocument(key, {'revision': revision}, DateTime.now()));
@@ -455,6 +476,9 @@ class NewsSources {
     final requestedRevision = diskRevision > memoryRevision ? diskRevision : memoryRevision;
     final cachedRevision = cached?.payload['revision'];
     if (priority && entries is! List) entries = null;
+    if (priority && entries != null && cachedRevision is int) {
+      _observed[country] = cachedRevision;
+    }
     final revisionChanged = entries == null || requestedRevision > (cachedRevision is int ? cachedRevision : 0);
     final ttl = priority ? const Duration(days: 1) : const Duration(minutes: 15);
     if (!localOnly &&
@@ -462,17 +486,11 @@ class NewsSources {
             (!(_nextAttempt[key]?.isAfter(now) ?? false) &&
                 (revisionChanged ||
                     cached == null ||
-                    now.difference(cached.updatedAt) >= ttl)))) {
+                    cached.updatedAt.isAfter(now) || now.difference(cached.updatedAt) >= ttl)))) {
       try {
         final document = Uri.parse('$firestoreRoot/public_config/$key');
         if (priority && !force && !revisionChanged && cached != null && cachedRevision is int) {
-          final stamp = await http.get(
-            document.replace(queryParameters: {'mask.fieldPaths': 'revision'}),
-            limit: 4096,
-            deadline: const Duration(milliseconds: 2500),
-          );
-          final fields = firestoreFields(asMap(jsonDecode(utf8.decode(stamp.bytes)))['fields']);
-          if (fields['revision'] == cachedRevision) {
+          if (await serverRevision(country) == cachedRevision) {
             await store.put(Buckets.providerCache, StoredDocument(cacheKey, cached.payload, now));
             return (entries as List<Object?>).whereType<Map<String, Object?>>().toList();
           }
@@ -485,7 +503,10 @@ class NewsSources {
         final Object? body = jsonDecode(utf8.decode(response.bytes));
         final fields = firestoreFields(asMap(body)['fields']);
         final Object? fresh = fields['sources'];
-        if (fresh is List<Object?> &&
+        if ((!priority || fields['revision'] is int &&
+                (fields['revision']! as int) >= requestedRevision &&
+                (cachedRevision is! int || (fields['revision']! as int) >= cachedRevision)) &&
+            fresh is List<Object?> &&
             fresh.length <= (key.startsWith('rss-') ? 1000 : 400) &&
             fresh.every((Object? row) => row is Map<String, Object?> &&
                 (!priority || row['country'] == country && row['category'] is String &&
@@ -500,6 +521,7 @@ class NewsSources {
               'revision': fields['revision'],
             }, now),
           );
+          if (priority) _observed[country] = fields['revision']! as int;
         }
       } on Exception catch (error) {
         if (key.startsWith('rss-')) {

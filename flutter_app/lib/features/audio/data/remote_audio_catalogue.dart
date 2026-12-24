@@ -11,7 +11,7 @@ import '../../news/data/rss_health.dart';
 class RemoteAudioCatalogue {
   RemoteAudioCatalogue(this.http, {required this.store, this.health});
 
-  static const _endpoint = String.fromEnvironment(
+  static const endpoint = String.fromEnvironment(
     'QUICKIES_AUDIO_SEARCH_URL',
     defaultValue: 'https://terminal.quickies.online/v1/search',
   );
@@ -65,7 +65,7 @@ class RemoteAudioCatalogue {
     };
     try {
       final response = await http.get(
-        Uri.parse(_endpoint).replace(queryParameters: {
+        Uri.parse(endpoint).replace(queryParameters: {
           ...parameters,
           'cursor': ?cursor,
         }),

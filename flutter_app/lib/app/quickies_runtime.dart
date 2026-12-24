@@ -281,8 +281,9 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     session.radio.localRevision = settings.rssRevision;
     session.spoken.preferredCountry = settings.country;
     _loaded = session;
-    final rssSync = _rssSync = RssRevisionSync(settings, news.repository.sources);
+    final rssSync = _rssSync = RssRevisionSync(settings, sources, news.catalogueChanged);
     unawaited(rssSync.start());
+    if (RssHealth.enabled) unawaited(health.flush());
     news.addListener(_maybeShowAnnouncement);
     if (!settings.setupComplete || settings.needsPreparation) return session;
     _showPendingArticle();
@@ -401,6 +402,8 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
           _loaded?.settings.needsPreparation == true) {
         return;
       }
+      unawaited(_rssSync?.resume().onError<Object>((_, _) {}));
+      if (RssHealth.enabled) unawaited(_loaded?.news.repository.sources.health?.flush());
       _loaded?.news.refreshIfStale();
       unawaited(_detectLocation());
     }

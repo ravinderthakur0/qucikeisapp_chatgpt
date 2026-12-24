@@ -73,11 +73,11 @@ class DailyRepository {
   final DocumentStore store;
   final AssetBundle assets;
   Future<Object?>? _daily;
-  static const _weatherProxy = String.fromEnvironment(
+  static const weatherProxy = String.fromEnvironment(
     'QUICKIES_MET_WEATHER_URL',
     defaultValue: 'https://terminal.quickies.online/v1/weather',
   );
-  static const globalWeatherEnabled = _weatherProxy != '';
+  static const globalWeatherEnabled = weatherProxy != '';
   static bool usesWeatherProxy(String country) =>
       globalWeatherEnabled && const {'AU', 'GB', 'IN', 'NZ'}.contains(country);
 
@@ -188,7 +188,7 @@ class DailyRepository {
         ((coordinate * 10000).truncate() / 10000).toStringAsFixed(4);
     final latitude = truncate(point.latitude);
     final longitude = truncate(point.longitude);
-    final endpoint = Uri.tryParse(_weatherProxy);
+    final endpoint = Uri.tryParse(weatherProxy);
     if (endpoint == null || endpoint.scheme != 'https') return null;
     final uri = endpoint.replace(queryParameters: {'lat': latitude, 'lon': longitude});
     final raw = await _cached('met-proxy:$latitude,$longitude', uri, const Duration(hours: 1), useExpiry: true);

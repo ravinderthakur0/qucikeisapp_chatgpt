@@ -110,6 +110,7 @@ async function reportSummary(db, summary, now) {
       ? (await tx.get(db.doc('public_config/rss-' + country))).data()
       : null;
     const feeds = new Map((config?.sources || []).map(source => [source.url, source]));
+    let lastSuccessUtc = before.lastSuccessUtc || 0;
     const counts = {...before.counts};
     const feedFailures = {...before.feedFailures};
     for (const row of entries) {
@@ -117,6 +118,11 @@ async function reportSummary(db, summary, now) {
       if (row.operation === 'rss_feed' && !source) continue;
       const key = [row.operation, row.provider, row.reason || 'ok', row.status].join('|');
       counts[key] = (counts[key] || 0) + row.count;
+      if (source && !row.reason && Number.isSafeInteger(row.successUtc) &&
+          row.successUtc >= when && row.successUtc < when + 86400000 &&
+          (row.status === 304 || (row.status >= 200 && row.status < 300))) {
+        lastSuccessUtc = Math.max(lastSuccessUtc, row.successUtc);
+      }
       if (source && row.reason) {
         const id = digest(row.source);
         const past = feedFailures[id] || {publisher: source.publisher, url: source.url, reasons:{}};
@@ -125,7 +131,7 @@ async function reportSummary(db, summary, now) {
         feedFailures[id] = past;
       }
     }
-    tx.set(totals, {country, day, counts, feedFailures, updatedAt: now});
+    tx.set(totals, {country, day, counts, feedFailures, ...(lastSuccessUtc ? {lastSuccessUtc} : {}), updatedAt: now});
     tx.set(receipt, {country, day, receivedAt: now});
     return {ok:true};
   });
