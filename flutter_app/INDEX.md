@@ -317,3 +317,7 @@ The app shell hosts the compact player above navigation, including dashboard pla
 ## December 23, 2026 · Audio panel visibility
 
 The tab shell now mounts the content-sized player only in Audio. The episode route keeps its existing panel. The shared playback handler remains active across tabs. The navigation waveform follows all audible items even with system animations disabled. The expanded radio visualization retains its motion preference. Navigation and experience tests cover tab changes, motion and compact height.
+
+## December 23, 2026 · Temporary audio visibility
+
+Failed sources stay visible during the current visit with retry guidance. The next Audio visit, app resume or restart filters them from browsing for up to 24 hours using a bounded local cache. A fresh search bypasses the filter. Successful reload clears the entry. A failed podcast episode does not hide its whole series. No catalogue or favourite records are removed. Confirmed offline and uncertain stream failures retain distinct wording.

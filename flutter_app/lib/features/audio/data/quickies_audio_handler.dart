@@ -31,6 +31,66 @@ Future<bool> stationStreamsOffline(BoundedHttp network, List<Uri> streams) async
   return results.every((offline) => offline);
 }
 
+const streamRetry = 'Channel may be offline. Retry later.';
+
+/// Keep the current list stable. Only apply failures on the next visit.
+class AudioVisibility extends ChangeNotifier {
+  AudioVisibility(this.store);
+  final DocumentStore store;
+  static const _key = 'audio-hidden-v1';
+  final _until = <String, int>{};
+  Set<String> hidden = const {};
+  int visit = 0;
+
+  Future<void> restore() async {
+    try {
+      final saved = await store.get(Buckets.providerCache, _key);
+      for (final entry in saved?.payload.entries ?? const <MapEntry<String, Object?>>[]) {
+        if (entry.value case final int expiry) _until[entry.key] = expiry;
+      }
+    } on Exception {
+      // Playback remains available without the local cache.
+    }
+    revisit();
+  }
+
+  void revisit() {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    _until.removeWhere((_, expiry) => expiry <= now);
+    if (_until.isEmpty && hidden.isEmpty) return;
+    hidden = Set.unmodifiable(_until.keys);
+    visit++;
+    notifyListeners();
+  }
+
+  void failed(AudioItem item) {
+    final expiry = DateTime.now().add(const Duration(hours: 24)).millisecondsSinceEpoch;
+    _until[item.id] = expiry;
+    if (item.briefing && item.sourceId != null) _until[item.sourceId!] = expiry;
+    while (_until.length > 200) {
+      _until.remove(_until.keys.first);
+    }
+    _save();
+  }
+
+  void recovered(AudioItem item) {
+    final removed = _until.remove(item.id);
+    final show = _until.remove(item.sourceId);
+    if (removed == null && show == null) return;
+    if (hidden.contains(item.id) || hidden.contains(item.sourceId)) {
+      hidden = hidden.difference({item.id, ?item.sourceId});
+      notifyListeners();
+    }
+    _save();
+  }
+
+  void _save() {
+    unawaited(store.put(Buckets.providerCache,
+        StoredDocument(_key, Map<String, Object?>.of(_until), DateTime.now()))
+        .onError<Object>((_, _) {}));
+  }
+}
+
 class AudioSnapshot {
   const AudioSnapshot({
     this.current,
@@ -113,6 +173,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   }
 
   final DocumentStore store;
+  late final visibility = AudioVisibility(store);
   final RssHealth? health;
   final Future<void> Function()? beforePlay;
   final AudioPlayer _player = AudioPlayer();
@@ -144,6 +205,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   Set<String> _unavailable = const {};
 
   void _markFailed(AudioItem item) {
+    visibility.failed(item);
     for (final id in {item.id, ?item.sourceId}) {
       _failed.remove(id)?.cancel();
       _failed[id] = Timer(const Duration(seconds: 45), () {
@@ -156,6 +218,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   }
 
   void _clearFailure(AudioItem item) {
+    visibility.recovered(item);
     for (final id in {item.id, ?item.sourceId}) {
       _failed.remove(id)?.cancel();
     }
@@ -202,6 +265,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
             androidStopForegroundOnPause: false,
           ),
         );
+    await handler.visibility.restore();
     handler._disconnect = session.becomingNoisyEventStream.listen(
       (_) => unawaited(handler.pause()),
     );
@@ -602,6 +666,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     await _positions.cancel();
     await _failures.cancel();
     await _player.dispose();
+    visibility.dispose();
     transport.dispose();
     snapshot.dispose();
     audible.dispose();

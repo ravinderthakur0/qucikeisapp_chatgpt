@@ -40,6 +40,8 @@ class _SpokenScreenState extends State<SpokenScreen> {
   Completer<void>? _searchCancel;
   bool _broadened = false;
   String _query = '';
+  int _searchVisit = -1;
+  bool get _searching => _query.trim().isNotEmpty && _searchVisit == widget.player.visibility.visit;
   String _category = '';
   String _language = '';
   bool _favoritesOnly = false;
@@ -196,10 +198,17 @@ class _SpokenScreenState extends State<SpokenScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.player.visibility,
+    builder: (context, _) => _content(context),
+  );
+
+  Widget _content(BuildContext context) {
+    final available = _shows.where((show) =>
+        _searching || !widget.player.visibility.hidden.contains(show.id)).toList();
     final List<SpokenShow> visible = _favoritesOnly
         ? _favorites
-        : _shows.take(_visibleCount).toList();
+        : available.take(_visibleCount).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -209,6 +218,7 @@ class _SpokenScreenState extends State<SpokenScreen> {
           child: TextField(
             maxLines: 1,
             onChanged: (String value) {
+              _searchVisit = widget.player.visibility.visit;
               _query = value;
               _schedule();
             },
@@ -357,7 +367,7 @@ class _SpokenScreenState extends State<SpokenScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   itemCount:
                       visible.length +
-                      (_hasMore || _shows.length > _visibleCount ? 1 : 0),
+                      (_hasMore || available.length > _visibleCount ? 1 : 0),
                   itemBuilder: (BuildContext context, int index) {
                     if (index >= visible.length) {
                       return TextButton(
@@ -449,7 +459,7 @@ class _SpokenScreenState extends State<SpokenScreen> {
   );
 
   Future<void> _episodes(SpokenShow show) =>
-      openPodcastEpisodes(context, show, widget.directory, widget.player);
+      openPodcastEpisodes(context, show, widget.directory, widget.player, searchVisit: _searching ? _searchVisit : -1);
 
   Future<void> _recommended() async {
     setState(() => _preparingQueue = true);
@@ -582,7 +592,7 @@ class _SpokenShowRow extends StatelessWidget {
                         valueListenable: player.transport,
                         builder: (_, state, _) {
                           final failed = briefings && state.unavailable.contains(show.id);
-                          return Text(failed ? 'Currently unavailable' : meta,
+                          return Text(failed ? streamRetry : meta,
                             maxLines: 1, overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 12,
                               color: failed ? const Color(0xffff8080) : QuickiesColors.muted),
@@ -615,16 +625,19 @@ Future<void> openPodcastEpisodes(
   BuildContext context,
   SpokenShow show,
   SpokenDirectory directory,
-  QuickiesAudioHandler player,
-) => Navigator.of(context).push<void>(
+  QuickiesAudioHandler player, {
+  int searchVisit = -1,
+}) => Navigator.of(context).push<void>(
   MaterialPageRoute<void>(
     builder: (_) =>
-        _EpisodeScreen(show: show, directory: directory, player: player),
+        _EpisodeScreen(show: show, directory: directory, player: player, searchVisit: searchVisit),
   ),
 );
 
 class _EpisodeScreen extends StatefulWidget {
+  final int searchVisit;
   const _EpisodeScreen({
+    required this.searchVisit,
     required this.show,
     required this.directory,
     required this.player,
@@ -643,7 +656,12 @@ class _EpisodeScreenState extends State<_EpisodeScreen> {
   int _limit = 30;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.player.visibility,
+    builder: (context, _) => _episodesPage(context),
+  );
+
+  Widget _episodesPage(BuildContext context) => Scaffold(
     backgroundColor: QuickiesColors.chrome,
     appBar: AppBar(
       backgroundColor: QuickiesColors.chrome,
@@ -666,7 +684,10 @@ class _EpisodeScreenState extends State<_EpisodeScreen> {
         }
         final SpokenFeed feed =
             state.data ?? SpokenFeed(widget.show, const <SpokenEpisode>[]);
-        final List<SpokenEpisode> episodes = feed.episodes;
+        final visibility = widget.player.visibility;
+        final episodes = feed.episodes.where((episode) =>
+            widget.searchVisit == visibility.visit ||
+            !visibility.hidden.contains(episode.item.id)).toList();
         if (episodes.isEmpty) {
           return Center(
             child: Column(
@@ -795,7 +816,7 @@ class _EpisodeScreenState extends State<_EpisodeScreen> {
                           ),
                         ),
                         subtitle: playback.unavailable.contains(episode.item.id)
-                            ? const Text('Currently unavailable', style: TextStyle(color: Color(0xffff8080)))
+                            ? const Text(streamRetry, style: TextStyle(color: Color(0xffff8080)))
                             : Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[

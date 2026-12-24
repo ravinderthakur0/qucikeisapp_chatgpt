@@ -129,8 +129,8 @@ class _Identity extends StatelessWidget {
             style: TextStyle(color: Colors.white, fontSize: large ? 21 : 16,
               height: 1.15, fontWeight: FontWeight.w700)),
           const SizedBox(height: 5),
-          Text(failed ? 'Currently unavailable' : description,
-            maxLines: failed ? 2 : 1, overflow: TextOverflow.ellipsis,
+          Text(failed ? (state.stationOffline ? 'Channel offline. Retry later.' : streamRetry) : description,
+            maxLines: failed ? 3 : 1, overflow: TextOverflow.ellipsis,
             style: TextStyle(color: failed ? _pink : _muted, fontSize: large ? 15 : 13)),
           if (large && item.live && !failed)
             const Padding(padding: EdgeInsets.only(top: 5),
@@ -218,7 +218,11 @@ class _ExpandedPlayer extends StatelessWidget {
           return const SizedBox.shrink();
         }
         final queue = player.items;
-        final start = state.index + 1;
+        final hidden = player.visibility.hidden;
+        final upcoming = [
+          for (var i = state.index + 1; i < queue.length; i++)
+            if (!hidden.contains(queue[i].id)) i,
+        ];
         return ReorderableListView.builder(
           scrollController: scroll,
           physics: const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
@@ -279,17 +283,17 @@ class _ExpandedPlayer extends StatelessWidget {
             const Align(alignment: Alignment.centerLeft,
               child: Text('Up Next', style: TextStyle(fontSize: 18, color: Colors.white, fontWeight: FontWeight.bold))),
             for (var i = 0; i < state.index; i++)
-              if (state.unavailable.contains(queue[i].id)) _row(queue[i], i, true),
-            if (start >= queue.length)
+              if (state.unavailable.contains(queue[i].id) && !hidden.contains(queue[i].id)) _row(queue[i], i, true),
+            if (upcoming.isEmpty)
               const Padding(padding: EdgeInsets.all(24),
                 child: Text('End of queue', style: TextStyle(color: _muted))),
           ]),
-          itemCount: queue.length - start,
-          onReorderItem: (from, to) => player.reorder(start + from, start + to),
+          itemCount: upcoming.length,
+          onReorderItem: (from, to) => player.reorder(upcoming[from], upcoming[to]),
           itemBuilder: (_, index) {
-            final entry = queue[start + index];
+            final entry = queue[upcoming[index]];
             return KeyedSubtree(key: ObjectKey(entry),
-              child: _row(entry, start + index, state.unavailable.contains(entry.id)));
+              child: _row(entry, upcoming[index], state.unavailable.contains(entry.id)));
           },
         );
       },
@@ -301,7 +305,7 @@ class _ExpandedPlayer extends StatelessWidget {
     leading: Icon(item.live ? Icons.sensors : Icons.headphones, color: failed ? _muted : Colors.white),
     title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis,
       style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-    subtitle: Text(failed ? 'Currently unavailable' : item.subtitle.isEmpty ? item.publisher : item.subtitle,
+    subtitle: Text(failed ? streamRetry : item.subtitle.isEmpty ? item.publisher : item.subtitle,
       maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: failed ? _pink : _muted)),
     trailing: Icon(failed ? Icons.refresh : Icons.play_circle_outline, color: _muted),
     onTap: () => player.skipToQueueItem(index),

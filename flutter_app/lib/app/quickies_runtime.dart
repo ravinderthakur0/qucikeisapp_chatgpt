@@ -375,6 +375,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _loaded?.player.visibility.revisit();
       _maybeShowAnnouncement();
       if (_loaded?.settings.setupComplete != true ||
           _loaded?.settings.needsPreparation == true) {
@@ -489,6 +490,7 @@ class _ReaderState extends State<QuickiesReader> {
   final _messages = GlobalKey<ScaffoldMessengerState>();
   bool _showPreparation = true;
   bool _startingRefresh = false;
+  bool _inAudio = false;
   int? _manualRefreshId;
 
   int _homeRevision = 0;
@@ -718,6 +720,8 @@ class _ReaderState extends State<QuickiesReader> {
         scaffoldMessengerKey: _messages,
         onHomePressed: (reselected) => _news.currentState?.openHome(reselected),
         onTabChanged: (QuickiesTab tab) {
+          if (tab == QuickiesTab.audio && !_inAudio) session.player.visibility.revisit();
+          _inAudio = tab == QuickiesTab.audio;
           session.news.setReaderVisible(tab == QuickiesTab.news);
         },
         news: Builder(

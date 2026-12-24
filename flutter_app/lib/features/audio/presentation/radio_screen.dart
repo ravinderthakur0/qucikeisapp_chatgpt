@@ -62,6 +62,8 @@ class _RadioScreenState extends State<RadioScreen> {
   bool _visible = true;
   int? _queued;
   String _query = '';
+  int _searchVisit = -1;
+  bool get _searching => _query.trim().isNotEmpty && _searchVisit == widget.player.visibility.visit;
   String _category = '';
   String _language = '';
   List<RadioStation> _stations = <RadioStation>[];
@@ -199,12 +201,15 @@ class _RadioScreenState extends State<RadioScreen> {
     }
   }
 
+  bool _shown(RadioStation station) =>
+      _searching || !widget.player.visibility.hidden.contains(station.item.id);
+
   List<_RadioRow> _buildRows() {
     final List<_RadioRow> rows = <_RadioRow>[];
     final Set<String> seenIds = <String>{};
     final List<RadioStation> recent =
         (_query.isEmpty && _category.isEmpty && _language.isEmpty)
-        ? _recent.where(_filter.matches).toList()
+        ? _recent.where(_shown).where(_filter.matches).toList()
         : <RadioStation>[];
     if (recent.isNotEmpty) {
       rows.add(_RadioHeader('Recently played'));
@@ -212,7 +217,7 @@ class _RadioScreenState extends State<RadioScreen> {
         if (seenIds.add(station.item.id)) rows.add(_RadioStationRow(station));
       }
     }
-    final List<RadioStation> mainList = _stations
+    final List<RadioStation> mainList = _stations.where(_shown)
         .where((RadioStation s) => seenIds.add(s.item.id))
         .take((_visibleCount - recent.length).clamp(0, _visibleCount))
         .toList();
@@ -229,9 +234,9 @@ class _RadioScreenState extends State<RadioScreen> {
       }
     }
     if (_more ||
-        _stations.length >
+        _stations.where(_shown).length >
             mainList.length +
-                _stations
+                _stations.where(_shown)
                     .where(
                       (RadioStation station) => recent.any(
                         (RadioStation previous) =>
@@ -267,7 +272,12 @@ class _RadioScreenState extends State<RadioScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.player.visibility,
+    builder: (context, _) => _content(context),
+  );
+
+  Widget _content(BuildContext context) {
     final List<_RadioRow> rows = _favorites
         ? const <_RadioRow>[]
         : _buildRows();
@@ -297,6 +307,7 @@ class _RadioScreenState extends State<RadioScreen> {
               ),
             ),
             onChanged: (String text) {
+              _searchVisit = widget.player.visibility.visit;
               _query = text;
               _schedule();
             },
@@ -543,7 +554,7 @@ class _RadioScreenState extends State<RadioScreen> {
                         ),
                       ),
                       if (playback.unavailable.contains(row.item.id))
-                        const Text('Currently unavailable', style: TextStyle(color: Color(0xffff8080), fontSize: 12))
+                        const Text(streamRetry, style: TextStyle(color: Color(0xffff8080), fontSize: 12))
                       else if (row.subtitle.isNotEmpty)
                         Text(
                           row.subtitle,

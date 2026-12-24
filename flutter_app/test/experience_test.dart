@@ -83,6 +83,8 @@ class _Player extends Fake implements QuickiesAudioHandler {
   @override
   final audible = ValueNotifier(false);
   @override
+  final visibility = AudioVisibility(_Store());
+  @override
   final transport = ValueNotifier(const AudioSnapshot());
   @override
   ValueNotifier<AudioSnapshot> get snapshot => transport;
@@ -133,6 +135,24 @@ class _Assets extends CachingAssetBundle {
 }
 
 void main() {
+  test('failed sources stay for this visit, hide on return and recover after retry', () async {
+    final store = _Store();
+    final visibility = AudioVisibility(store);
+    addTearDown(visibility.dispose);
+    const item = AudioItem(id: 'ep', title: 'Today', publisher: 'News',
+        sourceId: 'show', briefing: true, streams: [], live: false);
+    visibility.failed(item);
+    expect(visibility.hidden, isEmpty);
+    visibility.revisit();
+    expect(visibility.hidden, containsAll(['show', 'ep']));
+    final reopened = AudioVisibility(store);
+    addTearDown(reopened.dispose);
+    await reopened.restore();
+    expect(reopened.hidden, contains('show'));
+    reopened.recovered(item);
+    expect(reopened.hidden, isEmpty);
+  });
+
   testWidgets('player follows skips and collapses without stopping playback', (tester) async {
     // Keep shared artwork loading inside the test bundle and fake clock.
     await AudioArtworkCache.instance.ensureManifestLoaded(_Assets());
@@ -156,7 +176,7 @@ void main() {
         unavailable: {'station'});
     await tester.pumpAndSettle();
     expect(find.byType(PlaybackWave), findsNothing);
-    expect(find.text('Currently unavailable'), findsOneWidget);
+    expect(find.text(streamRetry), findsOneWidget);
     expect(find.text('Up Next'), findsOneWidget);
     const episode = AudioItem(id: 'ep', title: 'Report', publisher: 'News', streams: [], live: false);
     player.items = [episode];

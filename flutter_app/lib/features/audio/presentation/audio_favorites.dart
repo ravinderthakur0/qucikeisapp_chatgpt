@@ -40,7 +40,12 @@ class _AudioFavoritesState extends State<AudioFavorites> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<_SavedAudio>(
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.player.visibility,
+    builder: (context, _) => _entries(context),
+  );
+
+  Widget _entries(BuildContext context) => FutureBuilder<_SavedAudio>(
     future: _saved,
     builder: (BuildContext context, AsyncSnapshot<_SavedAudio> snapshot) {
       if (snapshot.hasError) {
@@ -48,7 +53,9 @@ class _AudioFavoritesState extends State<AudioFavorites> {
       }
       final _SavedAudio? saved = snapshot.data;
       if (saved == null) return const Center(child: CircularProgressIndicator());
-      final (List<RadioStation> stations, List<SpokenShow> shows) = saved;
+      final hidden = widget.player.visibility.hidden;
+      final stations = saved.$1.where((s) => !hidden.contains(s.item.id)).toList();
+      final shows = saved.$2.where((s) => !hidden.contains(s.id)).toList();
       if (stations.isEmpty && shows.isEmpty) return const Center(child: Text('No saved audio yet'));
       return ListView.builder(
         itemCount: stations.length + shows.length,
@@ -100,7 +107,7 @@ class _AudioFavoritesState extends State<AudioFavorites> {
     subtitle: ValueListenableBuilder<AudioSnapshot>(
       valueListenable: widget.player.transport,
       builder: (_, state, _) => state.unavailable.contains(id)
-          ? const Text('Currently unavailable', style: TextStyle(color: Color(0xffff8080)))
+          ? const Text(streamRetry, style: TextStyle(color: Color(0xffff8080)))
           : Text(metadata, maxLines: 1, overflow: TextOverflow.ellipsis),
     ),
     onTap: onOpen,

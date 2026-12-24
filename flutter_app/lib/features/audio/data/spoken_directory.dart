@@ -619,6 +619,7 @@ class SpokenDirectory {
           AudioItem(
             id: key,
             sourceId: show.id,
+            briefing: show.briefing,
             subtitle: show.title,
             title: title,
             publisher: show.publisher.isEmpty ? show.title : show.publisher,
