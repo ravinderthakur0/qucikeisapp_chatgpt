@@ -54,11 +54,17 @@ class SupportLinks {
     if (raw is! String) return website;
     final url = Uri.tryParse(raw);
     if (url == null || url.scheme != 'https' || url.hasPort || url.userInfo.isNotEmpty ||
-        url.hasFragment) return website;
+        url.hasFragment) {
+      return website;
+    }
     if (ios && url.host == 'apps.apple.com' && !url.hasQuery &&
-        RegExp(r'^/(?:[a-z]{2}/)?app/(?:[^/]+/)?id[0-9]+$').hasMatch(url.path)) return raw;
+        RegExp(r'^/(?:[a-z]{2}/)?app/(?:[^/]+/)?id[0-9]+$').hasMatch(url.path)) {
+      return raw;
+    }
     if (!ios && url.host == 'play.google.com' && url.path == '/store/apps/details' &&
-        url.query == 'id=com.aistudio.quickiesnews.krxvpz') return raw;
+        url.query == 'id=com.aistudio.quickiesnews.krxvpz') {
+      return raw;
+    }
     return website;
   }
 }

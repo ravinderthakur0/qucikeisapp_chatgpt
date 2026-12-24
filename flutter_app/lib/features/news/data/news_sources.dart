@@ -181,7 +181,9 @@ class NewsSources {
   static bool eligible(Map<String, Object?> row, NewsSelection s) {
     final url = parseWebUri(row['url']);
     if (row['country'] != s.country || row['enabled'] == false ||
-        url == null || url.scheme != 'https' || url.userInfo.isNotEmpty) return false;
+        url == null || url.scheme != 'https' || url.userInfo.isNotEmpty) {
+      return false;
+    }
     if (row['category'] != 'Local') return row['city'] == '' && row['province'] == '';
     return matchesProvince(row, s.region, s.province) &&
         (row['city'] == '' || s.cities.contains(row['city']));

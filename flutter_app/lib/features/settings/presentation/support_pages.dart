@@ -128,8 +128,10 @@ extension _SupportPages on ProfileScreen {
     try {
       await platform.openLink(url);
     } on Exception {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Could not open this link. Please try again.')));
+      }
     }
   }
 
@@ -139,8 +141,10 @@ extension _SupportPages on ProfileScreen {
     try {
       await platform.share('Quickies • News, radio and podcasts\n${links.shareUrl(Platform.isIOS)}');
     } on Exception {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Sharing is unavailable right now.')));
+      }
     }
   }
 }
