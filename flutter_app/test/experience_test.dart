@@ -474,12 +474,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('One-time support for Quickies'), findsOneWidget);
       expect(find.text('Monthly support'), findsOneWidget);
+      expect(tester.takeException(), isNull);
       await tester.pageBack();
       await tester.pumpAndSettle();
       await tap('Support a Cause');
       await tester.pumpAndSettle();
       expect(find.text('Quickies 100%'), findsOneWidget);
       expect(find.text('Charity 0%'), findsOneWidget);
+      expect(tester.takeException(), isNull);
       await tester.pageBack();
       await tester.pumpAndSettle();
       await tap('Dashboard');

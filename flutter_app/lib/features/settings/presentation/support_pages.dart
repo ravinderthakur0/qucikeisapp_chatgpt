@@ -16,7 +16,7 @@ extension _SupportPages on ProfileScreen {
               _block('Plan your support', [
                 const Text('Starts at 100% Quickies. Adjust either share before paying. These are separate payments, never an automatic split.'),
                 const SizedBox(height: 10),
-                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8, children: [
                   Text('Quickies $percent%'),
                   Text('Charity ${100 - percent}%'),
                 ]),
@@ -97,8 +97,8 @@ extension _SupportPages on ProfileScreen {
               const SizedBox(height: 8),
               for (final tier in const [('Bronze', '2.99'), ('Silver', '4.99'), ('Gold', '9.99')])
                 Padding(padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(children: [
-                    Expanded(child: Text(tier.$1)),
+                  child: Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8, children: [
+                    Text(tier.$1),
                     Text('CAD \$${tier.$2} / month'),
                   ])),
               if (billing.configured)
