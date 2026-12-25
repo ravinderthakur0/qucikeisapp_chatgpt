@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:quickies/core/data/bounded_http.dart';
 import 'package:quickies/core/data/quickies_store.dart';
 import 'package:quickies/features/news/data/news_sources.dart';
+import 'package:quickies/features/news/data/published_reader.dart';
 import 'package:quickies/features/news/data/rss_health.dart';
 import 'package:quickies/features/news/data/rss_revision_sync.dart';
 import 'package:quickies/features/settings/data/backend_diagnostics.dart';
@@ -23,6 +24,27 @@ void main() {
       filename: inMemoryDatabasePath,
     );
     addTearDown(db.database.close);
+  });
+
+  test('optional missing editorial coalesces requests and preserves the cache', () async {
+    final cached = DateTime.now().subtract(const Duration(hours: 1));
+    await db.put(Buckets.providerCache, StoredDocument(
+      'published-reader:editorial', {'adFrequency': 9}, cached,
+    ));
+    var reads = 0;
+    final client = MockClient((request) async {
+      expect(request.url.path, endsWith('/public_config/editorial'));
+      reads++;
+      return http.Response('', 404);
+    });
+    addTearDown(client.close);
+    final reader = PublishedReader(BoundedHttp(client), db);
+    final results = await Future.wait([reader.editorial(), reader.editorial()]);
+    expect(results.map((row) => row['adFrequency']), [9, 9]);
+    expect((await reader.editorial())['adFrequency'], 9);
+    expect(reads, 1);
+    expect((await db.get(Buckets.providerCache, 'published-reader:editorial'))
+        ?.updatedAt.millisecondsSinceEpoch, cached.millisecondsSinceEpoch);
   });
 
   test('country hints refresh one catalogue, reject stale data and recover offline', () async {

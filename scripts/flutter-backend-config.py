@@ -1,21 +1,57 @@
 """Write only Firebase client options to the ephemeral build directory."""
+import argparse
 import json
 import os
+import plistlib
 import re
-import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
-platform, filename = sys.argv[1:]
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('platform', choices=('android', 'ios'))
+parser.add_argument('output', type=Path)
+parser.add_argument('--client-file', type=Path)
+args = parser.parse_args()
+
+def read_client(platform, path):
+    if platform == 'android':
+        registration = json.loads(path.read_text(encoding='utf-8-sig'))
+        project = registration['project_info']
+        matches = [client for client in registration['client']
+                   if client['client_info']['android_client_info']['package_name']
+                   == 'online.quickies.migration.quickies.finaltest']
+        if len(matches) != 1 or len(matches[0]['api_key']) != 1:
+            raise ValueError('Expected one Android finaltest registration and client key')
+        client = matches[0]
+        return (project['project_id'], project['project_number'],
+                client['client_info']['mobilesdk_app_id'], client['api_key'][0]['current_key'])
+    with path.open('rb') as file:
+        registration = plistlib.load(file)
+    if registration['BUNDLE_ID'] != 'online.quickies.migration.quickies':
+        raise ValueError('Unexpected iOS bundle identifier')
+    return tuple(registration[key] for key in
+                 ('PROJECT_ID', 'GCM_SENDER_ID', 'GOOGLE_APP_ID', 'API_KEY'))
+
+
 options = {key: os.environ[key] for key in (
     'QUICKIES_FIREBASE_APP_ID', 'QUICKIES_FIREBASE_API_KEY',
     'QUICKIES_FIREBASE_SENDER_ID', 'QUICKIES_RSS_REPORT_URL',
     'QUICKIES_RSS_PUSH', 'QUICKIES_RSS_REPORTS',
 ) if os.environ.get(key)}
-if any(options.get(flag) == 'true' for flag in ('QUICKIES_RSS_PUSH', 'QUICKIES_RSS_REPORTS')):
+if args.client_file:
+    try:
+        project, sender, app_id, key = read_client(args.platform, args.client_file)
+        if project != 'quickiesnewsapp':
+            raise ValueError('Unexpected Firebase project')
+        options.update(QUICKIES_FIREBASE_SENDER_ID=sender,
+                       QUICKIES_FIREBASE_APP_ID=app_id, QUICKIES_FIREBASE_API_KEY=key)
+    except (OSError, KeyError, TypeError, ValueError, plistlib.InvalidFileException):
+        raise SystemExit('Firebase client file is unreadable or has unexpected registration data') from None
+
+if args.client_file or any(options.get(flag) == 'true' for flag in ('QUICKIES_RSS_PUSH', 'QUICKIES_RSS_REPORTS')):
     sender = options.get('QUICKIES_FIREBASE_SENDER_ID')
-    if (platform not in ('android', 'ios') or sender != '493413811669'
-            or not re.fullmatch(f'1:{sender}:{platform}:[a-f0-9]+', options.get('QUICKIES_FIREBASE_APP_ID', ''))
+    if (sender != '493413811669'
+            or not re.fullmatch(f'1:{sender}:{args.platform}:[a-f0-9]+', options.get('QUICKIES_FIREBASE_APP_ID', ''))
             or not re.fullmatch(r'AIza[\w-]{35}', options.get('QUICKIES_FIREBASE_API_KEY', ''))):
         raise SystemExit('Missing or invalid Quickies Firebase client registration')
     if 'QUICKIES_RSS_REPORT_URL' in options:
@@ -25,4 +61,4 @@ if any(options.get(flag) == 'true' for flag in ('QUICKIES_RSS_PUSH', 'QUICKIES_R
             raise SystemExit('Invalid reporting endpoint')
 else:
     options = {}
-Path(filename).write_text(json.dumps(options), encoding='utf-8')
+args.output.write_text(json.dumps(options), encoding='utf-8')

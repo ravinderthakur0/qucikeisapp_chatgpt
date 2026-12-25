@@ -1,5 +1,13 @@
 # Quickies Android development status
 
+## 25 December 2026 · Windows continuation
+
+Synced the existing Flutter checkout to `c875137` and reapplied the Windows edits from local recovery stash `926b3b4`. The [stable Android APK](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/download/quickies-stable-c875137/Quickies.apk) matches the pinned distribution SHA-256 certificate for `online.quickies.migration.quickies.finaltest`. The supplied Firebase mobile registrations match the live apps, and GitHub Actions holds the app IDs and restricted client keys. Android Play Integrity, iOS DeviceCheck and web reCAPTCHA Enterprise registrations exist. Firestore and Authentication App Check enforcement remain off.
+
+The live named Firestore rules lack the checked-in audio and manual-report rules. Canada returns 200, public audio configuration returns 403 and the editorial document returns 404. Admin HTTPS responds, but its deployed version lacks the diagnostics module. The default Functions reporter returns 404 and the dedicated relay Worker is absent. Anonymous Authentication is disabled. The apex has no public IPv4 answer and `www` is absent. The audio Worker reports `503 importing` on health while search returns partial radio and empty podcast/briefing results. The independent Windows D1 importer and its checkpoint were untouched.
+
+The app coalesces missing editorial reads, keeps cached content through an outage, limits background RSS joins and uses connectivity events for recovery. Client audio searches use available alternatives while D1 is incomplete. The existing Android foreground media service and iOS background audio now retain playback intent through buffering and try the same stream during network handover. The admin shows the latest private manual receipt. Live publication, signed-device push, report ingestion and physical lock-screen playback still need the [activation and device checks](cloudflare/rss-bridge/ACTIVATION.md).
+
 ## December 25, 2026 · Stabilization and backend checks
 
 The Canada snapshot was revision 1 with 122 enabled approved rows. The Halifax selection includes 66 nationwide, three province-wide and two city feeds. Published national and NS queries returned 200. Audio configuration and enabled audio queries returned 403, radio and editorial configuration returned 404, and the default report callable returned 404. D1 health reported importing with partial radio results and no podcast or brief samples. Live partial search filters, pagination, four external directory endpoints and three sample briefing audio headers passed.

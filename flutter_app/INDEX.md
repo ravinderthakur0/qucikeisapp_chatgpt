@@ -1,5 +1,11 @@
 # Quickies Flutter index
 
+## 25 December 2026 · Windows setup and playback
+
+- `scripts/flutter-backend-config.py --client-file` converts the matching downloaded Android JSON or iOS plist to a local Dart define file. It validates the project, sender and exact app registration without printing values. CI still uses per-platform variables and secrets. `rss_health.dart` selects Play Integrity and DeviceCheck explicitly. Manual reports use the installed Android signing SHA-1 or the iOS bundle ID for restricted Firebase Auth requests. Attestation and auth headers do not follow redirects.
+- `news_controller.dart`, `news_repository.dart` and `published_reader.dart` bound background refresh joins, avoid blocking RSS on optional editorial reads, and exclude connection errors from publisher failures. The reader observes connection changes and keeps loaded articles during recovery. Radio and podcast fallback also runs for incomplete Cloudflare pages.
+- `quickies_audio_handler.dart` keeps the current radio station, news briefing or podcast selected during a confirmed outage. On reconnect it starts the same item, using the last known position for spoken audio. A short retry handles temporary handovers within the existing stream budget. Android keeps its foreground media service through source changes and iOS uses the existing playback session and audio background mode. Verify media controls, lock screen, Wi-Fi/cellular transitions, pause, interruption and sleep timer on physical devices.
+
 ## December 25, 2026 · Feed and audio stabilization
 
 ReaderSettings keeps all selected topics for fetching. NewsController.displayCategories limits tabs to displayable sections and keeps My Feed available. QuickiesRuntime reopens active preparation, NewsRepository joins completed background work and runs two article validators per feed behind the existing global image limit. RSS date parsing includes named North American and UTC zones. Offline transports stop after one attempt, with one additional attempt for selected HTTP failures. See experience_test, prioritized_rss_test and recovery_diagnostics_test.

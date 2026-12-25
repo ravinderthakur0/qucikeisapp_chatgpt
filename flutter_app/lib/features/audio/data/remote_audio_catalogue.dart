@@ -113,9 +113,10 @@ class RemoteAudioCatalogue {
     } on HttpFailure catch (error) {
       health?.failure(operation, 'quickies_audio', error);
       if (error.status == 429 || error.status >= 500) {
-        _retryAfter = DateTime.now().add(
-          Duration(seconds: error.status == 429 ? 60 : 120),
-        );
+        final requested = int.tryParse(error.retryAfter ?? '');
+        final delay = requested?.clamp(1, 900) ??
+            (error.status == 429 ? 60 : 120);
+        _retryAfter = DateTime.now().add(Duration(seconds: delay));
       }
       return local;
     } on Exception catch (error) {

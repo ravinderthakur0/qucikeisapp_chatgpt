@@ -277,6 +277,23 @@ class NewsController extends ChangeNotifier {
 
   Completer<void>? _idle;
   bool _preparing = false;
+  bool _reconnecting = false;
+
+  Future<void> networkRestored() async {
+    if (_disposed || _reconnecting) return;
+    _reconnecting = true;
+    try {
+      await _idle?.future;
+      if (_disposed || _preparing || !_readerVisible ||
+          (report?.networkInterrupted != true && section(_active).isNotEmpty)) {
+        return;
+      }
+      _quietUntil = null;
+      await refresh();
+    } finally {
+      _reconnecting = false;
+    }
+  }
   int _preparationId = 0;
   DateTime? _quietUntil;
   bool get _quiet => _quietUntil?.isAfter(DateTime.now()) ?? false;
@@ -310,7 +327,6 @@ class NewsController extends ChangeNotifier {
     if (!background) {
       _active = 'My Feed';
       _readingOrder.clear();
-      _sections.clear();
     }
     _invalidate();
     final generation = _generation;
@@ -369,10 +385,8 @@ class NewsController extends ChangeNotifier {
     final editorial = !plan.scoped || plan.country == 'CA'
         ? _editorial(plan, tab, current)
         : Future<void>.value();
-    if (progress == null) {
-      unawaited(configuration);
-      unawaited(editorial);
-    }
+    unawaited(configuration.onError<Object>((_, _) {}));
+    unawaited(editorial.onError<Object>((_, _) {}));
     try {
       await _restoring?.onError<Object>((_, _) {});
       if (!current()) return;
@@ -397,7 +411,6 @@ class NewsController extends ChangeNotifier {
           }
         },
       );
-      if (progress != null) await Future.wait([configuration, editorial]);
       if (current() && report?.busy == true) {
         // The preparation loop waits for the lease. Do not rescan the entire
         // cache once per second while the other writer is still active.

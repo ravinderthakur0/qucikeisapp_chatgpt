@@ -4,6 +4,7 @@ import 'dart:async';
 import '../features/audio/data/audio_artwork_cache.dart';
 
 import 'package:app_links/app_links.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -65,6 +66,22 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
   final MobilePlatformServices _platform = MobilePlatformServices();
   late Future<QuickiesSession> _future = _open();
   StreamSubscription<Uri>? _linkSubscription;
+  final Connectivity _connectivity = Connectivity();
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
+  bool? _online;
+
+  void _networkChanged(List<ConnectivityResult> links) {
+    final online = links.any((link) => link != ConnectivityResult.none);
+    final restored = online && _online == false;
+    _online = online;
+    if (!mounted) return;
+    final session = _loaded;
+    if (session == null) return;
+    unawaited(session.player.networkChanged(online).onError<Object>((_, _) {}));
+    if (!restored || !session.settings.setupComplete) return;
+    unawaited(session.news.networkRestored().onError<Object>((_, _) {}));
+    unawaited(_rssSync?.resume().onError<Object>((_, _) {}));
+  }
   RssRevisionSync? _rssSync;
   NewsArticle? _pendingLink;
   bool _announcementOpen = false;
@@ -75,6 +92,12 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
+      _networkChanged, onError: (Object _) {},
+    );
+    unawaited(_connectivity.checkConnectivity().then((links) {
+      if (_online == null && mounted) _networkChanged(links);
+    }, onError: (Object _) {}));
     _linkSubscription = _links.uriLinkStream.listen(
       _receiveLink,
       onError: (Object _) {},
@@ -251,6 +274,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     unawaited(AudioArtworkCache.instance.ensureManifestLoaded());
     final player = QuickiesAudioHandler(store, beforePlay: _platform.stopReading, health: health);
     unawaited(player.connect());
+    if (_online == false) unawaited(player.networkChanged(false));
     final restored = news.load().onError<Object>((error, _) {
       debugPrint('Reader cache deferred: ${error.runtimeType}');
     });
@@ -400,6 +424,9 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) unawaited(tech.flush());
     if (state == AppLifecycleState.resumed) {
+      unawaited(_connectivity.checkConnectivity().then(
+        _networkChanged, onError: (Object _) {},
+      ));
       _loaded?.player.visibility.revisit();
       _maybeShowAnnouncement();
       if (_loaded?.settings.setupComplete != true ||
@@ -418,6 +445,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     WidgetsBinding.instance.removeObserver(this);
     _rssSync?.dispose();
     unawaited(_linkSubscription?.cancel());
+    unawaited(_connectivitySubscription?.cancel());
     unawaited(_platform.stopReading().onError<Object>((_, _) {}));
     _client.close();
     final QuickiesSession? session = _loaded;
@@ -578,6 +606,7 @@ class _ReaderState extends State<QuickiesReader> {
       return;
     }
     if (_preparation != null) {
+      if (_showPreparation && _viewingSync) return;
       tech.event(Op.sync, stage: Stage.joined);
       setState(() {
         _viewingSync = true;
@@ -727,7 +756,7 @@ class _ReaderState extends State<QuickiesReader> {
         session.news.repository.sources.health?.failure('rss_sync', 'reader', error);
         if (!mounted || _preparation != progress) return;
         progress.fail();
-        if (allowRetry) {
+        if (allowRetry && error is! BackgroundRefreshPending) {
           _scheduleRetry(progress);
         }
       }).whenComplete(() => earlyScan?.dispose()),

@@ -307,7 +307,7 @@ class RadioDirectory {
       }
     }
     final bool needOnlineFallback =
-        discovery && (remote == null || filteredRows.length < _pageSize);
+        discovery && (remote?.complete != true || filteredRows.length < _pageSize);
     if (!needOnlineFallback || shouldFetchRemote?.call() == false) {
       return StationPage(_rank(localPage, filter.query), hasMore: dbHasMore);
     }

@@ -126,9 +126,18 @@ class AudioSnapshot {
 /// One budget across alternate streams and automatic queue advances.
 class PlaybackAttempts {
   final _tried = <Uri>{};
-  bool get exhausted => _tried.length >= 5;
-  bool take(Uri url) => !exhausted && _tried.add(url);
-  void reset() => _tried.clear();
+  int _attemptCount = 0;
+  bool get exhausted => _attemptCount >= 5;
+  bool take(Uri url, {bool retry = false}) {
+    if (exhausted || (!_tried.add(url) && !retry)) return false;
+    _attemptCount++;
+    return true;
+  }
+
+  void reset() {
+    _tried.clear();
+    _attemptCount = 0;
+  }
 }
 
 class QuickiesAudioHandler extends BaseAudioHandler {
@@ -142,7 +151,10 @@ class QuickiesAudioHandler extends BaseAudioHandler {
         } else if (state.processingState == ProcessingState.ready && state.playing) {
           _bufferTimer?.cancel();
           _bufferTimer = null;
-          _stable ??= Timer(const Duration(seconds: 15), _attempts.reset);
+          _stable ??= Timer(const Duration(seconds: 15), () {
+            _attempts.reset();
+            _retriedCurrentStream = false;
+          });
         } else {
           _cancelTimers();
         }
@@ -198,6 +210,10 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   int _generation = 0;
   bool _loading = false;
   bool _canAutoPlay = false;
+  bool _networkAvailable = true;
+  bool _waitingForNetwork = false;
+  bool _retriedCurrentStream = false;
+  Duration? _reconnectPosition;
   bool _complete = false;
   String? _error;
   bool _stationOffline = false;
@@ -275,7 +291,8 @@ class QuickiesAudioHandler extends BaseAudioHandler {
           androidStopForegroundOnPause: false,
         ),
       ).timeout(const Duration(seconds: 8));
-    } on Object {
+    } on Object catch (error, stack) {
+      tech.event(Op.playback, error: error, stack: stack);
       // A platform media session failure must not prevent local playback.
     }
   }
@@ -301,6 +318,9 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     final AudioItem? item = _current;
     if (item == null) return;
     _complete = false;
+    _waitingForNetwork = false;
+    _reconnectPosition = null;
+    _retriedCurrentStream = false;
     _stream = 0;
     _error = null;
     _stationOffline = false;
@@ -308,10 +328,11 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     await tech.run(Op.playback, () => _load(item, from: 0));
   }
 
-  Future<void> _load(AudioItem item, {required int from}) async {
+  Future<void> _load(AudioItem item, {required int from, Duration? resumeAt, bool retry = false}) async {
     final int generation = ++_generation;
     _cancelTimers();
     _loading = true;
+    _error = null;
     _broadcast();
     try {
       await _player.stop().timeout(const Duration(seconds: 3));
@@ -320,8 +341,8 @@ class QuickiesAudioHandler extends BaseAudioHandler {
       return;
     }
     if (generation != _generation) return;
-    Duration? initial;
-    if (!item.live) {
+    Duration? initial = resumeAt;
+    if (!item.live && initial == null) {
       try {
         final StoredDocument? resume = await store.get(
           Buckets.playbackPositions,
@@ -336,7 +357,11 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     }
     for (int i = from; i < item.streams.length; i++) {
       if (generation != _generation) return;
-      if (!_attempts.take(item.streams[i])) continue;
+      if (!_networkAvailable) {
+        _waitForNetwork(item, initial);
+        return;
+      }
+      if (!_attempts.take(item.streams[i], retry: retry && i == from)) continue;
       final watch = Stopwatch()..start();
       final category = item.live ? 'radio' : item.briefing ? 'brief' : 'podcast';
       final key = item.sourceId == null ? null : articleId(item.streams[i].replace(query: '', fragment: '')).substring(0,12);
@@ -390,7 +415,16 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   }
 
   Future<void> _advance(AudioItem item) async {
-    if (_canAutoPlay && !_attempts.exhausted) {
+    if (!_canAutoPlay) {
+      _loading = false;
+      _broadcast();
+      return;
+    }
+    if (!_networkAvailable) {
+      _waitForNetwork(item, _player.position);
+      return;
+    }
+    if (!_singleBrief && !_attempts.exhausted) {
       for (var next = _index + 1; next < _items.length; next++) {
         final candidate = _items[next];
         if (candidate.live != item.live || candidate.streams.isEmpty) continue;
@@ -428,12 +462,54 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     }
   }
 
+  Future<void> networkChanged(bool available) async {
+    _networkAvailable = available;
+    final item = _current;
+    if (!available || !_waitingForNetwork || !_canAutoPlay || item == null) {
+      return;
+    }
+    final position = _reconnectPosition;
+    _waitingForNetwork = false;
+    _reconnectPosition = null;
+    _retriedCurrentStream = false;
+    _attempts.reset();
+    await _load(item, from: _stream, resumeAt: position);
+  }
+
+  void _waitForNetwork(AudioItem item, Duration? position) {
+    _cancelTimers();
+    _loading = false;
+    if (_canAutoPlay) {
+      _waitingForNetwork = true;
+      _reconnectPosition = item.live ? null : position;
+      _error = 'Waiting for an internet connection.';
+    }
+    _broadcast();
+  }
+
   Future<void> _recover() async {
     final AudioItem? item = _current;
     if (item == null || _loading || !_canAutoPlay || _error != null) return;
-    if (_stream + 1 < item.streams.length) {
+    final position = item.live ? null : _player.position;
+    if (!_networkAvailable) {
+      _waitForNetwork(item, position);
+    } else if (!_retriedCurrentStream && _player.processingState != ProcessingState.completed) {
+      _retriedCurrentStream = true;
+      final generation = _generation;
+      // Allow a short network handover before trying the same stream.
+      _loading = true;
+      _broadcast();
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (generation != _generation) return;
+      _loading = false;
+      if (!_canAutoPlay) {
+        _broadcast();
+        return;
+      }
+      await _load(item, from: _stream, resumeAt: position, retry: true);
+    } else if (_stream + 1 < item.streams.length) {
       tech.event(Op.playback, attempt: _stream + 2);
-      await _load(item, from: _stream + 1);
+      await _load(item, from: _stream + 1, resumeAt: position);
     } else {
       await _advance(item);
     }
@@ -517,18 +593,21 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     final second = snapshot.value.position.inSeconds;
     if (positionTick && _lastSystemSecond == second) return;
     _lastSystemSecond = second;
+    // Keep the Android foreground service active while switching sources.
+    // Audible state remains driven by the underlying player.
+    final transportPlaying = playing || (_canAutoPlay && loading);
     playbackState.add(
       PlaybackState(
         controls: <MediaControl>[
           if (_index > 0) MediaControl.skipToPrevious,
-          if (playing) MediaControl.pause else MediaControl.play,
+          if (transportPlaying || _waitingForNetwork) MediaControl.pause else MediaControl.play,
           if (_index + 1 < _items.length) MediaControl.skipToNext,
           MediaControl.stop,
         ],
         systemActions: item?.live == false
             ? <MediaAction>{MediaAction.seek}
             : <MediaAction>{},
-        processingState: loading
+        processingState: loading || _waitingForNetwork
             ? AudioProcessingState.buffering
             : switch (_player.processingState) {
                 ProcessingState.idle => AudioProcessingState.idle,
@@ -537,8 +616,8 @@ class QuickiesAudioHandler extends BaseAudioHandler {
                 ProcessingState.ready => AudioProcessingState.ready,
                 ProcessingState.completed => AudioProcessingState.completed,
               },
-        playing: playing,
-        updatePosition: _player.position,
+        playing: transportPlaying,
+        updatePosition: _reconnectPosition ?? _player.position,
         bufferedPosition: _player.bufferedPosition,
         speed: _player.speed,
         queueIndex: item == null ? null : _index,
@@ -550,7 +629,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   Future<void> play() async {
     if (_current == null || (_canAutoPlay && _player.playing && !_complete)) return;
     _canAutoPlay = true;
-    if (_loading) return;
+    if (_waitingForNetwork || _loading) return;
     final int intent = _generation;
     if (_error != null) {
       _attempts.reset();
@@ -572,7 +651,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
 
   Future<void> _preparePlayback() async {
     try {
-      await beforePlay?.call();
+      await beforePlay?.call().timeout(const Duration(seconds: 2));
     } on Exception {
       // Narration can be unavailable independently of media playback.
     }
@@ -581,8 +660,10 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   @override
   Future<void> pause() async {
     _canAutoPlay = false;
+    _waitingForNetwork = false;
     _cancelTimers();
     await _player.pause();
+    _broadcast();
     final AudioItem? item = _current;
     if (item != null) await _savePosition(item, _player.position);
   }
@@ -655,6 +736,8 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   Future<void> stop() async {
     final int intent = ++_generation;
     _canAutoPlay = false;
+    _waitingForNetwork = false;
+    _reconnectPosition = null;
     _cancelTimers();
     _sleep?.cancel();
     _sleepMinutes = null;

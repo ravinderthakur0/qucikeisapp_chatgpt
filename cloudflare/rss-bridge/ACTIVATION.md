@@ -1,5 +1,9 @@
 # Quickies activation on existing free infrastructure
 
+The Windows continuation verified all three App Check registrations and configured the two mobile client IDs and restricted API keys in GitHub Actions. Leave delivery flags unset until a secure relay is reachable and the registered device build passes attestation. The named Firestore database still serves the older rules. The admin host still lacks the diagnostics module, the editorial document is absent, anonymous Firebase Authentication is disabled and the relay Worker does not exist.
+
+For a local build, run `python scripts/flutter-backend-config.py android <private-output.json> --client-file "<path-to-google-services.json>"` or use `ios` and the downloaded plist. Keep the generated file outside Git and pass it with `--dart-define-from-file`. Use the registered package and certificate only for an attestation test. Ordinary Windows QA builds use a separate app ID and keep remote reporting and push disabled.
+
 Use the same project and database throughout. The December 25 checks reached the six-country reader's Canada document, national stories and Nova Scotia stories. The two public audio requests returned 403. The default Functions reporter returned 404. D1 reported an incomplete import. Production administration requires authenticated operator access. Stop if any step asks to add billing or change plans.
 
 ## 1. Firebase access and reader permissions

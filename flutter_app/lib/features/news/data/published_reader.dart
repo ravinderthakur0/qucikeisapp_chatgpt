@@ -20,10 +20,30 @@ class PublishedReader {
   final BoundedHttp http;
   final DocumentStore store;
 
-  Future<Map<String, Object?>> editorial() => _cached('editorial', () async {
-    final Object? response = await http.json(
-      Uri.parse('${NewsSources.firestoreRoot}/public_config/editorial'),
-    );
+  Future<Map<String, Object?>>? _editorialRequest;
+  DateTime? _editorialMissingUntil;
+
+  Future<Map<String, Object?>> editorial() =>
+      _editorialRequest ??= _readEditorial().whenComplete(() {
+        _editorialRequest = null;
+      });
+
+  Future<Map<String, Object?>> _readEditorial() => _cached('editorial', () async {
+    if (_editorialMissingUntil?.isAfter(DateTime.now()) ?? false) {
+      throw const HttpFailure(404);
+    }
+    final Object? response;
+    try {
+      response = await http.json(
+        Uri.parse('${NewsSources.firestoreRoot}/public_config/editorial'),
+        deadline: const Duration(seconds: 3),
+      );
+    } on HttpFailure catch (error) {
+      if (error.status == 404) {
+        _editorialMissingUntil = DateTime.now().add(const Duration(minutes: 15));
+      }
+      rethrow;
+    }
     final Object? fields = asMap(response)['fields'];
     if (fields is! Map<String, Object?>) {
       throw const FormatException('Invalid editorial content');

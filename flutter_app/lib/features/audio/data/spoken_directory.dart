@@ -276,7 +276,8 @@ class SpokenDirectory {
     final discovery =
         text.trim().isNotEmpty ||
         effectiveCountry.isNotEmpty ||
-        effectiveLanguage.isNotEmpty;
+        effectiveLanguage.isNotEmpty ||
+        category.isNotEmpty;
     final remote = discovery && shouldFetchRemote?.call() != false
         ? await _remote.search(
             kind: briefings ? 'brief' : 'podcast',
@@ -339,14 +340,14 @@ class SpokenDirectory {
         page == 0 &&
         text.trim().length >= 2 &&
         providers['apple'] != false &&
-        apiRows.length < _pageSize;
+        (remote?.complete != true || apiRows.length < _pageSize);
     if (!needAppleFallback || shouldFetchRemote?.call() == false) {
       return SpokenPage(local, hasMore: dbHasMore);
     }
 
     final List<SpokenShow> external = await _apple(
       text,
-      country.isNotEmpty ? country : 'US',
+      effectiveCountry.isNotEmpty ? effectiveCountry : 'US',
       cancellation: cancellation,
     );
     final Map<String, SpokenShow> known = <String, SpokenShow>{

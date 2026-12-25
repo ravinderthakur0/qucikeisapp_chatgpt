@@ -8,6 +8,8 @@ import 'dart:typed_data';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:http/http.dart' show ClientException;
+
 import '../../../core/data/bounded_http.dart';
 import '../../../core/data/quickies_store.dart';
 import '../../../core/models/catalogue.dart';
@@ -29,17 +31,23 @@ abstract interface class FeedProgress {
   void scheduledRetry(String category);
 }
 
+class BackgroundRefreshPending implements Exception {
+  const BackgroundRefreshPending();
+}
+
 class RefreshReport {
   const RefreshReport(
     this.affected,
     this.completed,
     this.failures, {
     this.busy = false,
+    this.networkInterrupted = false,
   });
   final int affected;
   final int completed;
   final int failures;
   final bool busy;
+  final bool networkInterrupted;
 }
 
 class NewsRepository {
@@ -169,7 +177,7 @@ class NewsRepository {
     final prefs = await db.get(Buckets.preferences, 'reader');
     final revision = prefs?.payload['rssRevision'];
     final started = DateTime.now().subtract(const Duration(seconds: 2));
-    for (var i = 0; i < 30; i++) {
+    for (var i = 0; i < 8; i++) {
       final active = await db.database.query('documents', columns: ['updated_at'],
           where: 'bucket = ? AND id = ?', whereArgs: [Buckets.backgroundWork, 'rss-refresh']);
       if (active.isEmpty) {
@@ -179,7 +187,7 @@ class NewsRepository {
       }
       await Future<void>.delayed(const Duration(seconds: 1));
     }
-    throw TimeoutException('Background refresh still running');
+    throw const BackgroundRefreshPending();
   }
 
   Future<RefreshReport> refresh(
@@ -412,9 +420,7 @@ class NewsRepository {
             final attempt = (attempts[receipt] ?? 0) + 1;
             if (attempt > 3) return;
             if (unreachable.length >= 4) {
-              failed++;
-              tech.event(Op.feed, stage: Stage.unavailable, category: source.category, failed: true);
-              progress?.finished(source.category, failed: true);
+              progress?.finished(source.category, failed: false);
               return;
             }
             progress?.started(source.category);
@@ -629,7 +635,8 @@ class NewsRepository {
                 if (status == 0) unreachable.add(source.url.host);
                 reason = status != 0
                     ? 'invalid'
-                    : (clock?.elapsed.inSeconds ?? 0) >= 7
+                    : error is! SocketException && error is! ClientException &&
+                          (clock?.elapsed.inSeconds ?? 0) >= 7
                     ? 'timeout'
                     : 'network';
               } finally {
@@ -664,7 +671,8 @@ class NewsRepository {
                       (retryAt == null || shortBackoff) &&
                       (status >= 500 || status == 408 || status == 425 ||
                           reason == 'invalid' || (status == 429 && shortBackoff));
-                  if (reason.isNotEmpty) failed++;
+                  final sourceFailed = reason.isNotEmpty && reason != 'network';
+                  if (sourceFailed) failed++;
                   if (retryFeed) {
                     receipts[receipt] = (attempts: attempt, done: false, reason: reason);
                     retry.add(source);
@@ -688,7 +696,7 @@ class NewsRepository {
                   }
                 }
                 if (active()) {
-                  progress?.finished(source.category, failed: reason.isNotEmpty);
+                  progress?.finished(source.category, failed: reason.isNotEmpty && reason != 'network');
                 }
               }
           }
@@ -714,7 +722,8 @@ class NewsRepository {
           )).onError<Object>((_, _) {}));
         }
       }
-      return RefreshReport(added, completed, failed);
+      return RefreshReport(added, completed, failed,
+          networkInterrupted: unreachable.isNotEmpty);
     } finally {
       final remaining = (_activePools[pool] ?? 1) - 1;
       if (remaining == 0) {

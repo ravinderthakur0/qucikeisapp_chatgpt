@@ -1,5 +1,6 @@
 import {healthOverview, catalogueRevision, workerStatus, sameRows} from './diagnostics.mjs';
 import {readPriorityWorkbook,stagePriority,countries,exportPriority} from './prioritized.mjs';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {
   getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut,
@@ -131,9 +132,11 @@ async function showDiagnostics(ticket) {
   editor.append(action('Refresh checks', () => loadPanel()));
   const codes = Object.values(countries);
   const cutoff = new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10);
-  const [reports, ...checks] = await Promise.allSettled([
+  const [reports, manual, ...checks] = await Promise.allSettled([
     getDocsFromServer(query(collection(db, 'client_health_days'),
       where('day', '>=', cutoff), orderBy('day', 'desc'), limit(180))),
+    getDocsFromServer(query(collection(db, 'client_health_manual'),
+      orderBy('receivedAt', 'desc'), limit(1))),
     ...codes.map(code => catalogueRevision(project, database, code)),
     ...['D1', 'Radio', 'Podcasts', 'Weather'].map(workerStatus),
   ]);
@@ -148,6 +151,13 @@ async function showDiagnostics(ticket) {
   results.append(el('h3','Connections'), ...sections.map(line => el('p', line)),
     el('h3','Published country revisions'),
     el('p', codes.map((code,i) => code + ' · ' + status(i)).join('   /   ')),
+    el('h3', 'Manual diagnostic reports'));
+  const lastManual = manual.status === 'fulfilled'
+    ? manual.value.docs[0]?.data()?.receivedAt?.toDate()
+    : null;
+  results.append(el('p', manual.status === 'rejected'
+    ? 'Manual reports unavailable. Check administrator access and Firestore rules.'
+    : lastManual ? 'Latest receipt · ' + lastManual.toISOString() : 'No report yet'),
     el('h3','Reporting activity · last 30 UTC days'));
   if (reports.status === 'rejected') {
     results.append(el('p','Reports unavailable. Check administrator access and Firestore rules.'));
@@ -834,6 +844,12 @@ try {
     throw new Error("Firebase Hosting returned an unexpected Quickies client configuration.");
   }
   const app = initializeApp(config);
+  if (location.origin === "https://admin.quickies.online") {
+    initializeAppCheck(app, {
+      provider: new ReCaptchaEnterpriseProvider("6LeJTFAuAAAAAAvkscGrzl5V3a0Ctq9CBeZygTc2"),
+      isTokenAutoRefreshEnabled: true,
+    });
+  }
   auth = getAuth(app);
   db = getFirestore(app, database);
   await setPersistence(auth, browserSessionPersistence);

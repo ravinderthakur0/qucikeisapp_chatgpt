@@ -28,6 +28,8 @@ class RssHealth {
     appId: String.fromEnvironment('QUICKIES_FIREBASE_APP_ID'),
     messagingSenderId: String.fromEnvironment('QUICKIES_FIREBASE_SENDER_ID'),
     projectId: 'quickiesnewsapp',
+    storageBucket: 'quickiesnewsapp.firebasestorage.app',
+    iosBundleId: 'online.quickies.migration.quickies',
   );
   static bool get configured => options.appId.isNotEmpty &&
       options.apiKey.isNotEmpty && options.messagingSenderId.isNotEmpty;
@@ -94,7 +96,10 @@ class RssHealth {
 
   static Future<void> _activate() async {
     await initialize();
-    await FirebaseAppCheck.instance.activate();
+    await FirebaseAppCheck.instance.activate(
+      providerAndroid: const AndroidPlayIntegrityProvider(),
+      providerApple: const AppleDeviceCheckProvider(),
+    );
   }
 
   Future<void> enqueue(

@@ -196,7 +196,8 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
             },
           );
           countCards();
-          partial = (news.report?.failures ?? 0) > 0;
+          partial = (news.report?.failures ?? 0) > 0 ||
+              news.report?.networkInterrupted == true;
           newsDone = true;
           _update();
         }(),

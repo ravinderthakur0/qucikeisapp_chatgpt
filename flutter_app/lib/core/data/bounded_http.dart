@@ -76,6 +76,11 @@ class BoundedHttp {
       url,
       abortTrigger: abort.future,
     );
+    // Never forward authorization or attestation headers through redirects.
+    if (headers.keys.any((key) =>
+        const {'authorization', 'x-firebase-appcheck'}.contains(key.toLowerCase()))) {
+      request.followRedirects = false;
+    }
     request.headers.addAll(<String, String>{
       'User-Agent': 'Quickies/2.1 (+https://quickies.online)',
       ...headers,

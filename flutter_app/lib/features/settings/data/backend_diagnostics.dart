@@ -1,7 +1,10 @@
 import 'package:quickies/core/data/technical_log.dart';
 
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
+
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../../core/data/bounded_http.dart';
 import '../../../core/data/quickies_store.dart';
@@ -293,14 +296,26 @@ class ManualReport {
       throw StateError('Attestation unavailable');
     }
     final headers = {'X-Firebase-AppCheck': token};
-    // Short-lived anonymous identity, created only for an explicit send.
-    // No credentials are persisted or added to the report.
+    final package = await PackageInfo.fromPlatform();
+    final signature = package.buildSignature.replaceAll(':', '');
+    final appHeaders = <String, String>{
+      if (Platform.isAndroid) ...{
+        'X-Android-Package': package.packageName,
+        'X-Android-Cert': signature,
+      },
+      if (Platform.isIOS) 'X-Ios-Bundle-Identifier': package.packageName,
+    };
+    if (Platform.isAndroid && !RegExp(r'^[0-9A-Fa-f]{40}$').hasMatch(signature)) {
+      throw StateError('Android signing identity unavailable');
+    }
+    // Create a short-lived identity only when the reader selects Send.
+    // Platform identity headers are sent exclusively to Firebase Auth.
     Future<HttpPayload> auth(String action, Map<String, Object> body) =>
         http.get(
           Uri.https('identitytoolkit.googleapis.com', '/v1/accounts:$action', {
             'key': RssHealth.options.apiKey,
           }),
-          headers: headers,
+          headers: {...headers, ...appHeaders},
           jsonQuery: body,
           limit: 16384,
           deadline: const Duration(seconds: 8),
