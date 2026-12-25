@@ -79,6 +79,10 @@ void quickiesBackgroundNews() {
             ))?.payload['rssRevision'] ==
             revision,
       );
+      if (!result.busy && settings.rssRevision == revision) {
+        await store.put(Buckets.providerCache, StoredDocument(
+          'rss-background-complete', {'revision': revision}, DateTime.now()));
+      }
       return !result.busy;
     } on Exception {
       return false;

@@ -11,6 +11,7 @@ import '../../../core/data/bounded_http.dart';
 import '../../../core/data/quickies_store.dart';
 import '../../news/data/rss_health.dart';
 import '../../../core/models/catalogue.dart';
+import '../../../core/models/news_article.dart' show articleId;
 
 /// A bounded check after playback fails. Timeouts, access restrictions and
 /// temporary server errors cannot confirm that the station is offline.
@@ -239,7 +240,8 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   void _watchBuffer() {
     _stable?.cancel();
     _stable = null;
-    _bufferTimer ??= Timer(const Duration(seconds: 12), () {
+    _bufferTimer ??= Timer(Duration(seconds: _current?.briefing == true ? 5 : 10), () {
+      tech.event(Op.playback, stage: Stage.buffering, error: TimeoutException('Buffer stalled'));
       unawaited(_recover());
     });
   }
@@ -324,7 +326,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
         final StoredDocument? resume = await store.get(
           Buckets.playbackPositions,
           item.id,
-        );
+        ).timeout(const Duration(milliseconds: 500));
         initial = resume?.payload['ms'] is int
             ? Duration(milliseconds: resume!.payload['ms']! as int)
             : null;
@@ -335,6 +337,9 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     for (int i = from; i < item.streams.length; i++) {
       if (generation != _generation) return;
       if (!_attempts.take(item.streams[i])) continue;
+      final watch = Stopwatch()..start();
+      final category = item.live ? 'radio' : item.briefing ? 'brief' : 'podcast';
+      final key = item.sourceId == null ? null : articleId(item.streams[i].replace(query: '', fragment: '')).substring(0,12);
       try {
         await _player
             .setAudioSource(
@@ -347,11 +352,14 @@ class QuickiesAudioHandler extends BaseAudioHandler {
               ),
               initialPosition: initial,
             )
-            .timeout(const Duration(seconds: 8));
+            .timeout(Duration(seconds: item.briefing ? 4 : 8));
         if (generation != _generation) return;
         _loading = false;
         _stream = i;
         _clearFailure(item);
+        tech.event(Op.playback, category: category, sourceKey: key, source: Origin.internet,
+            stage: i > 0 || _index > 0 ? Stage.recovered : Stage.prepareStream,
+            ms: watch.elapsedMilliseconds, attempt: i+1);
         health?.success('playback', item.live ? 'radio_stream' : 'spoken_stream');
         _broadcast();
         if (!_canAutoPlay) return;
@@ -369,6 +377,8 @@ class QuickiesAudioHandler extends BaseAudioHandler {
         return;
       } on Object catch (error) {
         if (generation == _generation) {
+          tech.event(Op.playback, category: category, sourceKey: key, source: Origin.internet,
+              stage: Stage.prepareStream, ms: watch.elapsedMilliseconds, attempt: i+1, error: error);
           health?.failure('playback', item.live ? 'radio_stream' : 'spoken_stream', error);
         }
         continue;

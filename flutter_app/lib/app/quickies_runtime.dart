@@ -533,6 +533,7 @@ class _ReaderState extends State<QuickiesReader> {
   bool _inAudio = false;
   late final SupportStore _billing;
   int? _manualRefreshId;
+  bool _viewingSync = false;
 
   int _homeRevision = 0;
   ExperiencePreparation? _preparation;
@@ -577,7 +578,11 @@ class _ReaderState extends State<QuickiesReader> {
       return;
     }
     if (_preparation != null) {
-      if (_manualRefreshId != null) setState(() => _showPreparation = true);
+      tech.event(Op.sync, stage: Stage.joined);
+      setState(() {
+        _viewingSync = true;
+        _showPreparation = true;
+      });
       return;
     }
     _startingRefresh = true;
@@ -605,12 +610,13 @@ class _ReaderState extends State<QuickiesReader> {
 
   void _closePreparation() {
     final progress = _preparation;
-    if (_manualRefreshId != null && progress?.ready != true) {
+    if ((_manualRefreshId != null || _viewingSync) && progress?.ready != true) {
       setState(() => _showPreparation = false);
       return;
     }
     setState(() {
       _preparation = null;
+      _viewingSync = false;
       _manualRefreshId = null;
       _showPreparation = true;
     });
@@ -628,6 +634,7 @@ class _ReaderState extends State<QuickiesReader> {
 
   void _prepare({bool force = false}) {
     final previous = _preparation;
+    _viewingSync = false;
     _manualRefreshId = null;
     previous?.dispose();
     final progress = ExperiencePreparation(widget.session.settings.categories.skip(1));
@@ -712,7 +719,7 @@ class _ReaderState extends State<QuickiesReader> {
           _closePreparation();
           if (manual) {
             _messages.currentState?.showSnackBar(
-              const SnackBar(content: Text('Feed synchronized.'), duration: Duration(seconds: 2)),
+              SnackBar(content: Text(progress.refreshResult), duration: const Duration(seconds: 2)),
             );
           }
         }
@@ -765,7 +772,7 @@ class _ReaderState extends State<QuickiesReader> {
             ? null
             : ExperienceScreen(
                 progress: _preparation!,
-                onBack: _manualRefreshId == null ? null : _closePreparation,
+                onBack: _manualRefreshId == null && !_viewingSync ? null : _closePreparation,
                 onEnterEarly: _manualRefreshId == null ? _enterEarly : null,
                 radioPreview: _manualRefreshId != null ? null : SetupRadioPreview(
                   player: session.player, radio: session.radio,
@@ -784,15 +791,16 @@ class _ReaderState extends State<QuickiesReader> {
           _inAudio = tab == QuickiesTab.audio;
           session.news.setReaderVisible(tab == QuickiesTab.news);
         },
-        news: Builder(
-          builder: (BuildContext context) => NewsScreen(
+        news: ListenableBuilder(
+          listenable: session.news,
+          builder: (context, _) => NewsScreen(
             key: _news,
             selectionRevision: _homeRevision,
             controller: session.news,
             platform: platform,
             readingDark: settings.darkReading,
             beforeNarration: session.player.pause,
-            categories: settings.visibleCategories,
+            categories: session.news.displayCategories(settings.visibleCategories),
             preparation: settings.needsPreparation && !_showPreparation && _manualRefreshId == null
                 ? _preparation : null,
             onRetryPreparation: _retryPreparation,

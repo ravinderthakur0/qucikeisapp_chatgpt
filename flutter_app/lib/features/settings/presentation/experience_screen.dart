@@ -310,7 +310,7 @@ class _ExperienceScreenState extends State<ExperienceScreen>
                       Text(
                         manual
                             ? p.ready
-                                ? 'Feed synchronized.'
+                                ? p.refreshResult
                                 : 'You can continue using Quickies while your feed updates.'
                             : canExplore
                                 ? 'Your first stories are ready. The remaining feeds will update in the background.'

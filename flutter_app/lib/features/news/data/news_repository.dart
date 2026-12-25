@@ -161,6 +161,27 @@ class NewsRepository {
       ? article.id
       : '${article.region}:${article.id}';
 
+  // Workmanager owns its own connection. Consume its completed pass instead
+  // of starting a second forced pass for the same revision.
+  Future<bool> joinBackground() async {
+    final db = store;
+    if (db is! QuickiesStore) return false;
+    final prefs = await db.get(Buckets.preferences, 'reader');
+    final revision = prefs?.payload['rssRevision'];
+    final started = DateTime.now().subtract(const Duration(seconds: 2));
+    for (var i = 0; i < 30; i++) {
+      final active = await db.database.query('documents', columns: ['updated_at'],
+          where: 'bucket = ? AND id = ?', whereArgs: [Buckets.backgroundWork, 'rss-refresh']);
+      if (active.isEmpty) {
+        final marker = await db.get(Buckets.providerCache, 'rss-background-complete');
+        return marker != null && marker.updatedAt.isAfter(started) &&
+            marker.payload['revision'] == revision;
+      }
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+    throw TimeoutException('Background refresh still running');
+  }
+
   Future<RefreshReport> refresh(
     NewsSelection selection, {
     String tab = 'My Feed',
@@ -178,12 +199,15 @@ class NewsRepository {
     Future<void> Function(NewsSource)? cancelSource,
   }) async {
     final work = earlyScope == null ? 'rss-refresh' : 'rss-setup:$earlyScope';
-    final lease = Duration(seconds: setupRevision == null ? 60 : 12);
+    final lease = Duration(seconds: earlyScope == null ? 60 : 12);
     final String owner =
         '${DateTime.now().microsecondsSinceEpoch}-${math.Random.secure().nextInt(1 << 31)}';
     if (!await store.beginWork(work, owner, lease)) {
+      tech.event(Op.sync, stage: Stage.joined);
       return const RefreshReport(0, 0, 0, busy: true);
     }
+    final watch = Stopwatch()..start();
+    tech.event(Op.sync, stage: Stage.started, category: tab);
     try {
       var lastLease = DateTime.now();
       Future<bool> allowed() async {
@@ -198,7 +222,7 @@ class NewsRepository {
         return isCurrent?.call() ?? true;
       }
 
-      return await _refresh(
+      final result = await _refresh(
         selection,
         tab,
         force,
@@ -214,6 +238,15 @@ class NewsRepository {
         keepSource,
         cancelSource,
       );
+      tech.event(Op.sync, category: tab, ms: watch.elapsedMilliseconds,
+          stage: isCurrent?.call() == false ? Stage.cancelled : Stage.completed,
+          failed: result.failures > 0, received: result.completed,
+          accepted: result.affected, rejected: result.failures);
+      return result;
+    } on Object catch (error, stack) {
+      tech.event(Op.sync, stage: Stage.failed, category: tab, ms: watch.elapsedMilliseconds,
+          error: error, stack: stack);
+      rethrow;
     } finally {
       await store.finishWork(work, owner);
     }
@@ -282,6 +315,7 @@ class NewsRepository {
         }
       }
 
+      final unreachable = <String>{};
       int completed = 0;
       int failed = 0;
       int added = 0;
@@ -377,6 +411,12 @@ class NewsRepository {
             final receipt = receiptKey(source);
             final attempt = (attempts[receipt] ?? 0) + 1;
             if (attempt > 3) return;
+            if (unreachable.length >= 4) {
+              failed++;
+              tech.event(Op.feed, stage: Stage.unavailable, category: source.category, failed: true);
+              progress?.finished(source.category, failed: true);
+              return;
+            }
             progress?.started(source.category);
               final cooldown = 'rss-backoff:${source.url.host}';
               final scoped = selection.scoped;
@@ -396,6 +436,7 @@ class NewsRepository {
               int received = 0, accepted = 0, rejected = 0, status = 0;
               int duplicates = 0, headlines = 0, descriptions = 0;
               String reason = '';
+              Object? failure;
               Stopwatch? clock;
               final repair = receipts[receipt]?.reason == 'invalid';
               DateTime? retryAt;
@@ -413,6 +454,10 @@ class NewsRepository {
                         stamp != null &&
                         now.difference(stamp.updatedAt) <
                             const Duration(minutes: 15)) {
+                  if (active()) {
+                    tech.event(Op.feed, source: Origin.cache, stage: Stage.cached,
+                        category: source.category, sourceKey: articleId(source.url).substring(0,12));
+                  }
                   return;
                 }
                 if (!await allowed() || !active()) return;
@@ -428,6 +473,7 @@ class NewsRepository {
                   cancellation: cancelSource?.call(source),
                 );
                 if (!active()) return;
+                unreachable.clear();
                 status = response.status;
                 bool exhausted = true;
                 bool usable = response.status == 304;
@@ -472,7 +518,12 @@ class NewsRepository {
                     if (active()) onArticles?.call(stored);
                   }
                   }
-                  for (final NewsArticle article in parsed) {
+                  // Two independent lanes share the existing four-image budget.
+                  // A slow lead image cannot hold back a later validated story.
+                  final queue = parsed.iterator;
+                  Future<void> validateNext() async {
+                  while (queue.moveNext()) {
+                    final article = queue.current;
                     if (!active()) {
                       exhausted = false;
                       break;
@@ -520,6 +571,8 @@ class NewsRepository {
                     if (stagedKeys.add(cacheKey(valid))) validRows.add(valid);
                     if (accepted == 0 || validRows.length >= 8) await saveArticles();
                   }
+                  }
+                  await Future.wait([validateNext(), validateNext()]);
                   await saveArticles();
                 }
                 if (scoped && status != 304 && !usable && reason.isEmpty) {
@@ -538,6 +591,7 @@ class NewsRepository {
                   );
                 }
               } on HttpFailure catch (error) {
+                unreachable.clear();
                 status = error.status;
                 reason = switch (status) {
                   429 => 'rate_limited',
@@ -567,9 +621,12 @@ class NewsRepository {
                     }, now),
                   );
                 }
-              } on TimeoutException {
+              } on TimeoutException catch (error) {
+                failure = error;
                 reason = 'timeout';
-              } on Exception {
+              } on Exception catch (error) {
+                failure = error;
+                if (status == 0) unreachable.add(source.url.host);
                 reason = status != 0
                     ? 'invalid'
                     : (clock?.elapsed.inSeconds ?? 0) >= 7
@@ -578,7 +635,15 @@ class NewsRepository {
               } finally {
                 if (clock != null && active()) {
                   clock.stop();
-                  tech.event(Op.feed, ms: clock.elapsedMilliseconds, attempt: attempt,
+                  tech.event(Op.feed, ms: clock.elapsedMilliseconds, attempt: attempt, error: failure,
+                      sourceKey: articleId(source.url).substring(0, 12), category: source.category,
+                      received: received, accepted: accepted, rejected: rejected + headlines + descriptions,
+                      stage: switch (reason) {
+                        'invalid' => Stage.parse, 'image_unavailable' => Stage.validateImage,
+                        'blocked' => Stage.blocked, 'rate_limited' => Stage.rateLimited,
+                        'empty' => Stage.empty, 'network' || 'timeout' || 'http' => Stage.fetch,
+                        _ => attempt > 1 ? Stage.recovered : status == 304 ? Stage.cached : Stage.completed,
+                      },
                       status: status, failed: reason.isNotEmpty,
                       source: status == 304 ? Origin.cache : Origin.internet);
                   tech.event(Op.received, count: received);
@@ -595,9 +660,10 @@ class NewsRepository {
                     congested: temporary || status == 429,
                   );
                   completed++;
-                  final retryFeed = attempt < 3 &&
+                  final retryFeed = attempt < 2 &&
                       (retryAt == null || shortBackoff) &&
-                      (temporary || reason == 'invalid' || (status == 429 && shortBackoff));
+                      (status >= 500 || status == 408 || status == 425 ||
+                          reason == 'invalid' || (status == 429 && shortBackoff));
                   if (reason.isNotEmpty) failed++;
                   if (retryFeed) {
                     receipts[receipt] = (attempts: attempt, done: false, reason: reason);
@@ -694,7 +760,7 @@ class NewsRepository {
     final Future<HttpPayload> response = http.get(
       url,
       limit: 4 * 1024 * 1024,
-      deadline: Duration(seconds: attempt == 1 ? 7 : 10),
+      deadline: Duration(seconds: attempt == 1 ? 7 : 4),
       cancellation: cancellation,
       headers: <String, String>{
         'Accept': 'application/rss+xml, application/atom+xml, application/xml, text/xml',

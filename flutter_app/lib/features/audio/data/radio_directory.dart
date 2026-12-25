@@ -268,6 +268,9 @@ class RadioDirectory {
             ),
             country: filter.country,
             category: filter.category,
+            onCached: page == 0 ? (rows) => onBundled?.call(deduplicateStations([
+              ...first, ...rows.map(RadioStation.fromJson).where(filter.matches),
+            ]).take(_pageSize).toList()) : null,
             page: page,
             cancellation: cancellation,
           )
@@ -293,7 +296,8 @@ class RadioDirectory {
     if (page == 0) onBundled?.call(localPage.take(_pageSize).toList());
 
     if (page == 0 && localPage.length < _pageSize && shouldFetchRemote?.call() == true) {
-      final configured = await published.stations();
+      final configured = await published.stations().timeout(
+          const Duration(seconds: 2), onTimeout: () => <RadioStation>[]);
       if (configured.isNotEmpty) {
         localPage = deduplicateStations([
           ...first,
@@ -334,7 +338,7 @@ class RadioDirectory {
 
   Future<StationPage> _safe(String provider, Future<StationPage> Function() work) async {
     try {
-      return await work();
+      return await work().timeout(const Duration(seconds: 4));
     } on Exception catch (error) {
       health?.failure('radio_search', provider, error);
       return const StationPage(<RadioStation>[]);
@@ -375,7 +379,7 @@ class RadioDirectory {
       return cached.payload['body'];
     }
     try {
-      final Object? value = await http.json(uri, limit: 512000, cancellation: cancellation);
+      final Object? value = await http.json(uri, limit: 512000, cancellation: cancellation, deadline: const Duration(seconds: 3));
       health?.success(
         'radio_search',
         uri.host.endsWith('radio-browser.info') ? 'radio_browser' : 'online_radios',
@@ -503,7 +507,7 @@ class RadioDirectory {
         'cursor': ?cursor,
       },
     );
-    final document = html.parse(await http.text(url, limit: 192000, cancellation: cancellation));
+    final document = html.parse(await http.text(url, limit: 192000, cancellation: cancellation, deadline: const Duration(seconds: 3)));
     final List<RadioStation> stations = <RadioStation>[];
     for (final card in document.querySelectorAll('.card')) {
       final String title = card.querySelector('.card-title')?.text.trim() ?? '';

@@ -1,5 +1,11 @@
 # Quickies Android development status
 
+## December 25, 2026 · Stabilization and backend checks
+
+The Canada snapshot was revision 1 with 122 enabled approved rows. The Halifax selection includes 66 nationwide, three province-wide and two city feeds. Published national and NS queries returned 200. Audio configuration and enabled audio queries returned 403, radio and editorial configuration returned 404, and the default report callable returned 404. D1 health reported importing with partial radio results and no podcast or brief samples. Live partial search filters, pagination, four external directory endpoints and three sample briefing audio headers passed.
+
+Android CI uses the existing repository signing secret and verifies the pinned certificate for the isolated Flutter package. Temporary signing keys used by earlier Flutter runs are unavailable. Keep old installations intact. Physical upgrade, media playback, app attestation, FCM delivery and confirmed report ingestion require device and operator access. See the [activation steps](cloudflare/rss-bridge/ACTIVATION.md). Previous source is `a52567f`. No billing or production deployment changes.
+
 ## 24 December 2026 · Reader recovery and diagnostic test builds
 
 Settings recovery, local audio fallback and technical logging follow the [previous build](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/tag/quickies-backend-725f9be). See [Flutter index](flutter_app/INDEX.md). Rollback source is `1e493e3`. Device approval and live reporting checks remain open.

@@ -7,7 +7,30 @@ const countries = ['CA', 'US', 'IN', 'GB', 'AU', 'NZ'];
 const issuer = 'https://firebaseappcheck.googleapis.com/';
 const googleTokenUrl = 'https://oauth2.googleapis.com/token';
 const keys = createRemoteJWKSet(new URL(issuer + 'v1/jwks'), {timeoutDuration: 4000});
+const project = 'quickiesnewsapp';
+const authKeys = createRemoteJWKSet(new URL(
+  'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'
+), {timeoutDuration: 4000});
 let cachedToken;
+
+export async function verifyReader(request, resolver = authKeys) {
+  const bearer = request.headers.get('Authorization')?.match(/^Bearer ([^ ]{1,8192})$/);
+  if (!bearer) return null;
+  try {
+    const {payload} = await jwtVerify(bearer[1], resolver, {
+      algorithms: ['RS256'], issuer: 'https://securetoken.google.com/' + project,
+      audience: project, requiredClaims: ['sub', 'exp', 'iat', 'auth_time'],
+    });
+    const now = Math.floor(Date.now() / 1000);
+    if (typeof payload.sub !== 'string' || !payload.sub || payload.sub.length > 128 ||
+        !Number.isInteger(payload.auth_time) || payload.auth_time > now ||
+        !Number.isInteger(payload.iat) || payload.iat > now ||
+        payload.firebase?.sign_in_provider !== 'anonymous') return null;
+    return {uid:payload.sub,token:payload};
+  } catch {
+    return null;
+  }
+}
 
 async function verifyApp(request, env) {
   const token = request.headers.get('X-Firebase-AppCheck');
@@ -21,7 +44,7 @@ async function verifyApp(request, env) {
       audience: 'projects/' + project,
       requiredClaims: ['sub', 'exp'],
     });
-    return allowed.includes(payload.sub);
+    return allowed.includes(payload.sub) ? payload.sub : false;
   } catch {
     return false;
   }
@@ -88,25 +111,30 @@ export default {
     if (!Number.isInteger(length) || length < 1 || length > 64000) {
       return Response.json({error: 'Invalid report size'}, {status: 413});
     }
-    if (!await verifyApp(request, env)) return Response.json({error: 'App attestation required'}, {status: 401});
-    let summary;
+    const appId = await verifyApp(request, env);
+    if (!appId) return Response.json({error: 'App attestation required'}, {status: 401});
+    let data;
     try {
       const body = await request.text();
       if (body.length > 64000) return Response.json({error: 'Invalid report size'}, {status: 413});
-      const data = JSON.parse(body).data;
+      data = JSON.parse(body).data;
       if (data?.diagnostic === true) return Response.json({result:{diagnostic:true}});
-      summary = data?.summary;
+      if (!data?.summary && !data?.manual) return Response.json({error:'Missing report'}, {status:400});
     } catch {
       return Response.json({error: 'Invalid JSON'}, {status: 400});
     }
     try {
       const now = new Date();
       now.toMillis = () => now.getTime();
-      const result = await rssHealth.reportSummary(
-        firestore(database, await googleToken(env)), summary, now,
-      );
+      const auth = data.manual ? await verifyReader(request) : null;
+      if (data.manual && !auth) return Response.json({error:'Identity required'}, {status:401});
+      const db = firestore(database, await googleToken(env));
+      const result = data.manual
+        ? await rssHealth.reportManual(db, {data,auth,app:{appId}}, now)
+        : await rssHealth.reportSummary(db, data.summary, now);
       return Response.json({result});
     } catch (error) {
+      if (error.message.endsWith(' limit')) return Response.json({error:'Report limit'}, {status:429});
       if (error.message.startsWith('Invalid ')) {
         return Response.json({error: 'Invalid summary'}, {status: 400});
       }

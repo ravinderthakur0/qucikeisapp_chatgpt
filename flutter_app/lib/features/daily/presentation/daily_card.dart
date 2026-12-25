@@ -265,13 +265,15 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
     setState(() => _briefingLoading = true);
     try {
       final Locale locale = View.of(context).platformDispatcher.locale;
-      final String? region = widget.settings.region;
-      final String country = region == null
-          ? locale.countryCode ?? ''
-          : widget.settings.country;
+      final physical = widget.settings.savedLocation;
+      final country = physical?.country ?? locale.countryCode ?? widget.settings.country;
       final tracks = await widget.briefings.latestForLocale(
         country: country,
         language: locale.languageCode,
+        places: [
+          ?physical?.city, ?physical?.region,
+          if (widget.settings.country == country) ...[?widget.settings.regionLabel, ...widget.settings.cities],
+        ],
       );
       if (!mounted) return;
       if (tracks.isEmpty) {

@@ -284,6 +284,11 @@ class SpokenDirectory {
             language: normalizeLanguageCode(effectiveLanguage),
             country: effectiveCountry,
             category: category,
+            onCached: page == 0 ? (rows) => onBundled?.call(_dedupeShows([
+              ...curatedFirst,
+              ...rows.map(SpokenShow.fromJson).whereType<SpokenShow>()
+                  .where((show) => !published.isBlocked(show, knownBlocks)),
+            ])) : null,
             page: page,
             cancellation: cancellation,
           )
@@ -309,11 +314,10 @@ class SpokenDirectory {
         hasMore: remote?.hasMore ?? false,
       );
     }
-    final Future<Map<String, Object?>> settings = published.providers();
-    final List<SpokenShow> configured = page == 0
-        ? await published.sources()
-        : const <SpokenShow>[];
-    final Map<String, Object?> providers = await settings;
+    final (providers, configured) = await (
+      published.providers(),
+      published.sources().timeout(const Duration(seconds: 3), onTimeout: () => <SpokenShow>[]),
+    ).wait;
     final Set<String> blocked = published.blocked(providers);
     final List<SpokenShow> curatedMerged = page == 0
         ? matching(
@@ -419,33 +423,40 @@ class SpokenDirectory {
     onBundled: onBundled,
   )).shows;
 
+  // Location is only used to rank existing metadata. Never send it to discovery.
+  static int briefingRank(SpokenShow show, String country, String language,
+      Iterable<String> places) {
+    const origin = {'CBC World Report':'CA', 'Radiojournal':'CA', 'BBC News':'GB',
+        'RNZ News':'NZ', 'NPR News Now':'US', 'ABC News Update':'US'};
+    final code = show.country.isEmpty ? origin[show.title] : show.country;
+    final metadata = [show.title, show.publisher, show.keywords].join(' ').toLowerCase();
+    final local = (code == null || code == country) && places.any((name) =>
+        name.trim().length >= 3 && metadata.contains(name.trim().toLowerCase()));
+    final lang = show.language.isEmpty
+        ? (show.title == 'Radiojournal' ? 'fr' : '')
+        : normalizeLanguageCode(show.language);
+    final national = country.isNotEmpty && code == country;
+    return (local ? 0 : national ? 10 : 20) +
+        (show.category.toLowerCase() == 'headlines' ? 0 : 4) +
+        (lang == language ? 0 : lang.isEmpty ? 1 : 2);
+  }
+
   Future<List<AudioItem>> latestForLocale({
     required String country,
     required String language,
+    Iterable<String> places = const [],
   }) async {
-    List<SpokenShow> all = language.isNotEmpty
-        ? await search(
-            '',
-            briefings: true,
-            country: country,
-            language: language,
-          )
-        : <SpokenShow>[];
-    if (all.isEmpty) {
-      all = await search('', briefings: true, country: country);
+    final (defaults, saved) = await (_defaultRows(true, ''), favorites()).wait;
+    final all = _dedupeShows([...saved.where((show) => show.briefing), ...defaults]);
+    final favoritesIds = saved.map((show) => show.id).toSet();
+    int rank(SpokenShow show) => briefingRank(show, country, language, places) * 2 +
+        (favoritesIds.contains(show.id) ? 0 : 1);
+    all.sort((a,b) => rank(a).compareTo(rank(b)));
+    final result = <AudioItem>[];
+    for (var i = 0; i < all.length && i < 9 && result.isEmpty; i += 3) {
+      result.addAll(await latest(all.skip(i).take(3).toList()));
     }
-    final Map<String, SpokenShow> eligible = <String, SpokenShow>{
-      for (final SpokenShow item in all) item.id: item,
-    };
-    final List<SpokenShow> chosen = (await favorites())
-        .where((SpokenShow item) => eligible.containsKey(item.id))
-        .toList();
-    final List<SpokenShow> featured = all
-        .where((SpokenShow item) => item.featured)
-        .toList();
-    return latest(
-      chosen.isNotEmpty ? chosen : (featured.isNotEmpty ? featured : all),
-    );
+    return result;
   }
 
   Future<List<SpokenShow>> _apple(String text, String country, {Future<void>? cancellation}) async {
@@ -467,7 +478,7 @@ class SpokenDirectory {
         (_appleBackoff == null || now.isAfter(_appleBackoff!))) {
       _lastAppleRequest = now;
       try {
-        response = await http.json(url, limit: 1500000, cancellation: cancellation);
+        response = await http.json(url, limit: 1500000, cancellation: cancellation, deadline: const Duration(seconds: 3));
         health?.success('podcast_search', 'apple');
         await store.put(
           Buckets.providerCache,
@@ -510,7 +521,7 @@ class SpokenDirectory {
     return _pendingFeeds.putIfAbsent(show.id, () async {
       try {
         final SpokenFeed feed = await _loadFeed(show, maxAge);
-        _feedMemory[show.id] = (feed, DateTime.now());
+        if (feed.episodes.isNotEmpty) _feedMemory[show.id] = (feed, DateTime.now());
         _enriched[show.id] = feed.show;
         return feed;
       } finally {
@@ -524,20 +535,28 @@ class SpokenDirectory {
     final DateTime now = DateTime.now();
     StoredDocument? cache;
     try {
-      cache = await store.get(Buckets.providerCache, bucketKey);
+      cache = await store.get(Buckets.providerCache, bucketKey).timeout(const Duration(milliseconds: 500));
     } on Object {
       cache = null;
     }
-    String? xml = cache?.payload['rss'] as String?;
-    if (cache == null || now.difference(cache.updatedAt) > maxAge) {
+    final stored = cache?.payload['rss'];
+    final xml = stored is String ? stored : null;
+    final watch = Stopwatch()..start();
+    final op = show.briefing ? Op.briefs : Op.podcasts;
+    final sourceKey = articleId(show.feed).substring(0, 12);
+    final stale = xml == null || cache == null || now.difference(cache.updatedAt) > maxAge;
+    if (stale) {
       try {
         final String fresh = await http.text(
           show.feed,
           limit: 12 * 1024 * 1024,
+          deadline: Duration(seconds: show.briefing ? 3 : 6),
         );
-        XmlDocument.parse(fresh);
+        final parsed = parseFeedXml(fresh, show);
+        if (parsed.episodes.isEmpty) throw const FormatException();
+        tech.event(op, sourceKey: sourceKey, stage: Stage.completed, source: Origin.internet,
+            received: parsed.episodes.length, ms: watch.elapsedMilliseconds);
         health?.success('podcast_feed', 'podcast_publisher');
-        xml = fresh;
         if (fresh.length < 750000) {
           try {
             await store.put(
@@ -548,14 +567,20 @@ class SpokenDirectory {
             // Ignore cache write errors so episode loading succeeds.
           }
         }
+        return parsed;
       } on Object catch (error) {
+        tech.event(op, sourceKey: sourceKey, stage: Stage.fetch, source: Origin.internet,
+            error: error, status: error is HttpFailure ? error.status : 0, ms: watch.elapsedMilliseconds);
         health?.failure('podcast_feed', 'podcast_publisher', error);
         if (xml == null) return SpokenFeed(show, const <SpokenEpisode>[]);
       }
     }
-    if (xml == null) return SpokenFeed(show, const <SpokenEpisode>[]);
     try {
-      return parseFeedXml(xml, show);
+      final parsed = parseFeedXml(xml, show);
+      tech.event(op, sourceKey: sourceKey, source: Origin.cache,
+          stage: stale ? Stage.recovered : Stage.cached,
+          received: parsed.episodes.length);
+      return parsed;
     } on Object {
       return SpokenFeed(show, const <SpokenEpisode>[]);
     }
@@ -671,7 +696,7 @@ class SpokenDirectory {
 
   Future<List<AudioItem>> latest(List<SpokenShow> sources) async {
     final DateTime cutoff = DateTime.now().subtract(const Duration(hours: 72));
-    final Set<String> blocked = published.blocked(await published.providers());
+    final Set<String> blocked = published.blocked(await published.cachedProviders());
     final List<SpokenShow> eligible = sources
         .where(
           (SpokenShow show) =>
@@ -682,7 +707,7 @@ class SpokenDirectory {
     final List<SpokenFeed?> feeds = await Future.wait(
       eligible.map((SpokenShow show) async {
         try {
-          return await episodeFeed(show);
+          return await episodeFeed(show).timeout(const Duration(seconds: 4));
         } on Object {
           return null;
         }
@@ -694,9 +719,9 @@ class SpokenDirectory {
       if (feed == null) continue;
       final SpokenEpisode? item =
           feed.episodes
-              .where((SpokenEpisode e) => e.published?.isAfter(cutoff) == true)
-              .firstOrNull ??
-          feed.episodes.firstOrNull;
+              .where((SpokenEpisode e) => e.published?.isAfter(cutoff) == true &&
+                  !e.published!.isAfter(DateTime.now().add(const Duration(minutes: 15))))
+              .firstOrNull;
       if (item != null && item.item.streams.isNotEmpty && seen.add(item.item.streams.first)) {
         result.add(item.item);
       }

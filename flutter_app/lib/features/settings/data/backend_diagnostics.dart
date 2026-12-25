@@ -69,10 +69,14 @@ Future<String> backendReport(
       }
       final rows = await sources.priorityRows(code, localOnly: true);
       final scoped = rows.where((r) => NewsSources.eligible(r, selection));
+      final national = scoped.where((r) => r['category'] != 'Local').length;
+      final regional = scoped.where((r) => r['category'] == 'Local' && r['city'] == '').length;
+      final city = scoped.length - national - regional;
       final active = scoped
           .where((r) => selection.categories.contains(r['category']))
           .length;
       return 'revision ${revision is int ? revision : "bundled"} · ${cached is List ? cached.length : 0} cached · $active active / ${scoped.length} applicable / ${rows.length} approved'
+          '\nApplicable feeds · $national national · $regional regional · $city city'
           '\nLast server check · ${row?.updatedAt.toUtc().toIso8601String() ?? 'none'}';
     }),
     check('Firebase / Firestore', () async {
@@ -130,7 +134,11 @@ Future<String> backendReport(
         final body = await readJson(
           audio.replace(queryParameters: {'kind': kind, 'limit': '1'}),
         );
-        if (body['complete'] == false) return 'partial catalogue';
+        if (body['complete'] == false) {
+          final rows = body['items'];
+          return rows is List && rows.isNotEmpty ? 'partial catalogue · results available'
+              : 'partial catalogue · no results';
+        }
         return body['items'] is List && (body['items'] as List).isNotEmpty
             ? 'OK'
             : 'no results';
@@ -172,6 +180,8 @@ Future<String> backendReport(
   return [
     'Quickies · $code · ${DateTime.now().toUtc().toIso8601String()}',
     ...checks,
+    'Recent sync passes',
+    ...recent.where((row) => row['operation'] == 'sync').take(6).map(jsonEncode),
     'Recent failures',
     ...recent.where((row) => row['result'] != 'ok').take(25).map(jsonEncode),
     if (tech.detailed) ...[

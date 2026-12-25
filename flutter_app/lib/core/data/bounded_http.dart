@@ -28,10 +28,11 @@ class BoundedHttp {
 
   Future<Uint8List> bytes(
     Uri url, {
+    Duration? deadline,
     int limit = 2 * 1024 * 1024,
     Map<String, String> headers = const <String, String>{},
     Future<void>? cancellation,
-  }) async => (await get(url, limit: limit, headers: headers, cancellation: cancellation)).bytes;
+  }) async => (await get(url, limit: limit, headers: headers, cancellation: cancellation, deadline: deadline)).bytes;
 
   Future<HttpPayload> get(
     Uri url, {
@@ -54,6 +55,16 @@ class BoundedHttp {
       'us-central1-quickiesnewsapp.cloudfunctions.net' => Op.firebase,
       _ => Op.network,
     };
+    final stage = switch (url.pathSegments.lastOrNull) {
+      'audio_directory' => Stage.audioDirectory,
+      'radio' => Stage.stations,
+      'editorial' => Stage.editorial,
+      'documents:runQuery' => Stage.audioSources,
+      'reportRssHealth' => Stage.upload,
+      _ when url.path.contains('/reader_content/') => Stage.readerContent,
+      _ when url.path.contains('/public_config/rss-') => Stage.catalogue,
+      _ => Stage.fetch,
+    };
     final watch = Stopwatch()..start();
     final Completer<void> abort = Completer<void>();
     void cancel() {
@@ -73,9 +84,10 @@ class BoundedHttp {
       request.headers['Content-Type'] = 'application/json';
       request.body = jsonEncode(jsonQuery);
     }
+    var expired = false;
     final Timer? timer = deadline == null
         ? null
-        : Timer(deadline, cancel);
+        : Timer(deadline, () { expired = true; cancel(); });
     final requestLimit = deadline != null && deadline < timeout ? deadline : timeout;
     try {
       final http.StreamedResponse response = await client
@@ -107,24 +119,32 @@ class BoundedHttp {
         }
         result.add(chunk);
       }
-      tech.event(operation, source: Origin.internet, ms: watch.elapsedMilliseconds);
+      tech.event(operation, stage: stage, source: Origin.internet, ms: watch.elapsedMilliseconds);
       return HttpPayload(
         result.takeBytes(),
         response.headers,
         response.statusCode,
       );
     } on Object catch (error, stack) {
-      tech.event(operation, source: Origin.internet, ms: watch.elapsedMilliseconds,
-          status: error is HttpFailure ? error.status : 0, error: error, stack: stack);
+      if (expired) {
+        final timeout = TimeoutException('Deadline exceeded', deadline);
+        tech.event(operation, stage: stage, source: Origin.internet, ms: watch.elapsedMilliseconds,
+            error: timeout, stack: stack);
+        Error.throwWithStackTrace(timeout, stack);
+      }
+      if (error is! http.RequestAbortedException) {
+        tech.event(operation, stage: stage, source: Origin.internet, ms: watch.elapsedMilliseconds,
+            status: error is HttpFailure ? error.status : 0, error: error, stack: stack);
+      }
       rethrow;
     } finally {
       timer?.cancel();
     }
   }
 
-  Future<String> text(Uri url, {int limit = 2 * 1024 * 1024, Future<void>? cancellation}) async =>
-      utf8.decode(await bytes(url, limit: limit, cancellation: cancellation), allowMalformed: true);
+  Future<String> text(Uri url, {Duration? deadline, int limit = 2 * 1024 * 1024, Future<void>? cancellation}) async =>
+      utf8.decode(await bytes(url, limit: limit, cancellation: cancellation, deadline: deadline), allowMalformed: true);
 
-  Future<Object?> json(Uri url, {int limit = 2 * 1024 * 1024, Future<void>? cancellation}) async =>
-      jsonDecode(await text(url, limit: limit, cancellation: cancellation));
+  Future<Object?> json(Uri url, {Duration? deadline, int limit = 2 * 1024 * 1024, Future<void>? cancellation}) async =>
+      jsonDecode(await text(url, limit: limit, cancellation: cancellation, deadline: deadline));
 }

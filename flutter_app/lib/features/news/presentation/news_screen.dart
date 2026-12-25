@@ -157,6 +157,21 @@ class NewsScreenState extends State<NewsScreen> {
   @override
   void didUpdateWidget(NewsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.selectionRevision == widget.selectionRevision &&
+        _activeCategory < oldWidget.categories.length) {
+      final current = oldWidget.categories[_activeCategory];
+      final next = widget.categories.indexOf(current);
+      if (next >= 0 && next != _activeCategory) {
+        _activeCategory = next;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _categories.hasClients && _activeCategory == next) {
+            _categories.jumpToPage(next);
+            _revealCategory();
+          }
+        });
+        return;
+      }
+    }
     if (oldWidget.selectionRevision != widget.selectionRevision ||
         _activeCategory >= widget.categories.length ||
         oldWidget.categories[_activeCategory] !=
@@ -263,6 +278,7 @@ class NewsScreenState extends State<NewsScreen> {
             child: PageView.builder(
               controller: _categories,
               onPageChanged: (int page) {
+                if (page >= widget.categories.length) return;
                 setState(() => _activeCategory = page);
                 _revealCategory();
               },
@@ -293,10 +309,13 @@ class NewsScreenState extends State<NewsScreen> {
 
   Widget _status(String tab) {
     final controller = widget.controller;
-    if (controller.selection.scoped && widget.categories.length == 1) {
+    if (controller.selection.scoped && controller.selection.categories.length == 1) {
       return const Text('Choose interests in Settings to see news.');
     }
-    if (controller.canRetry(tab)) return _retry();
+    if (controller.canRetry(tab) && widget.preparation == null &&
+        (controller.report?.failures ?? 0) > 0 && controller.section(tab).isEmpty) {
+      return _retry();
+    }
     if (!controller.refreshing || !controller.selection.scoped) {
       return const SizedBox.shrink();
     }
@@ -332,7 +351,8 @@ class NewsScreenState extends State<NewsScreen> {
   Widget _feed(BuildContext context, String category, int index) {
     final List<StoryCluster> stories = widget.controller.section(category);
     final preparation = widget.preparation;
-    final bool pending = preparation != null;
+    final bool pending = preparation != null && category == 'My Feed' &&
+        !preparation.ready;
     final bool myFeed = category == 'My Feed';
     final bool intro = myFeed && widget.dailyIntro != null;
     final int introCount = intro ? 1 : 0;

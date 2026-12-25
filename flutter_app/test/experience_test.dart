@@ -464,7 +464,7 @@ void main() {
       expect(find.text('Welcome to Quickies.'), findsOneWidget);
       expect(find.text('100%'), findsOneWidget);
       await finish();
-      expect(attempts, 3);
+      expect(attempts, 1, reason: 'Do not retry an offline connection in the same pass');
       expect(prefs.categories, ['My Feed', 'Local']);
       expect(prefs.visibleCategories, ['My Feed', 'Local']);
       expect(prefs.needsPreparation, isFalse);
@@ -570,7 +570,8 @@ void main() {
       await tap('Profile');
       await tap('Refresh Feed');
       expect(find.byType(ExperienceScreen), findsOneWidget);
-      await tester.pump(const Duration(seconds: 8));
+      await tester.pump(const Duration(seconds: 3));
+      final activeRequests = attempts;
       expect(find.text('Refreshing your feed'), findsOneWidget);
       expect(find.text('STEP 4 OF 4'), findsNothing);
       expect(find.byType(SetupRadioPreview), findsNothing);
@@ -582,6 +583,7 @@ void main() {
       expect(prefs.manualRefreshId, refreshId);
       await tap('Refresh Feed');
       expect(prefs.manualRefreshId, refreshId);
+      expect(attempts, activeRequests);
       await finish(label: 'Back to Quickies');
       expect(find.text('Refresh Feed').hitTestable(), findsOneWidget);
       pending.complete();

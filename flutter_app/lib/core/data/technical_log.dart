@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' show ClientException;
 import 'package:sqflite/sqflite.dart';
 
 // Only closed vocabularies and counters cross this boundary. Never stringify
@@ -11,6 +12,7 @@ import 'package:sqflite/sqflite.dart';
 enum Op {
   startup,
   crash,
+  framework,
   databaseOpen,
   databaseRead,
   databaseWrite,
@@ -51,6 +53,13 @@ enum Op {
   diagnostics,
   submission,
   weekly,
+}
+
+enum Stage {
+  started, completed, cancelled, joined, failed, recovered, cached, fetch,
+  parse, validateImage, prepareStream, buffering, blocked, rateLimited,
+  unavailable, empty, partial, framework, unhandled, catalogue, editorial,
+  audioDirectory, audioSources, stations, readerContent, upload, discovery,
 }
 
 enum Origin { device, cache, bundle, internet }
@@ -126,13 +135,24 @@ class TechnicalLog {
     Object? error,
     StackTrace? stack,
     bool failed = false,
+    Stage? stage,
+    String? sourceKey,
+    String? category,
+    int? received,
+    int? accepted,
+    int? rejected,
   }) {
     try {
       failed = failed || error != null;
       if ((!detailed && !failed) || count <= 0) return;
+      final id = sourceKey != null && RegExp(r'^[a-zA-Z0-9_-]{12}$').hasMatch(sourceKey) ? sourceKey : null;
+      final topic = const {'Trending', 'Local', 'National', 'World', 'Politics', 'Business',
+        'Sports', 'Tech', 'Entertainment', 'Lifestyle', 'Health', 'Science', 'Environment',
+        'Education', 'Immigration', 'Crime', 'My Feed', 'radio', 'brief', 'podcast'}.contains(category)
+          ? category : null;
       final reason = switch (error) {
         TimeoutException() => 'timeout',
-        SocketException() => 'offline',
+        SocketException() || ClientException() => 'offline',
         FormatException() => 'format',
         DatabaseException() => 'sqlite',
         StateError() => 'state',
@@ -144,7 +164,7 @@ class TechnicalLog {
               ? 'failed'
               : 'ok',
       };
-      final key = '${op.name}/${source.name}/$reason/$status';
+      final key = [op.name,source.name,reason,status,stage,id,topic].join('/');
       if (_pending.length >= 128 && !_pending.containsKey(key)) {
         if (!failed) return;
         _pending.remove(_pending.keys.first);
@@ -153,6 +173,12 @@ class TechnicalLog {
         key,
         () => {
           'operation': op.name,
+          if (stage != null) 'stage': stage.name,
+          'sourceKey': ?id,
+          'category': ?topic,
+          if (error is HandshakeException) 'detail': 'tls',
+          if (error is SocketException) 'detail': 'socket',
+          if (error is ClientException && error is! SocketException) 'detail': 'transport',
           'source': source.name,
           'result': reason,
           if (status > 0) 'status': status,
@@ -164,6 +190,12 @@ class TechnicalLog {
                 .toList(),
         },
       );
+      void total(String name, int? value) {
+        if (value != null) row[name] = (row[name] as int? ?? 0) + value;
+      }
+      total('received', received);
+      total('accepted', accepted);
+      total('rejected', rejected);
       row['utc'] = DateTime.now().toUtc().toIso8601String();
       row['count'] = ((row['count'] as int? ?? 0) + count).clamp(1, 999999);
       if (ms >= (row['maxMs'] as int? ?? 0)) row['maxMs'] = ms;

@@ -1,5 +1,11 @@
 # Quickies Flutter index
 
+## December 25, 2026 · Feed and audio stabilization
+
+ReaderSettings keeps all selected topics for fetching. NewsController.displayCategories limits tabs to displayable sections and keeps My Feed available. QuickiesRuntime reopens active preparation, NewsRepository joins completed background work and runs two article validators per feed behind the existing global image limit. RSS date parsing includes named North American and UTC zones. Offline transports stop after one attempt, with one additional attempt for selected HTTP failures. See experience_test, prioritized_rss_test and recovery_diagnostics_test.
+
+SpokenDirectory ranks available brief metadata for Daily without narrowing global browsing. RemoteAudioCatalogue reads cached searches first. TechnicalLog includes allowlisted stages and topics, short source hashes and counts. Keep release verification and activation separate. The [operator checklist](../cloudflare/rss-bridge/ACTIVATION.md) covers missing registrations, D1 data, report verification and device checks.
+
 ## 24 December 2026 · Settings recovery, global audio and diagnostics
 
 - ReaderSettings serializes writes, keeps one previous setup until preparation completes, and ignores late completion from an earlier revision. RssSetup falls back to approved bundled rows if the cache is unavailable. QuickiesRuntime supersedes the previous preparation when applying edits.

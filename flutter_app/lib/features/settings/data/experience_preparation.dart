@@ -29,6 +29,8 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
   bool _manual = false;
   bool planned = false;
   bool newsDone = false;
+  bool partial = false;
+  String get refreshResult => partial ? 'Some feeds could not update. Saved stories remain available.' : 'Feed synchronized.';
   bool radioDone = false;
   bool spokenDone = false;
   bool finishing = false;
@@ -194,6 +196,7 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
             },
           );
           countCards();
+          partial = (news.report?.failures ?? 0) > 0;
           newsDone = true;
           _update();
         }(),

@@ -100,18 +100,18 @@ export default {
       const cached = await caches.default.match(cacheRequest);
       if (cached) return cached;
       const ready = await env.DB.prepare("SELECT value FROM migration WHERE key = 'ready'").first("value");
-      if (!ready) return Response.json({ error: "Catalogue unavailable" }, { status: 503 });
+
       const { results } = await env.DB.prepare(query.sql).bind(...query.values).all();
       const page = results.slice(0, query.limit);
       const last = page.at(-1);
       const response = Response.json({
-        complete: true,
+        complete: Boolean(ready),
         items: page.map(({ payload }) => JSON.parse(payload).item),
         nextCursor: results.length > query.limit
           ? JSON.stringify([last.title_key, last.id])
           : null,
       }, { headers: publicCache });
-      ctx.waitUntil(caches.default.put(cacheRequest, response.clone()));
+      if (ready) ctx.waitUntil(caches.default.put(cacheRequest, response.clone()));
       return response;
     } catch {
       // Clients switch to their existing directory providers on a D1 quota

@@ -94,6 +94,10 @@ class NewsController extends ChangeNotifier {
       !identifyingRegion &&
       (selection.scoped || _retryCount >= _retryDelays.length);
 
+  List<String> displayCategories(List<String> configured) => !selection.scoped
+      ? configured
+      : [for (final tab in configured) if (tab == 'My Feed' || section(tab).isNotEmpty) tab];
+
   List<StoryCluster> section(String category) =>
       _sections.putIfAbsent(category, () => _computeSection(category));
 
@@ -229,7 +233,7 @@ class NewsController extends ChangeNotifier {
     _readerVisible = visible;
     if (visible) {
       refreshIfStale();
-    } else if (!_preparing) {
+    } else if (!_preparing && !(refreshing && _active == 'My Feed')) {
       _pending = false;
       _invalidate();
     }
@@ -290,6 +294,14 @@ class NewsController extends ChangeNotifier {
     bool background = false,
     Future<void> Function()? handOff,
   }) async {
+    if (background && refreshing && _runningGeneration == _generation &&
+        _active == 'My Feed' && _idle != null && !_preparing) {
+      final generation = _generation;
+      tech.event(Op.sync, stage: Stage.joined);
+      await _idle!.future;
+      if (generation != _generation || _disposed) throw StateError('Selection changed');
+      if (report != null && !report!.busy) return;
+    }
     final id = ++_preparationId;
     _preparing = true;
     report = null;
@@ -309,7 +321,11 @@ class NewsController extends ChangeNotifier {
       for (var attempt = 0; !_disposed && generation == _generation; attempt++) {
         await refresh(force: force, progress: progress, setupRevision: setupRevision, preparingAll: true);
         if (report?.busy != true) break;
-        if (attempt >= 60) throw StateError('News storage is busy');
+        if (background && await repository.joinBackground()) {
+          if (generation == _generation) await load();
+          break;
+        }
+        if (attempt >= 12) throw StateError('News storage is busy');
         await Future<void>.delayed(const Duration(seconds: 1));
       }
       if (!_disposed && generation != _generation) {
@@ -364,6 +380,7 @@ class NewsController extends ChangeNotifier {
         await repository.sources.priorityRows(plan.country, force: force);
         return;
       }
+      report = null;
       report = await repository.refresh(
         plan,
         tab: tab,
@@ -388,6 +405,10 @@ class NewsController extends ChangeNotifier {
           final cached = await repository.cached();
           if (current()) _merge(cached);
         }
+      } else if (current() && plan.scoped && section(tab).isEmpty) {
+        // Avoid starting another full scan on every tab visit while offline.
+        _lastRefresh[tab] = DateTime.now().subtract(Duration(minutes: _refreshMinutes))
+            .add(const Duration(minutes: 1));
       } else if (current() &&
           (plan.scoped || (report?.failures ?? 0) == 0) &&
           section(tab).isNotEmpty) {
@@ -407,7 +428,7 @@ class NewsController extends ChangeNotifier {
       _idle = null;
       idle.complete();
       stage = null;
-      if (current() && canRetry(tab)) _notify();
+      if (current()) _notify();
       if (_pending && !_disposed && !_preparing) {
         _pending = false;
         unawaited(refresh());

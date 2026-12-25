@@ -139,7 +139,7 @@ async function reportSummary(db, summary, now) {
 module.exports.reportSummary = reportSummary;
 
 // No free text, URLs, credentials or device identifiers in the saved report.
-const manualOperations = new Set(('startup crash databaseOpen databaseRead databaseWrite settingsSave country region interests preparation catalogue revision sync feed received accepted invalidHeadlines shortDescriptions duplicates imageRejected radio briefs podcasts audioSearch playback firebase cloudflare weather network adsInit adLoad insights share bookmark menu navigation authentication payments externalLink diagnostics submission weekly').split(' '));
+const manualOperations = new Set(('startup crash framework databaseOpen databaseRead databaseWrite settingsSave country region interests preparation catalogue revision sync feed received accepted invalidHeadlines shortDescriptions duplicates imageRejected radio briefs podcasts audioSearch playback firebase cloudflare weather network adsInit adLoad insights share bookmark menu navigation authentication payments externalLink diagnostics submission weekly').split(' '));
 async function reportManual(db, request, now) {
   const input = request.data?.manual;
   const uid = request.auth?.uid;
@@ -166,10 +166,11 @@ async function reportManual(db, request, now) {
   const device = db.doc('client_health_limits/device-' + digest(input.install));
   const account = db.doc('client_health_limits/auth-' + digest(uid));
   const budget = db.doc('client_health_limits/manual');
-  const receipt = db.doc('client_health_manual/' + digest([input.install,input.receipt]));
+  const receiptId = digest([input.install,input.receipt]);
+  const receipt = db.doc('client_health_manual/' + receiptId);
   return db.runTransaction(async tx => {
     const previous = (await tx.get(device)).data();
-    if (previous?.receipt === receipt.id) return {ok:true,received:previous.time};
+    if (previous?.receipt === receiptId) return {ok:true,received:previous.time};
     if (previous && time - previous.time < 86400000) throw Error('Device limit');
     const last = (await tx.get(account)).data();
     if (last && time - last.time < 86400000) throw Error('Account limit');
@@ -181,7 +182,7 @@ async function reportManual(db, request, now) {
     if ((await tx.get(receipt)).exists) throw Error('Old receipt');
     tx.set(budget, {day,hour,daily,hourly});
     const expiresAt = new Date(time + 7 * 86400000);
-    tx.set(device, {time,receipt:receipt.id,expiresAt});
+    tx.set(device, {time,receipt:receiptId,expiresAt});
     tx.set(account, {time,expiresAt});
     tx.set(receipt, {receivedAt:now,expiresAt,catalogue:input.catalogue,events});
     return {ok:true,received:time};

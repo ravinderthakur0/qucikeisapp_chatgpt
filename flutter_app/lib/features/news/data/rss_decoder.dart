@@ -231,7 +231,13 @@ class RssDecoder {
 }
 
 DateTime? feedDate(String raw) {
-  final DateTime? iso = DateTime.tryParse(raw.trim());
+  // Canadian publishers and BBC use RFC 822 zone names.
+  raw = raw.trim();
+  const offsets = {'EST':'-0500','EDT':'-0400','CST':'-0600','CDT':'-0500',
+    'MST':'-0700','MDT':'-0600','PST':'-0800','PDT':'-0700','UT':'+0000','UTC':'+0000'};
+  final offset = offsets[raw.split(' ').last];
+  if (offset != null) raw = raw.substring(0, raw.lastIndexOf(' ') + 1) + offset;
+  final DateTime? iso = DateTime.tryParse(raw);
   if (iso != null) return iso.toUtc();
   try {
     return HttpDate.parse(raw).toUtc();

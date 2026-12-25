@@ -33,3 +33,38 @@ test('report ingestion requires app attestation and does not call Google without
   }), {});
   assert.equal(response.status, 401);
 });
+
+test('relay verifies project, token and anonymous sign-in for manual submissions', async () => {
+  const {verifyReader} = await import('./worker.mjs');
+  const {generateKeyPair, SignJWT} = await import('jose');
+  const keys = await generateKeyPair('RS256');
+  async function verify(provider, audience = 'quickiesnewsapp') {
+    const token = await new SignJWT({firebase:{sign_in_provider:provider},auth_time:Math.floor(Date.now()/1000)})
+      .setProtectedHeader({alg:'RS256'}).setIssuer('https://securetoken.google.com/quickiesnewsapp')
+      .setSubject('test-user').setAudience(audience).setIssuedAt().setExpirationTime('2m').sign(keys.privateKey);
+    return verifyReader(new Request('https://example.test', {headers:{Authorization:'Bearer ' + token}}), keys.publicKey);
+  }
+  assert.equal((await verify('anonymous')).uid, 'test-user');
+  assert.equal(await verify('anonymous','another-project'), null);
+  assert.equal(await verify('password'), null);
+});
+
+test('partial D1 searches retain imported rows without claiming completeness', async () => {
+  const {default:audio} = await import('../audio-api/worker.mjs');
+  const previous = globalThis.caches;
+  globalThis.caches = {default:{match:async () => null}};
+  try {
+    const env = {
+      SEARCH_LIMIT:{limit:async () => ({success:true})},
+      DB:{prepare:() => ({first:async () => null,bind:() => ({all:async () => ({
+        results:[{id:1,payload:JSON.stringify({item:{title:'Radio'}})}],
+      })})})},
+    };
+    const reply = await audio.fetch(new Request('https://test.invalid/v1/search?kind=radio'), env, {});
+    assert.equal(reply.status,200);
+    assert.deepEqual(await reply.json(),{complete:false,items:[{title:'Radio'}],nextCursor:null});
+    assert.equal((await audio.fetch(new Request('https://test.invalid/health'),env,{})).status,503);
+  } finally {
+    globalThis.caches = previous;
+  }
+});

@@ -1,3 +1,5 @@
+import 'package:quickies/features/news/data/rss_decoder.dart';
+import 'package:quickies/features/audio/domain/spoken_show.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -38,6 +40,35 @@ class _Storage extends Fake implements DocumentStore {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('live CBC and BBC timestamp formats retain UTC ordering', () {
+    expect(feedDate('Thu, 24 Dec 2026 10:10:00 EST'), DateTime.utc(2026,12,24,15,10));
+    expect(feedDate('Fri, 25 Dec 2026 03:06:00 UT'), DateTime.utc(2026,12,25,3,6));
+    expect(feedDate('Thu, 24 Dec 2026 10:10:00 XYZ'), isNull);
+  });
+
+  test('Daily uses local, then national and world, without filtering global shows', () {
+    int rank(String title) => SpokenDirectory.briefingRank(
+      SpokenShow(title:title, feed:Uri.https('example.org','/rss'), briefing:true),
+      'CA','en',['Halifax']);
+    expect(rank('Halifax News'), lessThan(rank('CBC World Report')));
+    expect(rank('CBC World Report'), lessThan(rank('BBC News')));
+  });
+
+  test('diagnostics keep source stage and counts while excluding private inputs', () async {
+    final log = TechnicalLog();
+    await log.setDetailed(true);
+    log.event(Op.feed, category:'World', sourceKey:'1a2b3c4d5e6f',
+        stage:Stage.recovered, received:12,accepted:4,attempt:2);
+    log.event(Op.feed, category:'private area', sourceKey:'private url with credentials',
+        stage:Stage.fetch, error:const FormatException('private data'));
+    final rows = await log.recent();
+    final recovered = rows.singleWhere((row) => row['stage']=='recovered');
+    expect(recovered['accepted'],4);
+    expect(recovered['category'],'World');
+    expect(recovered['attempt'],2);
+    expect(jsonEncode(rows),isNot(contains('private')));
+  });
 
   test('offline catalogue and repeated global audio loads survive failed SQLite reads', () async {
     final storage = _Storage();

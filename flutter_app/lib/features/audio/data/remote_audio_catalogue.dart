@@ -31,6 +31,7 @@ class RemoteAudioCatalogue {
     required String category,
     required int page,
     Future<void>? cancellation,
+    void Function(List<Map<String, Object?>>)? onCached,
   }) async {
     final parameters = {
       'kind': kind,
@@ -44,22 +45,29 @@ class RemoteAudioCatalogue {
     final cursor = _cursors[cursorKey];
     final cacheKey = sha256.convert(utf8.encode(cursorKey)).toString();
     final now = DateTime.now();
+    bool recent = false;
     Future<({List<Map<String, Object?>> items, bool hasMore, bool complete})?> cached() async {
       try {
         final saved = await store.get(_cache, cacheKey);
         if (saved == null || now.difference(saved.updatedAt) > const Duration(days: 2)) return null;
+        recent = now.difference(saved.updatedAt) < const Duration(minutes: 15);
         final items = (saved.payload['items']! as List).whereType<Map<String, Object?>>().toList();
         final next = saved.payload['cursor'];
         if (next is String) _cursors['$key/${page + 1}'] = next;
-        tech.event(Op.audioSearch, source: Origin.cache);
-        return (items: items, hasMore: next is String, complete: false);
+        tech.event(Op.audioSearch, source: Origin.cache, stage: Stage.cached, category: kind, received: items.length);
+        return (items: items, hasMore: next is String, complete: saved.payload['complete'] == true);
       } on Object catch (error, stack) {
         tech.event(Op.audioSearch, source: Origin.cache, error: error, stack: stack);
         return null;
       }
     }
+    final local = await cached().timeout(const Duration(milliseconds: 300), onTimeout: () => null);
+    if (local != null && local.items.isNotEmpty) {
+      if (recent) return local;
+      onCached?.call(local.items);
+    }
     if ((_retryAfter?.isAfter(now) ?? false) || (page > 0 && cursor == null)) {
-      return cached();
+      return local;
     }
     final operation = switch (kind) {
       'radio' => 'radio_search',
@@ -72,7 +80,7 @@ class RemoteAudioCatalogue {
           ...parameters,
           'cursor': ?cursor,
         }),
-        deadline: const Duration(seconds: 3),
+        deadline: const Duration(seconds: 2),
         cancellation: cancellation,
         limit: 128 * 1024,
       );
@@ -84,9 +92,12 @@ class RemoteAudioCatalogue {
       _cursors['$key/${page + 1}'] = next is String ? next : null;
       if (_cursors.length > 100) _cursors.remove(_cursors.keys.first);
       final items = rows.whereType<Map<String, Object?>>().toList();
+      tech.event(Op.audioSearch, category: kind, received: items.length,
+          source: Origin.internet, stage: data['complete'] == false ? Stage.partial : Stage.completed);
+      if (items.isEmpty && data['complete'] != true && local != null) return local;
       if (items.isNotEmpty) {
         try {
-          await store.put(_cache, StoredDocument(cacheKey, {'items': items, 'cursor': next}, now));
+          await store.put(_cache, StoredDocument(cacheKey, {'items': items, 'cursor': next, 'complete': data['complete'] == true}, now));
           await store.prune(_cache, maxEntries: 100, before: now.subtract(const Duration(days: 2)));
         } on Exception {
           // Storage may be unavailable independently of the catalogue.
@@ -98,7 +109,7 @@ class RemoteAudioCatalogue {
         complete: data['complete'] != false,
       );
     } on RequestAbortedException {
-      return cached();
+      return local;
     } on HttpFailure catch (error) {
       health?.failure(operation, 'quickies_audio', error);
       if (error.status == 429 || error.status >= 500) {
@@ -106,11 +117,11 @@ class RemoteAudioCatalogue {
           Duration(seconds: error.status == 429 ? 60 : 120),
         );
       }
-      return cached();
+      return local;
     } on Exception catch (error) {
       health?.failure(operation, 'quickies_audio', error);
       _retryAfter = DateTime.now().add(const Duration(seconds: 30));
-      return cached();
+      return local;
     }
   }
 }

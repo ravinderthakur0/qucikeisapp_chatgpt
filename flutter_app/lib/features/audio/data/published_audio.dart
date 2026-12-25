@@ -28,6 +28,7 @@ class PublishedAudio {
   Future<Map<String, Object?>> providers() => _cached('providers', () async {
     final Object? response = await http.json(
       Uri.parse('${NewsSources.firestoreRoot}/public_config/audio_directory'),
+      deadline: const Duration(seconds: 2),
     );
     final Map<String, Object?> fields = firestoreFields(
       asMap(response)['fields'],
@@ -127,6 +128,7 @@ class PublishedAudio {
       final HttpPayload response = await http.get(
         Uri.parse('${NewsSources.firestoreRoot}:runQuery'),
         limit: 768 * 1024,
+        deadline: const Duration(seconds: 3),
         jsonQuery: <String, Object?>{
           'structuredQuery': <String, Object?>{
             'from': <Object?>[
@@ -211,7 +213,7 @@ class PublishedAudio {
   ) async {
     final String key = 'published-audio:$id';
     final DateTime now = DateTime.now();
-    final StoredDocument? cached = await store.get(Buckets.providerCache, key);
+    final cached = await audioCache<StoredDocument?>(() => store.get(Buckets.providerCache, key), null);
     if (cached != null &&
         now.difference(cached.updatedAt) < const Duration(minutes: 15)) {
       return cached.payload;
@@ -220,13 +222,16 @@ class PublishedAudio {
       final Map<String, Object?> fresh = await fetch();
       await store.put(Buckets.providerCache, StoredDocument(key, fresh, now));
       return fresh;
-    } on Exception {
+    } on Exception catch (error) {
       final Map<String, Object?> prior = cached?.payload ?? <String, Object?>{};
       // Avoid a network request per keystroke during an outage.
-      await store.put(
-        Buckets.providerCache,
-        StoredDocument(key, prior, now.subtract(const Duration(minutes: 14))),
-      );
+      final denied = error is HttpFailure && (error.status == 403 || error.status == 404);
+      try {
+        await store.put(Buckets.providerCache, StoredDocument(
+            key, prior, denied ? now : now.subtract(const Duration(minutes: 14))));
+      } on Object {
+        tech.event(Op.databaseWrite, failed: true);
+      }
       return prior;
     }
   }

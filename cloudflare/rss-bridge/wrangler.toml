@@ -1,0 +1,13 @@
+name = "quickies-rss-bridge"
+main = "worker.mjs"
+compatibility_date = "2026-12-18"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[vars]
+FIREBASE_PROJECT_NUMBER = "493413811669"
+# Set only registered client app IDs before deployment.
+FIREBASE_APP_IDS = ""
+
+[triggers]
+crons = ["*/15 * * * *"]

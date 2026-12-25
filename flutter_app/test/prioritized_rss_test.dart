@@ -390,13 +390,14 @@ void main() {
       }, DateTime.now()),
     );
     await repo.refresh(plan);
-    expect(hits.where((v) => v == 'offline').length, 3);
+    expect(hits.where((v) => v == 'offline').length, 2);
     expect(await repo.cached(), hasLength(4));
     final reader = NewsController(repo, PublishedReader(net, store));
     addTearDown(reader.dispose);
     await reader.load();
     reader.configure(plan, 'Nova Scotia', {});
     expect(reader.section('National'), isNotEmpty);
+    expect(reader.displayCategories(plan.categories), ['My Feed', 'National']);
     reader.configure(
       const NewsSelection(
         scoped: true,
@@ -408,6 +409,7 @@ void main() {
     );
     expect(reader.section('My Feed'), isEmpty);
     expect(reader.state.value, isEmpty);
+    expect(reader.displayCategories(plan.categories), ['My Feed']);
     reader.configure(
       const NewsSelection(scoped: true, categories: ['My Feed', 'Tech']),
       null,
@@ -415,6 +417,7 @@ void main() {
     );
     expect(reader.section('My Feed'), isEmpty);
     expect(reader.state.value, isEmpty);
+    expect(reader.displayCategories(plan.categories), ['My Feed']);
     expect(cleanFeedText('Hello &amp;amp; <b>news</b>'), 'Hello & news');
     final before = hits.length;
     await repo.refresh(
