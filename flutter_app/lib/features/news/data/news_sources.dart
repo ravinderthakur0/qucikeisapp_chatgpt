@@ -223,7 +223,7 @@ class NewsSources {
       localOnly: localOnly,
     );
     final approved = await _approved(country, remote);
-    if (remote != null) {
+    if (remote != null && observedRevision(country) > 0) {
       _allowedIds[country] = {for (final row in approved) 'rss-$country:${parseWebUri(row['url'])}'};
     }
     if (!localOnly) onCatalogue?.call(country, approved);
@@ -560,7 +560,18 @@ class NewsSources {
         final document = Uri.parse('$firestoreRoot/public_config/$key');
         if (priority && !revisionChanged && cached != null && cachedRevision is int) {
           if (await serverRevision(country) == cachedRevision) {
-            await store.put(Buckets.providerCache, StoredDocument(cacheKey, cached.payload, now));
+            if (store is QuickiesStore) {
+              await (store as QuickiesStore).updateDocument(Buckets.providerCache, cacheKey, (latest) {
+                if (latest == null) throw const FormatException('Cache cleared');
+                if (latest['revision'] != cachedRevision) {
+                  entries = latest['sources'];
+                  return latest;
+                }
+                return {...latest};
+              });
+            } else {
+              await store.put(Buckets.providerCache, StoredDocument(cacheKey, cached.payload, now));
+            }
             return (entries as List<Object?>).whereType<Map<String, Object?>>().toList();
           }
         }
