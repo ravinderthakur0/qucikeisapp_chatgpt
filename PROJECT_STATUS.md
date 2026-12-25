@@ -1,5 +1,19 @@
 # Quickies Android development status
 
+## 25 December 2026 · Regional RSS and audio integration
+
+[Signed arm64 APK 10050](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/download/quickies-rss-audio-10050/Quickies.apk) from `9af3689` passed [GitHub checks and signing](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/actions/runs/51751775915). The public download returned HTTP 200 and 26,512,113 bytes. This integration package uses test ads. Verify notification and lock-screen playback on a physical device, including switching networks, queue navigation and pausing News Briefs. Radio failures get a bounded check of up to three streams. All must report 404 or 410 for two-hour suppression. The expanded player includes a source favorite and the navigation animation remains.
+
+The owner approved rollout of automatic regional updates. Admin Add, Edit, Remove, Enable and Disable write a country revision transaction. New publishers and changed URLs require Enable. Worker version `c7570206-0293-41fb-b428-965dfc3fa6dd` checks revisions every 15 minutes. A matching phone can apply the changed slice directly in SQLite. A large edit or mismatched base uses the country snapshot. A missed push can recover through the daily revision check during reader use. The relay and Canada both reported revision 20 with 121 rows. Of those, 65 were nationwide. Region, city and topic filters determine the reader count. Device delivery and on-phone synchronization time remain unconfirmed. Rollback reference for relay and admin code is `d32c6d9`.
+
+The missing audio_directory document was initialized with an empty block list and returned HTTP 200. The manual report collection returned no records during this check. The 81-second phone event could not be traced. The client counts final HTTP failures separately from transport errors and keeps cached stories until a versioned catalogue confirms removal.
+
+The Play listing has the supplied eight phone images, the existing Quickies banner, updated English Canada descriptions and the verified public developer contact. Play disabled review submission and production access. No closed testers were opted in. Merchant setup is required for purchases. Regional charity links are independent of store billing. See [production configuration](PRODUCTION_CONFIG.md) before release work.
+
+## Canadian RSS catalogue repair
+
+The owner approved production catalogue revision 6. Six replacement publisher URLs passed the live admin checker. Matching Financial Post duplicates were merged. The full Canada batch reported 106 passed, 14 failed and one inconclusive across 121 enabled feeds. Remaining publisher blocks, empty feeds and missing endpoints require confirmed replacements. The bundled Canadian seed has the same URL repairs. All seven workbook checks passed. No APK was built.
+
 ## 25 December 2026 · Country-first RSS administration
 
 The owner approved a Hosting-only redesign of the RSS feeds page. The country selector opens its published catalogue directly. Status filters, search and row actions share one compact list. Location filters derive provinces and cities from the saved country catalogue. The city list follows the selected province and includes newly imported cities automatically. Enable and Disable act immediately. The owner’s enable action records approval for an unreviewed feed and preserves its validation history. Explicitly restricted and retired feeds stay blocked. Test RSS is a separate, read-only browser check. CBC returns RSS to non-browser clients and omits the cross-origin header required by the admin browser. Excel import, exports, reports and legacy feeds remain under Excel & reports. Browser fixture checks covered both directions of toggling, country filters and 320–1440 px layouts. No live feed records or workbook contents were changed.

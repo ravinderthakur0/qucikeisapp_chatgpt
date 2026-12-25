@@ -20,6 +20,8 @@ The [Firebase build helper](scripts/flutter-backend-config.py) selects the match
 
 ## Google Play and signing
 
+The December 25 store listing and public support contact are saved. The Play dashboard shows 0 of 12 closed testers. Run the closed test with at least 12 continuously opted-in testers for 14 days and apply for production access. Google requires merchant setup before the store products can be configured. Keep purchases off until the verifier and store products are ready. The protected upload environment currently allows only the retired `codex/play-release-preparation` branch. An authorized maintainer must restore an approved signing path before uploading a new production-package AAB. The signed integration APK is distributed separately.
+
 Reuse **Quickies** in the **ravin labs** developer account. Developer account ID `5847526409799270997`, Play internal app ID `4974762259064578765`. The console showed Internal testing and an unreviewed listing. Production access requires the closed test and the store setup shown in its dashboard. The account owner must also complete the trader-status declaration in Play Console. [Quickies Play Console](https://play.google.com/console/u/0/developers/5847526409799270997/app/4974762259064578765/app-dashboard).
 
 | Certificate | SHA-1 | SHA-256 |

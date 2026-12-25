@@ -69,7 +69,7 @@ td { overflow-wrap: anywhere; }
 .rss-table:empty { display: none; }
 .rss-row {
   display: grid;
-  grid-template-columns: minmax(125px, 1.4fr) minmax(100px, 1fr) 54px 76px 163px;
+  grid-template-columns: minmax(125px, 1.4fr) minmax(100px, 1fr) 54px 76px 214px;
   gap: 14px;
   align-items: center;
   padding: 10px 14px;
@@ -98,6 +98,12 @@ td { overflow-wrap: anywhere; }
 }
 .rss-state.is-enabled { background: #e6f4eb; color: #215d39; }
 .rss-row-actions { display: flex; gap: 6px; }
+.rss-editor { width: min(420px, 90vw); border: 1px solid #dfe3e9; border-radius: 12px; }
+.rss-editor::backdrop { background: #10213b66; }
+.rss-editor form { display: grid; gap: 10px; }
+.rss-editor [hidden] { display: none; }
+.rss-editor h3, .rss-editor p { margin: 0; }
+.rss-editor [role=alert] { color: #ae2424; }
 .rss-toggle, .rss-test { flex: 1; white-space: nowrap; font-size: 13px; padding: 6px 8px; }
 .rss-test-result:empty { display: none; }
 .rss-source .rss-test-result { margin-top: 4px; }

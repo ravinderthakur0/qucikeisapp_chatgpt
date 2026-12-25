@@ -1,4 +1,5 @@
-import {countries, interests, feedLocationKey, feedLocationOptions, updatePrioritySource} from './prioritized.mjs';
+import {feedRegions, countryForRegion} from './feed-workbook.mjs';
+import {countries, priorityAreas, interests, feedLocationKey, feedLocationOptions, updatePrioritySource} from './prioritized.mjs';
 import {publicHttps} from './validation.mjs';
 
 function element(tag, text, className) {
@@ -20,6 +21,28 @@ function selectField(name, entries, value) {
 function setOptions(select, entries, selection = select.value) {
   select.replaceChildren(...entries.map(([value, text]) => new Option(text, value)));
   select.value = entries.some(([value]) => value === selection) ? selection : entries[0][0];
+}
+
+export function changeFeed(rows, original, next) {
+  const index = original ? rows.findIndex(row => row.url === original.url) : -1;
+  if (original && (index < 0 || Object.keys({...original,...rows[index]}).some(
+      key => original[key] !== rows[index][key]))) throw Error('Feed changed. Refresh and try again.');
+  if (!next) {
+    if (!original || rows.length < 2) throw Error('Disable the last feed instead.');
+    return rows.filter((_,i) => i !== index);
+  }
+  if (!next.publisher || next.category === 'Local' && !next.province) throw Error('Check publisher and coverage.');
+  if (rows.some((row,i) => i !== index && row.url === next.url)) throw Error('Feed URL already exists.');
+  const changed = original?.url !== next.url || original?.publisher !== next.publisher;
+  const row = {...original, ...next};
+  if (changed) {
+    row.enabled = false;
+    if (!['denied','restricted'].includes(row.usagePermission)) row.usagePermission = 'unverified';
+    delete row.validation;
+  }
+  if (!original) return [...rows, row];
+  if (Object.keys(next).every(key => original[key] === row[key])) throw Error('No changes to save.');
+  return rows.map((entry,i) => i === index ? row : entry);
 }
 
 const allRegions = '*';
@@ -58,7 +81,92 @@ export function priorityFeeds({country, countryChanged, tools, read, save, check
   const table = element('div', undefined, 'rss-table');
   const bulk = element('button', 'Test all matching feeds');
   bulk.type = 'button';
-  page.append(toolbar, locationFilters, tools, summary, bulk, table);
+  const add = element('button', 'Add feed', 'rss-primary');
+  add.type = 'button';
+  add.onclick = () => editFeed();
+  const buttons = element('div', undefined, 'rss-row-actions');
+  buttons.append(add, bulk);
+  page.append(toolbar, locationFilters, tools, summary, buttons, table);
+
+  function editFeed(item) {
+    const code = countrySelect.value;
+    const countryName = countrySelect.selectedOptions[0].text;
+    const dialog = element('dialog', undefined, 'rss-editor');
+    const form = element('form');
+    form.append(element('h3', (item ? 'Edit feed' : 'Add feed') + ' · ' + countryName));
+    function input(label, value, maxLength) {
+      const field = element('label', label);
+      const control = element('input');
+      control.value = value ?? '';
+      control.maxLength = maxLength;
+      control.required = true;
+      field.append(control);
+      form.append(field);
+      return control;
+    }
+    const publisher = input('Publisher', item?.publisher, 120);
+    const url = input('Feed URL', item?.url, 1000);
+    url.type = 'url';
+    const [categoryField, category] = selectField('News category', interests.map(v => [v,v]), item?.category);
+    const regions = [...Object.entries(feedRegions).filter(([key]) =>
+      countries[countryForRegion(key)] === code), ...priorityAreas.filter(([key]) => key.startsWith(code + '-'))];
+    const labels = new Set(regions.map(([,label]) => label));
+    if (item?.province) labels.add(item.province);
+    const [regionField, region] = selectField('Province or region', [...labels].sort().map(v => [v,v]), item?.province);
+    form.append(categoryField, regionField);
+    const city = input('City (optional)', item?.city, 100);
+    city.required = false;
+    category.onchange = () => {
+      regionField.hidden = city.parentElement.hidden = category.value !== 'Local';
+    };
+    category.onchange();
+    const [gradeField, grade] = selectField('Feed priority',
+      ['A','B','C','Low'].map(v => [v,v]), item?.low ? 'Low' : item?.grade);
+    const error = element('p');
+    error.setAttribute('role','alert');
+    const actions = element('div', undefined, 'rss-row-actions');
+    const submit = element('button', 'Save', 'rss-primary');
+    const cancel = element('button', 'Cancel');
+    cancel.type = 'button';
+    cancel.onclick = () => dialog.close();
+    actions.append(submit, cancel);
+    if (item) {
+      const remove = element('button', 'Remove feed');
+      remove.type = 'button';
+      remove.onclick = () => {
+        if (confirm('Remove ' + item.publisher + ' from ' + countryName + '?')) void commit(true);
+      };
+      actions.append(remove);
+    }
+    form.append(gradeField, element('small','New sources and changed URLs or publishers require Enable after saving.'), error, actions);
+    form.onsubmit = event => { event.preventDefault(); void commit(false); };
+    async function commit(remove) {
+      if (submit.disabled) return;
+      submit.disabled = true;
+      try {
+        const local = category.value === 'Local';
+        const next = remove ? null : {
+          publisher:publisher.value.trim(), url:publicHttps(url.value.trim()), country:code,
+          province:local ? region.value : '', city:local ? city.value.trim() : '',
+          category:category.value, low:grade.value === 'Low',
+          grade:grade.value === 'Low' ? item?.grade ?? 'C' : grade.value,
+        };
+        await save(code, previous => changeFeed(previous, item, next));
+        if (item) testResults.delete(item.url);
+        dialog.close();
+        if (current() && countrySelect.value === code) await load();
+        if (current()) message(remove ? 'Feed removed.' : 'Feed saved.');
+      } catch (failure) {
+        error.textContent = failure.message;
+      } finally {
+        submit.disabled = false;
+      }
+    }
+    dialog.append(form);
+    dialog.onclose = () => dialog.remove();
+    page.append(dialog);
+    dialog.showModal();
+  }
   let rows = [];
   let generation = 0;
   let loading = false;
@@ -214,7 +322,11 @@ export function priorityFeeds({country, countryChanged, tools, read, save, check
       }
       if (item.low) priority.classList.add('rss-defected');
       const actions = element('div', undefined, 'rss-row-actions');
-      actions.append(button, test);
+      const edit = element('button', 'Edit', 'rss-test');
+      edit.type = 'button';
+      edit.setAttribute('aria-label', 'Edit ' + item.publisher);
+      edit.onclick = () => editFeed(item);
+      actions.append(button, test, edit);
       row.append(source, coverage, priority, state, actions);
       table.append(row);
     }
