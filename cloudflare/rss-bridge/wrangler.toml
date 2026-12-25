@@ -11,3 +11,11 @@ FIREBASE_APP_IDS = "1:493413811669:android:efbc492a9ff9804f9fa95c,1:493413811669
 
 [triggers]
 crons = ["*/15 * * * *"]
+
+[[services]]
+binding = "AUDIO_STATUS"
+service = "quickies-audio-api"
+
+[[services]]
+binding = "WEATHER_STATUS"
+service = "quickies-weather"

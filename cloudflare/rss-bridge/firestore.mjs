@@ -25,7 +25,7 @@ function encode(data) {
   return Object.fromEntries(Object.entries(data).map(([key, value]) => [key, fieldOf(value)]));
 }
 
-export function firestore(database, token, request = fetch) {
+export function firestore(database, token, request = (url, options) => fetch(url, options)) {
   const name = 'projects/quickiesnewsapp/databases/' + database + '/documents';
   const root = 'https://firestore.googleapis.com/v1/' + name;
   const call = (path, init) => request(root + path, {

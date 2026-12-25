@@ -18,14 +18,10 @@ export async function catalogueRevision(project, database, code) {
 }
 
 export async function workerStatus(kind) {
-  const path = {D1:'/health', Radio:'/v1/search?kind=radio&limit=1',
-    Podcasts:'/v1/search?kind=podcast&limit=1', Weather:'/v1/weather?lat=-33.87&lon=151.21'}[kind];
-  const body = await read('https://terminal.quickies.online' + path);
-  if (body.problem) return body.problem;
-  if (kind === 'D1') return body.status === 'ok' && body.records > 0 ? body.records + ' records' : 'Not ready';
-  if (body.complete === false) return 'Partial catalogue';
-  const items = kind === 'Weather' ? body.properties?.timeseries : body.items;
-  return Array.isArray(items) && items.length ? 'Connected' : 'Empty response';
+  const endpoint = new URL('https://quickies-rss-bridge.quickies-project-weather.workers.dev/adminStatus');
+  endpoint.searchParams.set('service', kind);
+  const result = await read(endpoint);
+  return result.problem || result.status || 'Unavailable';
 }
 
 export function healthOverview(days) {

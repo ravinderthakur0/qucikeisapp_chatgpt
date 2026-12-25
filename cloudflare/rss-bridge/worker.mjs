@@ -102,9 +102,60 @@ export async function publishRevisions(db, send) {
   }
 }
 
+const adminOrigin = 'https://admin.quickies.online';
+const publicChecks = new Map([
+  ['D1', '/health'],
+  ['Radio', '/v1/search?kind=radio&limit=1'],
+  ['Podcasts', '/v1/search?kind=podcast&limit=1'],
+  ['Weather', '/v1/weather?lat=-33.87&lon=151.21'],
+]);
+
+export async function adminStatus(request, fetchStatus) {
+  if (request.method !== 'GET' || request.headers.get('Origin') !== adminOrigin) {
+    return new Response(null, {status: 403});
+  }
+  const kind = new URL(request.url).searchParams.get('service');
+  const path = publicChecks.get(kind);
+  const headers = {'Access-Control-Allow-Origin': adminOrigin, 'Vary': 'Origin',
+    'Cache-Control': 'private, max-age=30'};
+  if (!path) return Response.json({status:'Unknown service'}, {status:400, headers});
+  let status;
+  try {
+    const response = await fetchStatus('https://terminal.quickies.online' + path, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(4500),
+    }, kind);
+    if (!response.ok && (kind !== 'D1' || response.status !== 503)) {
+      status = 'HTTP ' + response.status;
+    } else {
+      const body = await response.json();
+      if (kind === 'D1') {
+        status = response.ok && body.status === 'ok' && Number.isSafeInteger(body.records) && body.records > 0
+          ? body.records + ' records'
+          : body.status === 'importing' ? 'Import in progress' : 'Unavailable';
+      } else if (body.complete === false) {
+        status = 'Partial catalogue';
+      } else {
+        const items = kind === 'Weather' ? body.properties?.timeseries : body.items;
+        status = Array.isArray(items) && items.length ? 'Connected' : 'Empty response';
+      }
+    }
+  } catch {
+    status = 'Unavailable';
+  }
+  return Response.json({status}, {headers});
+}
+
 export default {
   async fetch(request, env) {
-    if (new URL(request.url).pathname !== '/reportRssHealth' || request.method !== 'POST') {
+    const path = new URL(request.url).pathname;
+    if (path === '/adminStatus') {
+      return adminStatus(request, (url, options, kind) => {
+        const backend = kind === 'Weather' ? env.WEATHER_STATUS : env.AUDIO_STATUS;
+        return backend.fetch(new Request(url, options));
+      });
+    }
+    if (path !== '/reportRssHealth' || request.method !== 'POST') {
       return new Response(null, {status: 404});
     }
     const length = Number(request.headers.get('Content-Length'));

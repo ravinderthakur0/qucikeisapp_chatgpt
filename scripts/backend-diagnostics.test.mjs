@@ -16,10 +16,11 @@ test('dashboard distinguishes incomplete results and masks Firestore reads', asy
       assert.equal(url.searchParams.get('mask.fieldPaths'), 'revision');
       return Response.json({fields:{revision:{integerValue:'8'}}});
     }
-    if (url.pathname === '/health') return Response.json({status:'importing'}, {status:503});
-    return Response.json({items:[], complete:false});
+    assert.equal(url.pathname, '/adminStatus');
+    return Response.json({status: url.searchParams.get('service') === 'D1'
+      ? 'Import in progress' : 'Partial catalogue'});
   });
-  assert.equal(await workerStatus('D1'), 'HTTP 503');
+  assert.equal(await workerStatus('D1'), 'Import in progress');
   assert.equal(await workerStatus('Podcasts'), 'Partial catalogue');
   assert.equal(await catalogueRevision('demo','db','NZ'),'8');
 });

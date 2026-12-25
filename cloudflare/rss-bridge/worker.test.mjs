@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import worker, {publishRevisions} from './worker.mjs';
+import worker, {adminStatus, publishRevisions} from './worker.mjs';
 
 test('notify only changed country revisions, and mark sent only after FCM succeeds', async () => {
   const records = new Map([
@@ -67,4 +67,22 @@ test('partial D1 searches retain imported rows without claiming completeness', a
   } finally {
     globalThis.caches = previous;
   }
+});
+
+test('admin status exposes bounded public checks without touching relay credentials', async () => {
+  const origin = 'https://admin.quickies.online';
+  const url = 'https://example.test/adminStatus?service=D1';
+  const fetchStatus = async input => {
+    assert.equal(input, 'https://terminal.quickies.online/health');
+    return Response.json({status:'importing'}, {status:503});
+  };
+  const noOrigin = await adminStatus(new Request(url), fetchStatus);
+  assert.equal(noOrigin.status, 403);
+  const response = await adminStatus(new Request(url, {headers:{Origin:origin}}), fetchStatus);
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), origin);
+  assert.deepEqual(await response.json(), {status:'Import in progress'});
+  const unexpected = await adminStatus(new Request(
+    'https://example.test/adminStatus?service=https://example.net/', {headers:{Origin:origin}},
+  ), () => assert.fail('Unexpected upstream request'));
+  assert.equal(unexpected.status, 400);
 });
