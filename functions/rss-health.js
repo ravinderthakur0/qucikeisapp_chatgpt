@@ -137,3 +137,54 @@ async function reportSummary(db, summary, now) {
   });
 }
 module.exports.reportSummary = reportSummary;
+
+// No free text, URLs, credentials or device identifiers in the saved report.
+const manualOperations = new Set(('startup crash databaseOpen databaseRead databaseWrite settingsSave country region interests preparation catalogue revision sync feed received accepted invalidHeadlines shortDescriptions duplicates imageRejected radio briefs podcasts audioSearch playback firebase cloudflare weather network adsInit adLoad insights share bookmark menu navigation authentication payments externalLink diagnostics submission weekly').split(' '));
+async function reportManual(db, request, now) {
+  const input = request.data?.manual;
+  const uid = request.auth?.uid;
+  const validId = id => typeof id === 'string' && /^[a-f0-9]{32}$/.test(id);
+  const number = (v, max) => Number.isSafeInteger(v) && v >= 0 && v <= max;
+  if (!uid || !request.app?.appId || request.auth.token?.firebase?.sign_in_provider !== 'anonymous' ||
+      !input || Object.keys(request.data).length !== 1 || Object.keys(input).length !== 4 ||
+      Buffer.byteLength(JSON.stringify(input)) > 16384 || !validId(input.install) ||
+      !validId(input.receipt) || !Array.isArray(input.catalogue) || input.catalogue.length !== 4 ||
+      !input.catalogue.every(v => number(v, 2147483647)) ||
+      !Array.isArray(input.events) || !input.events.length || input.events.length > 60) {
+    throw Error('Invalid report');
+  }
+  const events = input.events.map(row => {
+    if (!Array.isArray(row) || row.length !== 8) throw Error('Invalid record');
+    const [operation,source,result,count,maxMs,status,attempt,age] = row;
+    if (!manualOperations.has(operation) || !['device','cache','bundle','internet'].includes(source) ||
+        !['ok','timeout','offline','format','sqlite','state','type','http','failed'].includes(result) ||
+        !number(count,999999) || !count || !number(maxMs,3600000) || !number(status,599) ||
+        !number(attempt,100) || !number(age,604800)) throw Error('Invalid event');
+    return {operation,source,result,count,maxMs,status,attempt,age};
+  });
+  const time = now.toMillis();
+  const device = db.doc('client_health_limits/device-' + digest(input.install));
+  const account = db.doc('client_health_limits/auth-' + digest(uid));
+  const budget = db.doc('client_health_limits/manual');
+  const receipt = db.doc('client_health_manual/' + digest([input.install,input.receipt]));
+  return db.runTransaction(async tx => {
+    const previous = (await tx.get(device)).data();
+    if (previous?.receipt === receipt.id) return {ok:true,received:previous.time};
+    if (previous && time - previous.time < 86400000) throw Error('Device limit');
+    const last = (await tx.get(account)).data();
+    if (last && time - last.time < 86400000) throw Error('Account limit');
+    const counts = (await tx.get(budget)).data() || {};
+    const day = Math.floor(time / 86400000), hour = Math.floor(time / 3600000);
+    const daily = counts.day === day ? counts.daily + 1 : 1;
+    const hourly = counts.hour === hour ? counts.hourly + 1 : 1;
+    if (daily > 500 || hourly > 50) throw Error('Global limit');
+    if ((await tx.get(receipt)).exists) throw Error('Old receipt');
+    tx.set(budget, {day,hour,daily,hourly});
+    const expiresAt = new Date(time + 7 * 86400000);
+    tx.set(device, {time,receipt:receipt.id,expiresAt});
+    tx.set(account, {time,expiresAt});
+    tx.set(receipt, {receivedAt:now,expiresAt,catalogue:input.catalogue,events});
+    return {ok:true,received:time};
+  });
+}
+module.exports.reportManual = reportManual;

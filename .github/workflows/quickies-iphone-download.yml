@@ -43,7 +43,7 @@ jobs:
         run: |
           python3 ../scripts/flutter-backend-config.py ios "$RUNNER_TEMP/backend.json"
           flutter build ios --release --no-codesign \
-            --dart-define-from-file="$RUNNER_TEMP/backend.json" \
+            --dart-define=QUICKIES_DETAILED_LOG=true --dart-define-from-file="$RUNNER_TEMP/backend.json" \
             --dart-define="QUICKIES_PRIVACY_URL=$QUICKIES_PRIVACY_URL" \
             --dart-define="QUICKIES_TERMS_URL=$QUICKIES_TERMS_URL" \
             --dart-define="QUICKIES_CREDITS_URL=$QUICKIES_CREDITS_URL" \

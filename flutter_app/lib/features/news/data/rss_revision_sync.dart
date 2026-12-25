@@ -1,3 +1,4 @@
+import 'package:quickies/core/data/technical_log.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -107,7 +108,8 @@ class RssRevisionSync {
       }, onError: (Object _) {});
       settings.addListener(_syncTopic);
       _syncTopic(renew: true);
-    } on Object {
+    } on Object catch (error, stack) {
+      tech.event(Op.firebase, error: error, stack: stack);
       // Registration can be retried on resume without blocking the reader.
     } finally {
       _starting = false;
@@ -132,7 +134,7 @@ class RssRevisionSync {
     if (!settings.setupComplete || settings.needsPreparation) return;
     final country = settings.country;
     final before = sources.observedRevision(country);
-    await sources.priorityRows(country);
+    await tech.run(Op.sync, () => sources.priorityRows(country));
     final current = sources.observedRevision(country);
     if (_disposed || country != settings.country) return;
     if (current > before) onChanged();
@@ -173,7 +175,7 @@ class RssRevisionSync {
             );
           }
         })
-        .onError<Object>((_, _) {});
+        .onError<Object>((error, stack) { tech.event(Op.firebase, error: error, stack: stack); });
   }
 
   void dispose() {

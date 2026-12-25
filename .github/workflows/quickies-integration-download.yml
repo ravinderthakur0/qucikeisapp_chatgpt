@@ -55,7 +55,7 @@ jobs:
           sed -i '/^        applicationId = /s/"$/.finaltest"/' android/app/build.gradle.kts
           python3 ../scripts/flutter-backend-config.py android "$RUNNER_TEMP/backend.json"
           flutter build apk --release --no-pub --target-platform android-arm64 --dart-define=QUICKIES_DEMO_ADS=true \
-            --dart-define-from-file="$RUNNER_TEMP/backend.json" \
+            --dart-define=QUICKIES_DETAILED_LOG=true --dart-define-from-file="$RUNNER_TEMP/backend.json" \
             --dart-define="QUICKIES_PRIVACY_URL=$QUICKIES_PRIVACY_URL" \
             --dart-define="QUICKIES_TERMS_URL=$QUICKIES_TERMS_URL" \
             --dart-define="QUICKIES_CREDITS_URL=$QUICKIES_CREDITS_URL" \

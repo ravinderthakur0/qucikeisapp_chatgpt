@@ -1,3 +1,4 @@
+import 'package:quickies/core/data/technical_log.dart';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -66,14 +67,36 @@ class SpokenDirectory {
   final _preparedDefaults = <(bool, String), List<SpokenShow>>{};
 
   Future<List<SpokenShow>> _defaultRows(bool briefings, String country) async {
-    final key = (briefings, country);
+    final key = (briefings, '');
     final prepared = _preparedDefaults[key];
     if (prepared != null) return prepared;
-    final knownBlocks = published.blocked(await published.cachedProviders());
-    final available = (await catalogue()).where((show) =>
-        show.briefing == briefings && !published.isBlocked(show, knownBlocks));
-    final ranked = _dedupeShows(available);
-    return _preparedDefaults[key] = ranked;
+    final (providers, cached, curated) = await (
+      published.cachedProviders(),
+      published.cached('sources'),
+      catalogue().onError<Object>((_, _) => <SpokenShow>[]),
+    ).wait;
+    final knownBlocks = published.blocked(providers);
+    final shows = [...curated];
+    final rows = cached['sources'] ?? (curated.isEmpty
+        ? await audioCache<Object?>(() async => (await store.get(
+            Buckets.providerCache, 'setup:spoken:$briefings:'))?.payload['shows'], null)
+        : null);
+    if (rows is List) {
+      for (final row in rows.whereType<Map<String, Object?>>()) {
+        try {
+          final show = SpokenShow.fromJson(row);
+          if (show != null) shows.add(show);
+        } on Object catch (error, stack) {
+          tech.event(Op.podcasts, source: Origin.cache, error: error, stack: stack);
+        }
+      }
+    }
+    final ranked = _dedupeShows(shows.where((show) =>
+        show.briefing == briefings && !published.isBlocked(show, knownBlocks)));
+    if (ranked.isNotEmpty && curated.isNotEmpty) _preparedDefaults[key] = ranked;
+    tech.event(briefings ? Op.briefs : Op.podcasts,
+        source: curated.isEmpty ? Origin.cache : Origin.bundle, failed: ranked.isEmpty);
+    return ranked;
   }
 
   Future<SpokenPage> prepareDefault({required bool briefings, required String country}) async {
@@ -90,7 +113,11 @@ class SpokenDirectory {
 
   void resetPreparedDefaults() => _preparedDefaults.clear();
 
-  Future<List<SpokenShow>> catalogue() => _catalogue ??= _readCatalogue();
+  Future<List<SpokenShow>> catalogue() => _catalogue ??=
+      tech.run(Op.podcasts, _readCatalogue, source: Origin.bundle).onError<Object>((error, stack) {
+        _catalogue = null;
+        Error.throwWithStackTrace(error, stack);
+      });
 
   Future<List<SpokenShow>> _readCatalogue() async {
     final root = asMap(
@@ -677,11 +704,18 @@ class SpokenDirectory {
     return result;
   }
 
-  Future<List<SpokenShow>> favorites() async =>
-      (await store.read(Buckets.showFavorites))
-          .map((StoredDocument row) => SpokenShow.fromJson(row.payload))
-          .whereType<SpokenShow>()
-          .toList();
+  Future<List<SpokenShow>> favorites() => audioCache(() async {
+    final favorites = <SpokenShow>[];
+    for (final row in await store.read(Buckets.showFavorites)) {
+      try {
+        final show = SpokenShow.fromJson(row.payload);
+        if (show != null) favorites.add(show);
+      } on Object catch (error, stack) {
+        tech.event(Op.podcasts, source: Origin.cache, error: error, stack: stack);
+      }
+    }
+    return favorites;
+  }, <SpokenShow>[]);
 
   Future<void> toggleFavorite(SpokenShow show) async {
     if (await store.get(Buckets.showFavorites, show.id) != null) {

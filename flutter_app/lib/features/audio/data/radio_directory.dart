@@ -1,3 +1,4 @@
+import 'package:quickies/core/data/technical_log.dart';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -143,12 +144,15 @@ class RadioDirectory {
 
   Future<List<RadioStation>> loadBundled() => _loadBundled();
 
-  Future<List<RadioStation>> _loadBundled() => _bundled ??= () async {
+  Future<List<RadioStation>> _loadBundled() => _bundled ??= tech.run(Op.radio, () async {
     final Object? bundled = jsonDecode(
       await assets.loadString('assets/audio/default-stations.json'),
     );
     return _rows(asMap(bundled)['radio']).map(RadioStation.fromJson).toList();
-  }();
+  }, source: Origin.bundle).onError<Object>((error, stack) {
+    _bundled = null;
+    Error.throwWithStackTrace(error, stack);
+  });
 
   Future<List<RadioStation>> bundled(RadioFilter filter) async {
     final List<RadioStation> base = await _loadBundled();
@@ -220,10 +224,14 @@ class RadioDirectory {
         filter.category.isEmpty &&
         filter.language.isEmpty &&
         filter.languageCode.isEmpty) {
-      final curated = await _loadBundled();
-      final nearby = await _localDefaults();
-      final manual = await local(Buckets.manualStations);
-      final merged = deduplicateStations([...manual, ...curated, ...nearby]);
+      final curated = await _loadBundled().onError<Object>((_, _) => <RadioStation>[]);
+      if (page == 0 && curated.isNotEmpty) onBundled?.call(curated.take(_localLimit).toList());
+      final (nearby, manual, publishedRows) = await (
+        audioCache(_localDefaults, <RadioStation>[]),
+        local(Buckets.manualStations),
+        audioCache(() async => published.stationRows(await published.cached('radio')), <RadioStation>[]),
+      ).wait;
+      final merged = deduplicateStations([...manual, ...curated, ...nearby, ...publishedRows]);
       final curatedIds = {...manual.map((row) => row.item.id), ...curated.map((row) => row.item.id)};
       final rows = [
         ...merged.where((row) => !curatedIds.contains(row.item.id)),
@@ -333,10 +341,17 @@ class RadioDirectory {
     }
   }
 
-  Future<List<RadioStation>> local(String bucket) async =>
-      (await store.read(bucket))
-          .map((StoredDocument row) => RadioStation.fromJson(row.payload))
-          .toList();
+  Future<List<RadioStation>> local(String bucket) => audioCache(() async {
+    final stations = <RadioStation>[];
+    for (final row in await store.read(bucket)) {
+      try {
+        stations.add(RadioStation.fromJson(row.payload));
+      } on Object catch (error, stack) {
+        tech.event(Op.radio, source: Origin.cache, error: error, stack: stack);
+      }
+    }
+    return stations;
+  }, <RadioStation>[]);
 
   Future<void> save(String bucket, RadioStation station) => store.put(
     bucket,

@@ -1,3 +1,4 @@
+import 'package:quickies/core/data/technical_log.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
@@ -78,7 +79,7 @@ class DemoFeedAd extends ChangeNotifier {
             .getPrivacyOptionsRequirementStatus() ==
         PrivacyOptionsRequirementStatus.required;
     if (!await ConsentInformation.instance.canRequestAds()) return false;
-    await MobileAds.instance.initialize().timeout(const Duration(seconds: 15));
+    await tech.run(Op.adsInit, () => MobileAds.instance.initialize().timeout(const Duration(seconds: 15)));
     return true;
   }
 
@@ -101,6 +102,7 @@ class DemoFeedAd extends ChangeNotifier {
     }
     _requested = true;
     _attempts++;
+    final watch = Stopwatch()..start();
 
     try {
       if (!await (_consent ??= _initialize()) || _disposed) return;
@@ -128,6 +130,7 @@ class DemoFeedAd extends ChangeNotifier {
         listener: NativeAdListener(
           onAdLoaded: (Ad loaded) {
             if (_disposed || !identical(loaded, _loading)) return;
+            tech.event(Op.adLoad, ms: watch.elapsedMilliseconds, attempt: _attempts);
             _ready = _loading;
             _loading = null;
             notifyListeners();
@@ -135,6 +138,7 @@ class DemoFeedAd extends ChangeNotifier {
           onAdFailedToLoad: (Ad failed, LoadAdError error) {
             if (!identical(failed, _loading)) return;
             _loading = null;
+            tech.event(Op.adLoad, ms: watch.elapsedMilliseconds, attempt: _attempts, error: error, status: error.code);
             unawaited(failed.dispose());
             _retryOnce();
           },
@@ -143,6 +147,7 @@ class DemoFeedAd extends ChangeNotifier {
       _loading = ad;
       await ad.load();
     } on Exception catch (error) {
+      tech.event(Op.adLoad, error: error, attempt: _attempts);
       final NativeAd? loading = _loading;
       _loading = null;
       unawaited(loading?.dispose());

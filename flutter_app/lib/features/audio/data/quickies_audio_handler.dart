@@ -1,3 +1,4 @@
+import 'package:quickies/core/data/technical_log.dart';
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
@@ -302,7 +303,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     _error = null;
     _stationOffline = false;
     mediaItem.add(_metadata(item));
-    await _load(item, from: 0);
+    await tech.run(Op.playback, () => _load(item, from: 0));
   }
 
   Future<void> _load(AudioItem item, {required int from}) async {
@@ -421,6 +422,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     final AudioItem? item = _current;
     if (item == null || _loading || !_canAutoPlay || _error != null) return;
     if (_stream + 1 < item.streams.length) {
+      tech.event(Op.playback, attempt: _stream + 2);
       await _load(item, from: _stream + 1);
     } else {
       await _advance(item);

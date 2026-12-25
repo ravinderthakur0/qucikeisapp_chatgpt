@@ -1,3 +1,4 @@
+import 'package:quickies/core/data/technical_log.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -272,6 +273,7 @@ class NewsController extends ChangeNotifier {
 
   Completer<void>? _idle;
   bool _preparing = false;
+  int _preparationId = 0;
   DateTime? _quietUntil;
   bool get _quiet => _quietUntil?.isAfter(DateTime.now()) ?? false;
 
@@ -288,6 +290,7 @@ class NewsController extends ChangeNotifier {
     bool background = false,
     Future<void> Function()? handOff,
   }) async {
+    final id = ++_preparationId;
     _preparing = true;
     report = null;
     _pending = false;
@@ -301,6 +304,7 @@ class NewsController extends ChangeNotifier {
     final generation = _generation;
     try {
       await _idle?.future;
+      if (id != _preparationId) return;
       await handOff?.call();
       for (var attempt = 0; !_disposed && generation == _generation; attempt++) {
         await refresh(force: force, progress: progress, setupRevision: setupRevision, preparingAll: true);
@@ -315,8 +319,10 @@ class NewsController extends ChangeNotifier {
       _publish = null;
       _updateState();
     } finally {
-      _preparing = false;
-      holdPreparedFeed();
+      if (id == _preparationId) {
+        _preparing = false;
+        holdPreparedFeed();
+      }
     }
   }
 
@@ -570,7 +576,9 @@ class NewsController extends ChangeNotifier {
     _ => name,
   };
 
-  Future<void> toggleBookmark(NewsArticle article) async {
+  Future<void> toggleBookmark(NewsArticle article) => tech.run(Op.bookmark, () => _toggleBookmark(article));
+
+  Future<void> _toggleBookmark(NewsArticle article) async {
     if (saved.any((NewsArticle item) => item.id == article.id)) {
       await repository.unsave(article);
     } else {

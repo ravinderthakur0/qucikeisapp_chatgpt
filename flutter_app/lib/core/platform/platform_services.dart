@@ -1,3 +1,4 @@
+import 'package:quickies/core/data/technical_log.dart';
 import 'package:flutter/services.dart';
 
 class LocationReading {
@@ -48,10 +49,10 @@ class MethodChannelPlatformServices implements PlatformServices {
   }
 
   @override
-  Future<void> openLink(Uri url) => _channel.invokeMethod<void>('openLink', url.toString());
+  Future<void> openLink(Uri url) => tech.run(Op.externalLink, () => _channel.invokeMethod<void>('openLink', url.toString()));
 
   @override
-  Future<void> share(String text) => _channel.invokeMethod<void>('share', text);
+  Future<void> share(String text) => tech.run(Op.share, () => _channel.invokeMethod<void>('share', text));
 
   @override
   Future<void> copyText(String text) => Clipboard.setData(ClipboardData(text: text));

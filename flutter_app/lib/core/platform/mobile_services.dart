@@ -1,3 +1,4 @@
+import 'package:quickies/core/data/technical_log.dart';
 import 'dart:ui' show PlatformDispatcher, Rect;
 
 import 'package:flutter/services.dart';
@@ -96,7 +97,9 @@ class MobilePlatformServices extends MethodChannelPlatformServices {
   }
 
   @override
-  Future<void> openLink(Uri url) async {
+  Future<void> openLink(Uri url) => tech.run(Op.externalLink, () => _openLink(url));
+
+  Future<void> _openLink(Uri url) async {
     if (!<String>{'https', 'http', 'mailto'}.contains(url.scheme) ||
         !await launchUrl(url, mode: LaunchMode.externalApplication)) {
       throw PlatformException(
@@ -107,7 +110,9 @@ class MobilePlatformServices extends MethodChannelPlatformServices {
   }
 
   @override
-  Future<void> share(String text) async {
+  Future<void> share(String text) => tech.run(Op.share, () => _share(text));
+
+  Future<void> _share(String text) async {
     final view = PlatformDispatcher.instance.views.first;
     final size = view.physicalSize / view.devicePixelRatio;
     await SharePlus.instance.share(ShareParams(

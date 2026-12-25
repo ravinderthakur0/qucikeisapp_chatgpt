@@ -29,6 +29,7 @@ class ExperienceScreen extends StatefulWidget {
     required this.onRetry,
     this.radioPreview,
     this.onBack,
+    this.onRestore,
     this.onEnterEarly,
     super.key,
   });
@@ -37,6 +38,7 @@ class ExperienceScreen extends StatefulWidget {
   final VoidCallback onRetry;
   final Widget? radioPreview;
   final VoidCallback? onBack;
+  final VoidCallback? onRestore;
   final VoidCallback? onEnterEarly;
   @override
   State<ExperienceScreen> createState() => _ExperienceScreenState();
@@ -328,6 +330,8 @@ class _ExperienceScreenState extends State<ExperienceScreen>
                                 : p.ready ? 'Get Started' : p.failed ? 'Retry setup' : 'Explore Quickies'),
                           ),
                         ),
+                      if (p.failed && widget.onRestore != null)
+                        TextButton(onPressed: widget.onRestore, child: const Text('Restore previous settings')),
                       if (manual && p.failed)
                         TextButton(onPressed: widget.onRetry, child: const Text('Retry refresh')),
                       if (!manual && widget.radioPreview != null)

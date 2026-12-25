@@ -1,3 +1,4 @@
+import 'package:quickies/core/data/technical_log.dart';
 import 'dart:async';
 
 import '../features/audio/data/audio_artwork_cache.dart';
@@ -153,7 +154,9 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  Future<QuickiesSession> _open() async {
+  Future<QuickiesSession> _open() => tech.run(Op.startup, _initialize);
+
+  Future<QuickiesSession> _initialize() async {
     final QuickiesStore store = await widget.openStore()
         .timeout(const Duration(seconds: 9));
     final BoundedHttp network = BoundedHttp(_client);
@@ -279,7 +282,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
       audioFilters,
     );
     session.radio.localRevision = settings.rssRevision;
-    session.spoken.preferredCountry = settings.country;
+
     _loaded = session;
     final rssSync = _rssSync = RssRevisionSync(settings, sources, news.catalogueChanged);
     unawaited(rssSync.start());
@@ -395,6 +398,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) unawaited(tech.flush());
     if (state == AppLifecycleState.resumed) {
       _loaded?.player.visibility.revisit();
       _maybeShowAnnouncement();
@@ -549,7 +553,7 @@ class _ReaderState extends State<QuickiesReader> {
       final progress = ExperiencePreparation(settings.categories.skip(1));
       _preparation = progress;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _runPreparation(progress, force: false);
+        if (mounted && _preparation == progress) _runPreparation(progress, force: false);
       });
     } else if (settings.manualRefreshId case final int id) {
       _startManual(id, show: false);
@@ -562,7 +566,7 @@ class _ReaderState extends State<QuickiesReader> {
     _preparation = progress;
     _showPreparation = show;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _runPreparation(progress, force: true);
+      if (mounted && _preparation == progress) _runPreparation(progress, force: true);
     });
   }
 
@@ -614,10 +618,7 @@ class _ReaderState extends State<QuickiesReader> {
   }
 
   void _edit() {
-    if (_manualRefreshId != null) {
-      unawaited(_refreshFeed());
-      return;
-    }
+    tech.event(Op.menu);
     setState(() {
       _scan?.dispose();
       _scan = _newScan();
@@ -626,7 +627,9 @@ class _ReaderState extends State<QuickiesReader> {
   }
 
   void _prepare({bool force = false}) {
-    if (_preparation != null) return;
+    final previous = _preparation;
+    _manualRefreshId = null;
+    previous?.dispose();
     final progress = ExperiencePreparation(widget.session.settings.categories.skip(1));
     setState(() {
       _editing = false;
@@ -638,6 +641,20 @@ class _ReaderState extends State<QuickiesReader> {
     _scan = null;
     if (early != null) progress.seed(early);
     _runPreparation(progress, force: force, earlyScan: early);
+  }
+
+  Future<void> _restoreSetup() async {
+    final failed = _preparation;
+    if (failed?.failed != true) return;
+    try {
+      await widget.session.settings.restoreSetup();
+      if (mounted && _preparation == failed) {
+        _closePreparation();
+        unawaited(widget.session.news.refresh());
+      }
+    } on Object {
+      _messages.currentState?.showSnackBar(const SnackBar(content: Text('Could not restore. Retry.')));
+    }
   }
 
   void _retryPreparation({bool automatic = false}) {
@@ -680,7 +697,7 @@ class _ReaderState extends State<QuickiesReader> {
       }).onError<Object>((_, _) {}));
     }
     unawaited(
-      progress.run(
+      tech.run(Op.preparation, () => progress.run(
         news: session.news,
         settings: session.settings,
         radio: session.radio,
@@ -689,8 +706,8 @@ class _ReaderState extends State<QuickiesReader> {
         force: force,
         earlyScan: earlyScan,
         manualRefreshId: _manualRefreshId,
-      ).then((_) {
-        if (mounted && !_showPreparation && progress.ready) {
+      )).then((_) {
+        if (mounted && _preparation == progress && !_showPreparation && progress.ready) {
           final manual = _manualRefreshId != null;
           _closePreparation();
           if (manual) {
@@ -752,8 +769,9 @@ class _ReaderState extends State<QuickiesReader> {
                 onEnterEarly: _manualRefreshId == null ? _enterEarly : null,
                 radioPreview: _manualRefreshId != null ? null : SetupRadioPreview(
                   player: session.player, radio: session.radio,
-                  country: settings.country,
+                  country: settings.savedLocation?.country ?? '',
                 ),
+                onRestore: settings.canRestoreSetup ? _restoreSetup : null,
                 onRetry: _retryPreparation,
                 onComplete: _closePreparation,
               ),
@@ -761,6 +779,7 @@ class _ReaderState extends State<QuickiesReader> {
         scaffoldMessengerKey: _messages,
         onHomePressed: (reselected) => _news.currentState?.openHome(reselected),
         onTabChanged: (QuickiesTab tab) {
+          tech.event(Op.navigation);
           if (tab == QuickiesTab.audio && !_inAudio) session.player.visibility.revisit();
           _inAudio = tab == QuickiesTab.audio;
           session.news.setReaderVisible(tab == QuickiesTab.news);
@@ -810,8 +829,6 @@ class _ReaderState extends State<QuickiesReader> {
           ),
         ),
         audio: QuickiesAudioScreen(
-          key: ValueKey(settings.rssRevision),
-          country: settings.country,
           player: session.player,
           radio: session.radio,
           spoken: session.spoken,

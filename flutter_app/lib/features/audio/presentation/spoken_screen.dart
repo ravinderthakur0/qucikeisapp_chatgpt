@@ -1,3 +1,4 @@
+import 'package:quickies/core/data/technical_log.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -62,8 +63,9 @@ class _SpokenScreenState extends State<SpokenScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final wasVisible = _visible;
     _visible = TickerMode.valuesOf(context).enabled;
-    if (_visible && !_opened) {
+    if (_visible && (!_opened || (!wasVisible && _shows.isEmpty && !_inFlight && _query.isEmpty))) {
       _opened = true;
       unawaited(_load(++_revision));
     }
@@ -121,11 +123,12 @@ class _SpokenScreenState extends State<SpokenScreen> {
       if (!append) _queued = revision;
       return;
     }
+    tech.event(_query.isEmpty ? (widget.briefings ? Op.briefs : Op.podcasts) : Op.audioSearch);
     _inFlight = true;
     setState(() => _loading = true);
     final int page = append ? _page + 1 : 0;
     try {
-      final List<SpokenShow> favorites = await widget.directory.favorites();
+      final saved = widget.directory.favorites();
       final SpokenPage result = await widget.directory.searchPage(
         _query,
         briefings: widget.briefings,
@@ -143,11 +146,11 @@ class _SpokenScreenState extends State<SpokenScreen> {
           if (mounted && _revision == revision && !append) {
             setState(() {
               _shows = local;
-              _favorites = favorites;
             });
           }
         },
       );
+      final favorites = await saved;
       if (!mounted || _revision != revision) return;
       setState(() {
         if (append) {
@@ -164,7 +167,8 @@ class _SpokenScreenState extends State<SpokenScreen> {
         _page = page;
         _favorites = favorites;
       });
-    } on Exception {
+    } on Object catch (error, stack) {
+      tech.event(widget.briefings ? Op.briefs : Op.podcasts, error: error, stack: stack);
       // Retain local results if a directory query fails.
     } finally {
       _inFlight = false;
@@ -204,8 +208,9 @@ class _SpokenScreenState extends State<SpokenScreen> {
   );
 
   Widget _content(BuildContext context) {
-    final available = _shows.where((show) =>
+    final filtered = _shows.where((show) =>
         _searching || !widget.player.visibility.hidden.contains(show.id)).toList();
+    final available = filtered.isEmpty ? _shows : filtered;
     final List<SpokenShow> visible = _favoritesOnly
         ? _favorites
         : available.take(_visibleCount).toList();

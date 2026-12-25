@@ -1,4 +1,7 @@
+import 'package:quickies/core/data/technical_log.dart';
+
 import 'dart:convert';
+import 'dart:math';
 
 import '../../../core/data/bounded_http.dart';
 import '../../../core/data/quickies_store.dart';
@@ -12,8 +15,9 @@ import 'reader_settings.dart';
 // Explicit, read-only checks. No GPS, stream URLs, account data or tokens in exports.
 Future<String> backendReport(
   ReaderSettings settings,
-  NewsSources sources,
-) async {
+  NewsSources sources, {
+  List<int>? counts,
+}) async {
   final code = settings.country;
   final db = settings.store;
   final selection = NewsSelection(
@@ -25,13 +29,19 @@ Future<String> backendReport(
     categories: settings.categories,
   );
   Future<String> check(String name, Future<String> Function() read) async {
+    final watch = Stopwatch()..start();
+    String result;
     try {
-      return '$name · ${await read().timeout(const Duration(seconds: 15))}';
+      result = await tech.run(
+        Op.diagnostics,
+        () => read().timeout(const Duration(seconds: 15)),
+      );
     } on HttpFailure catch (error) {
-      return '$name · HTTP ${error.status}';
+      result = 'HTTP ${error.status}';
     } on Object {
-      return '$name · unavailable';
+      result = 'unavailable';
     }
+    return '$name · $result · ${watch.elapsedMilliseconds} ms';
   }
 
   Future<Map> readJson(Uri url) async {
@@ -51,20 +61,37 @@ Future<String> backendReport(
         Buckets.providerCache,
         'published-news:rss-$code',
       );
-      final revision = row?.payload['revision'] ?? 'bundled';
+      final revision = row?.payload['revision'];
+      final cached = row?.payload['sources'];
+      if (counts != null) {
+        counts[0] = revision is int ? revision : 0;
+        counts[1] = cached is List ? cached.length : 0;
+      }
       final rows = await sources.priorityRows(code, localOnly: true);
       final scoped = rows.where((r) => NewsSources.eligible(r, selection));
       final active = scoped
           .where((r) => selection.categories.contains(r['category']))
           .length;
-      return 'revision $revision · $active active / ${scoped.length} applicable / ${rows.length} approved'
+      return 'revision ${revision is int ? revision : "bundled"} · ${cached is List ? cached.length : 0} cached · $active active / ${scoped.length} applicable / ${rows.length} approved'
           '\nLast server check · ${row?.updatedAt.toUtc().toIso8601String() ?? 'none'}';
     }),
     check('Firebase / Firestore', () async {
-      final revision = await sources.serverRevision(code);
-      return revision == null
-          ? 'no server revision'
-          : 'server revision $revision';
+      final reply = await sources.http.get(
+        Uri.parse('${NewsSources.firestoreRoot}/public_config/rss-$code'),
+        limit: 1024 * 1024,
+        deadline: const Duration(seconds: 6),
+      );
+      final fields = firestoreFields(
+        asMap(jsonDecode(utf8.decode(reply.bytes)))['fields'],
+      );
+      final revision = fields['revision'];
+      final feeds = fields['sources'];
+      if (revision is! int || feeds is! List) return 'invalid server catalogue';
+      if (counts != null) {
+        counts[2] = revision;
+        counts[3] = feeds.length;
+      }
+      return 'server revision $revision · ${feeds.length} feeds';
     }),
     check('Silent updates', () async {
       if (!rssPushEnabled || !RssHealth.configured) return 'not configured';
@@ -141,8 +168,162 @@ Future<String> backendReport(
           : 'unverified';
     }),
   );
+  final recent = await tech.recent();
   return [
     'Quickies · $code · ${DateTime.now().toUtc().toIso8601String()}',
     ...checks,
+    'Recent failures',
+    ...recent.where((row) => row['result'] != 'ok').take(25).map(jsonEncode),
+    if (tech.detailed) ...[
+      'Recent operations',
+      ...recent.where((row) => row['result'] == 'ok').take(30).map(jsonEncode),
+    ],
   ].join('\n');
+}
+
+// The existing weekly uploader remains independent. A manual send contains
+// only typed counters, never the clipboard text, stack frames or configuration.
+class ManualReport {
+  ManualReport(this.store, this.http);
+  final DocumentStore store;
+  final BoundedHttp http;
+  final counts = List<int>.filled(4, 0);
+  static const key = 'manual-diagnostic';
+  static bool _sending = false;
+  DateTime? last;
+
+  Future<StoredDocument?> load() async {
+    final doc = await store.get(Buckets.preferences, key);
+    final time = doc?.payload['last'];
+    if (time is int) last = DateTime.fromMillisecondsSinceEpoch(time);
+    return doc;
+  }
+
+  String _id() {
+    final random = Random.secure();
+    return List.generate(
+      16,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+  }
+
+  Future<String> send() async {
+    if (_sending) return 'Submission in progress.';
+    if (!RssHealth.enabled ||
+        !RssHealth.configured ||
+        Uri.parse(RssHealth.reporter).scheme != 'https') {
+      return 'Report submission is not configured for this build.';
+    }
+    _sending = true;
+    try {
+      final prior = await load();
+      if (last != null &&
+          DateTime.now().difference(last!) < const Duration(days: 1)) {
+        return 'One report is allowed every 24 hours.';
+      }
+      final install = prior?.payload['install'] ?? _id();
+      final receipt = prior?.payload['receipt'] ?? _id();
+      final pending = {
+        'install': install,
+        'receipt': receipt,
+        'last': last?.millisecondsSinceEpoch,
+      };
+      await store.put(
+        Buckets.preferences,
+        StoredDocument(key, pending, DateTime.now()),
+      );
+      final rows = await tech.recent();
+      final events = [
+        for (final row in [
+          ...rows.where((row) => row['result'] != 'ok').take(40),
+          ...rows.where((row) => row['result'] == 'ok'),
+        ].take(60))
+          [
+            row['operation'],
+            row['source'],
+            row['result'],
+            row['count'],
+            (row['maxMs'] as int).clamp(0, 3600000),
+            row['status'] ?? 0,
+            row['attempt'] ?? 0,
+            DateTime.now()
+                .difference(DateTime.parse(row['utc'] as String))
+                .inSeconds
+                .clamp(0, 604800),
+          ],
+        if (rows.isEmpty) ['diagnostics', 'device', 'ok', 1, 0, 0, 0, 0],
+      ];
+      final time = await tech.run(
+        Op.submission,
+        () => _submit({
+          'install': install,
+          'receipt': receipt,
+          'catalogue': counts,
+          'events': events,
+        }),
+        source: Origin.internet,
+      );
+      last = DateTime.fromMillisecondsSinceEpoch(time);
+      await store.put(
+        Buckets.preferences,
+        StoredDocument(key, {'install': install, 'last': time}, DateTime.now()),
+      );
+      return 'Report received by Quickies.';
+    } on Object catch (error, stack) {
+      tech.event(Op.submission, error: error, stack: stack);
+      return 'Submission not confirmed. Please try later.';
+    } finally {
+      _sending = false;
+    }
+  }
+
+  Future<int> _submit(Map<String, Object> data) async {
+    final token = await RssHealth.appCheckToken();
+    if (token == null || token.isEmpty) {
+      throw StateError('Attestation unavailable');
+    }
+    final headers = {'X-Firebase-AppCheck': token};
+    // Short-lived anonymous identity, created only for an explicit send.
+    // No credentials are persisted or added to the report.
+    Future<HttpPayload> auth(String action, Map<String, Object> body) =>
+        http.get(
+          Uri.https('identitytoolkit.googleapis.com', '/v1/accounts:$action', {
+            'key': RssHealth.options.apiKey,
+          }),
+          headers: headers,
+          jsonQuery: body,
+          limit: 16384,
+          deadline: const Duration(seconds: 8),
+        );
+    final session = await auth('signUp', {'returnSecureToken': true});
+    final id = asMap(jsonDecode(utf8.decode(session.bytes)))['idToken'];
+    if (id is! String || id.isEmpty) {
+      throw StateError('Authentication unavailable');
+    }
+    try {
+      final response = await http.get(
+        Uri.parse(RssHealth.reporter),
+        headers: {...headers, 'Authorization': 'Bearer $id'},
+        jsonQuery: {
+          'data': {'manual': data},
+        },
+        limit: 4096,
+        deadline: const Duration(seconds: 10),
+      );
+      final result = asMap(
+        asMap(jsonDecode(utf8.decode(response.bytes)))['result'],
+      );
+      final time = result['received'];
+      if (result['ok'] != true || time is! int || time <= 0) {
+        throw const FormatException();
+      }
+      return time;
+    } finally {
+      try {
+        await auth('delete', {'idToken': id});
+      } on Object catch (error, stack) {
+        tech.event(Op.authentication, error: error, stack: stack);
+      }
+    }
+  }
 }

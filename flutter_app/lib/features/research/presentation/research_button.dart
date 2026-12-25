@@ -1,3 +1,4 @@
+import 'package:quickies/core/data/technical_log.dart';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -161,13 +162,13 @@ class _ResearchButtonState extends State<ResearchButton> {
         .firstOrNull;
     if (provider == null) return;
     try {
-      await widget.instructions.launch(
+      await tech.run(Op.insights, () => widget.instructions.launch(
         widget.platform,
         story,
         provider,
         custom: widget.custom,
         remoteMaster: widget.remoteMaster,
-      );
+      ));
     } on Exception {
       return;
     }

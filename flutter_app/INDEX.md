@@ -1,5 +1,11 @@
 # Quickies Flutter index
 
+## 24 December 2026 · Settings recovery, global audio and diagnostics
+
+- ReaderSettings serializes writes, keeps one previous setup until preparation completes, and ignores late completion from an earlier revision. RssSetup falls back to approved bundled rows if the cache is unavailable. QuickiesRuntime supersedes the previous preparation when applying edits.
+- RadioDirectory and SpokenDirectory use the worldwide defaults with optional local reads. Nearby suggestions use saved weather location. A failed optional read or temporary stream exclusion cannot suppress the whole page.
+- The foreground logger in `lib/core/data/technical_log.dart` aggregates typed events in memory and rotates seven UTC files. Hidden Backend Diagnostics controls detail, checks, export and manual sends. The existing weekly RSS queue stays separate. See `test/recovery_diagnostics_test.dart`, `test/experience_test.dart` and the [release notes](../PROJECT_STATUS.md). Verify upgrades, interruptions and playback on devices.
+
 ## 24 December 2026 · Backend diagnostics
 
 - Long-press the introductory About Quickies row in Settings to open the optional checks in `features/settings/data/backend_diagnostics.dart`. No user location, account identifiers, tokens or feed URLs appear in the export.

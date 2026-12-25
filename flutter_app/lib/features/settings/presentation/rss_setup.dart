@@ -1,3 +1,4 @@
+import 'package:quickies/core/data/technical_log.dart';
 import 'dart:async';
 
 import 'setup_glass.dart';
@@ -51,8 +52,14 @@ class _RssSetupState extends State<RssSetup> {
   Future<List<Map<String, Object?>>> _load(String code) async {
     try {
       return await widget.sources.priorityRows(code).timeout(const Duration(seconds: 3));
-    } on Exception {
-      return widget.sources.priorityRows(code, localOnly: true).timeout(const Duration(seconds: 5));
+    } on Object catch (error, stack) {
+      tech.event(Op.catalogue, error: error, stack: stack);
+      try {
+        return await widget.sources.priorityRows(code, localOnly: true).timeout(const Duration(seconds: 2));
+      } on Object catch (error, stack) {
+        tech.event(Op.catalogue, source: Origin.cache, error: error, stack: stack, attempt: 2);
+        return widget.sources.bundledRows(code).timeout(const Duration(seconds: 5));
+      }
     }
   }
   int _locationChange = 0;
@@ -61,6 +68,9 @@ class _RssSetupState extends State<RssSetup> {
 
   void _startCountry() {
     if (_scanningCountry == country) return;
+    tech.event(Op.country);
+    _locationChange++;
+    _citiesReady = null;
     _scanningCountry = country;
     _scanningLocation = null;
     _scanningProvince = null;
@@ -101,7 +111,8 @@ class _RssSetupState extends State<RssSetup> {
     final List<Map<String, Object?>> rows;
     try {
       rows = await (_catalogue ??= _load(country));
-    } on Exception {
+    } on Object catch (error, stack) {
+      tech.event(Op.catalogue, error: error, stack: stack);
       if (mounted && revision == _locationChange) {
         _catalogue = null;
         _rows = null;
@@ -147,6 +158,7 @@ class _RssSetupState extends State<RssSetup> {
       cities.clear();
       available = [];
     }
+    tech.event(Op.region);
     region = place;
     detected = location;
     message = '';
@@ -215,6 +227,7 @@ class _RssSetupState extends State<RssSetup> {
   }
 
   Future<void> next() async {
+    if (busy) return;
     FocusScope.of(context).unfocus();
     _cancelDetection();
     if (step == 0) {
@@ -237,23 +250,33 @@ class _RssSetupState extends State<RssSetup> {
     try {
       final place = region!;
       if (step == 1) {
-        await _citiesReady;
+        await (_citiesReady ??= _supportedCities());
         if (!mounted) return;
         if (_rows == null) {
-          _citiesReady = _supportedCities();
-          message = 'Catalogue unavailable. Try Continue again.';
-          return;
+          await (_citiesReady = _supportedCities());
+          if (!mounted) return;
+          if (_rows == null) {
+            message = 'Could not load available feeds. Retry or choose another country.';
+            return;
+          }
         }
         final keepAll = supported.isNotEmpty && topics.length == supported.length;
         supported = NewsSources.supported(_rows!, NewsSelection(
           scoped: true, country: country, region: place.code,
           province: place.label, cities: cities.toList(),
         ));
-        if (keepAll) topics.addAll(supported);
+        if (keepAll || (topics.isNotEmpty && !topics.any(supported.contains))) {
+          topics.addAll(supported);
+        }
         topics.retainAll(supported);
         step++;
       } else {
         final editing = widget.settings.setupComplete;
+        if (editing && supported.isEmpty) {
+          message = 'No approved feeds here. Choose another region or city.';
+          return;
+        }
+        tech.event(Op.interests);
         await widget.settings.saveSetup(
           place,
           supported.isEmpty && widget.settings.country == country
@@ -273,7 +296,8 @@ class _RssSetupState extends State<RssSetup> {
           Navigator.pop(context);
         }
       }
-    } on Exception catch (error) {
+    } on Object catch (error, stack) {
+      tech.event(Op.settingsSave, error: error, stack: stack);
       debugPrint('Setup step $step failed: ${error.runtimeType}');
       message = step == 1 ? 'Could not load this catalogue. Try again.'
           : 'Could not save to device storage. Check free space and retry.';
@@ -287,6 +311,7 @@ class _RssSetupState extends State<RssSetup> {
   }
 
   void back() {
+    if (busy) return;
     if (step == 0) {
       if (widget.onCancel != null) {
         widget.onCancel!();

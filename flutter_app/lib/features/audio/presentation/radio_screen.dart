@@ -1,3 +1,4 @@
+import 'package:quickies/core/data/technical_log.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -74,8 +75,9 @@ class _RadioScreenState extends State<RadioScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final wasVisible = _visible;
     _visible = TickerMode.valuesOf(context).enabled;
-    if (_visible && !_opened) {
+    if (_visible && (!_opened || (!wasVisible && _stations.isEmpty && !_inFlight && _query.isEmpty))) {
       _opened = true;
       unawaited(_initLoad());
     }
@@ -158,6 +160,7 @@ class _RadioScreenState extends State<RadioScreen> {
       if (!append) _queued = generation;
       return;
     }
+    tech.event(_query.isEmpty ? Op.radio : Op.audioSearch);
     _inFlight = true;
     setState(() => _refreshing = true);
     final int page = append ? _page + 1 : 0;
@@ -186,7 +189,8 @@ class _RadioScreenState extends State<RadioScreen> {
         _broadened = result.broadened;
         _page = page;
       });
-    } on Exception {
+    } on Object catch (error, stack) {
+      tech.event(Op.radio, error: error, stack: stack);
       // Retain local results if a directory query fails.
     } finally {
       _inFlight = false;
@@ -217,7 +221,9 @@ class _RadioScreenState extends State<RadioScreen> {
         if (seenIds.add(station.item.id)) rows.add(_RadioStationRow(station));
       }
     }
-    final List<RadioStation> mainList = _stations.where(_shown)
+    // Temporary playback exclusions must never hide an entire local page.
+    final usable = _stations.where(_shown);
+    final List<RadioStation> mainList = (usable.isEmpty && recent.isEmpty ? _stations : usable)
         .where((RadioStation s) => seenIds.add(s.item.id))
         .take((_visibleCount - recent.length).clamp(0, _visibleCount))
         .toList();

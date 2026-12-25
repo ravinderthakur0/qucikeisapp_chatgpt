@@ -1,3 +1,4 @@
+import 'package:quickies/core/data/technical_log.dart';
 import 'dart:convert';
 
 import '../../../core/data/bounded_http.dart';
@@ -6,6 +7,15 @@ import '../../../core/models/news_article.dart';
 import '../../news/data/news_sources.dart';
 import '../domain/spoken_show.dart';
 import '../domain/radio_station.dart';
+
+Future<T> audioCache<T>(Future<T> Function() read, T fallback) async {
+  try {
+    return await tech.run(Op.databaseRead,
+        () => read().timeout(const Duration(seconds: 1)), source: Origin.cache);
+  } on Object {
+    return fallback;
+  }
+}
 
 class PublishedAudio {
   PublishedAudio(this.http, this.store);
@@ -46,12 +56,11 @@ class PublishedAudio {
     return fields;
   });
 
-  Future<Map<String, Object?>> cachedProviders() async =>
-      (await store.get(
-        Buckets.providerCache,
-        'published-audio:providers',
-      ))?.payload ??
-      <String, Object?>{};
+  Future<Map<String, Object?>> cached(String id) => audioCache(() async =>
+      (await store.get(Buckets.providerCache, 'published-audio:$id'))?.payload ??
+          <String, Object?>{}, <String, Object?>{});
+
+  Future<Map<String, Object?>> cachedProviders() => cached('providers');
 
   Future<List<RadioStation>> stations() async {
     final config = await _cached('radio', () async {
@@ -68,6 +77,10 @@ class PublishedAudio {
       }
       return fields;
     });
+    return stationRows(config);
+  }
+
+  List<RadioStation> stationRows(Map<String, Object?> config) {
     final rows = config['stations'];
     if (rows is! List) return [];
     final stations = <RadioStation>[];

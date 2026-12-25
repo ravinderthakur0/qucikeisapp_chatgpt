@@ -145,6 +145,7 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
     SetupScan? earlyScan,
     int? manualRefreshId,
   }) async {
+    final revision = settings.rssRevision;
     void countCards() {
       if (_closed) return;
       final count = news.section('My Feed').length;
@@ -199,10 +200,11 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
         if (!manual) ...[
         optional(() async {
           radio.localRevision = settings.rssRevision;
+          final physical = settings.savedLocation;
           final rows = await radio.prepareLocal(
-            settings.country,
-            settings.regionLabel,
-            settings.city ?? settings.savedLocation?.city,
+            physical?.country ?? '',
+            physical?.region,
+            physical?.city,
           );
           stations = (await radio.loadBundled()).length;
           final cache = AudioArtworkCache.instance;
@@ -215,13 +217,13 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
           _update();
         }),
         optional(() async {
-          spoken.preferredCountry = settings.country;
+
           spoken.resetPreparedDefaults();
           final pages = await Future.wait([
             for (final briefs in [false, true])
               spoken.prepareDefault(
                 briefings: briefs,
-                country: briefs ? settings.country : '',
+                country: '',
               ),
           ]);
           shows = pages.fold(0, (n, p) => n + p.shows.length);
@@ -250,7 +252,7 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
               settings.country, settings.regionLabel, settings.city,
             );
           }
-          if (location != null && settings.savedLocation == null) {
+          if (!_closed && revision == settings.rssRevision && location != null && settings.savedLocation == null) {
             await settings.chooseRegion(null, location: location);
           }
           if (location != null && settings.dailyEnabled('Weather')) {
@@ -279,7 +281,8 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
       }
     })).timeout(const Duration(seconds: 4), onTimeout: () => []);
     if (_closed) return;
-    await settings.finishPreparation(available);
+    await settings.finishPreparation(available, revision: revision);
+    if (_closed || revision != settings.rssRevision) return;
     news.holdPreparedFeed();
     ready = true;
     _update();

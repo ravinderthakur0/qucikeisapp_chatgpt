@@ -1,3 +1,4 @@
+import 'package:quickies/core/data/technical_log.dart';
 import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
@@ -577,6 +578,15 @@ class NewsRepository {
               } finally {
                 if (clock != null && active()) {
                   clock.stop();
+                  tech.event(Op.feed, ms: clock.elapsedMilliseconds, attempt: attempt,
+                      status: status, failed: reason.isNotEmpty,
+                      source: status == 304 ? Origin.cache : Origin.internet);
+                  tech.event(Op.received, count: received);
+                  tech.event(Op.accepted, count: accepted);
+                  tech.event(Op.invalidHeadlines, count: headlines);
+                  tech.event(Op.shortDescriptions, count: descriptions);
+                  tech.event(Op.duplicates, count: duplicates);
+                  tech.event(Op.imageRejected, count: rejected);
                   final temporary = status == 408 || status == 425 || status >= 500 ||
                       const {'network', 'timeout', 'image_unavailable'}.contains(reason);
                   final shortBackoff = retryAt != null &&

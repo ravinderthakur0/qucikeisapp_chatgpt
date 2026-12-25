@@ -586,6 +586,23 @@ void main() {
       expect(find.text('Refresh Feed').hitTestable(), findsOneWidget);
       pending.complete();
       await tester.pump();
+      // An unfinished refresh previously intercepted Change Region and the
+      // preparation guard could silently discard the save transition.
+      pending = Completer<void>();
+      await prefs.beginManualRefresh();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(app());
+      await tester.pump();
+      await tap('Profile');
+      await tap('Change Region');
+      await tap('Continue');
+      await tap('Continue');
+      await tap('Save changes');
+      expect(find.byType(ExperienceScreen), findsOneWidget);
+      expect(prefs.manualRefreshId, isNull);
+      expect(prefs.rssRevision, revision + 1);
+      pending.complete();
+      await finish();
       await tap('Audio');
       for (final (index, dx) in [
         (1, -290.0),

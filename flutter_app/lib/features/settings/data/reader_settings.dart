@@ -1,4 +1,6 @@
+import 'package:quickies/core/data/technical_log.dart';
 import 'dart:convert';
+import 'package:sqflite/sqflite.dart' show DatabaseException;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -133,21 +135,44 @@ class ReaderSettings extends ChangeNotifier {
 
   List<String> get visibleCategories => categories;
 
-  Future<void> finishPreparation(Iterable<String> available) async {
+  Future<void> _writes = Future<void>.value();
+
+  Future<void> _serialize(Future<void> Function() work) {
+    final result = _writes.then((_) => tech.run(Op.settingsSave, work));
+    _writes = result.onError<Object>((_, _) {});
+    return result;
+  }
+
+  Future<void> _persist(Map<String, Object?> next) async {
+    for (var attempt = 1; ; attempt++) {
+      try {
+        await store.put(Buckets.preferences, StoredDocument(_id, next, DateTime.now()));
+        return;
+      } on DatabaseException catch (error, stack) {
+        tech.event(Op.settingsSave, error: error, stack: stack, attempt: attempt);
+        if (attempt >= 3 || !RegExp('busy|locked', caseSensitive: false).hasMatch(error.toString())) rethrow;
+        await Future<void>.delayed(Duration(milliseconds: 150 * attempt));
+      }
+    }
+  }
+
+  Future<void> finishPreparation(Iterable<String> available, {int? revision}) => _serialize(() async {
+    if (revision != null && revision != rssRevision) return;
     final next = <String, Object?>{
       ..._data,
       'rssPreparing': false,
+      'previousSetup': null,
       'rssEarlyEntered': false,
       'manualRefreshId': null,
       'rssPreparedAt': DateTime.now().millisecondsSinceEpoch,
       'rssAvailable': available.toList(),
     };
-    await store.put(Buckets.preferences, StoredDocument(_id, next, DateTime.now()));
+    await _persist(next);
     _supported = _pendingSupported ?? _supported;
     _pendingSupported = null;
     _data.addAll(next);
     notifyListeners();
-  }
+  });
 
   int? get manualRefreshId => _value<int>('manualRefreshId');
 
@@ -165,14 +190,20 @@ class ReaderSettings extends ChangeNotifier {
     List<String> cities,
     LocationReading? location, {
     bool selectAll = false,
-  }) async {
+  }) => _serialize(() async {
     final locationRegion = location?.region?.trim().toLowerCase();
     final inSelectedRegion = location?.country == place.country &&
         (locationRegion == place.label.toLowerCase() ||
             locationRegion == place.code.split('-').last.toLowerCase());
-    if (!inSelectedRegion) location = null;
+    final detected = inSelectedRegion ? location : null;
     final next = <String, Object?>{
       ..._data,
+      if (setupComplete) 'previousSetup': _data['previousSetup'] ?? {
+        for (final key in const ['country', 'region', 'regionLabel', 'city', 'rssInterests',
+            'rssSelectAll', 'rssCities', 'rssAvailable', 'rssPreparedAt', 'rssPreparing',
+            'manualLocation', 'locationLatitude', 'locationLongitude', 'locationArea',
+            'locationCountry', 'weatherCity', 'automaticWeather']) key: _data[key],
+      },
       'rssSetup': true,
       'rssPreparing': true,
       'rssEarlyEntered': false,
@@ -187,23 +218,32 @@ class ReaderSettings extends ChangeNotifier {
       'rssCities': cities,
       'manualLocation': true,
       'city': cities.firstOrNull,
-      if (location != null) ...{
-        'locationLatitude': location.latitude,
-        'locationLongitude': location.longitude,
-        'locationArea': location.region,
-        'locationCountry': location.country,
-        'weatherCity': location.city,
+      if (detected != null) ...{
+        'locationLatitude': detected.latitude,
+        'locationLongitude': detected.longitude,
+        'locationArea': detected.region,
+        'locationCountry': detected.country,
+        'weatherCity': detected.city,
         'automaticWeather': true,
       },
     };
-    await store.put(
-      Buckets.preferences,
-      StoredDocument(_id, next, DateTime.now()),
-    );
+    await _persist(next);
     _supported = _pendingSupported = null;
     _data.addAll(next);
     notifyListeners();
-  }
+  });
+
+  bool get canRestoreSetup => _data['previousSetup'] is Map<String, Object?>;
+
+  Future<void> restoreSetup() => _serialize(() async {
+    final previous = _data['previousSetup'];
+    if (previous is! Map<String, Object?>) return;
+    final next = {..._data, ...previous, 'previousSetup': null, 'rssRevision': rssRevision + 1};
+    await _persist(next);
+    _supported = _pendingSupported = null;
+    _data.addAll(next);
+    notifyListeners();
+  });
 
   bool get darkReading => _data['darkReading'] == true;
   String? get region => _value<String>('region');
@@ -300,24 +340,28 @@ class ReaderSettings extends ChangeNotifier {
     bool automatic = false,
     String? city,
     LocationReading? location,
-  }) async {
-    _data['locationLatitude'] = location?.latitude;
-    _data['locationLongitude'] = location?.longitude;
-    _data['locationArea'] = location?.region;
-    _data['locationCountry'] = location?.country;
+  }) => _serialize(() async {
+    final next = {..._data};
+    next['locationLatitude'] = location?.latitude;
+    next['locationLongitude'] = location?.longitude;
+    next['locationArea'] = location?.region;
+    next['locationCountry'] = location?.country;
     if (setupComplete) {
-      await _change('weatherCity', location?.city ?? city);
-      return;
+      next['weatherCity'] = location?.city ?? city;
+    } else {
+      next['region'] = place?.code;
+      next['country'] = place?.country;
+      next['city'] = location?.city ?? city;
+      next['manualLocation'] = !automatic && place != null;
+      next['locationChecked'] = automatic && location != null
+          ? DateTime.now().millisecondsSinceEpoch
+          : null;
+      next['regionLabel'] = place?.label;
     }
-    _data['region'] = place?.code;
-    _data['country'] = place?.country;
-    _data['city'] = location?.city ?? city;
-    _data['manualLocation'] = !automatic && place != null;
-    _data['locationChecked'] = automatic && location != null
-        ? DateTime.now().millisecondsSinceEpoch
-        : null;
-    await _change('regionLabel', place?.label);
-  }
+    await _persist(next);
+    _data.addAll(next);
+    notifyListeners();
+  });
 
   Future<void> markLocationAttempted() => _change('locationAttempted', true);
 
@@ -364,14 +408,11 @@ class ReaderSettings extends ChangeNotifier {
     return _change(key, values.toList());
   }
 
-  Future<void> _change(String key, Object? value) async {
+  Future<void> _change(String key, Object? value) => _serialize(() async {
+    await _persist({..._data, key: value});
     _data[key] = value;
     notifyListeners();
-    await store.put(
-      Buckets.preferences,
-      StoredDocument(_id, <String, Object?>{..._data}, DateTime.now()),
-    );
-  }
+  });
 }
 
 const List<String> dailySections = <String>[

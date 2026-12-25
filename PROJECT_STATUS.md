@@ -1,5 +1,13 @@
 # Quickies Android development status
 
+## 24 December 2026 · Reader recovery and diagnostic test builds
+
+Settings recovery, local audio fallback and technical logging follow the [previous build](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/tag/quickies-backend-725f9be). See [Flutter index](flutter_app/INDEX.md). Rollback source is `1e493e3`. Device approval and live reporting checks remain open.
+
+For manual reports configure the existing RSS reports flag and registered Firebase clients, App Check, Firebase anonymous authentication, the revised reportRssHealth callable and Firestore rules. The client requests a temporary anonymous session only during Send and requests account removal afterwards. No session credentials go into SQLite. Use server-side cleanup for orphaned anonymous accounts and expired `client_health_manual` and `client_health_limits` records (`expiresAt`). No deployment or paid services enabled.
+
+Server limits are one accepted manual report per random installation key and anonymous account in a rolling 24 hours, 50 per UTC hour and 500 per UTC day globally. A reinstall can reset the key. Only portal administrators can read reports. Catalogue fields are local revision, cached feed count, server revision and server feed count in that order. Missing values are zero. Logs on the device retain up to seven UTC dates. The manual upload sends only typed counters and coarse error categories. Weekly receipts keep their existing protocol.
+
 ## 24 December 2026 · Backend integration and diagnostics
 
 [App source 725f9be](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/tag/quickies-backend-725f9be) passed analysis and [56 Flutter tests](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/actions/runs/51641903886). The [Android test APK](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/download/quickies-backend-725f9be/Quickies.apk) has a different certificate than 25c2a59. Local tests passed for 28 backend and admin cases and 9 demo rules cases. The [unsigned device IPA](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/download/quickies-backend-725f9be/Quickies-Unsigned.ipa) passed ARM64, iPhoneOS and archive checks in [CI at 2e6c46e](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/actions/runs/51644978604). Only workflow and status files changed since the APK build. The release IPA SHA-256 matches the CI download (`280c395c3e0811cf9ba6832e6fbc938701bfdd2402e2378df5052c9d087322ba`). Apple signing is still required.

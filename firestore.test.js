@@ -358,6 +358,11 @@ test("RSS catalogue accepts expanded admin lists and keeps the size and access b
   await assertFails(guest.collection("rss_health").get());
   await assertFails(guest.doc("rss_health/report").set({failures:0}));
   await assertSucceeds(admin.collection("rss_health").get());
+  await assertFails(guest.collection("client_health_manual").get());
+  await assertFails(guest.doc("client_health_manual/fake").set({events:[]}));
+  await assertFails(admin.doc("client_health_manual/fake").set({events:[]}));
+  await assertSucceeds(admin.collection("client_health_manual").get());
+  await assertFails(guest.doc("client_health_limits/manual").get());
   const {report}=require('./functions/rss-health');
   const assert=require('node:assert/strict');
   const codes=['CA','US','IN','GB','AU','NZ'];

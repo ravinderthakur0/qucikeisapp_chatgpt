@@ -1,3 +1,4 @@
+import 'package:quickies/core/data/technical_log.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -158,7 +159,7 @@ class DailyRepository {
     if (retry) _preparedWeather = null;
     return _weatherRequests.putIfAbsent(key, () async {
       try {
-        return await _weather(point);
+        return await tech.run(Op.weather, () => _weather(point));
       } finally {
         _weatherRequests.remove(key);
       }

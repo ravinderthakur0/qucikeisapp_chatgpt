@@ -1,3 +1,4 @@
+import 'package:quickies/core/data/technical_log.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -46,6 +47,14 @@ class BoundedHttp {
         (url.scheme != 'https' && url.scheme != 'http')) {
       throw const FormatException('Only HTTP or HTTPS URLs are supported');
     }
+    final operation = switch (url.host) {
+      'firestore.googleapis.com' => Op.firebase,
+      'identitytoolkit.googleapis.com' => Op.authentication,
+      'terminal.quickies.online' => url.path.contains('weather') ? Op.weather : Op.cloudflare,
+      'us-central1-quickiesnewsapp.cloudfunctions.net' => Op.firebase,
+      _ => Op.network,
+    };
+    final watch = Stopwatch()..start();
     final Completer<void> abort = Completer<void>();
     void cancel() {
       if (!abort.isCompleted) abort.complete();
@@ -98,11 +107,16 @@ class BoundedHttp {
         }
         result.add(chunk);
       }
+      tech.event(operation, source: Origin.internet, ms: watch.elapsedMilliseconds);
       return HttpPayload(
         result.takeBytes(),
         response.headers,
         response.statusCode,
       );
+    } on Object catch (error, stack) {
+      tech.event(operation, source: Origin.internet, ms: watch.elapsedMilliseconds,
+          status: error is HttpFailure ? error.status : 0, error: error, stack: stack);
+      rethrow;
     } finally {
       timer?.cancel();
     }

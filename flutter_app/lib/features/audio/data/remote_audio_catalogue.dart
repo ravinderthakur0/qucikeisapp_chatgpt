@@ -1,3 +1,4 @@
+import 'package:quickies/core/data/technical_log.dart';
 import 'dart:convert';
 
 import 'package:http/http.dart' show RequestAbortedException;
@@ -50,8 +51,10 @@ class RemoteAudioCatalogue {
         final items = (saved.payload['items']! as List).whereType<Map<String, Object?>>().toList();
         final next = saved.payload['cursor'];
         if (next is String) _cursors['$key/${page + 1}'] = next;
+        tech.event(Op.audioSearch, source: Origin.cache);
         return (items: items, hasMore: next is String, complete: false);
-      } on Exception {
+      } on Object catch (error, stack) {
+        tech.event(Op.audioSearch, source: Origin.cache, error: error, stack: stack);
         return null;
       }
     }
@@ -95,7 +98,7 @@ class RemoteAudioCatalogue {
         complete: data['complete'] != false,
       );
     } on RequestAbortedException {
-      return null;
+      return cached();
     } on HttpFailure catch (error) {
       health?.failure(operation, 'quickies_audio', error);
       if (error.status == 429 || error.status >= 500) {

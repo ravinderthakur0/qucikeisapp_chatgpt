@@ -1,3 +1,4 @@
+import 'package:quickies/core/data/technical_log.dart';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -212,19 +213,34 @@ class ProfileScreen extends StatelessWidget {
 
   void _diagnostics(BuildContext context) {
     var running = false;
-    var report = '';
+    var report = '', outcome = '';
+    final manual = ManualReport(settings.store, news.repository.sources.http);
+    final initial = manual.load();
     Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => Scaffold(
       appBar: AppBar(title: const Text('Backend Diagnostics')),
       body: StatefulBuilder(builder: (context, update) => ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          SwitchListTile(
+            title: const Text('Detailed logging'),
+            value: tech.detailed,
+            onChanged: (value) async {
+              await tech.setDetailed(value);
+              if (context.mounted) update(() {});
+            },
+          ),
+          FutureBuilder(
+            future: initial,
+            builder: (_, snapshot) => Text('Last successful submission · ${manual.last ?? "None"}'),
+          ),
           FilledButton.icon(
             icon: const Icon(Icons.monitor_heart_outlined),
             label: Text(running ? 'Checking…' : 'Run All Checks'),
             onPressed: running ? null : () async {
               update(() { running = true; });
               try {
-                report = await backendReport(settings, news.repository.sources)
+                manual.counts.fillRange(0, 4, 0);
+                report = await backendReport(settings, news.repository.sources, counts: manual.counts)
                     .timeout(const Duration(seconds: 24));
               } on Object {
                 report = 'Checks interrupted. Please retry.';
@@ -238,6 +254,17 @@ class ProfileScreen extends StatelessWidget {
               TextButton(onPressed: () => platform.copyText(report), child: const Text('Copy')),
               TextButton(onPressed: () => platform.share(report), child: const Text('Export Text Report')),
             ]),
+            const Text('Sharing this diagnostic report helps us maintain and improve Quickies.'),
+            const Text('Only technical counters and catalogue counts are sent.'),
+            TextButton(
+              onPressed: running ? null : () async {
+                update(() { running = true; outcome = ''; });
+                outcome = await manual.send();
+                if (context.mounted) update(() { running = false; });
+              },
+              child: const Text('Send Report to Quickies'),
+            ),
+            if (outcome.isNotEmpty) Text(outcome),
             SelectableText(report),
           ],
         ],

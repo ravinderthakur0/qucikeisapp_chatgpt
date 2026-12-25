@@ -215,9 +215,11 @@ exports.readPopularity = onCall(common, async request => {
   }));
 });
 
-const {report:reportHealth,reportFailure,reportSummary}=require('./rss-health');
+const {report:reportHealth,reportFailure,reportSummary,reportManual}=require('./rss-health');
 exports.reportRssHealth=onCall(common, async request=>{
   try {
+    if (request.rawRequest?.rawBody?.length > 98304) throw Error('Payload limit');
+    if (request.data?.manual) return await reportManual(store(), request, Timestamp.now());
     if (request.data?.diagnostic === true) return {diagnostic:true};
     if (request.data?.summary) return await reportSummary(store(), request.data.summary, Timestamp.now());
     const handler = request.data?.failure ? reportFailure : reportHealth;

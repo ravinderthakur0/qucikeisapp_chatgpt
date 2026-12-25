@@ -1,3 +1,4 @@
+import 'package:quickies/core/data/technical_log.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -100,7 +101,8 @@ class SupportStore extends ChangeNotifier {
           await _verify(purchase.productId, purchase.receiptData ?? '', purchase.id);
         }
       }
-    } on Object {
+    } on Object catch (error, stack) {
+      tech.event(Op.payments, error: error, stack: stack);
       products.clear();
       status = 'Store unavailable. Check your connection and retry.';
     } finally {
@@ -121,8 +123,10 @@ class SupportStore extends ChangeNotifier {
         purchaseParam: PurchaseParam(productDetails: product),
         autoConsume: Platform.isIOS,
       );
+      tech.event(Op.payments, failed: !opened);
       if (!opened) throw StateError('Checkout unavailable');
-    } on Object {
+    } on Object catch (error, stack) {
+      tech.event(Op.payments, error: error, stack: stack);
       if (_order == product.id) {
         _order = null;
         _show('Checkout did not open. Check your store account and retry.');
@@ -140,6 +144,7 @@ class SupportStore extends ChangeNotifier {
         _show('Pending store approval. No further action is needed.');
       case PurchaseStatus.canceled:
       case PurchaseStatus.error:
+        tech.event(Op.payments, failed: event.status == PurchaseStatus.error);
         _pending.remove(id);
         _show(event.status == PurchaseStatus.canceled ? 'Purchase canceled.' : 'Purchase failed. Check your store account.');
       case PurchaseStatus.purchased:
@@ -162,7 +167,8 @@ class SupportStore extends ChangeNotifier {
       _finished.add(key);
       _pending.remove(product);
       status = 'Thank you for supporting Quickies.';
-    } on Object {
+    } on Object catch (error, stack) {
+      tech.event(Op.payments, error: error, stack: stack);
       status = 'Confirmation pending. Check again before making another purchase.';
     } finally {
       _verifying.remove(key);

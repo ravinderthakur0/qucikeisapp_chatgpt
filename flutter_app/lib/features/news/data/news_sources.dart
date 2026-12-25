@@ -1,3 +1,4 @@
+import 'package:quickies/core/data/technical_log.dart';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -194,6 +195,10 @@ class NewsSources {
     return rssInterests.where(names.contains).toList();
   }
   Future<List<NewsSource>>? _bundledFeeds;
+  Future<List<NewsSource>> _bundleFeeds() => _bundledFeeds ??= _bundled().onError<Object>((error, stack) {
+          _bundledFeeds = null;
+          Error.throwWithStackTrace(error, stack);
+        });
 
   static const String firestoreRoot =
       'https://firestore.googleapis.com/v1/projects/quickiesnewsapp/databases/'
@@ -210,8 +215,17 @@ class NewsSources {
       force: force,
       localOnly: localOnly,
     );
+    final approved = await _approved(country, remote);
+    if (!localOnly) onCatalogue?.call(country, approved);
+    return approved;
+  }
+
+  Future<List<Map<String, Object?>>> bundledRows(String country) => _approved(country, null);
+
+  Future<List<Map<String, Object?>>> _approved(String country, List<Map<String, Object?>>? remote) async {
+    if (remote == null) tech.event(Op.catalogue, source: Origin.bundle);
     final prior = _requireApproved && remote == null
-        ? (await (_bundledFeeds ??= _bundled()))
+        ? (await _bundleFeeds())
               .where(
                 (s) =>
                     s.region == country || country == 'CA' && s.region == null,
@@ -246,7 +260,6 @@ class NewsSources {
               parseWebUri(row['url']) != null,
         )
         .toList();
-    if (!localOnly) onCatalogue?.call(country, approved);
     return approved;
   }
 
@@ -307,7 +320,7 @@ class NewsSources {
   }
 
   Future<List<NewsSource>> forScope(String scope, {required bool force}) async {
-    final List<NewsSource> bundled = await (_bundledFeeds ??= _bundled());
+    final List<NewsSource> bundled = await _bundleFeeds();
     final String? region = scope == 'CA' ? null : scope;
     final List<Map<String, Object?>> published = await _remote(
       region == null ? 'rss' : 'local-$region',
@@ -429,6 +442,7 @@ class NewsSources {
   final _countryRevisions = <String, int>{};
   Future<void> noteRevision(String country, int revision) async {
     if (!rssCountries.containsKey(country) || revision <= (_countryRevisions[country] ?? 0)) return;
+    tech.event(Op.revision);
     _countryRevisions[country] = revision;
     _nextAttempt.remove('rss-$country');
     final key = 'rss-revision-hint:$country';
@@ -463,19 +477,31 @@ class NewsSources {
   }) async {
     final String cacheKey = 'published-news:$key';
     final DateTime now = DateTime.now();
-    final StoredDocument? cached = await store.get(
-      Buckets.providerCache,
-      cacheKey,
-    );
+    Future<StoredDocument?> read(String id) async {
+      try {
+        return await store.get(Buckets.providerCache, id).timeout(const Duration(seconds: 2));
+      } on Object catch (error, stack) {
+        tech.event(Op.catalogue, source: Origin.cache, error: error, stack: stack);
+        return null;
+      }
+    }
+    final cached = await read(cacheKey);
     Object? entries = cached?.payload['sources'];
     final priority = key.startsWith('rss-');
     final country = priority ? key.substring(4) : '';
-    final hint = priority ? await store.get(Buckets.providerCache, 'rss-revision-hint:$country') : null;
+    final hint = priority && !localOnly ? await read('rss-revision-hint:$country') : null;
     final diskRevision = switch (hint?.payload['revision']) { int n => n, _ => 0 };
     final memoryRevision = _countryRevisions[country] ?? 0;
     final requestedRevision = diskRevision > memoryRevision ? diskRevision : memoryRevision;
     final cachedRevision = cached?.payload['revision'];
-    if (priority && entries is! List) entries = null;
+    if (priority && (entries is! List || entries.isNotEmpty && !entries.any((row) =>
+        row is Map<String, Object?> && row['country'] == country &&
+        row['url'] is String && row['category'] is String &&
+        row['province'] is String && row['city'] is String && row['publisher'] is String))) {
+      if (cached != null) tech.event(Op.catalogue, source: Origin.cache, failed: true);
+      entries = null;
+    }
+    if (entries != null) tech.event(Op.catalogue, source: Origin.cache);
     if (priority && entries != null && cachedRevision is int) {
       _observed[country] = cachedRevision;
     }
@@ -513,6 +539,7 @@ class NewsSources {
                     row['url'] is String && row['publisher'] is String &&
                     row['province'] is String && row['city'] is String &&
                     row['low'] is bool && row['grade'] is String))) {
+          tech.event(Op.catalogue, source: Origin.internet);
           entries = fresh;
           await store.put(
             Buckets.providerCache,

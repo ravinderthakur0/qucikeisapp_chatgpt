@@ -1,3 +1,4 @@
+import 'package:quickies/core/data/technical_log.dart';
 import 'dart:convert';
 
 import 'package:path/path.dart' as p;
@@ -58,7 +59,7 @@ class QuickiesStore implements DocumentStore {
     final String path =
         filename ??
         p.join(await backend.getDatabasesPath(), 'quickies_flutter.db');
-    final Database database = await backend.openDatabase(
+    final Database database = await tech.run(Op.databaseOpen, () => backend.openDatabase(
       path,
       options: OpenDatabaseOptions(
         // Background engines close their own connection after each job.
@@ -79,7 +80,7 @@ class QuickiesStore implements DocumentStore {
           );
         },
       ),
-    );
+    ));
     return QuickiesStore._(database);
   }
 
@@ -129,13 +130,13 @@ class QuickiesStore implements DocumentStore {
 
   @override
   Future<List<StoredDocument>> read(String bucket, {int? limit}) async {
-    final List<Map<String, Object?>> rows = await database.query(
+    final List<Map<String, Object?>> rows = await tech.run(Op.databaseRead, () => database.query(
       'documents',
       where: 'bucket = ?',
       whereArgs: <Object?>[bucket],
       orderBy: 'updated_at DESC, id',
       limit: limit,
-    );
+    ));
     return _readable(rows);
   }
 
@@ -164,7 +165,8 @@ class QuickiesStore implements DocumentStore {
     for (final row in rows) {
       try {
         result.add(_decode(row));
-      } on FormatException {
+      } on FormatException catch (error, stack) {
+        tech.event(Op.databaseRead, error: error, stack: stack);
         continue;
       } on TypeError {
         continue;
@@ -177,12 +179,12 @@ class QuickiesStore implements DocumentStore {
 
   @override
   Future<StoredDocument?> get(String bucket, String id) async {
-    final List<Map<String, Object?>> rows = await database.query(
+    final List<Map<String, Object?>> rows = await tech.run(Op.databaseRead, () => database.query(
       'documents',
       where: 'bucket = ? AND id = ?',
       whereArgs: <Object?>[bucket, id],
       limit: 1,
-    );
+    ));
     if (rows.isEmpty) return null;
     if (bucket == Buckets.providerCache) return _readable(rows).firstOrNull;
     return _decode(rows.single);
@@ -230,7 +232,7 @@ class QuickiesStore implements DocumentStore {
         'updated_at': document.updatedAt.millisecondsSinceEpoch,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
     }
-    await batch.commit(noResult: true);
+    await tech.run(Op.databaseWrite, () => batch.commit(noResult: true));
   }
 
   @override

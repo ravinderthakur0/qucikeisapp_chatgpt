@@ -1,3 +1,4 @@
+import 'package:quickies/core/data/technical_log.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -42,6 +43,11 @@ class RssHealth {
   }
 
   void failure(String operation, String provider, Object error) {
+    tech.event(switch (operation) {
+      'playback' => Op.playback,
+      'rss_sync' => Op.sync,
+      _ => Op.audioSearch,
+    }, error: error, source: Origin.internet);
     if (error is SocketException || error is ClientException) return;
     final status = error is HttpFailure ? error.status : 0;
     final reason = switch (error) {
@@ -64,7 +70,8 @@ class RssHealth {
     try {
       await (_ready ??= _activate()).timeout(const Duration(seconds: 8));
       return await FirebaseAppCheck.instance.getToken().timeout(const Duration(seconds: 6));
-    } on Object {
+    } on Object catch (error, stack) {
+      tech.event(Op.firebase, error: error, stack: stack);
       _ready = null;
       rethrow;
     }
@@ -194,9 +201,10 @@ class RssHealth {
       final token = await appCheckToken();
       if (token == null) return;
       for (final row in pending.reversed) {
-        await sendDay(row, token);
+        await tech.run(Op.weekly, () => sendDay(row, token), source: Origin.internet);
       }
-    } on Object {
+    } on Object catch (error, stack) {
+      tech.event(Op.firebase, error: error, stack: stack);
       _ready = null;
     } finally {
       _flushing = false;
