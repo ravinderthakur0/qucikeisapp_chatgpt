@@ -1,5 +1,5 @@
 import {countries, interests, feedLocationKey, feedLocationOptions, updatePrioritySource} from './prioritized.mjs';
-import {checkFeed, publicHttps} from './validation.mjs';
+import {publicHttps} from './validation.mjs';
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -24,7 +24,7 @@ function setOptions(select, entries, selection = select.value) {
 
 const allRegions = '*';
 
-export function priorityFeeds({country, countryChanged, tools, read, save, current, message}) {
+export function priorityFeeds({country, countryChanged, tools, read, save, check, current, message}) {
   const page = element('div', undefined, 'rss-page');
   const toolbar = element('div', undefined, 'rss-toolbar');
   const [countryLabel, countrySelect] = selectField('Country', Object.entries(countries).map(
@@ -105,7 +105,7 @@ export function priorityFeeds({country, countryChanged, tools, read, save, curre
     testResults.set(item.url, {state: 'testing', detail: 'Testing…'});
     if (current()) render();
     try {
-      testResults.set(item.url, {state: 'passed', detail: await checkFeed(item.url)});
+      testResults.set(item.url, {state: 'passed', detail: await check(countrySelect.value, item.url)});
     } catch (error) {
       testResults.set(item.url, {
         state: error.name === 'FeedBrowserError' ? 'inconclusive' : 'failed',

@@ -1,7 +1,7 @@
 name = "quickies-rss-bridge"
 main = "worker.mjs"
 compatibility_date = "2026-12-18"
-compatibility_flags = ["nodejs_compat"]
+compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
 workers_dev = true
 
 [vars]

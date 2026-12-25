@@ -377,6 +377,26 @@ function showCountryFeeds(ticket) {
     countryChanged: country => { feedCountry = country; },
     tools: workbookControls(ticket),
     read: async country => (await getDoc(configRef('rss-' + country))).data()?.sources ?? [],
+    check: async (country, url) => {
+      const token = await auth.currentUser.getIdToken();
+      const response = await fetch('https://quickies-rss-bridge.quickies-project-weather.workers.dev/checkSavedFeed', {
+        method: 'POST',
+        body: JSON.stringify({country, url, token}),
+        signal: AbortSignal.timeout(12000),
+      }).catch(() => ({ok:false}));
+      if (!response.ok) throw Object.assign(new Error('Server check unavailable.'), {name:'FeedBrowserError'});
+      const result = await response.json();
+      if (result.unavailable) throw Object.assign(new Error(result.error), {name:'FeedBrowserError'});
+      if (result.error) throw new Error(result.error);
+      if (/<!DOCTYPE|<!ENTITY/i.test(result.xml)) throw new Error('The response contains HTML or unsupported XML declarations.');
+      const xml = new DOMParser().parseFromString(result.xml, 'application/xml');
+      if (xml.querySelector('parsererror') || !['rss', 'feed', 'rdf'].includes(xml.documentElement?.localName.toLowerCase())) {
+        throw new Error('Publisher returned HTML or invalid XML. Use its RSS or Atom URL.');
+      }
+      const entries = [...xml.getElementsByTagName('*')].filter(el => ['item', 'entry'].includes(el.localName));
+      if (!entries.length) throw new Error('The feed contains no articles.');
+      return entries.length + ' RSS or Atom entries';
+    },
     save: (country, update) => changeList(configRef('rss-' + country), 'sources', update),
     current: () => ticket === view,
     message,

@@ -146,9 +146,70 @@ export async function adminStatus(request, fetchStatus) {
   return Response.json({status}, {headers});
 }
 
+// Check only URLs already saved in the selected country catalogue.
+async function checkSavedFeed(request) {
+  if (request.method !== 'POST' || request.headers.get('Origin') !== adminOrigin) {
+    return new Response(null, {status: 403});
+  }
+  const headers = {'Access-Control-Allow-Origin': adminOrigin, 'Cache-Control': 'no-store'};
+  const reply = (value, status = 200) => Response.json(value, {status, headers});
+  try {
+    const size = Number(request.headers.get('Content-Length'));
+    if (!size || size > 8192) return reply({error:'Invalid request size.'}, 400);
+    const {country, url, token} = await request.json();
+    if (!countries.includes(country) || typeof token !== 'string' || token.length > 6500 ||
+        typeof url !== 'string' || url.length > 1000) return reply({error:'Invalid feed selection.'}, 400);
+    const db = firestore(database, token);
+    if (!(await db.read('admin_access/portal')).exists) return reply({error:'Admin access required.'}, 403);
+    const catalogue = await db.read('public_config/rss-' + country, ['sources']);
+    if (!catalogue.data()?.sources?.some(row => row.url === url)) {
+      return reply({error:'Feed is no longer in this catalogue.'}, 404);
+    }
+    const original = new URL(url);
+    if (original.protocol !== 'https:' || original.username || original.password || original.port ||
+        !/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(original.hostname) ||
+        /\.(?:localhost|local|internal|lan|test|invalid)$/i.test(original.hostname)) {
+      return reply({error:'Use a public HTTPS feed URL.'}, 400);
+    }
+    const signal = AbortSignal.timeout(7000);
+    let target = original;
+    let response;
+    for (let hop = 0; hop < 3; hop++) {
+      response = await fetch(target, {redirect:'manual', signal,
+        headers:{Accept:'application/rss+xml, application/atom+xml, application/xml, text/xml'}});
+      if (response.status < 300 || response.status >= 400) break;
+      const location = response.headers.get('Location');
+      if (!location) break;
+      const next = new URL(location, target);
+      if (next.origin !== original.origin || next.username || next.password) break;
+      await response.body?.cancel();
+      target = next;
+    }
+    if (!response.ok) return reply({error: 'Publisher returned HTTP ' + response.status + '.'});
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let xml = '', bytes = 0;
+    try {
+      for (;;) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        bytes += value.byteLength;
+        if (bytes > 2_000_000) return reply({error:'Feed exceeded the 2 MB test limit.'});
+        xml += decoder.decode(value, {stream:true});
+      }
+    } finally {
+      await reader.cancel().catch(() => {});
+    }
+    return reply({xml:xml + decoder.decode()});
+  } catch {
+    return reply({unavailable:true, error:'Server could not reach the feed or verify admin access.'});
+  }
+}
+
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
+    if (path === '/checkSavedFeed') return checkSavedFeed(request);
     if (path === '/adminStatus') {
       return adminStatus(request, (url, options, kind) => {
         const backend = kind === 'Weather' ? env.WEATHER_STATUS : env.AUDIO_STATUS;
