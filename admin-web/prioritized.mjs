@@ -61,7 +61,7 @@ export function stagePriority(previous,groups) {
   }));
 }
 
-export function updatePrioritySource(rows, expected, fields) {
+export function updatePrioritySource(rows, expected, enabled) {
   const index = rows.findIndex(row => row.url === expected.url);
   const row = rows[index];
   const reviewed = ['publisher', 'country', 'province', 'city', 'category',
@@ -69,5 +69,14 @@ export function updatePrioritySource(rows, expected, fields) {
   if (!row || reviewed.some(key => row[key] !== expected[key])) {
     throw new Error('This feed changed. Refresh the list and review it again.');
   }
-  return rows.map((entry, position) => position === index ? {...entry, ...fields} : entry);
+  if (enabled && (
+    ['restricted', 'denied'].includes(row.usagePermission) ||
+    ['restricted', 'retired'].includes(row.healthStatus)
+  )) {
+    throw new Error('This feed has a restriction that needs to be resolved before it can be enabled.');
+  }
+  const updated = {...row, enabled};
+  // The owner activates the source. This records approval, not a successful RSS test.
+  if (enabled) updated.usagePermission = 'approved';
+  return rows.map((entry, position) => position === index ? updated : entry);
 }

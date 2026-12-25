@@ -18,58 +18,6 @@ function selectField(name, entries, value) {
   return [label, select];
 }
 
-function enableDialog(item, enable) {
-  const dialog = element('dialog', undefined, 'rss-enable-dialog');
-  const form = element('form');
-  const sample = element('input');
-  sample.type = 'file';
-  sample.accept = '.xml,.rss,.atom,application/xml,text/xml';
-  const sampleLabel = element('label', 'Downloaded RSS XML (optional)');
-  sampleLabel.append(sample);
-  const confirmed = element('input');
-  confirmed.type = 'checkbox';
-  confirmed.required = true;
-  const approval = element('label', undefined, 'rss-confirm');
-  approval.append(confirmed, 'I confirm the coverage and permission to use this feed and its images commercially.');
-  const error = element('p', undefined, 'rss-form-error');
-  error.setAttribute('role', 'alert');
-  const cancel = element('button', 'Cancel');
-  cancel.type = 'button';
-  cancel.onclick = () => dialog.close();
-  const existing = item.usagePermission === 'approved' && item.healthStatus === 'verified' && item.validation;
-  const submit = element('button', existing ? 'Enable feed' : 'Test and enable', 'rss-primary');
-  submit.type = 'submit';
-  const actions = element('div', undefined, 'actions');
-  actions.append(cancel, submit);
-  form.append(element('h3', 'Enable ' + item.publisher),
-    element('p', [item.category, item.province, item.city].filter(Boolean).join(' · ')),
-    element('p', item.url, 'rss-feed-url'));
-  if (!existing) form.append(sampleLabel);
-  form.append(approval, error, actions);
-  dialog.setAttribute('aria-label', 'Enable ' + item.publisher);
-  dialog.append(form);
-  dialog.addEventListener('close', () => dialog.remove(), {once: true});
-  form.onsubmit = async event => {
-    event.preventDefault();
-    submit.disabled = cancel.disabled = true;
-    error.textContent = '';
-    try {
-      const url = publicHttps(item.url);
-      const validation = existing || await checkFeed(url, sample.files[0]);
-      await enable(validation);
-      dialog.close();
-    } catch (failure) {
-      error.textContent = failure.message || 'Could not enable this feed.';
-    } finally {
-      submit.disabled = cancel.disabled = false;
-    }
-  };
-  dialog.addEventListener('cancel', event => {
-    if (submit.disabled) event.preventDefault();
-  });
-  return dialog;
-}
-
 export function priorityFeeds({country, countryChanged, tools, read, save, current, message}) {
   const page = element('div', undefined, 'rss-page');
   const toolbar = element('div', undefined, 'rss-toolbar');
@@ -93,6 +41,8 @@ export function priorityFeeds({country, countryChanged, tools, read, save, curre
   let generation = 0;
   let loading = false;
   let loadError = '';
+  const testResults = new Map();
+  const testsInProgress = new Set();
 
   function render() {
     const enabled = rows.filter(row => row.enabled === true).length;
@@ -112,7 +62,7 @@ export function priorityFeeds({country, countryChanged, tools, read, save, curre
       return;
     }
     const head = element('div', undefined, 'rss-row rss-table-head');
-    for (const column of ['Feed', 'Coverage', 'Priority', 'Status', 'Action']) head.append(element('span', column));
+    for (const column of ['Feed', 'Coverage', 'Priority', 'Status', 'Actions']) head.append(element('span', column));
     table.append(head);
     for (const item of matches) {
       const row = element('div', undefined, 'rss-row');
@@ -130,6 +80,9 @@ export function priorityFeeds({country, countryChanged, tools, read, save, curre
       } catch {
         source.append(element('small', item.url));
       }
+      const testResult = element('small', testResults.get(item.url), 'rss-test-result');
+      testResult.setAttribute('role', 'status');
+      source.append(testResult);
       const coverage = element('div', undefined, 'rss-coverage');
       coverage.append(element('span', item.category), element('small',
         [item.province, item.city].filter(Boolean).join(' · ') || 'Nationwide'));
@@ -139,27 +92,43 @@ export function priorityFeeds({country, countryChanged, tools, read, save, curre
       button.type = 'button';
       button.setAttribute('aria-label', (active ? 'Disable ' : 'Enable ') + item.publisher);
       const selectedCountry = countrySelect.value;
-      async function update(validation) {
-        const fields = active ? {enabled: false} : {
-          enabled: true, usagePermission: 'approved', healthStatus: 'verified', validation,
-        };
-        await save(selectedCountry, items => updatePrioritySource(items, item, fields));
-        if (current() && countrySelect.value === selectedCountry) await load();
-        if (current()) message(item.publisher + (active ? ' disabled.' : ' enabled.'));
-      }
       button.onclick = async () => {
-        if (!active) {
-          const dialog = enableDialog(item, update);
-          page.append(dialog);
-          dialog.showModal();
-          return;
-        }
         button.disabled = true;
-        try { await update(); }
-        catch (error) { if (current()) message(error.message || 'Could not disable this feed.'); }
-        finally { button.disabled = false; }
+        try {
+          await save(selectedCountry, items => updatePrioritySource(items, item, !active));
+          if (current() && countrySelect.value === selectedCountry) await load();
+          if (current()) message(item.publisher + (active ? ' disabled.' : ' enabled.'));
+        } catch (error) {
+          if (current()) message(error.message || 'Could not update this feed.');
+        } finally {
+          button.disabled = false;
+        }
       };
-      row.append(source, coverage, priority, state, button);
+      const test = element('button', 'Test RSS', 'rss-test');
+      test.type = 'button';
+      test.setAttribute('aria-label', 'Test RSS for ' + item.publisher);
+      test.disabled = testsInProgress.has(item.url);
+      test.onclick = async () => {
+        test.disabled = true;
+        testsInProgress.add(item.url);
+        testResults.set(item.url, 'Testing…');
+        testResult.textContent = 'Testing…';
+        let result;
+        try {
+          result = await checkFeed(item.url);
+        } catch (error) {
+          result = error.message || 'Could not test this feed.';
+        } finally {
+          test.disabled = false;
+          testsInProgress.delete(item.url);
+          testResults.set(item.url, result);
+          testResult.textContent = result;
+          if (current() && !testResult.isConnected) render();
+        }
+      };
+      const actions = element('div', undefined, 'rss-row-actions');
+      actions.append(button, test);
+      row.append(source, coverage, priority, state, actions);
       table.append(row);
     }
   }

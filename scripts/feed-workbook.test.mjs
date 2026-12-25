@@ -83,12 +83,15 @@ test('a country feed can be disabled and re-enabled without changing its workboo
     province:'Ontario', city:'', category:'Local', grade:'B', low:true, enabled:true,
     usagePermission:'approved', healthStatus:'verified', validation:'4 usable entries'};
   const other = {...item, url:'https://example.net/rss', publisher:'Other'};
-  const disabled = updatePrioritySource([item, other], item, {enabled:false});
+  const disabled = updatePrioritySource([item, other], item, false);
   assert.equal(disabled[0].enabled, false);
   assert.equal(disabled[1], other);
-  const enabled = updatePrioritySource(disabled, disabled[0], {enabled:true});
+  const enabled = updatePrioritySource(disabled, disabled[0], true);
   assert.deepEqual(enabled, [item, other]);
-  assert.throws(() => updatePrioritySource(disabled, item, {enabled:false}), /changed/);
-  assert.throws(() => updatePrioritySource([{...disabled[0], usagePermission:'restricted'}],
-    disabled[0], {enabled:true}), /changed/);
+  assert.throws(() => updatePrioritySource(disabled, item, false), /changed/);
+  const restricted = {...disabled[0], usagePermission:'restricted'};
+  assert.throws(() => updatePrioritySource([restricted], restricted, true), /restriction/);
+  const unverified = {...disabled[0], usagePermission:'unverified', healthStatus:'unverified', validation:''};
+  const [activated] = updatePrioritySource([unverified], unverified, true);
+  assert.deepEqual(activated, {...unverified, enabled:true, usagePermission:'approved'});
 });

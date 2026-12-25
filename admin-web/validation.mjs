@@ -39,7 +39,7 @@ export async function checkFeed(raw, uploadedFile, audioOnly = false) {
         signal: AbortSignal.timeout(12_000),
       });
     } catch {
-      throw new Error("The publisher blocked browser access, redirected the URL, or timed out. Check the final publisher URL and choose a downloaded RSS XML file to validate its contents.");
+      throw new Error("The browser could not read this feed. The publisher may block browser access, redirect the URL, or be temporarily unavailable.");
     }
     if (!response.ok) throw new Error("The publisher returned HTTP " + response.status + ".");
     const reader = response.body.getReader();
