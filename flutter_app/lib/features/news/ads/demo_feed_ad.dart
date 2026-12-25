@@ -1,8 +1,9 @@
 import 'package:quickies/core/data/technical_log.dart';
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kReleaseMode;
 import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/quickies_theme.dart';
@@ -26,7 +27,7 @@ Map<int, T> feedAdSlots<T>(
 class DemoFeedAd extends ChangeNotifier {
   static const demo = bool.fromEnvironment('QUICKIES_DEMO_ADS');
   static const _production = bool.fromEnvironment('QUICKIES_PRODUCTION_ADS');
-  static const bool enabled = demo || _production;
+  static const bool enabled = demo || (kReleaseMode && _production);
   static const primaryAndroidUnit = 'ca-app-pub-7539401624128726/4267008795';
   static const alternateAndroidUnit = 'ca-app-pub-7539401624128726/7709512394';
   DemoFeedAd({required this.colors, this.useAlternateAndroidUnit = false});
@@ -105,6 +106,12 @@ class DemoFeedAd extends ChangeNotifier {
     final watch = Stopwatch()..start();
 
     try {
+      if (!demo) {
+        final package = await PackageInfo.fromPlatform();
+        if (_disposed || package.packageName != 'com.aistudio.quickiesnews.krxvpz') {
+          return;
+        }
+      }
       if (!await (_consent ??= _initialize()) || _disposed) return;
       final NativeAd ad = NativeAd(
         adUnitId: platform == TargetPlatform.iOS

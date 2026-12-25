@@ -9,6 +9,7 @@ import 'package:http/http.dart' show ClientException;
 
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../../core/data/bounded_http.dart';
 import '../../../core/data/quickies_store.dart';
@@ -87,6 +88,19 @@ class RssHealth {
 
   static Future<void> _initialize() async {
     if (!configured) throw const FormatException('Missing app registration');
+    final package = (await PackageInfo.fromPlatform()).packageName;
+    final expectedId = switch (package) {
+      'online.quickies.migration.quickies.finaltest' when Platform.isAndroid =>
+        '1:493413811669:android:efbc492a9ff9804f9fa95c',
+      'com.aistudio.quickiesnews.krxvpz' when Platform.isAndroid =>
+        '1:493413811669:android:4bd777fd72453c8d9fa95c',
+      'online.quickies.migration.quickies' when Platform.isIOS =>
+        '1:493413811669:ios:954815466199b1f19fa95c',
+      _ => null,
+    };
+    if (options.appId != expectedId) {
+      throw const FormatException('Firebase registration does not match the installed app');
+    }
     if (Firebase.apps.isEmpty) await Firebase.initializeApp(options: options);
     final current = Firebase.app().options;
     if (current.projectId != options.projectId || current.appId != options.appId) {

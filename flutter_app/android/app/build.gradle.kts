@@ -4,6 +4,18 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Production and integration use registrations recorded in PRODUCTION_CONFIG.md.
+val quickiesDistribution = providers.gradleProperty("quickiesDistribution")
+    .orElse(providers.environmentVariable("QUICKIES_ANDROID_DISTRIBUTION"))
+    .orElse("development")
+    .get()
+val quickiesApplicationId = when (quickiesDistribution) {
+    "development" -> "online.quickies.migration.quickies"
+    "integration" -> "online.quickies.migration.quickies.finaltest"
+    "production" -> "com.aistudio.quickiesnews.krxvpz"
+    else -> throw GradleException("Unknown Quickies distribution: $quickiesDistribution")
+}
+
 android {
     namespace = "online.quickies.migration.quickies"
     compileSdk = flutter.compileSdkVersion
@@ -15,8 +27,12 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "online.quickies.migration.quickies"
+        applicationId = quickiesApplicationId
+        manifestPlaceholders["quickiesAdMobAppId"] = if (quickiesDistribution == "production") {
+            "ca-app-pub-7539401624128726~5849056926"
+        } else {
+            "ca-app-pub-3940256099942544~3347511713"
+        }
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -31,9 +47,10 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // The existing signing pipeline processes unsigned production inputs.
+            if (quickiesDistribution != "production") {
+                signingConfig = signingConfigs.getByName("debug")
+            }
         }
     }
 }

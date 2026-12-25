@@ -41,6 +41,7 @@ jobs:
       - name: Build isolated APK with Google test ads
         working-directory: flutter_app
         env:
+          QUICKIES_ANDROID_DISTRIBUTION: integration
           QUICKIES_FIREBASE_APP_ID: ${{ vars.QUICKIES_ANDROID_FIREBASE_APP_ID }}
           QUICKIES_FIREBASE_API_KEY: ${{ secrets.QUICKIES_ANDROID_FIREBASE_API_KEY }}
           QUICKIES_FIREBASE_SENDER_ID: ${{ vars.QUICKIES_FIREBASE_SENDER_ID }}
@@ -52,7 +53,6 @@ jobs:
           QUICKIES_CREDITS_URL: ${{ vars.QUICKIES_CREDITS_URL }}
           QUICKIES_SUPPORT_URL: ${{ vars.QUICKIES_SUPPORT_URL }}
         run: |
-          sed -i '/^        applicationId = /s/"$/.finaltest"/' android/app/build.gradle.kts
           python3 ../scripts/flutter-backend-config.py android "$RUNNER_TEMP/backend.json"
           flutter build apk --release --build-number="$((10000 + GITHUB_RUN_NUMBER))" --no-pub --target-platform android-arm64 --dart-define=QUICKIES_DEMO_ADS=true \
             --dart-define=QUICKIES_DETAILED_LOG=true --dart-define-from-file="$RUNNER_TEMP/backend.json" \

@@ -1,5 +1,7 @@
 # Quickies Flutter index
 
+The Android Gradle distribution selector and live registration map are in [PRODUCTION_CONFIG.md](../PRODUCTION_CONFIG.md). The signed integration workflow explicitly selects the Firebase-registered test package and Google demo ads. The production package uses an unsigned release input for the approved signing pipeline.
+
 ## 25 December 2026 · Windows setup and playback
 
 - `scripts/flutter-backend-config.py --client-file` converts the matching downloaded Android JSON or iOS plist to a local Dart define file. It validates the project, sender and exact app registration without printing values. CI still uses per-platform variables and secrets. `rss_health.dart` selects Play Integrity and DeviceCheck explicitly. Manual reports use the installed Android signing SHA-1 or the iOS bundle ID for restricted Firebase Auth requests. Attestation and auth headers do not follow redirects.
