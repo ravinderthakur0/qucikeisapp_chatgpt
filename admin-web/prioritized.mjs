@@ -80,3 +80,16 @@ export function updatePrioritySource(rows, expected, enabled) {
   if (enabled) updated.usagePermission = 'approved';
   return rows.map((entry, position) => position === index ? updated : entry);
 }
+
+export function feedLocationKey(value) {
+  return typeof value === 'string' ? value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase() : '';
+}
+
+export function feedLocationOptions(rows, field) {
+  const locations = new Map();
+  for (const row of rows) {
+    const key = feedLocationKey(row[field]);
+    if (key && !locations.has(key)) locations.set(key, row[field].trim());
+  }
+  return [...locations].sort((left, right) => left[1].localeCompare(right[1]));
+}

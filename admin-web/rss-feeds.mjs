@@ -1,4 +1,4 @@
-import {countries, updatePrioritySource} from './prioritized.mjs';
+import {countries, feedLocationKey, feedLocationOptions, updatePrioritySource} from './prioritized.mjs';
 import {checkFeed, publicHttps} from './validation.mjs';
 
 function element(tag, text, className) {
@@ -12,11 +12,17 @@ function selectField(name, entries, value) {
   const label = element('label', name);
   const select = element('select');
   select.setAttribute('aria-label', name);
-  for (const [key, text] of entries) select.add(new Option(text, key));
-  select.value = value;
+  setOptions(select, entries, value);
   label.append(select);
   return [label, select];
 }
+
+function setOptions(select, entries, selection = select.value) {
+  select.replaceChildren(...entries.map(([value, text]) => new Option(text, value)));
+  select.value = entries.some(([value]) => value === selection) ? selection : entries[0][0];
+}
+
+const allRegions = '*';
 
 export function priorityFeeds({country, countryChanged, tools, read, save, current, message}) {
   const page = element('div', undefined, 'rss-page');
@@ -33,10 +39,17 @@ export function priorityFeeds({country, countryChanged, tools, read, save, curre
   search.placeholder = 'Publisher, region, category…';
   searchLabel.append(search);
   toolbar.append(countryLabel, statusLabel, searchLabel);
+  const locationFilters = element('details', undefined, 'rss-tools rss-location-filters');
+  const locationSummary = element('summary', 'Filter by location');
+  const [provinceLabel, provinceSelect] = selectField('Province / region', [[allRegions, 'All provinces and regions']], allRegions);
+  const [cityLabel, citySelect] = selectField('City', [['', 'All cities']], '');
+  const locationControls = element('div', undefined, 'rss-location-controls');
+  locationControls.append(provinceLabel, cityLabel);
+  locationFilters.append(locationSummary, locationControls);
   const summary = element('p', undefined, 'rss-summary');
   summary.setAttribute('role', 'status');
   const table = element('div', undefined, 'rss-table');
-  page.append(toolbar, tools, summary, table);
+  page.append(toolbar, locationFilters, tools, summary, table);
   let rows = [];
   let generation = 0;
   let loading = false;
@@ -44,19 +57,47 @@ export function priorityFeeds({country, countryChanged, tools, read, save, curre
   const testResults = new Map();
   const testsInProgress = new Set();
 
+  function matchesProvince(item) {
+    return provinceSelect.value === allRegions || feedLocationKey(item.province) === provinceSelect.value;
+  }
+
+  function updateCities() {
+    const cities = feedLocationOptions(rows.filter(matchesProvince), 'city');
+    setOptions(citySelect, [['', 'All cities'], ...cities]);
+    citySelect.disabled = cities.length === 0;
+  }
+
+  function updateLocations() {
+    const provinces = feedLocationOptions(rows, 'province');
+    const nationwide = rows.some(row => !feedLocationKey(row.province));
+    setOptions(provinceSelect, [[allRegions, 'All provinces and regions'],
+      ...(nationwide && provinces.length ? [['', 'Nationwide']] : []), ...provinces]);
+    provinceSelect.disabled = provinces.length === 0;
+    updateCities();
+  }
+
   function render() {
-    const enabled = rows.filter(row => row.enabled === true).length;
-    summary.textContent = loading ? 'Loading feeds…' : loadError ||
-      `${rows.length} feeds · ${enabled} enabled · ${rows.length - enabled} disabled`;
+    const selectedLocation = [
+      provinceSelect.value !== allRegions ? provinceSelect.selectedOptions[0]?.textContent : '',
+      citySelect.value ? citySelect.selectedOptions[0]?.textContent : '',
+    ].filter(Boolean);
+    locationSummary.textContent = ['Filter by location', ...selectedLocation].join(' · ');
     table.replaceChildren();
-    if (loading || loadError) return;
+    if (loading || loadError) {
+      summary.textContent = loading ? 'Loading feeds…' : loadError;
+      return;
+    }
     const query = search.value.trim().toLowerCase();
     const matches = rows.filter(item => {
+      if (!matchesProvince(item) || citySelect.value && feedLocationKey(item.city) !== citySelect.value) return false;
       const active = item.enabled === true;
       if (statusSelect.value !== 'all' && (statusSelect.value === 'enabled') !== active) return false;
       return [item.publisher, item.category, item.province, item.city, item.url]
         .some(value => String(value ?? '').toLowerCase().includes(query));
     });
+    const enabled = matches.filter(row => row.enabled === true).length;
+    const count = matches.length === rows.length ? `${rows.length} feeds` : `${matches.length} of ${rows.length} feeds`;
+    summary.textContent = `${count} · ${enabled} enabled · ${matches.length - enabled} disabled`;
     if (!matches.length) {
       table.append(element('p', rows.length ? 'No feeds match these filters.' : 'No feeds for this country. Import an Excel workbook to get started.', 'rss-empty'));
       return;
@@ -141,7 +182,10 @@ export function priorityFeeds({country, countryChanged, tools, read, save, curre
     render();
     try {
       const incoming = await read(selected);
-      if (current() && request === generation) rows = incoming;
+      if (current() && request === generation) {
+        rows = incoming;
+        updateLocations();
+      }
     } catch (error) {
       if (current() && request === generation) loadError = error.message || 'Could not load these feeds. Change the country selection to retry.';
     } finally {
@@ -154,10 +198,20 @@ export function priorityFeeds({country, countryChanged, tools, read, save, curre
 
   countrySelect.onchange = () => {
     countryChanged(countrySelect.value);
+    rows = [];
+    provinceSelect.value = allRegions;
+    citySelect.value = '';
+    updateLocations();
     message('');
     void load();
   };
-  statusSelect.onchange = search.oninput = render;
+  provinceSelect.onchange = () => {
+    citySelect.value = '';
+    updateCities();
+    render();
+  };
+  citySelect.onchange = statusSelect.onchange = search.oninput = render;
+  updateLocations();
   void load();
   return page;
 }

@@ -120,3 +120,13 @@ td { overflow-wrap: anywhere; }
   .rss-state { grid-column: 2; grid-row: 1; justify-self: end; align-self: start; }
   .rss-row-actions { grid-column: 2; grid-row: 2; flex-wrap: wrap; }
 }
+
+.rss-location-filters { margin-bottom: 8px; }
+.rss-location-filters + .rss-tools { margin-top: 0; }
+.rss-location-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 220px));
+  gap: 12px;
+  padding: 4px 12px 12px;
+  font-size: 13px;
+}
