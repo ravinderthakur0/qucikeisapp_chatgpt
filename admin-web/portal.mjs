@@ -384,8 +384,8 @@ function showCountryFeeds(ticket) {
         body: JSON.stringify({country, url, token}),
         signal: AbortSignal.timeout(12000),
       }).catch(() => ({ok:false}));
-      if (!response.ok) throw Object.assign(new Error('Server check unavailable.'), {name:'FeedBrowserError'});
-      const result = await response.json();
+      const result = await response.json?.().catch(() => null);
+      if (!response.ok) throw Object.assign(new Error(result?.error || 'Server check unavailable.'), {name:'FeedBrowserError'});
       if (result.unavailable) throw Object.assign(new Error(result.error), {name:'FeedBrowserError'});
       if (result.error) throw new Error(result.error);
       if (/<!DOCTYPE|<!ENTITY/i.test(result.xml)) throw new Error('The response contains HTML or unsupported XML declarations.');

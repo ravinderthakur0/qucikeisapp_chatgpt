@@ -154,13 +154,27 @@ async function checkSavedFeed(request) {
   const headers = {'Access-Control-Allow-Origin': adminOrigin, 'Cache-Control': 'no-store'};
   const reply = (value, status = 200) => Response.json(value, {status, headers});
   try {
-    const size = Number(request.headers.get('Content-Length'));
-    if (!size || size > 8192) return reply({error:'Invalid request size.'}, 400);
-    const {country, url, token} = await request.json();
+    const input = request.body?.getReader();
+    if (!input) return reply({error:'Missing request body.'}, 400);
+    const inputDecoder = new TextDecoder();
+    let body = '', bytesRead = 0;
+    try {
+      for (;;) {
+        const {done, value} = await input.read();
+        if (done) break;
+        bytesRead += value.byteLength;
+        if (bytesRead > 8192) return reply({error:'Request exceeded the size limit.'}, 400);
+        body += inputDecoder.decode(value, {stream:true});
+      }
+    } finally {
+      await input.cancel().catch(() => {});
+    }
+    const {country, url, token} = JSON.parse(body + inputDecoder.decode());
     if (!countries.includes(country) || typeof token !== 'string' || token.length > 6500 ||
         typeof url !== 'string' || url.length > 1000) return reply({error:'Invalid feed selection.'}, 400);
     const db = firestore(database, token);
-    if (!(await db.read('admin_access/portal')).exists) return reply({error:'Admin access required.'}, 403);
+    // Firestore rules authorize this read even when the probe document is absent.
+    await db.read('admin_access/portal');
     const catalogue = await db.read('public_config/rss-' + country, ['sources']);
     if (!catalogue.data()?.sources?.some(row => row.url === url)) {
       return reply({error:'Feed is no longer in this catalogue.'}, 404);
