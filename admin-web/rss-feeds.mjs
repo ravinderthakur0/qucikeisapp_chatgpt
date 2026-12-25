@@ -1,4 +1,4 @@
-import {countries, feedLocationKey, feedLocationOptions, updatePrioritySource} from './prioritized.mjs';
+import {countries, interests, feedLocationKey, feedLocationOptions, updatePrioritySource} from './prioritized.mjs';
 import {checkFeed, publicHttps} from './validation.mjs';
 
 function element(tag, text, className) {
@@ -40,16 +40,25 @@ export function priorityFeeds({country, countryChanged, tools, read, save, curre
   searchLabel.append(search);
   toolbar.append(countryLabel, statusLabel, searchLabel);
   const locationFilters = element('details', undefined, 'rss-tools rss-location-filters');
-  const locationSummary = element('summary', 'Filter by location');
+  const locationSummary = element('summary', 'Feed filters');
   const [provinceLabel, provinceSelect] = selectField('Province / region', [[allRegions, 'All provinces and regions']], allRegions);
   const [cityLabel, citySelect] = selectField('City', [['', 'All cities']], '');
   const locationControls = element('div', undefined, 'rss-location-controls');
-  locationControls.append(provinceLabel, cityLabel);
+  const [categoryLabel, categorySelect] = selectField('Category', [
+    ['', 'All categories'], ...interests.map(value => [value, value]),
+  ], '');
+  const [testLabel, testSelect] = selectField('RSS test result', [
+    ['', 'All results'], ['passed', 'Passed'], ['failed', 'Failed'],
+    ['inconclusive', 'Inconclusive'], ['untested', 'Not tested'],
+  ], '');
+  locationControls.append(provinceLabel, cityLabel, categoryLabel, testLabel);
   locationFilters.append(locationSummary, locationControls);
   const summary = element('p', undefined, 'rss-summary');
   summary.setAttribute('role', 'status');
   const table = element('div', undefined, 'rss-table');
-  page.append(toolbar, locationFilters, tools, summary, table);
+  const bulk = element('button', 'Test all matching feeds');
+  bulk.type = 'button';
+  page.append(toolbar, locationFilters, tools, summary, bulk, table);
   let rows = [];
   let generation = 0;
   let loading = false;
@@ -76,25 +85,73 @@ export function priorityFeeds({country, countryChanged, tools, read, save, curre
     updateCities();
   }
 
-  function render() {
-    const selectedLocation = [
-      provinceSelect.value !== allRegions ? provinceSelect.selectedOptions[0]?.textContent : '',
-      citySelect.value ? citySelect.selectedOptions[0]?.textContent : '',
-    ].filter(Boolean);
-    locationSummary.textContent = ['Filter by location', ...selectedLocation].join(' · ');
-    table.replaceChildren();
-    if (loading || loadError) {
-      summary.textContent = loading ? 'Loading feeds…' : loadError;
-      return;
-    }
+  let bulkRunning = false;
+  function matchingRows() {
     const query = search.value.trim().toLowerCase();
-    const matches = rows.filter(item => {
+    return rows.filter(item => {
       if (!matchesProvince(item) || citySelect.value && feedLocationKey(item.city) !== citySelect.value) return false;
+      if (categorySelect.value && item.category !== categorySelect.value) return false;
+      if (testSelect.value && (testResults.get(item.url)?.state ?? 'untested') !== testSelect.value) return false;
       const active = item.enabled === true;
       if (statusSelect.value !== 'all' && (statusSelect.value === 'enabled') !== active) return false;
       return [item.publisher, item.category, item.province, item.city, item.url]
         .some(value => String(value ?? '').toLowerCase().includes(query));
     });
+  }
+
+  async function testFeed(item) {
+    if (testsInProgress.has(item.url)) return;
+    testsInProgress.add(item.url);
+    testResults.set(item.url, {state: 'testing', detail: 'Testing…'});
+    if (current()) render();
+    try {
+      testResults.set(item.url, {state: 'passed', detail: await checkFeed(item.url)});
+    } catch (error) {
+      testResults.set(item.url, {
+        state: error.name === 'FeedBrowserError' ? 'inconclusive' : 'failed',
+        detail: error.message || 'Could not test this feed.',
+      });
+    } finally {
+      testsInProgress.delete(item.url);
+      if (current()) render();
+    }
+  }
+
+  bulk.onclick = async () => {
+    const selected = countrySelect.value;
+    const queue = matchingRows().values();
+    bulkRunning = true;
+    bulk.textContent = 'Testing matching feeds…';
+    render();
+    try {
+      await Promise.all(Array.from({length: 3}, async () => {
+        while (current() && selected === countrySelect.value) {
+          const next = queue.next();
+          if (next.done) break;
+          await testFeed(next.value);
+        }
+      }));
+    } finally {
+      bulkRunning = false;
+      bulk.textContent = 'Test all matching feeds';
+      if (current()) render();
+    }
+  };
+
+  function render() {
+    const selectedLocation = [
+      provinceSelect.value !== allRegions ? provinceSelect.selectedOptions[0]?.textContent : '',
+      citySelect.value ? citySelect.selectedOptions[0]?.textContent : '',
+    ].filter(Boolean);
+    locationSummary.textContent = ['Feed filters', ...selectedLocation].join(' · ');
+    table.replaceChildren();
+    if (loading || loadError) {
+      bulk.disabled = true;
+      summary.textContent = loading ? 'Loading feeds…' : loadError;
+      return;
+    }
+    const matches = matchingRows();
+    bulk.disabled = bulkRunning || !matches.length;
     const enabled = matches.filter(row => row.enabled === true).length;
     const count = matches.length === rows.length ? `${rows.length} feeds` : `${matches.length} of ${rows.length} feeds`;
     summary.textContent = `${count} · ${enabled} enabled · ${matches.length - enabled} disabled`;
@@ -121,7 +178,7 @@ export function priorityFeeds({country, countryChanged, tools, read, save, curre
       } catch {
         source.append(element('small', item.url));
       }
-      const testResult = element('small', testResults.get(item.url), 'rss-test-result');
+      const testResult = element('small', testResults.get(item.url)?.detail, 'rss-test-result');
       testResult.setAttribute('role', 'status');
       source.append(testResult);
       const coverage = element('div', undefined, 'rss-coverage');
@@ -149,24 +206,13 @@ export function priorityFeeds({country, countryChanged, tools, read, save, curre
       test.type = 'button';
       test.setAttribute('aria-label', 'Test RSS for ' + item.publisher);
       test.disabled = testsInProgress.has(item.url);
-      test.onclick = async () => {
-        test.disabled = true;
-        testsInProgress.add(item.url);
-        testResults.set(item.url, 'Testing…');
-        testResult.textContent = 'Testing…';
-        let result;
-        try {
-          result = await checkFeed(item.url);
-        } catch (error) {
-          result = error.message || 'Could not test this feed.';
-        } finally {
-          test.disabled = false;
-          testsInProgress.delete(item.url);
-          testResults.set(item.url, result);
-          testResult.textContent = result;
-          if (current() && !testResult.isConnected) render();
-        }
-      };
+      test.onclick = () => testFeed(item);
+      const result = testResults.get(item.url)?.state;
+      if (result) {
+        const badge = element('small', result[0].toUpperCase() + result.slice(1), 'rss-check ' + result);
+        coverage.append(badge);
+      }
+      if (item.low) priority.classList.add('rss-defected');
       const actions = element('div', undefined, 'rss-row-actions');
       actions.append(button, test);
       row.append(source, coverage, priority, state, actions);
@@ -210,7 +256,7 @@ export function priorityFeeds({country, countryChanged, tools, read, save, curre
     updateCities();
     render();
   };
-  citySelect.onchange = statusSelect.onchange = search.oninput = render;
+  categorySelect.onchange = testSelect.onchange = citySelect.onchange = statusSelect.onchange = search.oninput = render;
   updateLocations();
   void load();
   return page;

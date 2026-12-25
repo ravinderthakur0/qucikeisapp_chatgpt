@@ -291,14 +291,14 @@ function workbookControls(ticket) {
       if (ticket === view && upload.files[0] === file) note.textContent = error.message;
     }
   };
-  controls.append(action("Download RSS Excel", async () => {
+  controls.append(action("Export legacy feeds (.xlsx)", async () => {
     const [xlsx, snapshots] = await Promise.all([
       loadWorkbookLibrary(), Promise.all(feedAreas.map(([code]) => getDoc(feedRef(code)))),
     ]);
     const groups = new Map(feedAreas.map(([code], index) =>
       [code, snapshots[index].data()?.sources ?? sourceFallback(code)]));
     xlsx.writeFile(makeFeedWorkbook(xlsx, groups), "Quickies-RSS-Feeds.xlsx", { bookType: "xlsx", compression: true });
-  }), action('Export prioritized RSS', async()=>{
+  }), action('Export all country feeds (.xlsx)', async()=>{
    const xlsx=await loadWorkbookLibrary();
    const groups=Object.fromEntries(await Promise.all(Object.values(countries).map(async code=>{
      const snap=await getDoc(configRef('rss-'+code));
@@ -318,7 +318,7 @@ function workbookControls(ticket) {
     link.download='Quickies-RSS-health.txt';
     link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),1000);
-  }), action('Failure reports', async () => {
+  }), action('Device failure reports', async () => {
     const cutoff = days => new Date(Date.now() - (days - 1) * 86400000).toISOString().slice(0, 10);
     const snapshot = await getDocs(query(collection(db, 'client_health_days'),
       where('day', '>=', cutoff(90)), orderBy('day', 'desc'), limit(540)));

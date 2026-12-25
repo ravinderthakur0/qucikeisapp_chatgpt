@@ -39,7 +39,9 @@ export async function checkFeed(raw, uploadedFile, audioOnly = false) {
         signal: AbortSignal.timeout(12_000),
       });
     } catch {
-      throw new Error("The browser could not read this feed. The publisher may block browser access, redirect the URL, or be temporarily unavailable.");
+      const error = new Error("Browser could not read this feed. Check device reports or open the feed URL directly.");
+      error.name = "FeedBrowserError";
+      throw error;
     }
     if (!response.ok) throw new Error("The publisher returned HTTP " + response.status + ".");
     const reader = response.body.getReader();
@@ -62,7 +64,7 @@ export async function checkFeed(raw, uploadedFile, audioOnly = false) {
   if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error("RSS documents with external declarations are unsupported.");
   const document = new DOMParser().parseFromString(xml, "application/xml");
   if (document.querySelector("parsererror") || !["rss", "feed", "rdf"].includes(document.documentElement.localName.toLowerCase())) {
-    throw new Error("The response is not a valid RSS or Atom document.");
+    throw new Error("This URL returned HTML or invalid XML. Use the publisher’s RSS or Atom URL.");
   }
   const entries = [...document.getElementsByTagName("*")].filter((tag) => ["item", "entry"].includes(tag.localName)).slice(0, 150);
   if (audioOnly) {

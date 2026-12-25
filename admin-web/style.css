@@ -130,3 +130,9 @@ td { overflow-wrap: anywhere; }
   padding: 4px 12px 12px;
   font-size: 13px;
 }
+
+.rss-check::before { content: '●'; margin-right: 5px; }
+.rss-check.passed { color: #215d39; }
+.rss-check.failed, .rss-defected { color: #a12428; font-weight: 650; }
+.rss-check.inconclusive { color: #775018; }
+.rss-summary + button { margin-bottom: 8px; }
