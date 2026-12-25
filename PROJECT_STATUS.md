@@ -2,6 +2,8 @@
 
 ## 25 December 2026 · Windows continuation
 
+The approved free Cloudflare RSS relay is live with a 15-minute schedule. It rejects unattested requests. The dedicated service account passed named database access and an FCM validation without sending a notification. Initial cursors record all six current revisions, so existing revisions will not replay. Firebase Anonymous sign-in and the signed Android integration flags are active. A physical-device test is still required to prove an accepted manual receipt and silent FCM delivery.
+
 The approved Firestore rules and Admin Hosting update are live. The named database kept its existing admin-only RSS probe. All nine demo rules tests passed. Guests can query enabled audio sources (HTTP 200, currently empty) and still receive 403 for private manual reports. The optional audio and editorial configuration documents are absent (HTTP 404). The new admin diagnostics module serves over HTTPS. The relay and an attested device report remain unverified.
 
 Synced the existing Flutter checkout to `c875137` and reapplied the Windows edits from local recovery stash `926b3b4`. The [stable Android APK](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/releases/download/quickies-stable-c875137/Quickies.apk) matches the pinned distribution SHA-256 certificate for `online.quickies.migration.quickies.finaltest`. The supplied Firebase mobile registrations match the live apps, and GitHub Actions holds the app IDs and restricted client keys. Android Play Integrity, iOS DeviceCheck and web reCAPTCHA Enterprise registrations exist. Firestore and Authentication App Check enforcement remain off.

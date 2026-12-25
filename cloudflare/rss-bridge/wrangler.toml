@@ -6,8 +6,8 @@ workers_dev = true
 
 [vars]
 FIREBASE_PROJECT_NUMBER = "493413811669"
-# Set only registered client app IDs before deployment.
-FIREBASE_APP_IDS = ""
+# Only the registered Quickies clients may submit attested reports.
+FIREBASE_APP_IDS = "1:493413811669:android:efbc492a9ff9804f9fa95c,1:493413811669:android:4bd777fd72453c8d9fa95c,1:493413811669:ios:954815466199b1f19fa95c"
 
 [triggers]
 crons = ["*/15 * * * *"]

@@ -88,10 +88,13 @@ jobs:
               cfg = json.loads(base64.b64decode(os.environ['FIREBASE_ANDROID_CONFIG_B64']))
               match = cfg['project_info']['project_id'] == 'quickiesnewsapp' and any(
                   row['client_info']['android_client_info']['package_name'] == 'online.quickies.migration.quickies.finaltest'
+                  and row['client_info']['mobilesdk_app_id'] == '1:493413811669:android:efbc492a9ff9804f9fa95c'
                   for row in cfg['client'])
-              print('Existing Firebase client matches test package:', match)
-          except Exception:
-              print('Existing Firebase client configuration unavailable')
+              if not match:
+                  raise SystemExit('Firebase client configuration does not match the test APK')
+              print('Firebase registration matches the signed integration package')
+          except (KeyError, TypeError, ValueError):
+              raise SystemExit('Firebase client configuration is unreadable') from None
           PYTHON
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

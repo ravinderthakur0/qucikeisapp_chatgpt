@@ -1,6 +1,10 @@
 # Quickies activation on existing free infrastructure
 
-The Windows continuation verified all three App Check registrations and configured the two mobile client IDs and restricted API keys in GitHub Actions. Leave delivery flags unset until a secure relay is reachable and the registered device build passes attestation. The approved Firestore rules and admin portal update are deployed. The enabled audio source query succeeds and private report reads are blocked for guests. The editorial document is absent, anonymous Firebase Authentication is disabled and the relay Worker does not exist.
+The approved Firestore rules and admin portal update are live. Enabled audio queries return successfully and guests cannot read private reports. Editorial configuration is optional and currently absent.
+
+The free [Quickies relay](https://quickies-rss-bridge.quickies-project-weather.workers.dev/reportRssHealth) is deployed on its existing account with a 15-minute schedule and the approved app IDs. The dedicated credential is stored as a Worker secret. An unauthenticated probe receives HTTP 401. The relay identity passed a named database read, wrote initial cursors for six countries without sending FCM, and passed an FCM validate-only request. Firebase Anonymous sign-in and the Android test-build push and reporting flags are enabled. Leave iOS delivery flags off until a signed iPhone passes attestation. Firestore and Auth App Check enforcement remains off.
+
+Remaining proof requires an eligible phone. In **Settings → About Quickies**, long-press the introduction, select **Run All Checks**, then **Send report**. Confirm the receipt time in **Admin → Backend Diagnostics**. On the next approved country edit, verify the selected device advances and another country's device does not.
 
 For a local build, run `python scripts/flutter-backend-config.py android <private-output.json> --client-file "<path-to-google-services.json>"` or use `ios` and the downloaded plist. Keep the generated file outside Git and pass it with `--dart-define-from-file`. Use the registered package and certificate only for an attestation test. Ordinary Windows QA builds use a separate app ID and keep remote reporting and push disabled.
 
