@@ -204,6 +204,13 @@ class NewsSources {
       'https://firestore.googleapis.com/v1/projects/quickiesnewsapp/databases/'
       'ai-studio-android-quickies-bfc94563-431e-4789-b1a4-e04417eac82a/documents';
 
+  final _allowedIds = <String, Set<String>>{};
+
+  bool allowsArticle(String country, String? id) {
+    if (id == null || !id.startsWith('rss-$country:')) return true;
+    return _allowedIds[country]?.contains(id) ?? true;
+  }
+
   Future<List<Map<String, Object?>>> priorityRows(
     String country, {
     bool force = false,
@@ -216,6 +223,9 @@ class NewsSources {
       localOnly: localOnly,
     );
     final approved = await _approved(country, remote);
+    if (remote != null) {
+      _allowedIds[country] = {for (final row in approved) 'rss-$country:${parseWebUri(row['url'])}'};
+    }
     if (!localOnly) onCatalogue?.call(country, approved);
     return approved;
   }
@@ -440,6 +450,39 @@ class NewsSources {
 
   final _nextAttempt = <String, DateTime>{};
   final _countryRevisions = <String, int>{};
+  Future<void> applyPatch(String country, int revision, String patch) async {
+    final db = store;
+    if (db is! QuickiesStore || patch.length > 1600) return;
+    try {
+      final change = jsonDecode(patch);
+      if (change is! Map || change['base'] is! int || (change['base'] as int) >= revision ||
+          change['start'] is! int || change['remove'] is! int || change['rows'] is! List) {
+        return;
+      }
+      final int start = change['start'];
+      final int remove = change['remove'];
+      final rows = change['rows'] as List;
+      if (start < 0 || remove < 0 || !rows.every((row) =>
+          row is Map<String, Object?> && row['country'] == country &&
+          row['url'] is String && row['publisher'] is String &&
+          row['category'] is String && row['city'] is String && row['province'] is String &&
+          row['grade'] is String && row['low'] is bool)) {
+        return;
+      }
+      await db.updateDocument(Buckets.providerCache, 'published-news:rss-$country', (previous) {
+        final entries = previous?['sources'];
+        if (entries is! List || previous?['revision'] != change['base'] ||
+            start + remove > entries.length || entries.length - remove + rows.length > 1000) {
+          throw const FormatException('Catalogue base unavailable');
+        }
+        return {'revision': revision, 'sources': [...entries.take(start), ...rows,
+          ...entries.skip(start + remove)]};
+      });
+    } on FormatException {
+      // A missed revision or malformed patch requires the current country snapshot.
+    }
+  }
+
   Future<void> noteRevision(String country, int revision) async {
     if (!rssCountries.containsKey(country) || revision <= (_countryRevisions[country] ?? 0)) return;
     tech.event(Op.revision);
@@ -515,7 +558,7 @@ class NewsSources {
                     cached.updatedAt.isAfter(now) || now.difference(cached.updatedAt) >= ttl)))) {
       try {
         final document = Uri.parse('$firestoreRoot/public_config/$key');
-        if (priority && !force && !revisionChanged && cached != null && cachedRevision is int) {
+        if (priority && !revisionChanged && cached != null && cachedRevision is int) {
           if (await serverRevision(country) == cachedRevision) {
             await store.put(Buckets.providerCache, StoredDocument(cacheKey, cached.payload, now));
             return (entries as List<Object?>).whereType<Map<String, Object?>>().toList();
@@ -541,14 +584,22 @@ class NewsSources {
                     row['low'] is bool && row['grade'] is String))) {
           tech.event(Op.catalogue, source: Origin.internet);
           entries = fresh;
-          await store.put(
-            Buckets.providerCache,
-            StoredDocument(cacheKey, <String, Object?>{
-              'sources': fresh,
-              'revision': fields['revision'],
-            }, now),
-          );
-          if (priority) _observed[country] = fields['revision']! as int;
+          final payload = <String, Object?>{'sources': fresh, 'revision': fields['revision']};
+          if (priority && store is QuickiesStore) {
+            await (store as QuickiesStore).updateDocument(Buckets.providerCache, cacheKey, (previous) {
+              final current = previous?['revision'];
+              if (current is int && current > (fields['revision']! as int)) {
+                entries = previous!['sources'];
+                _observed[country] = current;
+                return previous;
+              }
+              _observed[country] = fields['revision']! as int;
+              return payload;
+            });
+          } else {
+            await store.put(Buckets.providerCache, StoredDocument(cacheKey, payload, now));
+            if (priority) _observed[country] = fields['revision']! as int;
+          }
         }
       } on Exception catch (error) {
         if (key.startsWith('rss-')) {
@@ -558,8 +609,9 @@ class NewsSources {
         // A transient provider failure leaves the last valid configuration in use.
       }
     }
-    return entries is List<Object?>
-        ? entries.whereType<Map<String, Object?>>().toList()
+    final result = entries;
+    return result is List<Object?>
+        ? result.whereType<Map<String, Object?>>().toList()
         : null;
   }
 

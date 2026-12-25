@@ -141,6 +141,13 @@ void main() {
     expect(report, contains('Weather · OK'));
     expect(report, isNot(contains('example.org')));
     expect(report, isNot(contains('Nova Scotia')));
+    final before = reads;
+    expect(await applyRevision({
+      'kind': 'rss_revision', 'country': 'CA', 'revision': '4',
+      'patch': jsonEncode({'base': 3, 'start': 0, 'remove': 1, 'rows': []}),
+    }, prefs, next), isTrue);
+    expect(next.allowsArticle('CA', 'rss-CA:https://example.org/rss'), isFalse);
+    expect(reads, before);
   });
 
   test('daily failures aggregate, retry the same receipt and clear only after acknowledgement', () async {

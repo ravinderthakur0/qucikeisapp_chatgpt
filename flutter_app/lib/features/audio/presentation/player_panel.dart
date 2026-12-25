@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/models/catalogue.dart';
 import '../../../core/widgets/cached_artwork.dart';
 import '../data/quickies_audio_handler.dart';
-import 'playback_wave.dart';
+import '../../../core/data/quickies_store.dart';
 
 const _black = Color(0xff101010);
 const _red = Color(0xffb80000);
@@ -197,6 +197,57 @@ class _Transport extends StatelessWidget {
   }
 }
 
+class _SourceHeart extends StatefulWidget {
+  const _SourceHeart({super.key, required this.player, required this.item});
+  final QuickiesAudioHandler player;
+  final AudioItem item;
+
+  @override
+  State<_SourceHeart> createState() => _SourceHeartState();
+}
+
+class _SourceHeartState extends State<_SourceHeart> {
+  bool? saved;
+  String get bucket => widget.item.live ? Buckets.stations : Buckets.showFavorites;
+  String get id => widget.item.sourceId ?? widget.item.id;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.player.store.get(bucket, id).then((row) {
+      if (mounted) setState(() => saved = row != null);
+    }).catchError((Object _) {});
+  }
+
+  Future<void> toggle() async {
+    final player = widget.player;
+    final before = saved!;
+    setState(() => saved = null);
+    try {
+      if (before) {
+        await player.store.delete(bucket, id);
+      } else {
+        await player.store.put(bucket, StoredDocument(id,
+            widget.item.favoriteSource ?? widget.item.toJson(), DateTime.now()));
+      }
+      player.favoritesChanged.value++;
+      if (mounted) setState(() => saved = !before);
+    } on Exception {
+      if (!mounted) return;
+      setState(() => saved = before);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not update favorites.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: saved == true ? 'Remove favorite' : 'Favorite',
+    icon: Icon(saved == true ? Icons.favorite : Icons.favorite_border,
+        color: saved == true ? _red : Colors.white),
+    onPressed: saved == null ? null : toggle,
+  );
+}
+
 class _ExpandedPlayer extends StatelessWidget {
   const _ExpandedPlayer({required this.player, required this.scroll});
   final QuickiesAudioHandler player;
@@ -234,6 +285,8 @@ class _ExpandedPlayer extends StatelessWidget {
             )),
             Row(children: [
               Expanded(child: _Identity(state: state, large: true)),
+              if (item.live || item.favoriteSource != null)
+                _SourceHeart(key: ValueKey(item.sourceId ?? item.id), player: player, item: item),
               IconButton(tooltip: 'Close player', icon: const Icon(Icons.close, color: _muted),
                 onPressed: () {
                   Navigator.pop(context);
@@ -241,11 +294,7 @@ class _ExpandedPlayer extends StatelessWidget {
                 }),
             ]),
             const SizedBox(height: 12),
-            if (item.live)
-              SizedBox(height: 58, child: Center(child: state.playing && !state.loading
-                  ? const PlaybackWave(wide: true)
-                  : const Divider(color: Colors.white24)))
-            else
+            if (!item.live)
               _Timeline(key: ValueKey(item.id), player: player),
             const SizedBox(height: 10),
             FittedBox(fit: BoxFit.scaleDown, child: _Transport(player: player, state: state, large: true)),

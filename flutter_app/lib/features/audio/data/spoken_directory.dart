@@ -672,6 +672,7 @@ class SpokenDirectory {
           AudioItem(
             id: key,
             sourceId: show.id,
+            favoriteSource: show.toJson(),
             briefing: show.briefing,
             subtitle: show.title,
             title: title,

@@ -75,27 +75,54 @@ async function googleToken(env) {
   return cachedToken.value;
 }
 
+function cataloguePatch(previous, rows) {
+  const before = previous?.sources;
+  if (!Array.isArray(before) || !Array.isArray(rows)) return {};
+  const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  let start = 0;
+  const limit = Math.min(before.length, rows.length);
+  while (start < limit && equal(before[start], rows[start])) start++;
+  let suffix = 0;
+  while (suffix < limit - start && equal(before.at(-1 - suffix), rows.at(-1 - suffix))) suffix++;
+  const patch = JSON.stringify({
+    base: previous.revision, start, remove: before.length - start - suffix,
+    rows: rows.slice(start, rows.length - suffix),
+  });
+  return new TextEncoder().encode(JSON.stringify(patch)).length <= 1500 ? {patch} : {};
+}
+
 export async function publishRevisions(db, send) {
   const results = await Promise.allSettled(countries.map(async country => {
     const cursor = 'rss_revision_delivery/' + country;
     const [source, previous] = await Promise.all([
       db.read('public_config/rss-' + country, ['revision']),
-      db.read(cursor, ['revision']),
+      db.read(cursor, ['revision', 'initialized']),
     ]);
     const revision = source.data()?.revision;
-    if (!Number.isSafeInteger(revision) || revision <= (previous.data()?.revision || 0)) {
+    if (!Number.isSafeInteger(revision) || revision < (previous.data()?.revision || 0)) return;
+    if (revision === previous.data()?.revision && previous.data()?.initialized) return;
+    const [current, base] = await Promise.all([
+      db.read('public_config/rss-' + country),
+      db.read(cursor),
+    ]);
+    if (current.data()?.revision !== revision || base.data()?.revision !== previous.data()?.revision) return;
+    const sources = current.data()?.sources;
+    const checkpoint = {revision, initialized: true};
+    if (Array.isArray(sources)) checkpoint.sources = sources;
+    if (revision === base.data()?.revision) {
+      await db.save(cursor, checkpoint, base);
       return;
     }
     await send({
       topic: 'rss-' + country,
-      data: {kind: 'rss_revision', country, revision: String(revision)},
+      data: {kind: 'rss_revision', country, revision: String(revision), ...cataloguePatch(base.data(), sources)},
       android: {priority: 'NORMAL', collapse_key: 'rss-' + country},
       apns: {
         headers: {'apns-push-type': 'background', 'apns-priority': '5', 'apns-collapse-id': 'rss-' + country},
         payload: {aps: {'content-available': 1}},
       },
     });
-    await db.save(cursor, {revision}, previous);
+    await db.save(cursor, checkpoint, base);
   }));
   if (results.some(result => result.status === 'rejected')) {
     throw new Error('One or more country revision deliveries failed');

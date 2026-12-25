@@ -206,7 +206,7 @@ void main() {
         isFalse,
       );
     }
-    expect([primary, low], [774, 467]);
+    expect([primary, low], [773, 467]);
     for (final cities in [
       <String>[],
       ['Halifax'],

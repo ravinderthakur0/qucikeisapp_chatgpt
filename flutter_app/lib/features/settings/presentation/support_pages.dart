@@ -38,7 +38,17 @@ extension _SupportPages on ProfileScreen {
                 else
                   const Text('Enter a positive budget up to CAD 1,000,000.'),
               ]),
-              _block('Choose a cause', [
+              if (regionalCauses[settings.country] case final local?)
+                _block('Support a Cause · ${settings.country}', [
+                  Text(local.$1),
+                  const Text('Choose your donation on the charity’s website. Quickies receives none of it.'),
+                  TextButton.icon(
+                    icon: const Icon(Icons.open_in_new, size: 18),
+                    label: const Text('Visit charity website'),
+                    onPressed: () => _external(context, Uri.parse(local.$2)),
+                  ),
+                ]),
+              _block('Canadian charities', [
                 DropdownButtonHideUnderline(child: DropdownButton<int>(
                   isExpanded: true,
                   value: selected,

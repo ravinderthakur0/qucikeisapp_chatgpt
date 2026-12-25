@@ -41,6 +41,7 @@ class RadioStation {
 
   AudioItem get playbackItem => AudioItem(
     id: item.id,
+    favoriteSource: toJson(),
     title: item.title,
     publisher: item.publisher,
     streams: item.streams,

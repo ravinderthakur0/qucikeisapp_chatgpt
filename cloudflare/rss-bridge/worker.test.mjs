@@ -24,6 +24,22 @@ test('notify only changed country revisions, and mark sent only after FCM succee
   assert.equal(sent[0].notification, undefined);
 });
 
+test('a country edit sends only the changed slice from the last delivered revision', async () => {
+  const rows = [{url:'a'}, {url:'b'}, {url:'c'}];
+  const changed = {...rows[1], enabled:false};
+  const records = new Map([
+    ['public_config/rss-CA', {revision:4, sources:[rows[0], changed, rows[2]]}],
+    ['rss_revision_delivery/CA', {revision:3, sources:rows, initialized:true}],
+  ]);
+  const sent = [];
+  await publishRevisions({
+    read: async ref => ({data: () => records.get(ref)}),
+    save: async (ref, data) => records.set(ref, data),
+  }, async message => sent.push(message));
+  assert.equal(sent.length, 1);
+  assert.deepEqual(JSON.parse(sent[0].data.patch), {base:3, start:1, remove:1, rows:[changed]});
+});
+
 test('report ingestion requires app attestation and does not call Google without it', async () => {
   const url = 'https://example.test/reportRssHealth';
   const response = await worker.fetch(new Request(url, {

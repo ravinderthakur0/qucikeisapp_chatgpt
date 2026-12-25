@@ -15,21 +15,29 @@ import '../../../core/models/news_article.dart' show articleId;
 
 /// A bounded check after playback fails. Timeouts, access restrictions and
 /// temporary server errors cannot confirm that the station is offline.
-Future<bool> stationStreamsOffline(BoundedHttp network, List<Uri> streams) async {
+Future<bool> stationStreamsOffline(
+  BoundedHttp network,
+  List<Uri> streams,
+) async {
   if (streams.isEmpty || streams.length > 3) return false;
-  final results = await Future.wait(streams.map((url) async {
-    try {
-      await network.get(url, limit: 1, prefixOnly: true,
-        headers: const {'Range': 'bytes=0-0'},
-        deadline: const Duration(seconds: 2),
-      );
-      return false;
-    } on HttpFailure catch (failure) {
-      return failure.status == 404 || failure.status == 410;
-    } on Exception {
-      return false;
-    }
-  }));
+  final results = await Future.wait(
+    streams.map((url) async {
+      try {
+        await network.get(
+          url,
+          limit: 1,
+          prefixOnly: true,
+          headers: const {'Range': 'bytes=0-0'},
+          deadline: const Duration(seconds: 2),
+        );
+        return false;
+      } on HttpFailure catch (failure) {
+        return failure.status == 404 || failure.status == 410;
+      } on Exception {
+        return false;
+      }
+    }),
+  );
   return results.every((offline) => offline);
 }
 
@@ -66,7 +74,7 @@ class AudioVisibility extends ChangeNotifier {
   }
 
   void failed(AudioItem item) {
-    final expiry = DateTime.now().add(const Duration(hours: 24)).millisecondsSinceEpoch;
+    final expiry = DateTime.now().add(const Duration(hours: 2)).millisecondsSinceEpoch;
     _until[item.id] = expiry;
     if (item.briefing && item.sourceId != null) _until[item.sourceId!] = expiry;
     while (_until.length > 200) {
@@ -91,6 +99,16 @@ class AudioVisibility extends ChangeNotifier {
         StoredDocument(_key, Map<String, Object?>.of(_until), DateTime.now()))
         .onError<Object>((_, _) {}));
   }
+}
+
+enum AudioFailureAction { retry, skip, stop }
+
+AudioFailureAction boundedAudioFailureAction({
+  required int attempts,
+  required bool hasNext,
+}) {
+  if (attempts < 1) return AudioFailureAction.retry;
+  return hasNext ? AudioFailureAction.skip : AudioFailureAction.stop;
 }
 
 class AudioSnapshot {
@@ -180,7 +198,11 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     _failures = _player.errorStream.listen((PlayerException error) {
       final item = _current;
       if (!_loading && item != null) {
-        health?.failure('playback', item.live ? 'radio_stream' : 'spoken_stream', error);
+        health?.failure(
+          'playback',
+          item.live ? 'radio_stream' : 'spoken_stream',
+          error,
+        );
         unawaited(_recover());
       }
     });
@@ -223,7 +245,8 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   Set<String> _unavailable = const {};
 
   void _markFailed(AudioItem item) {
-    visibility.failed(item);
+    if (!_networkAvailable) return;
+    if (item.live) unawaited(_confirmOffline(item, _generation));
     for (final id in {item.id, ?item.sourceId}) {
       _failed.remove(id)?.cancel();
       _failed[id] = Timer(const Duration(seconds: 45), () {
@@ -269,19 +292,14 @@ class QuickiesAudioHandler extends BaseAudioHandler {
 
   // Keep the same player usable even if the platform media service is slow.
   bool _closed = false;
-  Future<void> connect() async {
+  final favoritesChanged = ValueNotifier<int>(0);
+  Future<void>? _connection;
+
+  Future<void> connect() => _connection ??= _connect();
+
+  Future<void> _connect() async {
+    unawaited(visibility.restore().onError<Object>((_, _) {}));
     try {
-      await visibility.restore().timeout(const Duration(seconds: 5));
-    } on Object {
-      // Offline indicators can be restored on the next launch.
-    }
-    if (_closed) return;
-    try {
-      final session = await AudioSession.instance.timeout(const Duration(seconds: 6));
-      await session.configure(const AudioSessionConfiguration.music())
-          .timeout(const Duration(seconds: 6));
-      if (_closed) return;
-      _disconnect = session.becomingNoisyEventStream.listen((_) => unawaited(pause()));
       await AudioService.init<QuickiesAudioHandler>(
         builder: () => this,
         config: const AudioServiceConfig(
@@ -289,17 +307,30 @@ class QuickiesAudioHandler extends BaseAudioHandler {
           androidNotificationChannelId: 'online.quickies.migration.audio',
           androidNotificationChannelName: 'Quickies audio',
           androidStopForegroundOnPause: false,
+          artDownscaleWidth: 512,
+          artDownscaleHeight: 512,
         ),
-      ).timeout(const Duration(seconds: 8));
+      );
+      if (_closed) return;
+      _broadcast();
     } on Object catch (error, stack) {
       tech.event(Op.playback, error: error, stack: stack);
-      // A platform media session failure must not prevent local playback.
+    }
+    try {
+      final session = await AudioSession.instance;
+      await session.configure(const AudioSessionConfiguration.music());
+      if (_closed) return;
+      _disconnect = session.becomingNoisyEventStream.listen((_) => unawaited(pause()));
+    } on Object catch (error, stack) {
+      tech.event(Op.playback, error: error, stack: stack);
     }
   }
 
   Future<void> open(List<AudioItem> items, {int index = 0, bool singleBrief = false}) async {
     if (items.isEmpty || index < 0 || index >= items.length) return;
     final int intent = ++_generation;
+    await _connection?.timeout(const Duration(seconds: 3), onTimeout: () {});
+    if (_closed || intent != _generation) return;
     _canAutoPlay = true;
     final AudioItem? prior = _current;
     if (prior != null && !prior.live) {
@@ -445,15 +476,18 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     _markFailed(item);
     _error = message;
     _broadcast();
-    if (item.live) unawaited(_confirmOffline(item, _generation));
   }
 
   Future<void> _confirmOffline(AudioItem item, int generation) async {
     final client = http.Client();
     try {
-      final offline = await stationStreamsOffline(BoundedHttp(client), item.streams)
-          .timeout(const Duration(seconds: 3), onTimeout: () => false);
-      if (offline && generation == _generation && _error != null) {
+      final offline = await stationStreamsOffline(
+        BoundedHttp(client),
+        item.streams,
+      ).timeout(const Duration(seconds: 3), onTimeout: () => false);
+      if (_closed || !_networkAvailable || !offline || !_failed.containsKey(item.id)) return;
+      visibility.failed(item);
+      if (generation == _generation && _error != null) {
         _stationOffline = true;
         _broadcast();
       }
@@ -586,7 +620,8 @@ class QuickiesAudioHandler extends BaseAudioHandler {
         previous.total != _items.length || previous.unavailable != _unavailable ||
         previous.speed != _player.speed || previous.sleepMinutes != _sleepMinutes ||
         previous.playing != playing ||
-        previous.loading != loading || previous.error != _error ||
+        previous.loading != loading ||
+        previous.error != _error ||
         previous.stationOffline != _stationOffline) {
       transport.value = snapshot.value;
     }
@@ -595,9 +630,15 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     _lastSystemSecond = second;
     // Keep the Android foreground service active while switching sources.
     // Audible state remains driven by the underlying player.
-    final transportPlaying = playing || (_canAutoPlay && loading);
+    final transportPlaying = item != null && _canAutoPlay &&
+        (playing || loading || _waitingForNetwork);
     playbackState.add(
       PlaybackState(
+        androidCompactActionIndices: [
+          0,
+          if (_index > 0 || _index + 1 < _items.length) 1,
+          if (_index > 0 && _index + 1 < _items.length) 2,
+        ],
         controls: <MediaControl>[
           if (_index > 0) MediaControl.skipToPrevious,
           if (transportPlaying || _waitingForNetwork) MediaControl.pause else MediaControl.play,
@@ -767,6 +808,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     await _positions.cancel();
     await _failures.cancel();
     await _player.dispose();
+    favoritesChanged.dispose();
     visibility.dispose();
     transport.dispose();
     snapshot.dispose();

@@ -32,6 +32,9 @@ Future<bool> applyRevision(
     return false;
   }
   await sources.noteRevision(country, revision);
+  if (data['patch'] case final String patch) {
+    await sources.applyPatch(country, revision, patch);
+  }
   await sources.priorityRows(country);
   // A request that predates this notification may have won the coalescing race.
   // The persisted revision hint lets the next refresh finish offline work.

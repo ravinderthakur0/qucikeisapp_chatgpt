@@ -248,7 +248,7 @@ class NewsRepository {
       );
       tech.event(Op.sync, category: tab, ms: watch.elapsedMilliseconds,
           stage: isCurrent?.call() == false ? Stage.cancelled : Stage.completed,
-          failed: result.failures > 0, received: result.completed,
+          failed: result.completed > 0 && result.failures == result.completed, received: result.completed,
           accepted: result.affected, rejected: result.failures);
       return result;
     } on Object catch (error, stack) {
@@ -279,7 +279,7 @@ class NewsRepository {
     bool current() => selected();
     final pool = setupPool ?? FeedScanPool(
       maximum: earlyScope != null || progress == null ? 8 : 50,
-      initial: progress == null ? 3 : 6,
+      initial: progress == null ? 5 : 8,
     );
     _activePools.update(pool, (consumers) => consumers + 1, ifAbsent: () => 1);
     try {
@@ -670,8 +670,8 @@ class NewsRepository {
                   final retryFeed = attempt < 2 &&
                       (retryAt == null || shortBackoff) &&
                       (status >= 500 || status == 408 || status == 425 ||
-                          reason == 'invalid' || (status == 429 && shortBackoff));
-                  final sourceFailed = reason.isNotEmpty && reason != 'network';
+                          (status == 429 && shortBackoff));
+                  final sourceFailed = reason.isNotEmpty && status != 0 && !retryFeed;
                   if (sourceFailed) failed++;
                   if (retryFeed) {
                     receipts[receipt] = (attempts: attempt, done: false, reason: reason);
@@ -679,7 +679,7 @@ class NewsRepository {
                     progress?.scheduledRetry(source.category);
                   }
                   await journal?.save(receipt, attempt, done: !retryFeed, reason: reason);
-                  if (scoped) {
+                  if (scoped && status != 0 && !retryFeed) {
                     reports.add({
                       'url': source.url.toString(),
                       'status': status,
@@ -696,7 +696,7 @@ class NewsRepository {
                   }
                 }
                 if (active()) {
-                  progress?.finished(source.category, failed: reason.isNotEmpty && reason != 'network');
+                  progress?.finished(source.category, failed: reason.isNotEmpty && status != 0);
                 }
               }
           }

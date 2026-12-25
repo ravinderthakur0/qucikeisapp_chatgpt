@@ -73,7 +73,7 @@ test('six-country priority workbook retains every primary and low-priority URL a
  assert.deepEqual(stagePriority(staged,parsed),staged);
  const all=Object.values(parsed).flat();
  assert.equal(all.filter(r=>r.low).length,467);
- assert.equal(all.filter(r=>!r.low).length,774);
+ assert.equal(all.filter(r=>!r.low).length,773);
  assert.deepEqual(mergePriority(all,all),all);
  assert.equal(mergePriority([{...all[0],enabled:false}],all)[0].enabled,false);
 });

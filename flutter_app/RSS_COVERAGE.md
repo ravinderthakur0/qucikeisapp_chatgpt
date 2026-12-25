@@ -1,5 +1,7 @@
 # International RSS coverage and rollout
 
+The live Canadian catalogue and bundled seed now use six verified publisher feed URLs. Two Financial Post URLs resolved to the same feed and had matching catalogue settings, so they were merged. The bundled seed now has 84 primary and 37 low-priority Canadian feeds. The table below records the original workbook counts.
+
 ## 18 December 2026 · Priority workbook (local integration)
 
 The six country sheets and Defected RSS from Quickies_RSS_Prioritized.xlsx were compared row for row with the Flutter seeds. Coverage audit is informational. These counts describe input URLs, not reachable, licensed or enabled feeds.

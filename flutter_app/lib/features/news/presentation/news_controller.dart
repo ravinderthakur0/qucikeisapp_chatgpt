@@ -105,6 +105,7 @@ class NewsController extends ChangeNotifier {
     final List<StoryCluster> stories = clusterStories(
       _articles.values.where(
         (NewsArticle item) =>
+            repository.sources.allowsArticle(selection.country, item.feedId) &&
             item.imageUrl != null &&
             !hidden.contains(item.id) &&
             selection.includes(
@@ -240,7 +241,11 @@ class NewsController extends ChangeNotifier {
   }
 
   void catalogueChanged() {
-    if (_disposed || _preparing) return;
+    if (_disposed) return;
+    _sections.clear();
+    _updateState();
+    _notify();
+    if (_preparing) return;
     _lastRefresh.clear();
     _quietUntil = null;
     if (refreshing) {
@@ -595,8 +600,9 @@ class NewsController extends ChangeNotifier {
       _articles.values
           .where(
             (a) =>
-                !selection.scoped ||
-                selection.includes('My Feed', a.category, a.region, a.city),
+                repository.sources.allowsArticle(selection.country, a.feedId) &&
+                (!selection.scoped ||
+                selection.includes('My Feed', a.category, a.region, a.city)),
           )
           .toList(growable: false),
     );

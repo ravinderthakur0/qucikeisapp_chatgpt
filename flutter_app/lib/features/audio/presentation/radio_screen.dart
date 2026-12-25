@@ -71,6 +71,14 @@ class _RadioScreenState extends State<RadioScreen> {
   List<RadioStation> _saved = <RadioStation>[];
   List<RadioStation> _recent = <RadioStation>[];
 
+  Future<void> _reloadFavorites() => _readLocal();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.player.favoritesChanged.addListener(_reloadFavorites);
+  }
+
   bool _opened = false;
   @override
   void didChangeDependencies() {
@@ -85,6 +93,7 @@ class _RadioScreenState extends State<RadioScreen> {
 
   @override
   void dispose() {
+    widget.player.favoritesChanged.removeListener(_reloadFavorites);
     _debounce?.cancel();
     _searchCancel?.complete();
     _searchCancel = null;

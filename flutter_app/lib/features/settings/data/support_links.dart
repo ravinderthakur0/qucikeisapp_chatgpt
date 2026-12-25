@@ -19,6 +19,14 @@ const causes = [
   ('relief', 'Humanitarian Relief', 'Canadian Red Cross', 'https://www.redcross.ca/donate'),
 ];
 
+const regionalCauses = {
+  'US': ('American Red Cross', 'https://www.redcross.org/donate/donation.html'),
+  'GB': ('British Red Cross', 'https://www.redcross.org.uk/get-involved/donate'),
+  'AU': ('Australian Red Cross', 'https://www.redcross.org.au/global-emergency/'),
+  'NZ': ('New Zealand Red Cross', 'https://www.redcross.org.nz/support-us/about-donating/how-to-donate'),
+  'IN': ('The Akshaya Patra Foundation', 'https://www.akshayapatra.org/international-donations'),
+};
+
 class SupportLinks {
   SupportLinks(this.values);
   final Map<String, Object?> values;

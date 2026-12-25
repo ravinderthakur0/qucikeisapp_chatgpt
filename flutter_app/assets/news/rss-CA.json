@@ -155,7 +155,7 @@
   "province": "",
   "country": "CA",
   "publisher": "Financial Post",
-  "url": "https://business.financialpost.com/feed/",
+  "url": "https://financialpost.com/feed/",
   "grade": "B",
   "low": false
  },
@@ -605,7 +605,7 @@
   "province": "Northwest Territories",
   "country": "CA",
   "publisher": "My True North Now",
-  "url": "https://www.mytruenorthnow.com/feed/",
+  "url": "https://www.mynorthnow.com/feed/",
   "grade": "B",
   "low": false
  },
@@ -840,16 +840,6 @@
   "low": false
  },
  {
-  "category": "Business",
-  "city": "",
-  "province": "",
-  "country": "CA",
-  "publisher": "Financial Post",
-  "url": "https://financialpost.com/feed",
-  "grade": "B",
-  "low": false
- },
- {
   "category": "Trending",
   "city": "",
   "province": "",
@@ -875,7 +865,7 @@
   "province": "",
   "country": "CA",
   "publisher": "Toronto Star",
-  "url": "https://www.thestar.com/content/thestar/feed.RSSManagerServlet.articles.topstories.rss",
+  "url": "https://www.thestar.com/search/?f=rss&t=article&bl=2827101&l=20",
   "grade": "A",
   "low": true
  },
@@ -915,7 +905,7 @@
   "province": "",
   "country": "CA",
   "publisher": "Bank of Canada",
-  "url": "https://www.bankofcanada.ca/rss-feeds/",
+  "url": "https://www.bankofcanada.ca/content_type/press-releases/feed/",
   "grade": "B",
   "low": true
  },
@@ -1015,7 +1005,7 @@
   "province": "",
   "country": "CA",
   "publisher": "Immigration.ca",
-  "url": "https://www.immigration.ca/feed",
+  "url": "https://immigration.ca/feed/",
   "grade": "B",
   "low": true
  },
@@ -1195,7 +1185,7 @@
   "province": "",
   "country": "CA",
   "publisher": "National Post Politics",
-  "url": "https://nationalpost.com/category/news/politics/feed",
+  "url": "https://nationalpost.com/category/news/canadian-politics/feed.xml",
   "grade": "A",
   "low": true
  },

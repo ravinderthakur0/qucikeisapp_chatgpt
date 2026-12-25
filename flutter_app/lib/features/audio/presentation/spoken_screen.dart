@@ -59,6 +59,17 @@ class _SpokenScreenState extends State<SpokenScreen> {
   int? _queued;
   bool _hasMore = false;
 
+  Future<void> _reloadFavorites() async {
+    final rows = await widget.directory.favorites();
+    if (mounted) setState(() => _favorites = rows);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.player.favoritesChanged.addListener(_reloadFavorites);
+  }
+
   bool _opened = false;
   @override
   void didChangeDependencies() {
@@ -73,6 +84,7 @@ class _SpokenScreenState extends State<SpokenScreen> {
 
   @override
   void dispose() {
+    widget.player.favoritesChanged.removeListener(_reloadFavorites);
     _debounce?.cancel();
     _searchCancel?.complete();
     _searchCancel = null;
@@ -250,7 +262,7 @@ class _SpokenScreenState extends State<SpokenScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: Row(
             children: <Widget>[
-              _heartChip(
+              if (!widget.briefings) _heartChip(
                 _favoritesOnly,
                 () => setState(() => _favoritesOnly = !_favoritesOnly),
               ),
@@ -316,6 +328,8 @@ class _SpokenScreenState extends State<SpokenScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: Row(
               children: <Widget>[
+                _heartChip(_favoritesOnly, () => setState(() => _favoritesOnly = !_favoritesOnly)),
+                const SizedBox(width: 6),
                 for (final (int idx, String label)
                     in newsBriefCategories.indexed)
                   Padding(
@@ -549,16 +563,34 @@ class _SpokenShowRow extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         InkWell(
-          onTap: onTap,
+          onTap: () {
+            final state = player.transport.value;
+            if (briefings && state.current?.sourceId == display.id) {
+              if (state.playing) {
+                player.pause();
+              } else {
+                player.play();
+              }
+            } else {
+              onTap();
+            }
+          },
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Row(
               children: <Widget>[
-                Icon(
-                  briefings ? Icons.play_arrow : Icons.chevron_right,
-                  size: 24,
-                  color: Colors.white,
-                ),
+                if (briefings)
+                  ValueListenableBuilder<AudioSnapshot>(
+                    valueListenable: player.transport,
+                    builder: (_, state, _) {
+                      final active = state.current?.sourceId == display.id && state.playing;
+                      return Icon(active ? Icons.pause : Icons.play_arrow,
+                          semanticLabel: active ? 'Pause' : 'Play', size: 24,
+                          color: active ? QuickiesColors.red : Colors.white);
+                    },
+                  )
+                else
+                  const Icon(Icons.chevron_right, size: 24, color: Colors.white),
                 const SizedBox(width: 8),
                 SizedBox.square(
                   dimension: 38,
