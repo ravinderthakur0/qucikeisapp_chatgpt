@@ -60,3 +60,14 @@ export function stagePriority(previous,groups) {
     return [country,mergePriority(kept,changes)];
   }));
 }
+
+export function updatePrioritySource(rows, expected, fields) {
+  const index = rows.findIndex(row => row.url === expected.url);
+  const row = rows[index];
+  const reviewed = ['publisher', 'country', 'province', 'city', 'category',
+    'enabled', 'usagePermission', 'healthStatus', 'validation'];
+  if (!row || reviewed.some(key => row[key] !== expected[key])) {
+    throw new Error('This feed changed. Refresh the list and review it again.');
+  }
+  return rows.map((entry, position) => position === index ? {...entry, ...fields} : entry);
+}

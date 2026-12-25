@@ -38,3 +38,91 @@ td { overflow-wrap: anywhere; }
 
 .workbook-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin: 12px 0; }
 .workbook-controls p { flex-basis: 100%; margin: 0; }
+
+#workspace[data-panel="country-feeds"] #working-area { padding: 20px clamp(14px, 3vw, 36px); }
+#workspace[data-panel="country-feeds"] #panel-title {
+  max-width: 1120px;
+  margin: 0 auto 12px;
+  font-size: 26px;
+  font-weight: 720;
+  letter-spacing: -.025em;
+}
+.rss-page { max-width: 1120px; margin: 0 auto; color: #202530; }
+.rss-toolbar {
+  display: grid;
+  grid-template-columns: minmax(150px, 190px) minmax(125px, 150px) minmax(180px, 1fr);
+  gap: 12px;
+  align-items: end;
+}
+.rss-toolbar label { font-size: 13px; }
+.rss-toolbar select, .rss-toolbar input { width: 100%; }
+.rss-page select, .rss-page input, .rss-page button, .rss-tools {
+  border-color: #cdd2da;
+  border-radius: 7px;
+}
+.rss-tools { margin-top: 14px; border: 1px solid #e0e3e9; background: #f8f9fb; }
+.rss-tools summary { padding: 8px 12px; cursor: pointer; font-weight: 600; font-size: 13px; }
+.rss-tools .workbook-controls { margin: 0; padding: 4px 12px 12px; font-size: 13px; }
+.rss-tools pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.rss-summary { color: #485261; font-size: 13px; margin: 16px 0 8px; }
+.rss-table { border: 1px solid #dfe3e9; border-radius: 9px; overflow: hidden; }
+.rss-table:empty { display: none; }
+.rss-row {
+  display: grid;
+  grid-template-columns: minmax(125px, 1.4fr) minmax(100px, 1fr) 54px 76px 85px;
+  gap: 14px;
+  align-items: center;
+  padding: 10px 14px;
+  border-bottom: 1px solid #e6e8ed;
+}
+.rss-row:last-child { border-bottom: 0; }
+.rss-table-head {
+  background: #f4f6f9;
+  color: #485261;
+  font-size: 12px;
+  font-weight: 650;
+}
+.rss-source, .rss-coverage { display: grid; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.rss-source strong { font-size: 14px; }
+.rss-source a, .rss-source small, .rss-coverage small { color: #596678; font-size: 12px; }
+.rss-source a { width: fit-content; max-width: 100%; text-underline-offset: 2px; }
+.rss-priority { font-size: 13px; }
+.rss-state {
+  width: fit-content;
+  color: #475361;
+  background: #eef0f4;
+  border-radius: 100px;
+  padding: 3px 8px;
+  font-weight: 650;
+  font-size: 12px;
+}
+.rss-state.is-enabled { background: #e6f4eb; color: #215d39; }
+.rss-toggle { width: 100%; white-space: nowrap; font-size: 13px; padding: 6px 8px; }
+.rss-page .rss-primary { background: #233b5e; border-color: #233b5e; color: #fff; font-weight: 650; }
+.rss-page .rss-primary:hover { background: #182c48; }
+.rss-empty { margin: 0; padding: 16px; font-size: 14px; }
+.rss-legacy-actions { margin-top: 12px; }
+.rss-enable-dialog { width: min(460px, calc(100% - 32px)); border: 1px solid #ccd2dc; border-radius: 12px; padding: 20px; color: inherit; }
+.rss-enable-dialog::backdrop { background: #17223880; }
+.rss-enable-dialog form { grid-template-columns: 1fr; margin: 0; }
+.rss-enable-dialog h3, .rss-enable-dialog p { margin: 0; }
+.rss-feed-url { overflow-wrap: anywhere; color: #485261; font-size: 13px; }
+.rss-enable-dialog .rss-confirm { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; }
+.rss-enable-dialog .actions { justify-content: flex-end; }
+.rss-form-error { color: #9b241f; }
+.rss-form-error:empty { display: none; }
+@media (max-width: 770px) {
+  #workspace[data-panel="country-feeds"] { grid-template-columns: minmax(0, 1fr); }
+  #workspace[data-panel="country-feeds"] nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid #e0e3e9; }
+  #workspace[data-panel="country-feeds"] nav button { flex: none; white-space: nowrap; }
+}
+@media (max-width: 580px) {
+  .rss-toolbar { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .rss-search { grid-column: 1 / -1; }
+  .rss-row { grid-template-columns: minmax(0, 1fr) minmax(68px, auto); gap: 3px 12px; padding: 9px 11px; }
+  .rss-row.rss-table-head, .rss-priority { display: none; }
+  .rss-source { grid-column: 1; grid-row: 1; }
+  .rss-coverage { grid-column: 1; grid-row: 2; }
+  .rss-state { grid-column: 2; grid-row: 1; justify-self: end; align-self: start; }
+  .rss-toggle { grid-column: 2; grid-row: 2; }
+}

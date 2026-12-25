@@ -1,5 +1,6 @@
 import {healthOverview, catalogueRevision, workerStatus, sameRows} from './diagnostics.mjs';
 import {readPriorityWorkbook,stagePriority,countries,exportPriority} from './prioritized.mjs';
+import {priorityFeeds} from './rss-feeds.mjs';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {
@@ -28,6 +29,8 @@ const panels = [...document.querySelectorAll("[data-panel]")];
 const contentKinds = { articles: "article", sponsors: "sponsor", announcements: "announcement" };
 let view = 0;
 let panel = "feeds";
+let feedCountry = "CA";
+let legacyFeeds = false;
 let db;
 let auth;
 
@@ -105,8 +108,10 @@ const dateString = (value) => value ? new Date(value - new Date(value).getTimezo
 async function loadPanel() {
   const ticket = ++view;
   const kind = contentKinds[panel];
-  const regionNeeded = Boolean(kind) || panel === "feeds";
-  const list = Boolean(kind) || ["feeds", "radio", "briefs", "podcasts"].includes(panel);
+  const isFeeds = panel === "feeds";
+  const regionNeeded = Boolean(kind) || isFeeds && legacyFeeds;
+  workspace.dataset.panel = isFeeds && !legacyFeeds ? "country-feeds" : panel;
+  const list = Boolean(kind) || ["radio", "briefs", "podcasts"].includes(panel) || isFeeds && legacyFeeds;
   byId("panel-title").textContent = panels.find((button) => button.dataset.panel === panel).textContent;
   byId("region-label").hidden = !regionNeeded;
   byId("search-label").hidden = !list;
@@ -114,7 +119,8 @@ async function loadPanel() {
   results.replaceChildren();
   search.oninput = null;
   message("Loading…");
-  if (panel === "feeds") await showFeeds(ticket, area.value || national);
+  if (isFeeds && legacyFeeds) await showFeeds(ticket, area.value || national);
+  else if (isFeeds) showCountryFeeds(ticket);
   else if (kind) await showContent(ticket, area.value, kind);
   else if (panel === "radio") await showRadio(ticket);
   else if (panel === "briefs" || panel === "podcasts") await showAudioSources(ticket, panel);
@@ -201,35 +207,6 @@ function workbookControls(ticket) {
   const controls = el("div");
   const reports = el("div");
   controls.className = "workbook-controls";
-  const picker=el('select');
-  options(picker,Object.entries(countries).map(([name,code])=>[code,name]));
-  async function review(){
-    const ref=configRef('rss-'+picker.value);
-    const snap=await getDoc(ref);
-    if(ticket!==view)return;
-    const rows=snap.data()?.sources??[];
-    const draw=()=>listTable(rows.map(item=>({
-      values:[item.publisher,item.province,item.city,item.category,item.url,item.low?'Low':item.grade,item.usagePermission,item.enabled?'Enabled':'Disabled'],
-      buttons:()=>[action(item.enabled?'Disable':'Test & enable',async()=>{
-        let fields={enabled:false};
-        if(!item.enabled){
-          const validation=await checkFeed(publicHttps(item.url));
-          if(!confirm(validation+' · '+item.publisher+' · '+item.country+' '+item.province+' '+item.city+' · '+item.category+'\nConfirm publisher, coverage and authorization for commercial feed and image use.'))return;
-          fields={enabled:true,usagePermission:'approved',validation,healthStatus:'verified'};
-        }
-        await changeList(ref,'sources',current=>{
-          const row=current.find(s=>s.url===item.url);
-          if(!row||row.publisher!==item.publisher||row.enabled!==item.enabled||row.category!==item.category||row.province!==item.province||row.city!==item.city)throw Error('Reload to review changes.');
-          return current.map(s=>s.url===item.url?{...s,...fields}:s);
-        },[]);
-        await review();
-      })]
-    })),['Publisher','Region','City','Category','URL','Order','Usage','Status','Actions']);
-    search.oninput=draw;
-    draw();
-    message(rows.length+' prioritized sources · '+rows.filter(r=>r.enabled).length+' enabled');
-  }
-  controls.append(picker,action('Review prioritized sources',review),action('Return to legacy feeds',loadPanel));
   const note = el("p");
   const upload = el("input");
   upload.type = "file";
@@ -383,8 +360,27 @@ function workbookControls(ticket) {
       reports.append(el('h3', 'Last ' + days + ' days'),
         el('pre', summary.length ? summary.join('\n') : 'No uploaded observations.'));
     }
-  }), label, apply, note, reports);
-  return controls;
+  }), label, apply, note, reports, action('Legacy feed settings', async () => {
+    legacyFeeds = true;
+    options(area, feedAreas);
+    await loadPanel();
+  }));
+  const details = el('details');
+  details.className = 'rss-tools';
+  details.append(el('summary', 'Excel & reports'), controls);
+  return details;
+}
+
+function showCountryFeeds(ticket) {
+  editor.append(priorityFeeds({
+    country: feedCountry,
+    countryChanged: country => { feedCountry = country; },
+    tools: workbookControls(ticket),
+    read: async country => (await getDoc(configRef('rss-' + country))).data()?.sources ?? [],
+    save: (country, update) => changeList(configRef('rss-' + country), 'sources', update),
+    current: () => ticket === view,
+    message,
+  }));
 }
 
 async function showFeeds(ticket, coverage) {
@@ -461,7 +457,6 @@ async function showFeeds(ticket, coverage) {
       form.append(coverage);
     }
   }
-  formFor();
   const draw = () => listTable(entries.map((item) => ({
     values: [item.publisher, countryForRegion(item.coverage), feedRegions[item.coverage] ?? "Nationwide",
       item.city ?? "", item.url, item.category, item.language ?? "", item.priority ?? 50,
@@ -476,7 +471,13 @@ async function showFeeds(ticket, coverage) {
       }),
     ],
   })), ["Publisher", "Country", "Region", "City", "Feed URL", "News category", "Language", "Priority", "Status", "Usage", "Validation", "Actions"]);
-  editor.prepend(workbookControls(ticket), el("p", entries.length + " configured · " + entries.filter((entry) => entry.enabled).length + " enabled"));
+  const legacyActions = el('div');
+  legacyActions.className = 'actions rss-legacy-actions';
+  legacyActions.append(action('Back to country feeds', async () => {
+    legacyFeeds = false;
+    await loadPanel();
+  }), action('Add legacy feed', () => formFor()));
+  editor.prepend(legacyActions, el("p", entries.length + " configured · " + entries.filter((entry) => entry.enabled).length + " enabled"));
   search.oninput = draw;
   draw();
 }
@@ -859,6 +860,7 @@ try {
   for (const button of panels) {
     button.onclick = () => {
       panel = button.dataset.panel;
+      legacyFeeds = false;
       panels.forEach((entry) => entry.setAttribute("aria-pressed", String(entry === button)));
       options(area, panel === "feeds" ? feedAreas : allAreas);
       search.value = "";

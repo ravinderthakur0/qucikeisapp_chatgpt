@@ -1,4 +1,4 @@
-import {stagePriority,readPriorityWorkbook,exportPriority,priorityAreas,countries,mergePriority} from "../admin-web/prioritized.mjs";
+import {stagePriority,readPriorityWorkbook,exportPriority,priorityAreas,countries,mergePriority,updatePrioritySource} from "../admin-web/prioritized.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
@@ -76,4 +76,19 @@ test('six-country priority workbook retains every primary and low-priority URL a
  assert.equal(all.filter(r=>!r.low).length,774);
  assert.deepEqual(mergePriority(all,all),all);
  assert.equal(mergePriority([{...all[0],enabled:false}],all)[0].enabled,false);
+});
+
+test('a country feed can be disabled and re-enabled without changing its workbook metadata', () => {
+  const item = {url:'https://example.org/rss', publisher:'News', country:'CA',
+    province:'Ontario', city:'', category:'Local', grade:'B', low:true, enabled:true,
+    usagePermission:'approved', healthStatus:'verified', validation:'4 usable entries'};
+  const other = {...item, url:'https://example.net/rss', publisher:'Other'};
+  const disabled = updatePrioritySource([item, other], item, {enabled:false});
+  assert.equal(disabled[0].enabled, false);
+  assert.equal(disabled[1], other);
+  const enabled = updatePrioritySource(disabled, disabled[0], {enabled:true});
+  assert.deepEqual(enabled, [item, other]);
+  assert.throws(() => updatePrioritySource(disabled, item, {enabled:false}), /changed/);
+  assert.throws(() => updatePrioritySource([{...disabled[0], usagePermission:'restricted'}],
+    disabled[0], {enabled:true}), /changed/);
 });

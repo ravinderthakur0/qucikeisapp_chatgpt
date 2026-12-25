@@ -1,5 +1,9 @@
 # Quickies Android development status
 
+## 25 December 2026 · Country-first RSS administration
+
+The owner approved a Hosting-only redesign of the RSS feeds page. The country selector opens its published catalogue directly. Status filters, search and row actions share one compact list. Previously reviewed feeds can be enabled again after confirming rights. Other feeds require validation, with optional downloaded RSS XML. Excel import, exports, reports and legacy feeds remain under Excel & reports. Browser fixture checks covered both directions of toggling, country filters and 320–1440 px layouts. No live feed records or workbook contents were changed.
+
 ## 25 December 2026 · Windows continuation
 
 [Signed Android integration APK, version code 10047](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/actions/runs/51737530683/artifacts/17829184984) was built from `d4cde28` in GitHub Actions. Flutter analysis, automated checks, the exact test Firebase registration and the pinned distribution certificate passed. Google test ads are enabled. Owner phone checks for App Check, receipt delivery, silent RSS and background playback are pending.
