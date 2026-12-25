@@ -314,8 +314,29 @@ service cloud.firestore {
     match /client_health/{failureId} {
       allow get, list: if isPortalAdmin();
     }
+    function validAdminProbe(d) {
+      return d.keys().hasOnly(['publisher','url','country','category','reason','elapsedMs',
+          'status','lastAttempt','lastSuccess','successes','failures','consecutiveFailures',
+          'received','accepted','imageRejected']) &&
+        d.country in ['CA','US','IN','GB','AU','NZ'] &&
+        d.publisher is string && d.publisher.size() <= 200 &&
+        d.url is string && d.url.size() <= 1500 && d.url.matches('https?://.+') &&
+        d.category is string && d.category.size() <= 48 &&
+        d.reason is string && d.reason.size() <= 200 &&
+        d.elapsedMs is int && d.elapsedMs >= 0 && d.elapsedMs <= 120000 &&
+        d.status is int && d.status >= 0 && d.status <= 599 &&
+        d.lastAttempt == request.time &&
+        (d.lastSuccess == null || (d.lastSuccess is timestamp && d.lastSuccess <= request.time)) &&
+        d.successes is int && d.successes >= 0 && d.failures is int && d.failures >= 0 &&
+        d.consecutiveFailures is int && d.consecutiveFailures >= 0 &&
+        d.received is int && d.received >= 0 && d.accepted is int && d.accepted >= 0 &&
+        d.imageRejected is int && d.imageRejected >= 0;
+    }
+
     match /rss_health/{feedId} {
       allow get, list: if isPortalAdmin();
+      allow create, update: if isPortalAdmin() && feedId.matches('admin-[0-9a-f]{64}') &&
+        validAdminProbe(incoming());
     }
     match /public_config/{configId} {
       allow get: if isPriorityCatalogue(configId);
