@@ -35,12 +35,12 @@ The deployment SHA-1 and SHA-256 are registered on the production Firebase app. 
 
 | Client | Configuration |
 | --- | --- |
-| Android production | Play Integrity registered in Firebase. Play Console → Quickies → Protected with Play → Play Integrity API still shows it as unintegrated. Link the existing `quickiesnewsapp` Google Cloud project and validate a Play-installed build. |
+| Android production | Play Integrity registered in Firebase. The existing Quickies Play app is linked to `quickiesnewsapp` (`493413811669`) and the Play Integrity API is enabled. Validate a Play-installed build before enabling enforcement. |
 | Android integration | Play Integrity registered for the isolated package and pinned certificate. Verify token delivery on an eligible physical device. |
 | iOS | DeviceCheck registered. Keep the existing Runner bundle ID and background audio/remote notification modes. Apple membership, matching provisioning and an APNs key are required for signed device and push verification. |
 | Admin web | reCAPTCHA Enterprise registered for `admin.quickies.online`. Public site key `6LeJTFAuAAAAAAvkscGrzl5V3a0Ctq9CBeZygTc2`. The portal initializes App Check before Auth and Firestore on that origin. |
 
-Firestore and Authentication App Check enforcement remains off. Verify telemetry and delivery on all intended clients before changing enforcement.
+Firestore and Authentication App Check enforcement remains off. Verify telemetry and delivery on all intended clients before changing enforcement. The consoles can use different authorized Google logins. Confirm that the Play app, Google Cloud project number and linked store package match before making changes.
 
 | Ad placement | App ID | Unit ID |
 | --- | --- | --- |
