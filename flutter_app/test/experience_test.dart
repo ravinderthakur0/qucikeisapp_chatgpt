@@ -87,6 +87,10 @@ class _Player extends Fake implements QuickiesAudioHandler {
   @override
   final audible = ValueNotifier(false);
   @override
+  final store = _Store();
+  @override
+  final favoritesChanged = ValueNotifier<int>(0);
+  @override
   final visibility = AudioVisibility(_Store());
   @override
   final transport = ValueNotifier(const AudioSnapshot());
@@ -200,7 +204,11 @@ void main() {
     await tester.drag(find.text('Radio One'), const Offset(0, -130));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.byType(PlaybackWave), findsOneWidget);
+    expect(find.byType(PlaybackWave), findsNothing);
+    await tester.tap(find.byTooltip('Favorite'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Remove favorite'), findsOneWidget);
+    expect(await player.store.get(Buckets.stations, 'station'), isNotNull);
     player.transport.value = const AudioSnapshot(current: second, total: 2, index: 1,
         unavailable: {'station'});
     await tester.pumpAndSettle();

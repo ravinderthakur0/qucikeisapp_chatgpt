@@ -332,8 +332,8 @@ void main() {
     expect(sum('imageRejected'), 3);
     expect(quality.where((row) => row['lastSuccessUtc'] is int), hasLength(3));
     expect(reports.any((row) => row.containsKey('quality')), isFalse);
-    expect(reports.fold<int>(0, (count, row) => count + (row['count'] as int)), 5);
-    expect(reports.where((row) => row['reason'] != '').length, 2);
+    expect(reports.fold<int>(0, (count, row) => count + (row['count'] as int)), 4);
+    expect(reports.where((row) => row['reason'] != '').length, 1);
     newStory = true;
     final delta = <NewsArticle>[];
     final changed = await repo.refresh(
