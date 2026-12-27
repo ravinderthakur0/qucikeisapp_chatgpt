@@ -50,6 +50,9 @@ class NewsSelection {
     this.region,
     this.city,
     this.categories = CatalogueCategories.baseline,
+    this.chosenUrls,
+    this.imports = const [],
+    this.revision = 0,
     this.following = const <String>[],
   });
 
@@ -58,6 +61,18 @@ class NewsSelection {
   final String? city;
   final List<String> categories;
   final Iterable<String> following;
+  final Set<String>? chosenUrls;
+  final List<Map<String,Object?>> imports;
+  final int revision;
+
+  bool accepts(String? id) {
+    if (chosenUrls == null) return true;
+    final prefix = 'rss-$country:';
+    return id != null && id.startsWith(prefix) && chosenUrls!.contains(id.substring(prefix.length));
+  }
+
+  Iterable<Map<String,Object?>> chosen(Iterable<Map<String,Object?>> rows) =>
+    rows.where((row) => chosenUrls?.contains(row['url']) ?? true);
 
   bool includes(
     String tab,
@@ -204,11 +219,29 @@ class NewsSources {
       'https://firestore.googleapis.com/v1/projects/quickiesnewsapp/databases/'
       'ai-studio-android-quickies-bfc94563-431e-4789-b1a4-e04417eac82a/documents';
 
+  final _seedChecked = <String>{};
+  final _managed = <String,Set<String>>{};
+  bool managed(String country, Uri url) => _managed[country]?.contains(articleId(url)) ?? false;
+
+  Iterable<Map<String,Object?>> effectiveRows(List<Map<String,Object?>> rows, NewsSelection selection) sync* {
+    yield* selection.chosen(rows);
+    for (final row in selection.imports) {
+      final url = parseWebUri(row['url']);
+      if (url != null && !managed(selection.country,url) &&
+          selection.chosenUrls?.contains(row['url']) == true) {
+        yield row;
+      }
+    }
+  }
+
   final _allowedIds = <String, Set<String>>{};
 
-  bool allowsArticle(String country, String? id) {
+  bool allowsArticle(String country, String? id, [List<Map<String,Object?>> imports = const []]) {
     if (id == null || !id.startsWith('rss-$country:')) return true;
-    return _allowedIds[country]?.contains(id) ?? true;
+    final allowed = _allowedIds[country];
+    if (allowed == null || allowed.contains(id)) return true;
+    final uri = parseWebUri(id.substring('rss-$country:'.length));
+    return uri != null && !managed(country,uri) && imports.any((r) => r['url'] == uri.toString());
   }
 
   Future<List<Map<String, Object?>>> priorityRows(
@@ -223,6 +256,21 @@ class NewsSources {
       localOnly: localOnly,
     );
     final approved = await _approved(country, remote);
+    final known = _managed.putIfAbsent(country, () => {});
+    // Remember the offline seed even on a first install with a newer server
+    // snapshot. A removed seed must not return via a custom or community URL.
+    if (remote != null && _seedChecked.add(country)) {
+      try {
+        for (final row in await _prioritySeed(country)) {
+          if (parseWebUri(row['url']) case final Uri url) known.add(articleId(url));
+        }
+      } on Object {
+        _seedChecked.remove(country);
+      }
+    }
+    for (final row in remote ?? approved) {
+      if (parseWebUri(row['url']) case final Uri url) known.add(articleId(url));
+    }
     if (remote != null && observedRevision(country) > 0) {
       _allowedIds[country] = {for (final row in approved) 'rss-$country:${parseWebUri(row['url'])}'};
     }
@@ -304,7 +352,8 @@ class NewsSources {
   }) async {
     final rows = await priorityRows(s.country, force: force);
     final result = <NewsSource>[];
-    for (final row in rows) {
+    final seen = <String>{};
+    for (final row in effectiveRows(rows,s)) {
       final category = row['category']! as String;
       final city = row['city']! as String;
       final local = category == 'Local';
@@ -312,6 +361,7 @@ class NewsSources {
       final scope = local ? s.region : s.country;
       if (!s.includes(tab, category, scope, city)) continue;
       final url = parseWebUri(row['url'])!;
+      if (!seen.add(_sourceKey(url))) continue;
       result.add(
         NewsSource(
           id: 'rss-${s.country}:$url',
@@ -475,7 +525,7 @@ class NewsSources {
             start + remove > entries.length || entries.length - remove + rows.length > 1000) {
           throw const FormatException('Catalogue base unavailable');
         }
-        return {'revision': revision, 'sources': [...entries.take(start), ...rows,
+        return {'revision': revision, 'managed': _remember(previous), 'sources': [...entries.take(start), ...rows,
           ...entries.skip(start + remove)]};
       });
     } on FormatException {
@@ -499,6 +549,13 @@ class NewsSources {
       await store.put(Buckets.providerCache, StoredDocument(key, {'revision': revision}, DateTime.now()));
     }
   }
+
+  List<String> _remember(Map<String,Object?>? previous) => <String>{
+    if (previous?['managed'] case final List ids) ...ids.whereType<String>(),
+    if (previous?['sources'] case final List rows)
+      for (final row in rows.whereType<Map<String,Object?>>())
+        if (parseWebUri(row['url']) case final Uri uri) articleId(uri),
+  }.toList();
 
   final _readsInFlight = <String, Future<List<Map<String, Object?>>?>>{};
 
@@ -537,6 +594,9 @@ class NewsSources {
     final memoryRevision = _countryRevisions[country] ?? 0;
     final requestedRevision = diskRevision > memoryRevision ? diskRevision : memoryRevision;
     final cachedRevision = cached?.payload['revision'];
+    if (cached?.payload['managed'] case final List ids) {
+      _managed.putIfAbsent(country, () => {}).addAll(ids.whereType<String>());
+    }
     if (priority && (entries is! List || entries.isNotEmpty && !entries.any((row) =>
         row is Map<String, Object?> && row['country'] == country &&
         row['url'] is String && row['category'] is String &&
@@ -595,7 +655,7 @@ class NewsSources {
                     row['low'] is bool && row['grade'] is String))) {
           tech.event(Op.catalogue, source: Origin.internet);
           entries = fresh;
-          final payload = <String, Object?>{'sources': fresh, 'revision': fields['revision']};
+          final payload = <String, Object?>{if(priority) 'managed':_remember(cached?.payload), 'sources': fresh, 'revision': fields['revision']};
           if (priority && store is QuickiesStore) {
             await (store as QuickiesStore).updateDocument(Buckets.providerCache, cacheKey, (previous) {
               final current = previous?['revision'];
@@ -605,7 +665,7 @@ class NewsSources {
                 return previous;
               }
               _observed[country] = fields['revision']! as int;
-              return payload;
+              return {...payload, 'managed':_remember(previous)};
             });
           } else {
             await store.put(Buckets.providerCache, StoredDocument(cacheKey, payload, now));

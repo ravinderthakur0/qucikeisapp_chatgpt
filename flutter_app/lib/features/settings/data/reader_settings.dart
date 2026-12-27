@@ -121,7 +121,8 @@ class ReaderSettings extends ChangeNotifier {
 
   void updateCatalogue(String code, List<Map<String, Object?>> rows) {
     if (!setupComplete || country != code) return;
-    final next = NewsSources.supported(rows, NewsSelection(
+    final chosen = chosenFor(code);
+    final next = NewsSources.supported([...rows,...importsFor(code)].where((r)=>chosen?.contains(r['url']) ?? true), NewsSelection(
       country: code, region: region, province: regionLabel, cities: cities, scoped: true,
     ));
     if (needsPreparation || manualRefreshId != null) {
@@ -182,6 +183,17 @@ class ReaderSettings extends ChangeNotifier {
     }
   }
 
+  Map<String,Object?> sourcesFor(String code) => asMap(asMap(_data['newsChoices'])[code]);
+  Set<String>? chosenFor(String code) => switch(sourcesFor(code)['urls']){
+    final List list => list.whereType<String>().toSet(), _=>null,
+  };
+  List<Map<String,Object?>> importsFor(String code) => switch(sourcesFor(code)['imports']){
+    final List list => list.whereType<Map<String,Object?>>().toList(), _=>[],
+  };
+
+  Map<String,Object?> get audioChoices => asMap(_data['audioChoices']);
+  Future<void> saveAudio(Map<String,Object?> value) => _change('audioChoices',value);
+
   List<String> get cities => _strings('rssCities');
   int get rssRevision => _value<int>('rssRevision') ?? 0;
   Future<void> saveSetup(
@@ -190,6 +202,7 @@ class ReaderSettings extends ChangeNotifier {
     List<String> cities,
     LocationReading? location, {
     bool selectAll = false,
+    Map<String,Object?>? sources,
   }) => _serialize(() async {
     final locationRegion = location?.region?.trim().toLowerCase();
     final inSelectedRegion = location?.country == place.country &&
@@ -199,11 +212,12 @@ class ReaderSettings extends ChangeNotifier {
     final next = <String, Object?>{
       ..._data,
       if (setupComplete) 'previousSetup': _data['previousSetup'] ?? {
-        for (final key in const ['country', 'region', 'regionLabel', 'city', 'rssInterests',
+        for (final key in const ['newsChoices', 'country', 'region', 'regionLabel', 'city', 'rssInterests',
             'rssSelectAll', 'rssCities', 'rssAvailable', 'rssPreparedAt', 'rssPreparing',
             'manualLocation', 'locationLatitude', 'locationLongitude', 'locationArea',
             'locationCountry', 'weatherCity', 'automaticWeather']) key: _data[key],
       },
+      if (sources != null) 'newsChoices':{...asMap(_data['newsChoices']),place.country:sources},
       'rssSetup': true,
       'rssPreparing': true,
       'rssEarlyEntered': false,

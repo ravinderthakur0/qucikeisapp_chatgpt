@@ -213,6 +213,9 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
       );
       news.configure(
         NewsSelection(
+          chosenUrls: settings.chosenFor(settings.country),
+          imports: settings.importsFor(settings.country),
+          revision: settings.rssRevision,
           country: settings.country,
           scoped: settings.setupComplete,
           province: settings.regionLabel,
@@ -278,7 +281,8 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     final restored = news.load().onError<Object>((error, _) {
       debugPrint('Reader cache deferred: ${error.runtimeType}');
     });
-    final PublishedAudio audioConfig = PublishedAudio(network, store);
+    final PublishedAudio audioConfig = PublishedAudio(network, store)..setChoices(settings.audioChoices);
+    unawaited(audioConfig.loadRadioBlocks());
     final QuickiesSession session = QuickiesSession(
       store,
       settings,
@@ -555,6 +559,7 @@ class QuickiesReader extends StatefulWidget {
 class _ReaderState extends State<QuickiesReader> {
   final _news = GlobalKey<NewsScreenState>();
   bool _editing = false;
+  bool _manageSources = false;
   final _messages = GlobalKey<ScaffoldMessengerState>();
   bool _showPreparation = true;
   bool _startingRefresh = false;
@@ -652,12 +657,13 @@ class _ReaderState extends State<QuickiesReader> {
     WidgetsBinding.instance.addPostFrameCallback((_) => progress?.dispose());
   }
 
-  void _edit() {
+  void _edit({bool sources=false}) {
     tech.event(Op.menu);
     setState(() {
       _scan?.dispose();
       _scan = _newScan();
       _editing = true;
+      _manageSources = sources;
     });
   }
 
@@ -783,6 +789,7 @@ class _ReaderState extends State<QuickiesReader> {
         homeRevision: _homeRevision,
         cover: !settings.setupComplete || _editing
             ? RssSetup(
+                manageSources: _manageSources,
                 settings: settings,
                 regions: session.regions,
                 sources: session.news.repository.sources,
@@ -866,6 +873,7 @@ class _ReaderState extends State<QuickiesReader> {
           ),
         ),
         audio: QuickiesAudioScreen(
+          key: ValueKey(settings.audioChoices['revision']),
           player: session.player,
           radio: session.radio,
           spoken: session.spoken,
@@ -876,6 +884,8 @@ class _ReaderState extends State<QuickiesReader> {
           settings: settings,
           news: session.news,
           onChangeRegion: _edit,
+          onManageSources: ()=>_edit(sources:true),
+          radio:session.radio, spoken:session.spoken,
           onRefresh: _refreshFeed,
           platform: platform,
         ),

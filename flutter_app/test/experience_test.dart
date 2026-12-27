@@ -448,6 +448,9 @@ void main() {
       expect(find.text('Halifax'), findsOneWidget);
       expect(tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'Halifax')).selected, isTrue);
       await tap('Continue');
+      expect(attempts, 0);
+      await tap('Select all');
+      await tap('Continue');
       await tap('Get started');
       await tester.pump();
       expect(find.text('Making it yours.'), findsOneWidget);
@@ -552,6 +555,7 @@ void main() {
       await tester.pumpAndSettle();
       await tap('Continue');
       expect(find.text('1 selected'), findsOneWidget);
+      await tap('Continue');
       await tap('Save changes');
       expect(find.byType(ExperienceScreen), findsOneWidget);
       await finish();
@@ -581,7 +585,7 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
       final activeRequests = attempts;
       expect(find.text('Refreshing your feed'), findsOneWidget);
-      expect(find.text('STEP 4 OF 4'), findsNothing);
+      expect(find.text('STEP 5 OF 5'), findsNothing);
       expect(find.byType(SetupRadioPreview), findsNothing);
       final refreshId = prefs.manualRefreshId;
       expect(refreshId, isNotNull);
@@ -604,8 +608,8 @@ void main() {
       await tester.pumpWidget(app());
       await tester.pump();
       await tap('Profile');
-      await tap('Change Region');
-      await tap('Continue');
+      await tap('News Sources');
+      await tester.pumpAndSettle();
       await tap('Continue');
       await tap('Save changes');
       expect(find.byType(ExperienceScreen), findsOneWidget);

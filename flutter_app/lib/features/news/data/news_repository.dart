@@ -293,12 +293,12 @@ class NewsRepository {
       final DateTime cutoff = now.subtract(const Duration(days: 7));
       final List<NewsArticle> previous = existing?.toList() ?? await cached();
       final Set<String> knownKeys = previous
-          .where((article) => images.has(article.imageUrl))
+          .where((article) => selection.accepts(article.feedId) && images.has(article.imageUrl))
           .map(cacheKey).toSet();
       final Set<String> counted = previous
           .where(
             (NewsArticle a) =>
-                selection.includes(tab, a.category, a.region, a.city),
+                selection.accepts(a.feedId) && selection.includes(tab, a.category, a.region, a.city),
           )
           .map((NewsArticle a) => a.id)
           .toSet();
@@ -679,7 +679,8 @@ class NewsRepository {
                     progress?.scheduledRetry(source.category);
                   }
                   await journal?.save(receipt, attempt, done: !retryFeed, reason: reason);
-                  if (scoped && status != 0 && !retryFeed) {
+                  if (scoped && status != 0 && !retryFeed &&
+                      !selection.imports.any((row) => row['url'] == source.url.toString())) {
                     reports.add({
                       'url': source.url.toString(),
                       'status': status,

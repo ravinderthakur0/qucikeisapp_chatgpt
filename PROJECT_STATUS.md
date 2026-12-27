@@ -1,4 +1,9 @@
 # Quickies Android development status
+## 26 December 2026 · News Sources and Audio Sources
+
+The reader now asks for publishers after the region and before interests. Settings opens both source managers. User-selected feeds and global audio additions are stored locally. See [Flutter index](flutter_app/INDEX.md) for the import contract and cache policy. The [community directory](https://github.com/ravinderthakur0/Quickies-RSS-Community) at `84f1b3e` marks seeded feeds unverified with imports disabled. The audio file returned 404. Existing approved feeds, bundled audio and custom additions remain available. Verify permitted imports against live files when published.
+
+The focused widget and repository tests covered five-step setup, recovery, scoped imports, permission checks, missing catalogues, offline audio, custom podcast entry and favourite retention. The [signed Android workflow](https://github.com/ravinderthakur0/qucikeisapp_chatgpt/actions/workflows/quickies-integration-download.yml) verifies the exact build commit, package, Firebase registration and certificate. Physical upgrade and playback approval remain open. Rollback source is `85cafed9b141f1aac06a7a0245941220a60967e7`.
 
 ## 25 December 2026 · Regional RSS and audio integration
 

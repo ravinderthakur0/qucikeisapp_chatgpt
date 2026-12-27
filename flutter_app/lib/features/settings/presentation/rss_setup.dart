@@ -2,6 +2,8 @@ import 'package:quickies/core/data/technical_log.dart';
 import 'dart:async';
 
 import 'setup_glass.dart';
+import 'source_picker.dart';
+import '../data/source_choices.dart';
 import '../data/setup_scan.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +16,7 @@ class RssSetup extends StatefulWidget {
   const RssSetup({
     super.key,
     this.onSaved,
+    this.manageSources = false,
     this.onCancel,
     this.scan,
     required this.settings,
@@ -23,6 +26,7 @@ class RssSetup extends StatefulWidget {
   });
   final VoidCallback? onSaved, onCancel;
   final SetupScan? scan;
+  final bool manageSources;
   final ReaderSettings settings;
   final List<NewsRegion> regions;
   final PlatformServices platform;
@@ -35,6 +39,8 @@ class _RssSetupState extends State<RssSetup> {
   static const red = Color(0xffa71313);
   static const flags = ['🇨🇦', '🇺🇸', '🇮🇳', '🇬🇧', '🇦🇺', '🇳🇿'];
   int step = 0;
+  NewsChoices? choicesDraft;
+  bool _importing = false;
   bool busy = false;
   bool _detecting = false;
   int _detection = 0;
@@ -64,7 +70,6 @@ class _RssSetupState extends State<RssSetup> {
   }
   int _locationChange = 0;
   String? _scanningCountry;
-  String? _scanningLocation, _scanningProvince;
 
   void _startCountry() {
     if (_scanningCountry == country) return;
@@ -72,36 +77,10 @@ class _RssSetupState extends State<RssSetup> {
     _locationChange++;
     _citiesReady = null;
     _scanningCountry = country;
-    _scanningLocation = null;
-    _scanningProvince = null;
-    _startLocation();
     _rows = null;
     _catalogue = _load(country);
     // Attach the failure handler immediately, even before a region is chosen.
     unawaited(_catalogue!.then<void>((_) {}, onError: (Object _) {}));
-    widget.scan?.start('country', NewsSelection(
-      scoped: true, country: country,
-      categories: ['My Feed', ...rssInterests.where((name) => name != 'Local')],
-    ));
-  }
-
-  void _startLocation() {
-    final place = region;
-    final key = '${place?.code}:${cities.join(',')}';
-    if (_scanningLocation == key) return;
-    _scanningLocation = key;
-    NewsSelection selection(List<String> selected) => NewsSelection(
-      scoped: true, country: country, region: place?.code, province: place?.label,
-      cities: selected, city: selected.firstOrNull,
-      categories: const ['My Feed', 'Local'],
-    );
-    final provinceKey = '$country:${place?.code}';
-    if (_scanningProvince != provinceKey) {
-      _scanningProvince = provinceKey;
-      widget.scan?.start('province', selection(const []));
-    }
-    widget.scan?.start('city', selection(cities.toList()),
-      filter: (source) => source.city?.isNotEmpty == true);
   }
 
   Future<void> _supportedCities({bool preferDetected = false}) async {
@@ -116,7 +95,7 @@ class _RssSetupState extends State<RssSetup> {
       if (mounted && revision == _locationChange) {
         _catalogue = null;
         _rows = null;
-        _startLocation();
+        choicesDraft = null;
       }
       return;
     }
@@ -140,7 +119,7 @@ class _RssSetupState extends State<RssSetup> {
           if (available.length == 1) available.single,
         ]);
     });
-    _startLocation();
+    choicesDraft = null;
   }
 
   void _cancelDetection() {
@@ -162,7 +141,7 @@ class _RssSetupState extends State<RssSetup> {
     region = place;
     detected = location;
     message = '';
-    _startLocation();
+    choicesDraft = null;
     _citiesReady = _supportedCities(preferDetected: location != null);
   }
 
@@ -187,6 +166,13 @@ class _RssSetupState extends State<RssSetup> {
     if (region != null) {
       if (settings.savedLocation?.country == country) detected = settings.savedLocation;
       cities.addAll(settings.cities);
+    }
+    if(widget.manageSources && region != null){
+      step = 1;
+      _startCountry();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if(mounted) unawaited(next());
+      });
     }
     topics.addAll(
       settings.setupComplete && !settings.allInterests
@@ -233,7 +219,7 @@ class _RssSetupState extends State<RssSetup> {
     if (step == 0) {
       _startCountry();
       if (region != null && _citiesReady == null) {
-        _startLocation();
+        choicesDraft = null;
         _citiesReady = _supportedCities();
       }
       setState(() {
@@ -260,8 +246,21 @@ class _RssSetupState extends State<RssSetup> {
             return;
           }
         }
+        choicesDraft ??= NewsChoices(widget.sources, NewsSelection(
+          scoped: true, country: country, region: place.code, province: place.label,
+          cities: cities.toList(),
+        ), _rows!, widget.settings);
+        _importing = false;
+        step++;
+      } else if (step == 2) {
+        final draft = choicesDraft!;
+        if (_importing) return;
+        if (draft.picked.isEmpty && draft.eligible.isNotEmpty) {
+          message='Choose at least one publisher.';
+          return;
+        }
         final keepAll = supported.isNotEmpty && topics.length == supported.length;
-        supported = NewsSources.supported(_rows!, NewsSelection(
+        supported = NewsSources.supported(draft.picked, NewsSelection(
           scoped: true, country: country, region: place.code,
           province: place.label, cities: cities.toList(),
         ));
@@ -284,6 +283,7 @@ class _RssSetupState extends State<RssSetup> {
               : supported.where(topics.contains).toList(),
           cities.toList(),
           detected,
+          sources: choicesDraft!.snapshot(),
           selectAll: supported.isEmpty
               ? !editing || widget.settings.allInterests
               : topics.length == supported.length,
@@ -312,7 +312,7 @@ class _RssSetupState extends State<RssSetup> {
 
   void back() {
     if (busy) return;
-    if (step == 0) {
+    if (step == 0 || widget.manageSources && step <= 2) {
       if (widget.onCancel != null) {
         widget.onCancel!();
       } else {
@@ -396,7 +396,7 @@ class _RssSetupState extends State<RssSetup> {
               }
               if (identical(group, cities)) {
                 _cancelDetection();
-                _startLocation();
+                choicesDraft = null;
               }
             }),
     );
@@ -418,7 +418,7 @@ class _RssSetupState extends State<RssSetup> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 child: Text(
-                  ['Your country', 'Your region', 'Your interests'][step],
+                  ['Your country', 'Your region', 'News Sources', 'Your interests'][step],
                   style: const TextStyle(
                     fontSize: 30,
                     fontWeight: FontWeight.w800,
@@ -426,7 +426,13 @@ class _RssSetupState extends State<RssSetup> {
                   ),
                 ),
               ),
-              Flexible(
+              if (step == 2)
+                Expanded(child: SourcePicker(
+                  news: choicesDraft!, platform: widget.platform,
+                  onChange: () => setState(() => message = ''),
+                  onImporting: (pending) => setState(() => _importing = pending),
+                ))
+              else Flexible(
                 child: SetupGlass(
                   child: ListView(
                     key: ValueKey(step),
@@ -513,7 +519,7 @@ class _RssSetupState extends State<RssSetup> {
                             }),
                           ),
                       ],
-                      if (step == 2) ...[
+                      if (step == 3) ...[
                         Row(
                           children: [
                             Expanded(child: Text('${topics.length} selected')),
@@ -566,7 +572,7 @@ class _RssSetupState extends State<RssSetup> {
                     borderRadius: BorderRadius.circular(18),
                   ),
                 ),
-                onPressed: busy || step == 1 && region == null ? null : next,
+                onPressed: busy || step == 2 && _importing || step == 1 && region == null ? null : next,
                 child: busy
                     ? const SizedBox.square(
                         dimension: 18,
@@ -576,7 +582,7 @@ class _RssSetupState extends State<RssSetup> {
                         ),
                       )
                     : Text(
-                        step < 2
+                        step < 3
                             ? 'Continue'
                             : widget.settings.setupComplete
                             ? 'Save changes'

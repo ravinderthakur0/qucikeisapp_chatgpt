@@ -24,6 +24,9 @@ Future<String> backendReport(
   final code = settings.country;
   final db = settings.store;
   final selection = NewsSelection(
+          chosenUrls: settings.chosenFor(settings.country),
+          imports: settings.importsFor(settings.country),
+          revision: settings.rssRevision,
     country: code,
     scoped: true,
     province: settings.regionLabel,
@@ -75,7 +78,7 @@ Future<String> backendReport(
       final national = scoped.where((r) => r['category'] != 'Local').length;
       final regional = scoped.where((r) => r['category'] == 'Local' && r['city'] == '').length;
       final city = scoped.length - national - regional;
-      final active = scoped
+      final active = sources.effectiveRows(rows, selection).where((r)=>NewsSources.eligible(r, selection))
           .where((r) => selection.categories.contains(r['category']))
           .length;
       return 'revision ${revision is int ? revision : "bundled"} · ${cached is List ? cached.length : 0} cached · $active active / ${scoped.length} applicable / ${rows.length} approved'

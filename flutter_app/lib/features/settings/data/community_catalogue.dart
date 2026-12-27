@@ -1,0 +1,230 @@
+import 'dart:convert';
+
+import '../../../core/data/bounded_http.dart';
+import '../../../core/data/quickies_store.dart';
+import '../../../core/data/technical_log.dart';
+import '../../../core/models/news_article.dart';
+import '../../news/data/news_sources.dart';
+
+typedef SourceRow = Map<String, Object?>;
+typedef PublisherPack = ({String id, String name});
+const audioKinds = {
+  'radio': 'Radio',
+  'brief': 'News Briefs',
+  'podcast': 'Podcasts',
+};
+const communityHome =
+    'https://github.com/ravinderthakur0/Quickies-RSS-Community';
+const _root =
+    'https://raw.githubusercontent.com/ravinderthakur0/Quickies-RSS-Community/main/';
+
+String? sourceName(Object? raw) =>
+    raw is String &&
+        raw.trim().isNotEmpty &&
+        raw.length <= 140 &&
+        !RegExp(r'[\x00-\x1f\u202a-\u202e\u2066-\u2069]').hasMatch(raw)
+    ? raw.trim()
+    : null;
+
+Uri? sourceUri(Object? value) {
+  if (value is! String || value.length > 1500) return null;
+  final url = parseWebUri(value);
+  if (url == null ||
+      url.scheme != 'https' ||
+      url.hasFragment ||
+      url.hasPort && url.port != 443 ||
+      !RegExp(r'^(?:[a-z0-9-]+\.)+[a-z]{2,63}$').hasMatch(url.host) ||
+      const {
+        'local',
+        'internal',
+        'lan',
+        'localhost',
+        'test',
+        'invalid',
+        'onion',
+      }.contains(url.host.split('.').last) ||
+      url.queryParameters.keys.any(
+        (key) => RegExp(
+          r'pass|secret|token|api[_-]?key|auth|signature|^key$',
+          caseSensitive: false,
+        ).hasMatch(key),
+      )) {
+    return null;
+  }
+  return canonicalArticleUri(url);
+}
+
+bool _permitted(SourceRow row) =>
+    row['appImportAllowed'] == true &&
+    row['enabled'] != false &&
+    row['removed'] != true &&
+    row['blocked'] != true &&
+    const {
+      'approved',
+      'verified',
+      'permitted',
+      'licensed',
+    }.contains(row['rightsStatus']) &&
+    (row['usagePermission'] == null || row['usagePermission'] == 'approved');
+
+class CommunityCatalogue {
+  CommunityCatalogue(this.http, this.store);
+  final BoundedHttp http;
+  final DocumentStore store;
+  bool offline = false;
+
+  Future<T?> _load<T>(String path, T Function(SourceRow) parse) async {
+    final key = 'community:v1:$path';
+    T decode(SourceRow doc) {
+      if (doc['schemaVersion'] != 1) throw const FormatException();
+      return parse(doc);
+    }
+
+    T? prior;
+    try {
+      final old = await store.get(Buckets.providerCache, key);
+      if (old != null) {
+        prior = decode(old.payload);
+        final age = DateTime.now().difference(old.updatedAt);
+        if (!age.isNegative && age < const Duration(hours: 6)) return prior;
+      }
+    } on Object catch (error) {
+      tech.event(Op.catalogue, source: Origin.cache, error: error);
+    }
+    try {
+      final bytes = await http.bytes(
+        Uri.parse('$_root$path'),
+        limit: path.startsWith('audio/') ? 512 * 1024 : 128 * 1024,
+        deadline: const Duration(seconds: 4),
+      );
+      final doc = asMap(jsonDecode(utf8.decode(bytes)));
+      final result = decode(doc);
+      try {
+        await store.put(
+          Buckets.providerCache,
+          StoredDocument(key, doc, DateTime.now()),
+        );
+      } on Object catch (error) {
+        tech.event(Op.databaseWrite, source: Origin.cache, error: error);
+      }
+      return result;
+    } on Object catch (error) {
+      offline = true;
+      tech.event(Op.catalogue, source: Origin.internet, error: error);
+      return prior;
+    }
+  }
+
+  List<SourceRow> _rows(SourceRow doc, String key, int limit) {
+    final rows = doc[key];
+    if (rows is! List ||
+        rows.length > limit ||
+        !rows.every((e) => e is SourceRow)) {
+      throw const FormatException();
+    }
+    return rows.cast<SourceRow>();
+  }
+
+  static final _id = RegExp(r'^[a-zA-Z0-9_-]{1,120}$');
+  Future<List<PublisherPack>?> publishers(String country) async {
+    if (!rssCountries.containsKey(country)) return null;
+    final path = 'countries/$country/publishers.json';
+    final listed = await _load('catalogue.json', (doc) {
+      final countries = _rows(doc, 'countries', 250);
+      if (countries.any((r) => r['code'] is! String || r['file'] is! String)) {
+        throw const FormatException();
+      }
+      return countries.any((r) => r['code'] == country && r['file'] == path);
+    });
+    if (listed == null) return null;
+    if (!listed) return [];
+    return _load(path, (doc) {
+      if (doc['country'] != country) throw const FormatException();
+      final result = <String, PublisherPack>{};
+      for (final row in _rows(doc, 'publishers', 1000)) {
+        final id = row['id'];
+        final name = sourceName(row['name']);
+        if (id is! String ||
+            !_id.hasMatch(id) ||
+            name == null ||
+            row['file'] != 'countries/$country/$id.json') {
+          throw const FormatException();
+        }
+        if (row['enabled'] == false ||
+            row['appImportAllowed'] == false ||
+            row['removed'] == true) {
+          continue;
+        }
+        result[id] = (name: name, id: id);
+      }
+      return result.values.toList();
+    });
+  }
+
+  Future<List<SourceRow>?> feeds(String country, PublisherPack pack) {
+    final id = pack.id;
+    if (!rssCountries.containsKey(country) || !_id.hasMatch(id)) {
+      throw const FormatException();
+    }
+    return _load('countries/$country/$id.json', (doc) {
+      if (doc['country'] != country ||
+          doc['id'] != id ||
+          doc['publisher'] != pack.name) {
+        throw const FormatException();
+      }
+      final result = <String, SourceRow>{};
+      if (doc['removed'] == true ||
+          doc['enabled'] == false ||
+          doc['appImportAllowed'] == false) {
+        return <SourceRow>[];
+      }
+      for (final row in _rows(doc, 'feeds', 500)) {
+        final url = sourceUri(row['url']);
+        if (url == null ||
+            !_permitted(row) ||
+            !rssInterests.contains(row['category']) ||
+            row['country'] != null && row['country'] != country ||
+            row['region'] != null && row['region'] is! String ||
+            row['city'] != null && row['city'] is! String) {
+          continue;
+        }
+        result[url.toString()] = {
+          'publisher': pack.name,
+          'pack': id,
+          'url': url.toString(),
+          'category': row['category'],
+          'country': country,
+          'province': row['region'] ?? '',
+          'city': row['city'] ?? '',
+          'grade': 'B',
+          'low': false,
+        };
+      }
+      return result.values.toList();
+    });
+  }
+
+  Future<List<SourceRow>?> audio() => _load('audio/catalogue.json', (doc) {
+    final result = <String, SourceRow>{};
+    for (final row in _rows(doc, 'sources', 3000)) {
+      final kind = row['kind'];
+      final url = sourceUri(row['url']);
+      final name = sourceName(row['name'] ?? row['title']);
+      if (!audioKinds.containsKey(kind) ||
+          url == null ||
+          name == null ||
+          !_permitted(row)) {
+        continue;
+      }
+      result[url.toString()] = {
+        'kind': kind,
+        'url': url.toString(),
+        'name': name,
+        'community': true,
+        'country': sourceName(row['country']) ?? '',
+        'language': sourceName(row['language']) ?? '',
+      };
+    }
+    return result.values.toList();
+  });
+}

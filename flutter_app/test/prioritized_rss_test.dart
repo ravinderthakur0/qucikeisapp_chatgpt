@@ -50,6 +50,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
+    expect(find.text('News Sources'), findsOneWidget);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
     expect(find.text('0 selected'), findsOneWidget);
     await tester.tap(find.text('Get started'));
     await tester.pumpAndSettle();
@@ -111,6 +114,13 @@ void main() {
       }
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
+      expect(find.text('STEP 3 OF 5'), findsOneWidget);
+      expect(find.text('0 selected'), findsOneWidget);
+      await tester.tap(find.text('Select all'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      expect(find.text('STEP 4 OF 5'), findsOneWidget);
       final offered = NewsSources.supported(catalogue, NewsSelection(
         scoped: true, region: 'NS', province: 'Nova Scotia',
         cities: permitted ? ['Halifax'] : [],

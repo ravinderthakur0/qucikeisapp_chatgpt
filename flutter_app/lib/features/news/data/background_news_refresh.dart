@@ -63,6 +63,9 @@ void quickiesBackgroundNews() {
       final db = store;
       final RefreshReport result = await repository.refresh(
         NewsSelection(
+          chosenUrls: settings.chosenFor(settings.country),
+          imports: settings.importsFor(settings.country),
+          revision: settings.rssRevision,
           country: settings.country,
           scoped: true,
           province: settings.regionLabel,

@@ -105,7 +105,7 @@ class NewsController extends ChangeNotifier {
     final List<StoryCluster> stories = clusterStories(
       _articles.values.where(
         (NewsArticle item) =>
-            repository.sources.allowsArticle(selection.country, item.feedId) &&
+            selection.accepts(item.feedId) && repository.sources.allowsArticle(selection.country, item.feedId,selection.imports) &&
             item.imageUrl != null &&
             !hidden.contains(item.id) &&
             selection.includes(
@@ -181,6 +181,10 @@ class NewsController extends ChangeNotifier {
       while (!_disposed && generation == _generation && pending.moveNext()) {
         for (final article in pending.current) {
           if (_disposed || generation != _generation) return;
+          if (!plan.accepts(article.feedId) ||
+              !repository.sources.allowsArticle(plan.country, article.feedId, plan.imports)) {
+            continue;
+          }
           final prepared = await repository.prepareImage(article, repair: true);
           if (prepared == null) continue;
           if (!_disposed && generation == _generation) _merge([prepared], incremental: true);
@@ -196,6 +200,7 @@ class NewsController extends ChangeNotifier {
     Map<String, String> following,
   ) {
     final bool changed =
+        value.revision != selection.revision ||
         value.scoped != selection.scoped ||
         !listEquals(value.cities, selection.cities) ||
         value.country != selection.country ||
@@ -446,7 +451,13 @@ class NewsController extends ChangeNotifier {
       _idle = null;
       idle.complete();
       stage = null;
-      if (current()) _notify();
+      if (current()) {
+        if (plan.scoped) {
+          _sections.clear();
+          _updateState();
+        }
+        _notify();
+      }
       if (_pending && !_disposed && !_preparing) {
         _pending = false;
         unawaited(refresh());
@@ -561,7 +572,11 @@ class NewsController extends ChangeNotifier {
     final affected = <String>{};
     for (final NewsArticle article in articles) {
       final key = NewsRepository.cacheKey(article);
-      if (_articles.containsKey(key)) continue;
+      final existing = _articles[key];
+      if (existing != null &&
+          (selection.accepts(existing.feedId) || !selection.accepts(article.feedId))) {
+        continue;
+      }
       _articles[key] = article;
       final category = selection.scoped
           ? article.category
@@ -600,7 +615,7 @@ class NewsController extends ChangeNotifier {
       _articles.values
           .where(
             (a) =>
-                repository.sources.allowsArticle(selection.country, a.feedId) &&
+                selection.accepts(a.feedId) && repository.sources.allowsArticle(selection.country, a.feedId,selection.imports) &&
                 (!selection.scoped ||
                 selection.includes('My Feed', a.category, a.region, a.city)),
           )

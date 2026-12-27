@@ -25,6 +25,53 @@ class PublishedAudio {
   final Map<String, Future<Map<String, Object?>>> _pending =
       <String, Future<Map<String, Object?>>>{};
 
+  Set<String> _excluded = {};
+  Set<String> _radioBlocks = {};
+  Set<String> _providerBlocks = {};
+  List<RadioStation> importedRadio = [];
+  List<SpokenShow> importedShows = [];
+
+  void setChoices(Map<String,Object?> settings) {
+    final hidden = settings['disabled'];
+    _excluded = hidden is List ? hidden.whereType<String>().toSet() : {};
+    importedRadio = [];
+    importedShows = [];
+    final rows = settings['imports'];
+    if(rows is! List) return;
+    for(final row in rows.whereType<Map<String,Object?>>()){
+      final url = parseWebUri(row['url']);
+      final title = row['name'];
+      if(url == null || url.scheme!='https' || title is! String || title.isEmpty) continue;
+      final country = row['country'] is String ? row['country'] as String : '';
+      final language = row['language'] is String ? row['language'] as String : '';
+      if(row['kind']=='radio') {
+        importedRadio.add(RadioStation.fromJson({'title':title,'publisher':title,
+          'id':'import_${articleId(url)}','streams':[url.toString()],'country':country,'language':language,'live':true}));
+      } else if(row['kind']=='brief'||row['kind']=='podcast'){
+        importedShows.add(SpokenShow(feed:url,title:title,briefing:row['kind']=='brief',
+          country:country,language:language));
+      }
+    }
+  }
+
+  Set<String> disabledStations(Map<String,Object?> config) => {
+    if(config['stations'] case final List rows)
+      for(final row in rows.whereType<Map<String,Object?>>())
+        if(row['enabled']==false)
+          if(parseWebUri(row['url']) case final Uri uri) articleId(uri),
+  };
+
+  Future<void> loadRadioBlocks() async {
+    final (providers, radio) = await (cachedProviders(), cached('radio')).wait;
+    _providerBlocks = blocked(providers);
+    _radioBlocks = disabledStations(radio);
+  }
+
+  bool visibleStation(RadioStation station) => station.item.streams.every((url) =>
+      (_excluded.isEmpty || !_excluded.contains(canonicalArticleUri(url).toString())) &&
+      (_radioBlocks.isEmpty || !_radioBlocks.contains(articleId(url))) &&
+      (_providerBlocks.isEmpty || !_providerBlocks.contains(articleId(url))));
+
   Future<Map<String, Object?>> providers() => _cached('providers', () async {
     final Object? response = await http.json(
       Uri.parse('${NewsSources.firestoreRoot}/public_config/audio_directory'),
@@ -195,6 +242,7 @@ class PublishedAudio {
   }
 
   bool isBlocked(SpokenShow show, Set<String> blocked) =>
+      _excluded.isNotEmpty && _excluded.contains(canonicalArticleUri(show.feed).toString()) ||
       blocked.contains(articleId(show.feed));
 
   Future<Map<String, Object?>> _cached(
@@ -220,6 +268,8 @@ class PublishedAudio {
     }
     try {
       final Map<String, Object?> fresh = await fetch();
+      if (id == 'providers') _providerBlocks = blocked(fresh);
+      if (id == 'radio') _radioBlocks = disabledStations(fresh);
       await store.put(Buckets.providerCache, StoredDocument(key, fresh, now));
       return fresh;
     } on Exception catch (error) {

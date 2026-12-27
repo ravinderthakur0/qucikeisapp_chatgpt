@@ -76,7 +76,7 @@ class SpokenDirectory {
       catalogue().onError<Object>((_, _) => <SpokenShow>[]),
     ).wait;
     final knownBlocks = published.blocked(providers);
-    final shows = [...curated];
+    final shows = [...published.importedShows,...curated];
     final rows = cached['sources'] ?? (curated.isEmpty
         ? await audioCache<Object?>(() async => (await store.get(
             Buckets.providerCache, 'setup:spoken:$briefings:'))?.payload['shows'], null)
@@ -105,7 +105,7 @@ class SpokenDirectory {
     final wanted = country.isEmpty ? preferredCountry : country;
     await store.put(Buckets.providerCache, StoredDocument(
       'setup:spoken:$briefings:$wanted',
-      {'shows': head.map((show) => show.toJson()).toList()},
+      {'shows': head.where((s)=>!published.importedShows.any((item)=>item.feed==s.feed)).map((show) => show.toJson()).toList()},
       DateTime.now(),
     ));
     return SpokenPage(head, hasMore: defaults.length > head.length);
@@ -209,7 +209,7 @@ class SpokenDirectory {
           <String, List<AudioChoice>>{},
           <String, List<AudioChoice>>{},
         );
-    final List<SpokenShow> bundled = await catalogue();
+    final List<SpokenShow> bundled = [...published.importedShows,...await catalogue()];
     final ParsedAudioQuery parsed = parseAudioQuery(text, effectiveFilters);
     final String effectiveCountry = country.isNotEmpty
         ? country
@@ -733,10 +733,11 @@ class SpokenDirectory {
 
   Future<List<SpokenShow>> favorites() => audioCache(() async {
     final favorites = <SpokenShow>[];
+    final blocked = published.blocked(await published.cachedProviders());
     for (final row in await store.read(Buckets.showFavorites)) {
       try {
         final show = SpokenShow.fromJson(row.payload);
-        if (show != null) favorites.add(show);
+        if (show != null && !published.isBlocked(show,blocked)) favorites.add(show);
       } on Object catch (error, stack) {
         tech.event(Op.podcasts, source: Origin.cache, error: error, stack: stack);
       }

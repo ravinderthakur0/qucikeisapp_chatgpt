@@ -14,6 +14,10 @@ import '../../news/presentation/news_controller.dart';
 import '../../news/ads/demo_feed_ad.dart';
 import '../data/reader_settings.dart';
 import 'setup_glass.dart';
+import '../../audio/data/radio_directory.dart';
+import '../../audio/data/spoken_directory.dart';
+import '../data/source_choices.dart';
+import 'source_picker.dart';
 import 'about_quickies.dart';
 
 part 'support_pages.dart';
@@ -25,6 +29,9 @@ class ProfileScreen extends StatelessWidget {
     required this.news,
     required this.platform,
     required this.onChangeRegion,
+    required this.onManageSources,
+    required this.radio,
+    required this.spoken,
     required this.onRefresh,
     super.key,
   });
@@ -32,7 +39,9 @@ class ProfileScreen extends StatelessWidget {
   final SupportStore billing;
   final NewsController news;
   final PlatformServices platform;
-  final VoidCallback onChangeRegion, onRefresh;
+  final VoidCallback onChangeRegion, onRefresh, onManageSources;
+  final RadioDirectory radio;
+  final SpokenDirectory spoken;
 
   Widget _row(IconData icon, String label, VoidCallback tap, {bool? value}) {
     return ListTile(
@@ -117,6 +126,13 @@ class ProfileScreen extends StatelessWidget {
       _row(Icons.location_on_outlined, 'Change Region', onChangeRegion),
       _row(Icons.dashboard_outlined, 'Dashboard', () => _daily(context)),
       _row(Icons.refresh, 'Refresh Feed', onRefresh),
+      _row(Icons.newspaper_outlined, 'News Sources', onManageSources),
+      _row(Icons.headphones_outlined, 'Audio Sources', () {
+        final choices = AudioChoices(settings, radio, spoken);
+        Navigator.of(context).push<void>(MaterialPageRoute(
+          builder: (_) => AudioSourcesPage(choices: choices, platform: platform),
+        ));
+      }),
       _row(Icons.favorite_border, 'Support Quickies', () => _openSupport(context)),
       _row(Icons.volunteer_activism_outlined, 'Support a Cause', () => _openSupport(context, cause: true)),
       _row(Icons.share_outlined, 'Share Quickies', () => _shareApp(context)),

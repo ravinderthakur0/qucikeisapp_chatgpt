@@ -218,7 +218,7 @@ class _ExperienceScreenState extends State<ExperienceScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SetupHeader(step: manual ? null : 3, back: widget.onBack),
+                SetupHeader(step: manual ? null : 4, back: widget.onBack),
                 Expanded(
                   child: ListView(
                     padding: const EdgeInsets.only(top: 18, bottom: 8),
