@@ -15,33 +15,51 @@ class NewsChoices {
     List<SourceRow>? index,
     ReaderSettings settings,
   ) {
+    offline = index == null;
+    final previous = settings.sourcesFor(country);
+    final sameArea = previous['area'] == area;
+    if (previous['excluded'] case final List entries) {
+      excluded.addAll(entries.whereType<String>());
+    }
     for (final row in settings.importsFor(country)) {
       final url = sourceUri(row['url']);
       if (url == null || sources.denied(country, url)) continue;
-      if (row['custom'] == true || row['pack'] is String) {
-        saved[url.toString()] = row;
-        if (NewsSources.eligible(row, selection)) {
-          final id = row['pack'] as String? ?? url.toString();
-          if (row['custom'] == true || index == null) options[id] = row;
-          selected.add(id);
-        }
+      saved[url.toString()] = row;
+      final key = keyFor(row);
+      if (row['custom'] == true || offline) options[key] = row;
+      if (row['custom'] == true || offline || sameArea || nearby(row)) {
+        selected.add(key);
       }
     }
-    offline = index == null;
     for (final row in index ?? const <SourceRow>[]) {
-      final id = row['pack']! as String;
-      if (row['province'] != '' &&
-          (!NewsSources.matchesProvince(
-                row,
-                selection.region,
-                selection.province,
-              ) ||
-              row['city'] != '' && !selection.cities.contains(row['city']))) {
-        continue;
+      if (row['available'] == false) continue;
+      final key = keyFor(row);
+      options[key] = row;
+      if (nearby(row)) {
+        recommended.add(key);
+        if (!sameArea && !excluded.contains(key)) selected.add(key);
       }
-      if (options[id]?['available'] != true) options[id] = row;
     }
     selected.retainAll(eligible);
+  }
+
+  String get area => [
+    selection.region,
+    ...([...selection.cities]..sort()),
+  ].join('|');
+  final excluded = <String>{}, recommended = <String>{};
+
+  bool nearby(SourceRow row) =>
+      row['province'] == '' ||
+      NewsSources.matchesProvince(row, selection.region, selection.province) &&
+          (row['city'] == '' || selection.cities.contains(row['city']));
+
+  String keyFor(SourceRow row) {
+    if (row['custom'] == true) return urlOf(row);
+    final id = row['pack']! as String;
+    if (row['ref'] case final String ref) return '$id:$ref';
+    if (row['province'] == '') return id;
+    return [id, row['province'], row['city']].join('|');
   }
 
   final NewsSources sources;
@@ -70,37 +88,61 @@ class NewsChoices {
 
   // Stage every selected pack before touching the previous configuration.
   Future<bool> prepare(CommunityCatalogue catalogue) async {
-    final keys = selected.toList();
+    final groups = <String, List<String>>{};
+    for (final key in selected) {
+      final option = options[key]!;
+      final id = option['pack'] as String? ?? key;
+      groups.putIfAbsent(id, () => []).add(key);
+    }
+    final keys = groups.keys.toList();
     final batches = List<List<SourceRow>?>.filled(keys.length, null);
     var next = 0;
     var failed = false;
     Future<void> worker() async {
       while (!failed && next < keys.length) {
         final i = next++;
-        final key = keys[i];
-        final option = options[key]!;
+        final id = keys[i];
+        final choices = groups[id]!;
+        final option = options[choices.first]!;
         if (option['custom'] == true) {
           batches[i] = [option];
           continue;
         }
-        final pack = (id: key, name: option['publisher']! as String);
-        final prior = saved.values
-            .where(
-              (r) => r['pack'] == key && NewsSources.eligible(r, selection),
-            )
-            .toList();
+        final pack = (id: id, name: option['publisher']! as String);
         final fresh = offline ? null : await catalogue.feeds(country, pack);
-        if (fresh == null && prior.isEmpty) {
+        final rows = fresh ?? saved.values.where((r) => r['pack'] == id);
+        final batch = <SourceRow>[];
+        final matched = <String>{};
+        for (final row in rows) {
+          final key = keyFor(row);
+          // Old coverage indexes described a whole publisher area.
+          final group = row['province'] == ''
+              ? id
+              : [id, row['province'], row['city']].join('|');
+          final chosen = selected.contains(key) ? key : group;
+          if (!selected.contains(chosen)) continue;
+          final requested = options[chosen]!;
+          if (requested['province'] != row['province'] ||
+              requested['city'] != row['city'] ||
+              requested['ref'] != null &&
+                  requested['category'] != row['category']) {
+            continue;
+          }
+          matched.add(chosen);
+          if (sources.denied(country, Uri.parse(urlOf(row)))) continue;
+          final item = {
+            ...row,
+            'additionalLocal': row['category'] == 'Local' && !nearby(row),
+          };
+          // Keep a legacy area selection grouped when its index has no feed references.
+          if (requested['ref'] == null) item.remove('ref');
+          if (NewsSources.eligible(item, selection)) batch.add(item);
+        }
+        if (fresh == null && !matched.containsAll(choices)) {
           failed = true;
           return;
         }
-        batches[i] = (fresh ?? prior)
-            .where(
-              (r) =>
-                  NewsSources.eligible(r, selection) &&
-                  !sources.denied(country, Uri.parse(urlOf(r))),
-            )
-            .toList();
+        batches[i] = batch;
       }
     }
 
@@ -112,20 +154,19 @@ class NewsChoices {
         byUrl.putIfAbsent(urlOf(row), () => row);
       }
     }
+    if (keys.isNotEmpty && byUrl.isEmpty) return false;
     picked
       ..clear()
       ..addAll(byUrl.values);
     return true;
   }
 
-  SourceRow snapshot() {
-    final imports = <String, SourceRow>{
-      for (final row in saved.values)
-        if (!NewsSources.eligible(row, selection)) urlOf(row): row,
-      for (final row in picked) urlOf(row): row,
-    };
-    return {'urls': imports.keys.toList(), 'imports': imports.values.toList()};
-  }
+  SourceRow snapshot() => {
+    'urls': picked.map(urlOf).toList(),
+    'imports': picked.toList(),
+    'area': area,
+    'excluded': {...excluded, ...recommended}.difference(selected).toList(),
+  };
 }
 
 const audioProviders = {
@@ -169,6 +210,8 @@ class AudioChoices {
   final disabled = <String>{}, blocked = <String>{}, providers = <String>{};
   final imports = <String, SourceRow>{}, offered = <String, SourceRow>{};
   final manual = <String>{};
+  bool get hasSelection =>
+      providers.isNotEmpty || rows.any((row) => selected(urlOf(row)));
   bool allowed(Uri uri) => !blocked.contains(articleId(uri));
   Iterable<SourceRow> get rows =>
       offered.values.where((r) => allowed(Uri.parse(urlOf(r))));

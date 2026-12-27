@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
+
 import '../../../core/data/bounded_http.dart';
 import '../../../core/data/quickies_store.dart';
 import '../../../core/data/technical_log.dart';
@@ -32,6 +34,7 @@ Uri? sourceUri(Object? value) {
   if (url == null ||
       url.scheme != 'https' ||
       url.hasFragment ||
+      url.userInfo.isNotEmpty ||
       url.hasPort && url.port != 443 ||
       !RegExp(r'^(?:[a-z0-9-]+\.)+[a-z]{2,63}$').hasMatch(url.host) ||
       const {
@@ -45,7 +48,7 @@ Uri? sourceUri(Object? value) {
       }.contains(url.host.split('.').last) ||
       url.queryParameters.keys.any(
         (key) => RegExp(
-          r'pass|secret|token|api[_-]?key|auth|signature|^key$',
+          r'pass|secret|token|api[_-]?key|auth|signature|^key$|^sig$|session|credential|^jwt$',
           caseSensitive: false,
         ).hasMatch(key),
       )) {
@@ -54,18 +57,38 @@ Uri? sourceUri(Object? value) {
   return canonicalArticleUri(url);
 }
 
-bool _permitted(SourceRow row) =>
-    row['appImportAllowed'] == true &&
+String feedReference(String url) =>
+    sha256.convert(utf8.encode(url)).toString().substring(0, 16);
+
+bool _open(SourceRow row) =>
+    row['appImportAllowed'] != false &&
     row['enabled'] != false &&
     row['removed'] != true &&
     row['blocked'] != true &&
-    const {
-      'approved',
-      'verified',
-      'permitted',
-      'licensed',
-    }.contains(row['rightsStatus']) &&
+    row['restricted'] != true &&
+    row['private'] != true &&
+    row['authorized'] != false &&
+    (row['access'] == null || row['access'] == 'public') &&
+    (row['rightsStatus'] == null ||
+        const {
+          'unverified',
+          'approved',
+          'verified',
+          'permitted',
+          'licensed',
+        }.contains(row['rightsStatus'])) &&
     (row['usagePermission'] == null || row['usagePermission'] == 'approved');
+
+bool _permitted(SourceRow row) =>
+    _open(row) &&
+    row['appImportAllowed'] == true &&
+    (row['access'] == 'public' ||
+        const {
+          'approved',
+          'verified',
+          'permitted',
+          'licensed',
+        }.contains(row['rightsStatus']));
 
 class CommunityCatalogue {
   CommunityCatalogue(this.http, this.store);
@@ -73,7 +96,6 @@ class CommunityCatalogue {
   final DocumentStore store;
   bool offline = false;
   final _coverage = <String, List<SourceRow>>{};
-  final pendingAudio = <SourceRow>[];
 
   Future<List<SourceRow>?> directory(String country) async {
     final packs = await publishers(country);
@@ -82,7 +104,7 @@ class CommunityCatalogue {
   }
 
   Future<T?> _load<T>(String path, T Function(SourceRow) parse) async {
-    final key = 'community:v1:$path';
+    final key = 'community:v2:$path';
     T decode(SourceRow doc) {
       if (doc['schemaVersion'] != 1) throw const FormatException();
       return parse(doc);
@@ -142,13 +164,17 @@ class CommunityCatalogue {
       if (countries.any((r) => r['code'] is! String || r['file'] is! String)) {
         throw const FormatException();
       }
-      return countries.any((r) => r['code'] == country && r['file'] == path);
+      return _open(doc) &&
+          countries.any(
+            (r) => _open(r) && r['code'] == country && r['file'] == path,
+          );
     });
     if (listed == null) return null;
     if (!listed) return [];
     return _load(path, (doc) {
       if (doc['country'] != country) throw const FormatException();
       final result = <String, PublisherPack>{};
+      if (!_open(doc)) return <PublisherPack>[];
       for (final row in _rows(doc, 'publishers', 1000)) {
         final id = row['id'];
         final name = sourceName(row['name']);
@@ -158,10 +184,41 @@ class CommunityCatalogue {
             row['file'] != 'countries/$country/$id.json') {
           throw const FormatException();
         }
-        if (row['enabled'] == false ||
-            row['blocked'] == true ||
-            row['appImportAllowed'] == false ||
-            row['removed'] == true) {
+        if (!_open(row)) continue;
+        final choices = row['choices'];
+        if (choices != null) {
+          if (choices is! List || choices.length > 500) {
+            throw const FormatException();
+          }
+          _coverage['$country/$id'] = [
+            for (final item in choices)
+              if (item
+                  case [
+                    final String ref,
+                    final String category,
+                    final String region,
+                    final String city,
+                  ]
+                  when RegExp(r'^[a-f0-9]{16}$').hasMatch(ref) &&
+                      rssInterests.contains(category) &&
+                      region.length <= 140 &&
+                      city.length <= 140 &&
+                      (category == 'Local') == region.isNotEmpty &&
+                      (city.isEmpty || region.isNotEmpty))
+                {
+                  'pack': id,
+                  'publisher': name,
+                  'country': country,
+                  'category': category,
+                  'province': region,
+                  'city': city,
+                  'ref': ref,
+                  'available': true,
+                }
+              else
+                throw const FormatException(),
+          ];
+          result[id] = (name: name, id: id);
           continue;
         }
         final coverage = row['coverage'];
@@ -206,12 +263,7 @@ class CommunityCatalogue {
         throw const FormatException();
       }
       final result = <String, SourceRow>{};
-      if (doc['removed'] == true ||
-          doc['blocked'] == true ||
-          doc['enabled'] == false ||
-          doc['appImportAllowed'] == false) {
-        return <SourceRow>[];
-      }
+      if (!_open(doc)) return <SourceRow>[];
       for (final row in _rows(doc, 'feeds', 500)) {
         final url = sourceUri(row['url']);
         if (url == null ||
@@ -225,6 +277,7 @@ class CommunityCatalogue {
         result[url.toString()] = {
           'publisher': pack.name,
           'pack': id,
+          'ref': feedReference(row['url']! as String),
           'url': url.toString(),
           'category': row['category'],
           'country': country,
@@ -242,29 +295,15 @@ class CommunityCatalogue {
 
   Future<List<SourceRow>?> audio() => _load('audio/catalogue.json', (doc) {
     final result = <String, SourceRow>{};
-    final rows = _rows(doc, 'sources', 3000);
-    pendingAudio.clear();
-    for (final row in rows) {
+    if (!_open(doc)) return result.values.toList();
+    for (final row in _rows(doc, 'sources', 3000)) {
       final kind = row['kind'];
       final url = sourceUri(row['url']);
       final name = sourceName(row['name'] ?? row['title']);
       if (!audioKinds.containsKey(kind) ||
           url == null ||
           name == null ||
-          row['enabled'] == false ||
-          row['blocked'] == true ||
-          row['removed'] == true) {
-        continue;
-      }
-      if (!_permitted(row)) {
-        if (row['rightsStatus'] == 'unverified') {
-          pendingAudio.add({
-            'kind': kind,
-            'name': name,
-            'url': url.toString(),
-            'available': false,
-          });
-        }
+          !_permitted(row)) {
         continue;
       }
       result[url.toString()] = {

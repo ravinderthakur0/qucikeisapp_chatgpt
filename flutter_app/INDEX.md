@@ -1,5 +1,12 @@
 # Quickies Flutter index
 
+## 27 December 2026 · Regional suggestions and source consent
+
+- `community_catalogue.dart` reads individual feed references from the [community schema](https://github.com/ravinderthakur0/Quickies-RSS-Community/blob/main/SCHEMA.md). The v2 cache avoids stale blanket-disabled indexes. Saved imports remain usable offline. New feeds need a public access check and explicit directory eligibility, or documented clearance. Vetoes always win.
+- `source_choices.dart` groups selected references into up to six parallel publisher reads. National, world and other country-wide links plus the selected province and cities are suggested before the first confirmation. Optional areas retain their location in `news_sources.dart` and can supply Local articles. Saved choices and exclusions prevent silently restoring sources.
+- `source_picker.dart` owns the shared terms, directory link, consent and confirmation controls. Browsing fetches the directory only. `rss_setup.dart` stages selected feeds on Download Selected Sources and commits setup after interests and audio. Settings uses the same controls. A separate empty-selection action never imports sources. Global audio remains opt-in per source or provider.
+- `test/community_sources_test.dart` covers permissions, consent, regional suggestions, optional areas, removal, parallel downloads, cache and offline recovery. `test/experience_test.dart` exercises onboarding, returning to Settings and reopening. Device checks remain open. Earlier source defaults below are historical.
+
 ## 27 December 2026 · Opt-in directories
 
 - Setup uses country, region, News Sources, interests, Audio Sources and preparation. `rss_setup.dart` stages both drafts. `reader_settings.dart` stores version 2 choices with rollback. Old implicit selections need review. The previous default URLs never become subscriptions. Settings exposes each manager separately.

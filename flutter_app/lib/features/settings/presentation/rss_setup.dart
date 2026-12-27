@@ -104,7 +104,7 @@ class _RssSetupState extends State<RssSetup> {
       // Keep saved local choices available during a GitHub outage.
       final supported = <String, String>{
         for (final row in rows)
-          if (row['category'] == 'Local' &&
+          if (row['available'] != false && row['category'] == 'Local' &&
               NewsSources.matchesProvince(row, place.code, place.label))
             (row['city']! as String).trim().toLowerCase(): (row['city']! as String).trim(),
       }..remove('');
@@ -424,6 +424,7 @@ class _RssSetupState extends State<RssSetup> {
                   key:ValueKey(step),news:step==2?choicesDraft:null,
                   audio:step==4?audio:null,platform: widget.platform,
                   onChange: () => setState(() => message = ''),
+                  onConfirm: next, busy:busy,
                 )))
               else Flexible(
                 child: SetupGlass(
@@ -555,6 +556,7 @@ class _RssSetupState extends State<RssSetup> {
               ),
               if (message.isNotEmpty)
                 Text(message, textAlign: TextAlign.center),
+              if (step != 2 && step != 4) ...[
               const SizedBox(height: 16),
               FilledButton(
                 style: FilledButton.styleFrom(
@@ -586,6 +588,7 @@ class _RssSetupState extends State<RssSetup> {
                         ),
                       ),
               ),
+              ],
             ],
           ),
         ),

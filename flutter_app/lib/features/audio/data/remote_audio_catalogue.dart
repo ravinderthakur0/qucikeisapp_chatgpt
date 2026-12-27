@@ -22,7 +22,10 @@ class RemoteAudioCatalogue {
   bool _visible(Map<String,Object?> row)=>row['enabled']!=false &&
     (row['usagePermission']==null || row['usagePermission']=='approved') &&
     row['removed']!=true && row['blocked']!=true && row['appImportAllowed']!=false &&
-    (row['rightsStatus']==null||const {'approved','verified','permitted','licensed'}.contains(row['rightsStatus']));
+    row['private']!=true && row['restricted']!=true && row['authorized']!=false &&
+    (row['access']==null || row['access']=='public') &&
+    (row['rightsStatus']==null || row['rightsStatus']=='unverified' && row['access']=='public' ||
+        const {'approved','verified','permitted','licensed'}.contains(row['rightsStatus']));
 
   static const _cache = 'audio-search-pages';
   final RssHealth? health;

@@ -1,10 +1,19 @@
 # International RSS coverage and rollout
 
-## 27 December 2026 · Community permissions
+## 27 December 2026 · Public link checks
 
-The Flutter app no longer includes publisher packs. Historical workbook and Firebase counts below do not indicate import permission. The [community catalogue](https://github.com/ravinderthakur0/Quickies-RSS-Community) has six country indexes with 387 publisher records and 773 feeds. All started ineligible. An additional 478 news candidates are held outside the indexes for review.
+The [community directory](https://github.com/ravinderthakur0/Quickies-RSS-Community/tree/1839dd795cdedddab3440d9c1484af52c5d63781) is the Flutter source of publisher metadata. Historical workbook and Firebase totals below do not indicate import eligibility. Of 773 active news candidates, the public endpoint check identified 738 feed responses. The audio catalogue has 50 radio, 133 brief and 389 podcast links eligible for user import. The review archive remains outside app indexes.
 
-For each new approval, document the right to use the source, check for removal requests and verify the endpoint. In the appropriate publisher pack or `audio/catalogue.json`, set `rightsStatus` to `approved` and `appImportAllowed` to `true` only for the reviewed record. Keep all other controls consistent with the permission. For news run `python3 index_catalogue.py` from the community repository and commit the resulting indexes with the pack. The client checks the feed again on import. See [the schema](https://github.com/ravinderthakur0/Quickies-RSS-Community/blob/main/SCHEMA.md). Custom feeds and provider searches do not grant catalogue permission.
+| Country | Importable news links |
+| --- | ---: |
+| Canada | 83 |
+| USA | 242 |
+| India | 227 |
+| United Kingdom | 77 |
+| Australia | 72 |
+| New Zealand | 37 |
+
+The checks sampled HTTPS response prefixes without credentials. They did not establish a license, availability in every region or sustained playback. Maintain `rightsStatus` separately. Verify public access, restrictions and removal requests before changing `access` or `appImportAllowed`. Follow the [schema](https://github.com/ravinderthakur0/Quickies-RSS-Community/blob/main/SCHEMA.md) and run `python3 index_catalogue.py` in the community repository after changes. The client validates selected rows again before saving.
 
 ## Previous bundled implementation
 

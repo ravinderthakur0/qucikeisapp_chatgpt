@@ -1,5 +1,13 @@
 # Quickies Android development status
 
+## 27 December 2026 · Public source imports
+
+The [community directory](https://github.com/ravinderthakur0/Quickies-RSS-Community/commit/1839dd795cdedddab3440d9c1484af52c5d63781) distinguishes access from rights status. Checks of public HTTPS responses identified 738 news feeds and 572 audio links after merging one duplicate. Publisher rights remain unverified. 39 endpoints that failed checks stayed disabled. The separate review archive remains excluded.
+
+The app suggests country-wide, international, provincial and selected city feeds. Other areas are optional. Prior selections take precedence in the same area. Both source pickers require an unchecked-by-default consent box and an explicit download action. The app stages only selected sources and applies them when setup finishes. Audio discovery remains global. Empty selections can be saved without importing anything.
+
+A Flutter test against the directory snapshot staged all six countries and parsed the audio catalogue. Halifax had 44 suggested feeds out of 83 available in Canada. This verifies the import metadata. It does not certify publisher rights or continuous availability, playback or physical device behaviour. Build 10052 corresponds to the previous implementation at `a144327`.
+
 ## 27 December 2026 · Explicit source selection
 
 The active Flutter app uses [Quickies RSS Community](https://github.com/ravinderthakur0/Quickies-RSS-Community/commit/256b49a51a4d50cb056ea198f42b41ad8ff28839) for publisher and audio imports. The previous Flutter build is `f02db83`. Missing asset metadata was recovered into the external catalogue and review files before removing the Flutter lists. Native reference apps remain intact.

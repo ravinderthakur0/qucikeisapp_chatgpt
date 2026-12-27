@@ -21,6 +21,14 @@ import 'package:quickies/features/settings/data/reader_settings.dart';
 import 'package:quickies/features/settings/data/source_choices.dart';
 import 'package:quickies/features/settings/presentation/source_picker.dart';
 
+class _Links extends Fake implements PlatformServices {
+  Uri? opened;
+  @override
+  Future<void> openLink(Uri url) async {
+    opened = url;
+  }
+}
+
 class _Memory extends Fake implements DocumentStore {
   final data = <String, StoredDocument>{};
   @override
@@ -150,8 +158,7 @@ void main() {
       prefs,
     );
     expect(draft.eligible, [pack.id]);
-    expect(draft.selected, isEmpty);
-    draft.selected.add(pack.id);
+    expect(draft.selected, {pack.id});
     expect(await draft.prepare(community), isTrue);
     expect(draft.picked.map(urlOf), [url]);
     await prefs.saveSetup(
@@ -195,6 +202,129 @@ void main() {
     expect(saved.chosenFor('CA'), isEmpty);
     await saved.restoreSetup();
     expect(saved.chosenFor('CA'), {url});
+  });
+
+  test('public links are individually staged by area, with vetoes and one pack read', () async {
+    const public = {
+      'access': 'public',
+      'appImportAllowed': true,
+      'rightsStatus': 'unverified',
+    };
+    final rows = [
+      for (final (id, category, region, city) in [
+        ('country', 'National', '', ''),
+        ('world', 'World', '', ''),
+        ('province', 'Local', 'Nova Scotia', ''),
+        ('city', 'Local', 'Nova Scotia', 'Halifax'),
+        ('other', 'Local', 'Ontario', 'Toronto'),
+        ('other-city', 'Local', 'Nova Scotia', 'Sydney'),
+      ])
+        {
+          ...public,
+          'url': 'https://example.org/$id',
+          'category': category,
+          'region': region,
+          'city': city,
+        },
+    ];
+    replies['catalogue.json'] = {
+      'schemaVersion': 1,
+      'countries': [
+        {'code': 'CA', 'file': 'countries/CA/publishers.json'},
+      ],
+    };
+    replies['countries/CA/publishers.json'] = {
+      'schemaVersion': 1,
+      'country': 'CA',
+      'publishers': [
+        {
+          'id': pack.id,
+          'name': pack.name,
+          'file': 'countries/CA/cbc-news.json',
+          'choices': [
+            for (final row in rows)
+              [
+                feedReference(row['url'] as String),
+                row['category'],
+                row['region'],
+                row['city'],
+              ],
+          ],
+        },
+      ],
+    };
+    replies['countries/CA/cbc-news.json'] = {
+      'schemaVersion': 1,
+      'country': 'CA',
+      'publisher': pack.name,
+      'id': pack.id,
+      'feeds': [
+        ...rows,
+        for (final restriction in [
+          {'private': true},
+          {'access': 'private'},
+          {'rightsStatus': 'restricted'},
+          {'usagePermission': 'denied'},
+          {'appImportAllowed': false},
+          {'authorized': false},
+          {'removed': true},
+          {'blocked': true},
+        ])
+          {
+            ...rows.first,
+            ...restriction,
+            'url': 'https://example.org/forbidden',
+          },
+      ],
+    };
+    final index = await community.directory('CA');
+    final draft = NewsChoices(sources, selection, index, prefs);
+    expect(draft.options, hasLength(6));
+    expect(draft.selected, hasLength(4));
+    expect(calls, hasLength(2));
+    expect(prefs.chosenFor('CA'), isEmpty);
+    String key(String id) =>
+        'cbc-news:${feedReference("https://example.org/$id")}';
+    draft.selected.remove(key('world'));
+    draft.selected.add(key('other'));
+    expect(await draft.prepare(community), isTrue);
+    expect(
+      draft.picked.map(urlOf),
+      unorderedEquals([
+        for (final id in ['country', 'province', 'city', 'other'])
+          'https://example.org/$id',
+      ]),
+    );
+    expect((await community.feeds('CA', pack))!, hasLength(6));
+    expect(calls, hasLength(3));
+    expect(prefs.chosenFor('CA'), isEmpty);
+    await prefs.saveSetup(
+      place,
+      ['National', 'Local'],
+      ['Halifax'],
+      null,
+      sources: draft.snapshot(),
+    );
+    final reopened = NewsChoices(sources, selection, index, prefs);
+    expect(reopened.selected, draft.selected);
+    final plan = NewsSelection(
+      country: 'CA',
+      scoped: true,
+      region: 'NS',
+      province: 'Nova Scotia',
+      cities: ['Halifax'],
+      categories: ['My Feed', 'Local', 'National'],
+      chosenUrls: prefs.chosenFor('CA'),
+      imports: prefs.importsFor('CA'),
+    );
+    final local = await sources.selected(plan, 'Local', force: false);
+    expect(local, hasLength(3));
+    expect(local.singleWhere((s) => s.city == 'Toronto').region, 'Ontario');
+    expect(plan.includes('My Feed', 'Local', 'Ontario', 'Toronto'), isTrue);
+    expect(plan.includes('My Feed', 'Local', 'Ontario', 'Ottawa'), isFalse);
+    final offline = NewsChoices(sources, selection, null, prefs);
+    expect(await offline.prepare(community), isTrue);
+    expect(offline.picked, hasLength(4));
   });
 
   test('disabled or removed administrator feeds cannot be imported over the catalogue', () async {
@@ -329,6 +459,60 @@ void main() {
   );
 
   testWidgets(
+    'terms are collapsed, directory link opens and consent cannot confirm an empty draft',
+    (tester) async {
+      final links = _Links();
+      var confirmations = 0;
+      final draft = NewsChoices(sources, selection, [], prefs);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SourcePicker(
+              news: draft,
+              platform: links,
+              onChange: () {},
+              onConfirm: () {
+                confirmations++;
+              },
+            ),
+          ),
+        ),
+      );
+      const title = 'Source Information & Usage Terms';
+      expect(find.text(sourceTerms), findsNothing);
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+      expect(find.text(sourceTerms), findsOneWidget);
+      final directory = find.text('GitHub community directory');
+      await tester.ensureVisible(directory);
+      await tester.pumpAndSettle();
+      await tester.tap(directory);
+      expect(links.opened.toString(), communityHome);
+      final consent = find.text(
+        'I have read and agree to the source usage terms.',
+      );
+      await tester.ensureVisible(consent);
+      await tester.pumpAndSettle();
+      await tester.tap(consent);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+        isTrue,
+      );
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Download Selected Sources'),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(confirmations, 0);
+      expect(calls, isEmpty);
+    },
+  );
+
+  testWidgets(
     'Select All and Deselect All ignore search and skip pending packs',
     (tester) async {
       final rows = [
@@ -354,6 +538,8 @@ void main() {
           ),
         ),
       );
+      await tester.tap(find.text('Deselect All'));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Publisher 19');
       await tester.pumpAndSettle();
       expect(find.text('Publisher 1'), findsNothing);
@@ -378,7 +564,7 @@ void main() {
     (tester) async {
       await store.put(
         Buckets.providerCache,
-        StoredDocument('community:v1:audio/catalogue.json', {
+        StoredDocument('community:v2:audio/catalogue.json', {
           'schemaVersion': 1,
           'sources': [
             for (final row in audioImports) {...row, ...granted},
@@ -564,6 +750,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Catalogue offline'), findsOneWidget);
       await tester.tap(find.text('Podcasts'));
       await tester.pumpAndSettle();
       expect(
@@ -584,15 +773,26 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
       expect(draft.imports.values.map((row) => row['kind']), ['podcast']);
+      final button = find.widgetWithText(
+        FilledButton,
+        'Download Selected Sources',
+      );
+      expect(tester.widget<FilledButton>(button).onPressed, isNull);
+      expect(prefs.audioChoices, isEmpty);
+      final check = find.byType(CheckboxListTile);
+      await tester.ensureVisible(check);
+      await tester.pumpAndSettle();
+      await tester.tap(check);
+      await tester.pumpAndSettle();
       expect(
         tester
             .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Import & save'),
+              find.widgetWithText(FilledButton, 'Download Selected Sources'),
             )
             .onPressed,
         isNotNull,
       );
-      await tester.tap(find.text('Import & save'));
+      await tester.tap(find.text('Download Selected Sources'));
       await tester.pumpAndSettle();
       expect(prefs.audioChoices['imports'], isNotEmpty);
       expect(radio.published.importedShows.map((s) => s.title), ['Own show']);

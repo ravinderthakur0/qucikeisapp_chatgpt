@@ -87,6 +87,11 @@ class NewsSelection {
         return false;
       }
       if (category != 'Local') return scope == country;
+      if (scope != null && scope != region) {
+        return imports.any((row) => row['additionalLocal'] == true &&
+            row['province'] == scope && row['city'] == (sourceCity ?? '') &&
+            chosenUrls?.contains(row['url']) == true);
+      }
       return scope != null &&
           scope == region &&
           region != country &&
@@ -201,6 +206,10 @@ class NewsSources {
       return false;
     }
     if (row['category'] != 'Local') return row['city'] == '' && row['province'] == '';
+    if (row['additionalLocal'] == true && row['pack'] is String &&
+        row['province'] is String && row['province'] != '') {
+      return true;
+    }
     return matchesProvince(row, s.region, s.province) &&
         (row['city'] == '' || s.cities.contains(row['city']));
   }
@@ -309,7 +318,9 @@ class NewsSources {
       final city = row['city']! as String;
       final local = category == 'Local';
       if (!eligible(row, s)) continue;
-      final scope = local ? s.region : s.country;
+      final scope = row['additionalLocal'] == true
+          ? row['province']! as String
+          : local ? s.region : s.country;
       if (!s.includes(tab, category, scope, city)) continue;
       final url = parseWebUri(row['url'])!;
       if (!seen.add(_sourceKey(url))) continue;

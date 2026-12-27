@@ -21,7 +21,7 @@ class AudioSourcesPage extends StatefulWidget {
 }
 
 class _AudioSourcesPageState extends State<AudioSourcesPage> {
-  bool busy = false, ready = false;
+  bool busy = false;
   String error = '';
   Future<void> save() async {
     setState(() => busy = true);
@@ -68,24 +68,13 @@ class _AudioSourcesPageState extends State<AudioSourcesPage> {
               child: SourcePicker(
                 audio: widget.choices,
                 platform: widget.platform,
-                onChange: () => setState(() => ready = true),
+                onChange: () => setState(() => error = ''),
+                onConfirm: save,
+                busy: busy,
               ),
             ),
           ),
           if (error.isNotEmpty) Text(error),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: busy || !ready ? null : save,
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xffa71313),
-              foregroundColor: Colors.white,
-              minimumSize: const Size.fromHeight(52),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-              ),
-            ),
-            child: Text(busy ? 'Saving…' : 'Import & save'),
-          ),
         ],
       ),
     ),
@@ -99,18 +88,22 @@ class SourcePicker extends StatefulWidget {
     this.audio,
     required this.platform,
     required this.onChange,
+    this.onConfirm,
+    this.busy = false,
   }) : assert((news == null) != (audio == null));
   final NewsChoices? news;
   final AudioChoices? audio;
   final PlatformServices platform;
   final VoidCallback onChange;
+  final VoidCallback? onConfirm;
+  final bool busy;
   @override
   State<SourcePicker> createState() => _SourcePickerState();
 }
 
 class _SourcePickerState extends State<SourcePicker> {
   String query = '', kind = 'radio', notice = '';
-  bool loading = true;
+  bool loading = true, agreed = false;
   NewsChoices? get news => widget.news;
   AudioChoices? get audio => widget.audio;
   late final catalogue = CommunityCatalogue(
@@ -130,9 +123,9 @@ class _SourcePickerState extends State<SourcePicker> {
       await draft.local();
       if (!mounted) return;
       setState(() {});
-      final rows = await catalogue.audio();
+      final rows = await catalogue.audio().timeout(const Duration(seconds: 5));
       if (!mounted) return;
-      if (rows != null) draft.reconcile([...rows, ...catalogue.pendingAudio]);
+      if (rows != null) draft.reconcile(rows);
     } on Object {
       catalogue.offline = true;
     } finally {
@@ -183,7 +176,9 @@ class _SourcePickerState extends State<SourcePicker> {
 
   Future<void> open(String suffix) async {
     try {
-      await widget.platform.openLink(Uri.parse('$communityHome/$suffix'));
+      await widget.platform.openLink(
+        Uri.parse(suffix.isEmpty ? communityHome : '$communityHome/$suffix'),
+      );
     } on Object {
       if (mounted) setState(() => notice = 'Could not open GitHub.');
     }
@@ -204,14 +199,34 @@ class _SourcePickerState extends State<SourcePicker> {
     final eligible = items.keys
         .where((k) => items[k]!['available'] != false)
         .toList();
+    String detail(String key) {
+      final row = items[key]!;
+      if (row['custom'] == true) return 'Custom';
+      if (news == null) return '';
+      return [
+        row['city'],
+        row['province'],
+        row['category'],
+      ].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
+    }
+
     final keys =
-        items.keys.where((k) => name(k).toLowerCase().contains(query)).toList()
+        eligible
+            .where(
+              (key) =>
+                  ('${name(key)} ${detail(key)}').toLowerCase().contains(query),
+            )
+            .toList()
           ..sort((a, b) {
-            if ((items[a]!['available'] == false) !=
-                (items[b]!['available'] == false)) {
-              return items[a]!['available'] == false ? 1 : -1;
+            final preferred = news?.recommended;
+            if (preferred != null &&
+                preferred.contains(a) != preferred.contains(b)) {
+              return preferred.contains(a) ? -1 : 1;
             }
-            return name(a).toLowerCase().compareTo(name(b).toLowerCase());
+            final order = name(a)
+                .toLowerCase()
+                .compareTo(name(b).toLowerCase());
+            return order == 0 ? detail(a).compareTo(detail(b)) : order;
           });
     bool selected(String k) => news?.selected.contains(k) ?? audio!.selected(k);
     void toggle(String k, bool enabled) {
@@ -276,7 +291,16 @@ class _SourcePickerState extends State<SourcePicker> {
       ),
       onTap: enabled ? tap : null,
     );
-    return SetupGlass(
+    final hasSelection = news?.selected.isNotEmpty ?? audio!.hasSelection;
+    final ready = !widget.busy && (audio == null || !loading);
+    final hadSelection =
+        news?.saved.isNotEmpty ??
+        (audio!.manual.isNotEmpty ||
+            (audio!.settings.audioChoices['imports'] as List?)?.isNotEmpty ==
+                true ||
+            (audio!.settings.audioChoices['providers'] as List?)?.isNotEmpty ==
+                true);
+    final list = SetupGlass(
       child: Material(
         color: Colors.transparent,
         child: ListView.builder(
@@ -365,6 +389,38 @@ class _SourcePickerState extends State<SourcePicker> {
                         ),
                     ],
                   ),
+                  if (widget.onConfirm != null) ...[
+                    ExpansionTile(
+                      dense: true,
+                      tilePadding: EdgeInsets.zero,
+                      childrenPadding: const EdgeInsets.only(bottom: 4),
+                      title: Text(
+                        'Source Information & Usage Terms',
+                        style: small?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      children: [
+                        Text(sourceTerms, style: small),
+                        TextButton.icon(
+                          onPressed: () => open(''),
+                          icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                          label: const Text('GitHub community directory'),
+                        ),
+                      ],
+                    ),
+                    CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      activeColor: tint,
+                      title: Text(
+                        'I have read and agree to the source usage terms.',
+                        style: small,
+                      ),
+                      value: agreed,
+                      onChanged: (value) =>
+                          setState(() => agreed = value == true),
+                    ),
+                  ],
                   for (final provider in providers.entries)
                     if (provider.value.toLowerCase().contains(query))
                       choice(
@@ -394,23 +450,12 @@ class _SourcePickerState extends State<SourcePicker> {
             }
             if (index <= keys.length) {
               final key = keys[index - 1];
-              final row = items[key]!;
-              final available = row['available'] != false;
-              final active = available && selected(key);
-              return choice(
-                name(key),
-                available,
-                active,
-                () {
-                  setState(() => toggle(key, !active));
-                  widget.onChange();
-                },
-                detail: !available
-                    ? 'Awaiting permission'
-                    : row['custom'] == true
-                    ? 'Custom'
-                    : null,
-              );
+              final active = selected(key);
+              final subtitle = detail(key);
+              return choice(name(key), true, active, () {
+                setState(() => toggle(key, !active));
+                widget.onChange();
+              }, detail: subtitle.isEmpty ? null : subtitle);
             }
             return Wrap(
               alignment: WrapAlignment.center,
@@ -430,8 +475,47 @@ class _SourcePickerState extends State<SourcePicker> {
         ),
       ),
     );
+    if (widget.onConfirm == null) return list;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: list),
+        if (!hasSelection && ready)
+          TextButton(
+            onPressed: widget.onConfirm,
+            child: Text(
+              hadSelection ? 'Save empty selection' : 'Skip for now',
+              style: TextStyle(color: tint),
+            ),
+          )
+        else
+          const SizedBox(height: 12),
+        FilledButton(
+          onPressed: ready && agreed && hasSelection ? widget.onConfirm : null,
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xffa71313),
+            foregroundColor: Colors.white,
+            minimumSize: const Size.fromHeight(52),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+          ),
+          child: Text(widget.busy ? 'Preparing…' : 'Download Selected Sources'),
+        ),
+      ],
+    );
   }
 }
+
+const sourceTerms = '''Quickies is an independent RSS reader and discovery platform that allows users to import publicly accessible third-party RSS feeds and streaming links from a community-maintained directory.
+
+Quickies does not claim ownership of third-party content. Articles, images, trademarks, audio and other materials remain the property of their respective rights holders.
+
+Public availability does not imply unrestricted permission to use, reproduce or redistribute content. Users should review applicable publisher terms before importing or using sources.
+
+Sources are imported at the user's request. Quickies is not affiliated with or endorsed by the listed publishers unless expressly stated.
+
+Sources may be removed or restricted in response to applicable legal requirements or valid rights-holder requests.''';
 
 class _CustomSource extends StatefulWidget {
   const _CustomSource({this.kind, this.selection});

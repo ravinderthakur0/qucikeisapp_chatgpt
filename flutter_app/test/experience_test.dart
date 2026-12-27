@@ -441,6 +441,17 @@ void main() {
         expect(tester.takeException(), isNull);
       }
 
+      Future<void> confirmSources() async {
+        final check = find.byType(CheckboxListTile);
+        expect(tester.widget<CheckboxListTile>(check).value,isFalse);
+        final button = find.widgetWithText(FilledButton, 'Download Selected Sources');
+        expect(tester.widget<FilledButton>(button).onPressed,isNull);
+        await tester.ensureVisible(check);
+        await tester.pump();
+        await tester.tap(check);
+        await tester.pump();
+        await tap('Download Selected Sources');
+      }
       await tester.pumpWidget(app());
       await tap('Canada');
       await tap('Continue');
@@ -449,13 +460,14 @@ void main() {
       expect(tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'Halifax')).selected, isTrue);
       await tap('Continue');
       expect(attempts, 0);
-      await tap('Select All');
-      await tap('Continue');
+      expect(find.text('1 selected'),findsOneWidget);
+      await confirmSources();
+      expect(prefs.importsFor('CA'),isEmpty);
       await tap('Continue');
       expect(find.text('STEP 5 OF 6'),findsOneWidget);
       expect(find.text('0 selected'),findsOneWidget);
       await tap('Select All');
-      await tap('Get started');
+      await confirmSources();
       await tester.pump();
       expect(find.text('Making it yours.'), findsOneWidget);
       final progress = tester.widget<ExperienceScreen>(find.byType(ExperienceScreen)).progress;
@@ -558,9 +570,9 @@ void main() {
       await tester.pumpAndSettle();
       await tap('Continue');
       expect(find.text('1 selected'), findsOneWidget);
+      await confirmSources();
       await tap('Continue');
-      await tap('Continue');
-      await tap('Save changes');
+      await confirmSources();
       expect(find.byType(ExperienceScreen), findsOneWidget);
       await finish();
       final revision = prefs.rssRevision;
@@ -614,7 +626,7 @@ void main() {
       await tap('Profile');
       await tap('News Sources');
       await tester.pumpAndSettle();
-      await tap('Continue');
+      await confirmSources();
       await tap('Save changes');
       expect(find.byType(ExperienceScreen), findsOneWidget);
       expect(prefs.manualRefreshId, isNull);
