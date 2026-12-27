@@ -1,4 +1,14 @@
 # Quickies Flutter index
+
+## 27 December 2026 · Opt-in directories
+
+- Setup uses country, region, News Sources, interests, Audio Sources and preparation. `rss_setup.dart` stages both drafts. `reader_settings.dart` stores version 2 choices with rollback. Old implicit selections need review. The previous default URLs never become subscriptions. Settings exposes each manager separately.
+- `source_picker.dart` shares one list and the existing setup cards. Bulk actions include eligible rows outside search and the viewport. Audio bulk actions cover the current kind and its listed providers. Custom public HTTPS URLs remain local.
+- `community_catalogue.dart` checks the root and country coverage, then `source_choices.dart` fetches only selected packs on Continue with up to six concurrent reads. A validated six-hour cache backs each document. Failed reads reuse the last valid data. A missing new pack keeps the draft open. Reopening a manager checks for updates subject to the cache lifetime. No periodic polling was added.
+- `news_sources.dart` applies Firebase restrictions to imports. Firebase cannot add a subscription. `radio_directory.dart`, `spoken_directory.dart`, `published_audio.dart` and `remote_audio_catalogue.dart` keep global discovery separate from the news country. Only selected providers may supply search results. Favourites and artwork are independent of subscription state.
+- Source lists from Flutter build 10051 moved to [the community directory](https://github.com/ravinderthakur0/Quickies-RSS-Community/tree/256b49a51a4d50cb056ea198f42b41ad8ff28839). See [RSS coverage](RSS_COVERAGE.md) for permissions. Older bundled catalogue notes below are historical. The native reference apps are unchanged.
+- `test/source_fixtures.dart` and `scripts/priority-fixture.cjs` supply synthetic data for Flutter, workbook and rules tests. `community_sources_test.dart`, `experience_test.dart` and `prioritized_rss_test.dart` exercise first run, migration, offline recovery, bulk actions, concurrency, vetoes and playback. Verify an in-place upgrade on a real device before production rollout.
+
 ## 26 December 2026 · Publisher and audio choices
 
 - Settings opens News Sources directly or through Change Region. The five stages in `rss_setup.dart`, `setup_glass.dart` and `experience_screen.dart` are country, region, publishers, interests and preparation. The setup draft stays local through Interests. Network scans use confirmed choices. Pre-existing installations retain the previous catalogue until an explicit save.

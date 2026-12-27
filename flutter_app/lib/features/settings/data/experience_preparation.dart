@@ -203,14 +203,8 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
         }(),
         if (!manual) ...[
         optional(() async {
-          radio.localRevision = settings.rssRevision;
-          final physical = settings.savedLocation;
-          final rows = await radio.prepareLocal(
-            physical?.country ?? '',
-            physical?.region,
-            physical?.city,
-          );
-          stations = (await radio.loadBundled()).length;
+          final rows=await radio.selectedStations();
+          stations=rows.length;
           final cache = AudioArtworkCache.instance;
           await cache.ensureManifestLoaded(radio.assets);
           unawaited(_artwork(rows
@@ -221,8 +215,6 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
           _update();
         }),
         optional(() async {
-
-          spoken.resetPreparedDefaults();
           final pages = await Future.wait([
             for (final briefs in [false, true])
               spoken.prepareDefault(

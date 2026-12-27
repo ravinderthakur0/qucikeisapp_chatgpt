@@ -96,13 +96,11 @@ class SourcePicker extends StatefulWidget {
   const SourcePicker({
     super.key,
     this.news,
-    this.onImporting,
     this.audio,
     required this.platform,
     required this.onChange,
   }) : assert((news == null) != (audio == null));
   final NewsChoices? news;
-  final ValueChanged<bool>? onImporting;
   final AudioChoices? audio;
   final PlatformServices platform;
   final VoidCallback onChange;
@@ -113,9 +111,6 @@ class SourcePicker extends StatefulWidget {
 class _SourcePickerState extends State<SourcePicker> {
   String query = '', kind = 'radio', notice = '';
   bool loading = true;
-  final packs = <String, PublisherPack>{};
-  final requested = <String>{};
-  final checking = <String>{}, checked = <String>{};
   NewsChoices? get news => widget.news;
   AudioChoices? get audio => widget.audio;
   late final catalogue = CommunityCatalogue(
@@ -126,78 +121,26 @@ class _SourcePickerState extends State<SourcePicker> {
   @override
   void initState() {
     super.initState();
-    unawaited(load());
+    if (audio != null) unawaited(load());
   }
 
   Future<void> load() async {
+    final draft = audio!;
     try {
-      if (audio case final AudioChoices a) {
-        await a.local();
-        if (!mounted) return;
-        widget.onChange();
-        setState(() {});
-        final rows = await catalogue.audio();
-        if (!mounted) return;
-        if (rows != null) a.reconcile(rows);
-      } else {
-        final draft = news!;
-        final index = await catalogue.publishers(draft.country);
-        if (!mounted) return;
-        if (index != null) {
-          for (final pack in index) {
-            packs[pack.name.toLowerCase()] = pack;
-          }
-          final prior = draft.extras.values
-              .map((r) => r['pack'])
-              .whereType<String>()
-              .toSet();
-          for (final id in prior) {
-            final pack = index.where((p) => p.id == id).firstOrNull;
-            if (pack == null) {
-              draft.reconcile(id, []);
-              continue;
-            }
-            await check(pack, select: false);
-            if (!mounted) return;
-          }
-        }
-      }
+      await draft.local();
+      if (!mounted) return;
+      setState(() {});
+      final rows = await catalogue.audio();
+      if (!mounted) return;
+      if (rows != null) draft.reconcile([...rows, ...catalogue.pendingAudio]);
     } on Object {
       catalogue.offline = true;
     } finally {
-      if (mounted) setState(() => loading = false);
-    }
-  }
-
-  Future<void> check(PublisherPack pack, {required bool select}) async {
-    if (select) {
-      requested.add(pack.id);
-      widget.onImporting?.call(true);
-    }
-    if (!checking.add(pack.id)) return;
-    setState(() => notice = '');
-    final draft = news!;
-    final rows = await catalogue.feeds(draft.country, pack);
-    if (!mounted) return;
-    setState(() {
-      checking.remove(pack.id);
-      final shouldSelect = requested.remove(pack.id);
-      widget.onImporting?.call(requested.isNotEmpty);
-      if (rows == null) {
-        notice = 'Community feeds unavailable. Try again later.';
-        return;
+      if (mounted) {
+        setState(() => loading = false);
+        widget.onChange();
       }
-      checked.add(pack.id);
-      draft.reconcile(pack.id, rows);
-      final matches = draft.eligible.where((r) => r['pack'] == pack.id);
-      if (shouldSelect) {
-        draft.selected.addAll(matches.map(urlOf));
-        if (matches.isEmpty) {
-          notice = 'No additional approved feeds for this region.';
-        }
-      }
-    });
-    widget.onChange();
+    }
   }
 
   Future<void> custom() async {
@@ -217,7 +160,6 @@ class _SourcePickerState extends State<SourcePicker> {
           notice = 'Already listed or unavailable.';
           return;
         }
-        draft.selected.add(url);
       } else {
         final a = audio!;
         if (!a.allowed(Uri.parse(url)) || a.rows.any((r) => urlOf(r) == url)) {
@@ -251,73 +193,88 @@ class _SourcePickerState extends State<SourcePicker> {
   Widget build(BuildContext context) {
     final tint = setupTint(context);
     final ink = Theme.of(context).colorScheme.onSurface;
-    final groups = <String, List<SourceRow>>{};
-    final names = <String, String>{};
-    void group(String key, String name, SourceRow row) {
-      if (!name.toLowerCase().contains(query)) return;
-      names[key] = name;
-      groups.putIfAbsent(key, () => []).add(row);
-    }
-
-    if (news case final NewsChoices draft) {
-      for (final row in draft.eligible) {
-        final label = draft.publisher(row);
-        group(
-          row['custom'] == true ? urlOf(row) : label.toLowerCase(),
-          label,
-          row,
-        );
-      }
-    } else {
-      for (final row in audio!.rows.where((r) => r['kind'] == kind)) {
-        group(urlOf(row), row['name']! as String, row);
-      }
-    }
-    final keys = groups.keys.toList()
-      ..sort(
-        (a, b) => names[a]!.toLowerCase().compareTo(names[b]!.toLowerCase()),
-      );
-    bool selected(String key) => news == null
-        ? audio!.selected(key)
-        : groups[key]!.every((r) => news!.selected.contains(urlOf(r)));
-    void toggle(String key, bool enable) {
+    final items =
+        news?.options ??
+        {
+          for (final row in audio!.rows)
+            if (row['kind'] == kind) urlOf(row): row,
+        };
+    String name(String key) =>
+        (items[key]!['name'] ?? items[key]!['publisher'])! as String;
+    final eligible = items.keys
+        .where((k) => items[k]!['available'] != false)
+        .toList();
+    final keys =
+        items.keys.where((k) => name(k).toLowerCase().contains(query)).toList()
+          ..sort((a, b) {
+            if ((items[a]!['available'] == false) !=
+                (items[b]!['available'] == false)) {
+              return items[a]!['available'] == false ? 1 : -1;
+            }
+            return name(a).toLowerCase().compareTo(name(b).toLowerCase());
+          });
+    bool selected(String k) => news?.selected.contains(k) ?? audio!.selected(k);
+    void toggle(String k, bool enabled) {
       if (news case final NewsChoices draft) {
-        final urls = groups[key]!.map(urlOf);
-        if (enable) {
-          draft.selected.addAll(urls);
+        if (enabled) {
+          draft.selected.add(k);
         } else {
-          draft.selected.removeAll(urls);
-          requested.remove(packs[key]?.id);
-          widget.onImporting?.call(requested.isNotEmpty);
+          draft.selected.remove(k);
         }
       } else {
-        audio!.toggle(groups[key]!.first, enable);
+        audio!.toggle(items[k]!, enabled);
       }
     }
 
-    final count = keys.where(selected).length;
-    final pending = packs.entries
-        .where(
-          (e) =>
-              !groups.containsKey(e.key) &&
-              e.key.contains(query) &&
-              !checked.contains(e.value.id),
-        )
-        .map((e) => e.value)
-        .toList();
+    final providers = audio == null
+        ? const <String, String>{}
+        : audioProviders[kind]!;
+    final count =
+        eligible.where(selected).length +
+        providers.keys.where((key) => audio!.providers.contains(key)).length;
+    final all = count == eligible.length + providers.length;
+    void toggleAll(bool enable) {
+      setState(() {
+        for (final key in eligible) {
+          toggle(key, enable);
+        }
+        if (!enable) {
+          audio?.providers.removeAll(providers.keys);
+        } else {
+          audio?.providers.addAll(providers.keys);
+        }
+      });
+      widget.onChange();
+    }
+
     final small = Theme.of(context).textTheme.bodySmall;
-    Widget download(PublisherPack pack) => IconButton(
-      tooltip: 'Import eligible community feeds',
-      icon: Icon(
-        checking.contains(pack.id)
-            ? Icons.hourglass_top_rounded
-            : Icons.cloud_download_outlined,
-        size: 20,
-        color: tint,
+    final unavailable = news?.offline ?? catalogue.offline;
+    Widget choice(
+      String label,
+      bool enabled,
+      bool active,
+      VoidCallback tap, {
+      String? detail,
+    }) => ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+      minTileHeight: 48,
+      enabled: enabled,
+      title: Text(
+        label,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 16,
+          fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+        ),
       ),
-      onPressed: checking.contains(pack.id)
-          ? null
-          : () => check(pack, select: true),
+      subtitle: detail == null ? null : Text(detail, style: small),
+      leading: Icon(
+        active ? Icons.check_circle_rounded : Icons.circle_outlined,
+        color: active ? tint : ink.withValues(alpha: .32),
+        size: 21,
+      ),
+      onTap: enabled ? tap : null,
     );
     return SetupGlass(
       child: Material(
@@ -325,7 +282,7 @@ class _SourcePickerState extends State<SourcePicker> {
         child: ListView.builder(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.all(12),
-          itemCount: keys.length + pending.length + 3,
+          itemCount: keys.length + 2,
           itemBuilder: (context, index) {
             if (index == 0) {
               return Column(
@@ -378,105 +335,81 @@ class _SourcePickerState extends State<SourcePicker> {
                   ),
                   if (notice.isNotEmpty)
                     Text(notice, style: small)
-                  else if (catalogue.offline)
+                  else if (unavailable)
                     Text(
-                      'Community catalogue unavailable. Showing saved and built-in sources.',
+                      'Catalogue offline. Saved and custom sources are available.',
                       style: small,
                     )
-                  else if (loading)
+                  else if (audio != null && loading)
                     Text('Checking community catalogue…', style: small),
-                  Row(
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Expanded(child: Text('$count selected')),
-                      TextButton(
-                        onPressed: keys.isEmpty
-                            ? null
-                            : () {
-                                setState(() {
-                                  for (final k in keys) {
-                                    toggle(k, count != keys.length);
-                                  }
-                                });
-                                widget.onChange();
-                              },
-                        child: Text(
-                          count == keys.length && keys.isNotEmpty
-                              ? 'Clear all'
-                              : 'Select all',
-                          style: TextStyle(color: tint),
+                      Text('$count selected', style: small),
+                      for (final enable in [true, false])
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            foregroundColor: tint,
+                            textStyle: small?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                          ),
+                          onPressed:
+                              (audio != null && loading) ||
+                                  (enable ? all : count == 0)
+                              ? null
+                              : () => toggleAll(enable),
+                          child: Text(enable ? 'Select All' : 'Deselect All'),
                         ),
-                      ),
                     ],
                   ),
-                  if (keys.isEmpty && pending.isEmpty && !loading)
+                  for (final provider in providers.entries)
+                    if (provider.value.toLowerCase().contains(query))
+                      choice(
+                        provider.value,
+                        true,
+                        audio!.providers.contains(provider.key),
+                        () {
+                          setState(() {
+                            if (!audio!.providers.add(provider.key)) {
+                              audio!.providers.remove(provider.key);
+                            }
+                          });
+                          widget.onChange();
+                        },
+                        detail: provider.key == kind
+                            ? 'Search worldwide with Cloudflare'
+                            : 'Optional search provider',
+                      ),
+                  if (keys.isEmpty &&
+                      (news != null || !loading) &&
+                      !providers.values.any(
+                        (v) => v.toLowerCase().contains(query),
+                      ))
                     const Text('No matching sources'),
                 ],
               );
             }
             if (index <= keys.length) {
-              final k = keys[index - 1];
-              final active = selected(k);
-              final pack = packs[k];
-              final rows = groups[k]!;
-              final extra = rows.first['custom'] == true
-                  ? 'Custom'
-                  : rows.first['community'] == true
-                  ? 'Community'
-                  : null;
-              return ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                minTileHeight: 50,
-                title: Text(
-                  names[k]!,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                  ),
-                ),
-                subtitle: news == null
-                    ? extra == null
-                          ? null
-                          : Text(extra)
-                    : Text(
-                        rows.length == 1 ? '1 feed' : '${rows.length} feeds',
-                      ),
-                leading: Icon(
-                  active ? Icons.check_circle_rounded : Icons.circle_outlined,
-                  color: active ? tint : ink.withValues(alpha: .32),
-                  size: 21,
-                ),
-                trailing: pack != null && !checked.contains(pack.id)
-                    ? download(pack)
-                    : null,
-                onTap: () {
-                  setState(() => toggle(k, !active));
+              final key = keys[index - 1];
+              final row = items[key]!;
+              final available = row['available'] != false;
+              final active = available && selected(key);
+              return choice(
+                name(key),
+                available,
+                active,
+                () {
+                  setState(() => toggle(key, !active));
                   widget.onChange();
-                  if (!active && pack != null && !checked.contains(pack.id)) {
-                    unawaited(check(pack, select: true));
-                  }
                 },
-              );
-            }
-            if (index == keys.length + 1) {
-              return pending.isEmpty
-                  ? const SizedBox.shrink()
-                  : const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 10),
-                      child: Text(
-                        'Community · Check regional availability',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    );
-            }
-            if (index < keys.length + pending.length + 2) {
-              final pack = pending[index - keys.length - 2];
-              return ListTile(
-                dense: true,
-                title: Text(pack.name),
-                trailing: download(pack),
-                onTap: () => check(pack, select: true),
+                detail: !available
+                    ? 'Awaiting permission'
+                    : row['custom'] == true
+                    ? 'Custom'
+                    : null,
               );
             }
             return Wrap(

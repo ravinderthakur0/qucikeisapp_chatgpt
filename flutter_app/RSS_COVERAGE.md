@@ -1,5 +1,13 @@
 # International RSS coverage and rollout
 
+## 27 December 2026 · Community permissions
+
+The Flutter app no longer includes publisher packs. Historical workbook and Firebase counts below do not indicate import permission. The [community catalogue](https://github.com/ravinderthakur0/Quickies-RSS-Community) has six country indexes with 387 publisher records and 773 feeds. All started ineligible. An additional 478 news candidates are held outside the indexes for review.
+
+For each new approval, document the right to use the source, check for removal requests and verify the endpoint. In the appropriate publisher pack or `audio/catalogue.json`, set `rightsStatus` to `approved` and `appImportAllowed` to `true` only for the reviewed record. Keep all other controls consistent with the permission. For news run `python3 index_catalogue.py` from the community repository and commit the resulting indexes with the pack. The client checks the feed again on import. See [the schema](https://github.com/ravinderthakur0/Quickies-RSS-Community/blob/main/SCHEMA.md). Custom feeds and provider searches do not grant catalogue permission.
+
+## Previous bundled implementation
+
 The live Canadian catalogue and bundled seed now use six verified publisher feed URLs. Two Financial Post URLs resolved to the same feed and had matching catalogue settings, so they were merged. The bundled seed now has 84 primary and 37 low-priority Canadian feeds. The table below records the original workbook counts.
 
 ## 18 December 2026 · Priority workbook (local integration)

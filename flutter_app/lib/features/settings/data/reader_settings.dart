@@ -121,8 +121,7 @@ class ReaderSettings extends ChangeNotifier {
 
   void updateCatalogue(String code, List<Map<String, Object?>> rows) {
     if (!setupComplete || country != code) return;
-    final chosen = chosenFor(code);
-    final next = NewsSources.supported([...rows,...importsFor(code)].where((r)=>chosen?.contains(r['url']) ?? true), NewsSelection(
+    final next = NewsSources.supported(importsFor(code), NewsSelection(
       country: code, region: region, province: regionLabel, cities: cities, scoped: true,
     ));
     if (needsPreparation || manualRefreshId != null) {
@@ -184,11 +183,14 @@ class ReaderSettings extends ChangeNotifier {
   }
 
   Map<String,Object?> sourcesFor(String code) => asMap(asMap(_data['newsChoices'])[code]);
-  Set<String>? chosenFor(String code) => switch(sourcesFor(code)['urls']){
-    final List list => list.whereType<String>().toSet(), _=>null,
+  bool get needsSourceReview => setupComplete && _data['sourceSelectionVersion'] != 2;
+  Set<String> chosenFor(String code) => {
+    for(final row in importsFor(code))
+      if(row['url'] case final String url) url,
   };
   List<Map<String,Object?>> importsFor(String code) => switch(sourcesFor(code)['imports']){
-    final List list => list.whereType<Map<String,Object?>>().toList(), _=>[],
+    final List list => list.whereType<Map<String,Object?>>().where((row)=>
+      row['custom']==true || row['pack'] is String).toList(), _=>[],
   };
 
   Map<String,Object?> get audioChoices => asMap(_data['audioChoices']);
@@ -203,6 +205,7 @@ class ReaderSettings extends ChangeNotifier {
     LocationReading? location, {
     bool selectAll = false,
     Map<String,Object?>? sources,
+    Map<String,Object?>? audio,
   }) => _serialize(() async {
     final locationRegion = location?.region?.trim().toLowerCase();
     final inSelectedRegion = location?.country == place.country &&
@@ -212,12 +215,14 @@ class ReaderSettings extends ChangeNotifier {
     final next = <String, Object?>{
       ..._data,
       if (setupComplete) 'previousSetup': _data['previousSetup'] ?? {
-        for (final key in const ['newsChoices', 'country', 'region', 'regionLabel', 'city', 'rssInterests',
+        for (final key in const ['sourceSelectionVersion','audioChoices','newsChoices', 'country', 'region', 'regionLabel', 'city', 'rssInterests',
             'rssSelectAll', 'rssCities', 'rssAvailable', 'rssPreparedAt', 'rssPreparing',
             'manualLocation', 'locationLatitude', 'locationLongitude', 'locationArea',
             'locationCountry', 'weatherCity', 'automaticWeather']) key: _data[key],
       },
       if (sources != null) 'newsChoices':{...asMap(_data['newsChoices']),place.country:sources},
+      'audioChoices':?audio,
+      if(sources!=null) 'sourceSelectionVersion':2,
       'rssSetup': true,
       'rssPreparing': true,
       'rssEarlyEntered': false,

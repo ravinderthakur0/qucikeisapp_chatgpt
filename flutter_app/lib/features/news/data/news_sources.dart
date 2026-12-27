@@ -209,28 +209,20 @@ class NewsSources {
     final names = rows.where((row) => eligible(row, selection)).map((row) => row['category']).toSet();
     return rssInterests.where(names.contains).toList();
   }
-  Future<List<NewsSource>>? _bundledFeeds;
-  Future<List<NewsSource>> _bundleFeeds() => _bundledFeeds ??= _bundled().onError<Object>((error, stack) {
-          _bundledFeeds = null;
-          Error.throwWithStackTrace(error, stack);
-        });
-
   static const String firestoreRoot =
       'https://firestore.googleapis.com/v1/projects/quickiesnewsapp/databases/'
       'ai-studio-android-quickies-bfc94563-431e-4789-b1a4-e04417eac82a/documents';
 
-  final _seedChecked = <String>{};
   final _managed = <String,Set<String>>{};
-  bool managed(String country, Uri url) => _managed[country]?.contains(articleId(url)) ?? false;
+  bool denied(String country,Uri url)=>_managed[country]?.contains(articleId(url))==true &&
+    _allowedIds[country]?.contains('rss-$country:$url')!=true;
 
-  Iterable<Map<String,Object?>> effectiveRows(List<Map<String,Object?>> rows, NewsSelection selection) sync* {
-    yield* selection.chosen(rows);
-    for (final row in selection.imports) {
-      final url = parseWebUri(row['url']);
-      if (url != null && !managed(selection.country,url) &&
-          selection.chosenUrls?.contains(row['url']) == true) {
-        yield row;
-      }
+  Iterable<Map<String,Object?>> effectiveRows(List<Map<String,Object?>> policy,NewsSelection selection) sync* {
+    // Firebase can veto a URL but cannot subscribe the reader to one.
+    for(final row in selection.imports){
+      final url=parseWebUri(row['url']);
+      if(url==null || denied(selection.country,url) || selection.chosenUrls?.contains(row['url'])!=true)continue;
+      yield row;
     }
   }
 
@@ -241,7 +233,7 @@ class NewsSources {
     final allowed = _allowedIds[country];
     if (allowed == null || allowed.contains(id)) return true;
     final uri = parseWebUri(id.substring('rss-$country:'.length));
-    return uri != null && !managed(country,uri) && imports.any((r) => r['url'] == uri.toString());
+    return uri != null && !denied(country,uri) && imports.any((r) => r['url'] == uri.toString());
   }
 
   Future<List<Map<String, Object?>>> priorityRows(
@@ -257,48 +249,23 @@ class NewsSources {
     );
     final approved = await _approved(country, remote);
     final known = _managed.putIfAbsent(country, () => {});
-    // Remember the offline seed even on a first install with a newer server
-    // snapshot. A removed seed must not return via a custom or community URL.
-    if (remote != null && _seedChecked.add(country)) {
-      try {
-        for (final row in await _prioritySeed(country)) {
-          if (parseWebUri(row['url']) case final Uri url) known.add(articleId(url));
-        }
-      } on Object {
-        _seedChecked.remove(country);
-      }
-    }
     for (final row in remote ?? approved) {
       if (parseWebUri(row['url']) case final Uri url) known.add(articleId(url));
     }
-    if (remote != null && observedRevision(country) > 0) {
+    if (remote != null) {
       _allowedIds[country] = {for (final row in approved) 'rss-$country:${parseWebUri(row['url'])}'};
     }
     if (!localOnly) onCatalogue?.call(country, approved);
     return approved;
   }
 
-  Future<List<Map<String, Object?>>> bundledRows(String country) => _approved(country, null);
-
-  Future<List<Map<String, Object?>>> _approved(String country, List<Map<String, Object?>>? remote) async {
-    if (remote == null) tech.event(Op.catalogue, source: Origin.bundle);
-    final prior = _requireApproved && remote == null
-        ? (await _bundleFeeds())
-              .where(
-                (s) =>
-                    s.region == country || country == 'CA' && s.region == null,
-              )
-              .map((s) => s.url.toString())
-              .toSet()
-        : const <String>{};
-    // A published catalogue, even an empty one, supersedes the offline seed.
-    final rows = remote ?? await _prioritySeed(country);
+  Future<List<Map<String,Object?>>> _approved(String country,List<Map<String,Object?>>? remote) async {
+    final rows=remote??const <Map<String,Object?>>[];
     final approved = rows
         .where(
           (row) =>
               row['country'] == country &&
               (!_requireApproved ||
-                  prior.contains(row['url']) ||
                   row['enabled'] == true &&
                       row['usagePermission'] == 'approved') &&
               rssInterests.contains(row['category']) &&
@@ -319,22 +286,6 @@ class NewsSources {
         )
         .toList();
     return approved;
-  }
-
-  Future<Iterable<Map<String, Object?>>> _prioritySeed(String country) async {
-    final rows = (jsonDecode(await bundle.loadString('assets/news/rss-$country.json')) as List)
-        .whereType<Map<String, Object?>>();
-    if (!_requireApproved) return rows;
-    final approved = asMap(jsonDecode(
-      await bundle.loadString('assets/news/approved-local-cities.json'),
-    ))[country] as List? ?? [];
-    (Object?, Object?, Object?) identity(Map<String, Object?> row) =>
-        (row['url'], row['province'], row['city']);
-    return {
-      for (final row in rows) identity(row): row,
-      for (final row in approved.whereType<Map<String, Object?>>())
-        identity(row): row,
-    }.values;
   }
 
   static bool matchesProvince(
@@ -379,105 +330,11 @@ class NewsSources {
     return result;
   }
 
-  Future<List<NewsSource>> forScope(String scope, {required bool force}) async {
-    final List<NewsSource> bundled = await _bundleFeeds();
-    final String? region = scope == 'CA' ? null : scope;
-    final List<Map<String, Object?>> published = await _remote(
-      region == null ? 'rss' : 'local-$region',
-      force: force,
-    ) ?? [];
-    // Match the native reader: configured rows take precedence over the bundled
-    // catalogue. An explicit disabled or restricted row also shadows its seed.
-    final Set<String> blockedUrls = <String>{};
-    final Set<String> blockedIds = <String>{};
-    final List<NewsSource> configured = <NewsSource>[];
-    for (final Map<String, Object?> row in published) {
-      final Uri? uri = parseWebUri(row['url']);
-      final String? id = row['id'] is String ? row['id']! as String : null;
-      if (row['enabled'] == false ||
-          <String>{
-            'restricted',
-            'denied',
-            'pending',
-            'unverified',
-          }.contains(row['usagePermission']) ||
-          <String>{'restricted', 'retired'}.contains(row['healthStatus'])) {
-        if (uri != null) blockedUrls.add(_sourceKey(uri));
-        if (id != null && id.isNotEmpty) blockedIds.add(id);
-        continue;
-      }
-      if (uri == null) continue;
-      final String sourceId = id == null || id.isEmpty ? uri.toString() : id;
-      configured.add(
-        NewsSource(
-          id: region == null ? sourceId : '$region:$sourceId',
-          publisher: row['publisher'] is String
-              ? row['publisher']! as String
-              : uri.host,
-          url: uri,
-          category: scopedCategory(
-            row['category'] is String ? row['category']! as String : '',
-            region,
-          ),
-          region: region,
-          city: row['city'] is String ? row['city']! as String : null,
-          language: row['language'] is String
-              ? row['language']! as String
-              : null,
-          priority: _priority(row),
-        ),
-      );
-    }
-    final Set<String> seenUrls = <String>{...blockedUrls};
-    final Set<String> configuredIds = <String>{
-      ...blockedIds,
-      for (final NewsSource source in configured)
-        region == null ? source.id : source.id.substring(region.length + 1),
-    };
-    return <NewsSource>[
-      for (final NewsSource source in configured)
-        if (!blockedIds.contains(
-              region == null
-                  ? source.id
-                  : source.id.substring(region.length + 1),
-            ) &&
-            seenUrls.add(_sourceKey(source.url)))
-          source,
-      for (final NewsSource source in bundled)
-        if (source.region == region &&
-            !configuredIds.contains(source.id) &&
-            seenUrls.add(_sourceKey(source.url)))
-          source,
-    ];
-  }
+  // Legacy, unscoped readers have no explicit subscriptions.
+  Future<List<NewsSource>> forScope(String scope, {required bool force}) async => const [];
 
   static String _sourceKey(Uri url) =>
       canonicalArticleUri(url).toString().replaceFirst(RegExp(r'/$'), '');
-
-  Future<List<NewsSource>> _bundled() async {
-    final Object? value = jsonDecode(
-      await bundle.loadString('assets/news/default-feeds.json'),
-    );
-    if (value is! List<Object?>) return <NewsSource>[];
-    return value
-        .whereType<List<Object?>>()
-        .where((List<Object?> row) => row.length >= 5)
-        .map((List<Object?> row) {
-          final Uri? uri = parseWebUri(row[2]);
-          if (uri == null) return null;
-          final String country = row[4] as String? ?? '';
-          return NewsSource(
-            id: row[0]! as String,
-            publisher: row[1]! as String,
-            url: uri,
-            category: scopedCategory(row[3]! as String, country),
-            region: country.isEmpty ? null : country,
-            credit: row.length > 5 ? row[5] as String? : null,
-          );
-        })
-        .whereType<NewsSource>()
-        .toList(growable: false);
-  }
 
   final _observed = <String, int>{};
   int observedRevision(String country) => _observed[country] ?? 0;
@@ -686,8 +543,7 @@ class NewsSources {
         : null;
   }
 
-  static int _priority(Map<String, Object?> row) =>
-      row['priority'] is num ? (row['priority']! as num).toInt() : 50;
+
 }
 
 Map<String, Object?> asMap(Object? value) =>

@@ -151,8 +151,7 @@ class _SpokenScreenState extends State<SpokenScreen> {
         language: _language,
         page: page,
         shouldFetchRemote: () =>
-            mounted && _visible && revision == _revision &&
-            (append || _query.trim().isNotEmpty || _category.isNotEmpty || _language.isNotEmpty),
+            mounted && _visible && revision == _revision,
         cancellation: _searchCancel?.future,
         onBundled: (List<SpokenShow> local) {
           if (mounted && _revision == revision && !append) {
@@ -380,7 +379,7 @@ class _SpokenScreenState extends State<SpokenScreen> {
           child: _favoritesOnly
               ? widget.favoriteList
               : visible.isEmpty && !_loading
-              ? const Center(child: Text('No matching shows'))
+              ? Center(child: Text(_query.isEmpty?'Choose Audio Sources in Settings.':'No matching shows'))
               : ListView.builder(
                   controller: _scroll,
                   padding: const EdgeInsets.symmetric(horizontal: 14),

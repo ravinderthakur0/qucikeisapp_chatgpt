@@ -1,3 +1,4 @@
+import 'source_fixtures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:quickies/features/news/data/published_reader.dart';
 import 'package:quickies/features/news/data/rss_decoder.dart';
@@ -7,7 +8,6 @@ import 'package:quickies/features/settings/data/experience_preparation.dart';
 import 'package:quickies/core/platform/platform_services.dart';
 
 import 'dart:async';
-import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
@@ -36,7 +36,7 @@ void main() {
       settings: prefs,
       regions: const [NewsRegion('AU-NSW', 'New South Wales', 'AU')],
       platform: _Platform(true),
-      sources: _PendingCountry(BoundedHttp(client), _RssAssets(), store, Future.value([])),
+      sources: _PendingCountry(DirectoryHttp(client), rootBundle, store, Future.value([])),
     )));
     await tester.ensureVisible(find.text('Australia'));
     await tester.tap(find.text('Australia'));
@@ -68,15 +68,11 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final store = _Store();
       final prefs = ReaderSettings(store);
-      final client = MockClient((_) async => http.Response('', 404));
+      final pending=Completer<http.Response>();
+      final client=MockClient((req)async=>http.Response('',404));
       addTearDown(client.close);
-      final net = BoundedHttp(client);
-      final catalogue = await tester.runAsync(() => NewsSources(
-        net, _RssAssets(), store, requireApproved: true,
-      ).priorityRows('CA', localOnly: true));
-      expect(catalogue, isNotNull);
-      final pending = Completer<List<Map<String, Object?>>>();
-      final sources = _PendingCountry(net, _RssAssets(), store, pending.future);
+      final net = DirectoryHttp(client,index:pending.future);
+      final sources=NewsSources(net,rootBundle,store);
       await tester.pumpWidget(
         MaterialApp(
           home: RssSetup(
@@ -104,7 +100,7 @@ void main() {
       }
       final halifax = find.widgetWithText(FilterChip, 'Halifax');
       expect(halifax, findsNothing);
-      pending.complete(catalogue!);
+      pending.complete(directoryResponse(Uri.parse('https://example.org/publishers.json'),world:true));
       await tester.pumpAndSettle();
       expect(tester.widget<FilterChip>(halifax).selected, isTrue);
       if (!permitted) {
@@ -114,18 +110,15 @@ void main() {
       }
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
-      expect(find.text('STEP 3 OF 5'), findsOneWidget);
+      expect(find.text('STEP 3 OF 6'), findsOneWidget);
       expect(find.text('0 selected'), findsOneWidget);
-      await tester.tap(find.text('Select all'));
+      await tester.tap(find.text('Select All'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
-      expect(find.text('STEP 4 OF 5'), findsOneWidget);
-      final offered = NewsSources.supported(catalogue, NewsSelection(
-        scoped: true, region: 'NS', province: 'Nova Scotia',
-        cities: permitted ? ['Halifax'] : [],
-      ));
-      expect(find.text('${offered.length} selected'), findsOneWidget);
+      expect(find.text('STEP 4 OF 6'), findsOneWidget);
+      final offered=['National','World',if(permitted)'Local'];
+      expect(find.text('${offered.length} selected'),findsOneWidget);
       expect(find.text('Trending'), findsNothing);
       await tester.tap(find.text('Clear all'));
       await tester.pumpAndSettle();
@@ -141,105 +134,33 @@ void main() {
       expect(prefs.cities, permitted ? ['Halifax'] : []);
     });
   }
-  test('empty database offers approved city feeds in the Local tab', () async {
-    final store = await QuickiesStore.open(
-      factory: databaseFactoryFfi, filename: inMemoryDatabasePath,
-    );
+  test('empty database never activates a default and all countries scope explicit imports',()async{
+    final store=await QuickiesStore.open(factory:databaseFactoryFfi,filename:inMemoryDatabasePath);
     addTearDown(store.database.close);
-    final client = MockClient((_) async => http.Response('', 503));
+    final regions=await NewsRegion.all(rootBundle);
+    final client=MockClient((_)async=>http.Response('',503));
     addTearDown(client.close);
-    final sources = NewsSources(BoundedHttp(client), _RssAssets(), store, requireApproved: true);
-    expect(await store.read(Buckets.providerCache), isEmpty);
-    const selection = NewsSelection(
-      scoped: true, country: 'CA', region: 'NS', province: 'Nova Scotia',
-      cities: ['Halifax'], categories: ['My Feed', 'Local'],
-    );
-    expect((await sources.selected(selection, 'Local', force: false)).map((row) => row.city), contains('Halifax'));
-    expect((await sources.selected(selection, 'My Feed', force: false)).map((row) => row.city), contains('Halifax'));
-    await store.put(Buckets.providerCache, StoredDocument(
-      'published-news:rss-CA', {'sources': <Object?>[]}, DateTime.now(),
-    ));
-    expect(await sources.selected(selection, 'Local', force: false), isEmpty);
+    final sources=NewsSources(BoundedHttp(client),rootBundle,store);
+    expect(await sources.selected(const NewsSelection(scoped:true),'My Feed',force:false),isEmpty);
+    for(final code in rssCountries.keys){
+      final place=regions.firstWhere((r)=>r.country==code && r.code!=code);
+      final rows=[
+        feed('https://example.org/world','World',country:code),
+        feed('https://example.org/local','Local',province:place.label,country:code),
+        feed('https://example.org/city','Local',province:place.label,city:'City',country:code),
+        feed('https://example.org/other','Local',province:'Other',country:code),
+      ];
+      for(final city in [true,false]){
+        final plan=NewsSelection(scoped:true,country:code,region:place.code,province:place.label,
+          cities:city?['City']:[],categories:const ['My Feed','Local','World'],
+          imports:rows,chosenUrls:{for(final row in rows)row['url']! as String});
+        final selected=await sources.selected(plan,'My Feed',force:false);
+        expect(selected.map((s)=>s.url.path),['/world','/local',if(city)'/city']);
+        expect((await sources.selected(plan,'World',force:false)).single.region,code);
+      }
+    }
   });
 
-  test('all six countries filter local and World before requests', () async {
-    final store = await QuickiesStore.open(
-      factory: databaseFactoryFfi,
-      filename: inMemoryDatabasePath,
-    );
-    addTearDown(store.database.close);
-    final regions = await NewsRegion.all(rootBundle);
-    final client = MockClient((request) async => http.Response('', 404));
-    addTearDown(client.close);
-    final sources = NewsSources(BoundedHttp(client), rootBundle, store);
-    final switching = ReaderSettings(store);
-    addTearDown(switching.dispose);
-    int primary = 0, low = 0;
-    for (final country in rssCountries.keys) {
-      final rows = await sources.priorityRows(country);
-      final place = regions.firstWhere((r) => r.country == country && r.code != country);
-      final scope = NewsSelection(scoped: true, country: country, region: place.code,
-          province: place.label, categories: ['My Feed', ...rssInterests]);
-      final offered = NewsSources.supported(rows, scope);
-      final eligible = await sources.selected(scope, 'My Feed', force: false);
-      expect(offered.toSet(), eligible.map((source) => source.category).toSet());
-      await switching.saveSetup(place, offered, [], null, selectAll: true);
-      await switching.finishPreparation([]);
-      switching.updateCatalogue(country, rows);
-      expect(switching.visibleCategories, ['My Feed', ...offered]);
-      expect(switching.country, country);
-      primary += rows.where((r) => r['low'] == false).length;
-      low += rows.where((r) => r['low'] == true).length;
-      for (final r in rows.where((r) => r['category'] == 'Local')) {
-        expect(
-          regions.any(
-            (p) =>
-                p.country == country &&
-                NewsSources.matchesProvince(r, p.code, p.label),
-          ),
-          isTrue,
-          reason: r.toString(),
-        );
-      }
-      final selected = NewsSelection(
-        scoped: true,
-        country: country,
-        categories: ['My Feed', 'World'],
-      );
-      final feeds = await sources.selected(selected, 'My Feed', force: false);
-      expect(
-        feeds.every((f) => f.region == country && f.category == 'World'),
-        isTrue,
-      );
-      expect(
-        selected.includes('My Feed', 'World', country == 'CA' ? 'US' : 'CA'),
-        isFalse,
-      );
-    }
-    expect([primary, low], [773, 467]);
-    for (final cities in [
-      <String>[],
-      ['Halifax'],
-    ]) {
-      final local = NewsSelection(
-        scoped: true,
-        region: 'NS',
-        province: 'Nova Scotia',
-        cities: cities,
-        categories: const ['My Feed', 'Local'],
-      );
-      final feeds = await sources.selected(local, 'Local', force: false);
-      expect(feeds.length, cities.isEmpty ? 3 : 5);
-      expect(
-        feeds.every(
-          (s) =>
-              s.region == 'NS' && (s.city == null || cities.contains(s.city)),
-        ),
-        isTrue,
-      );
-      expect(local.includes('My Feed', 'Local', 'ON'), isFalse);
-    }
-  });
   test('primary order, retry, image counts, cache survival and isolation', () async {
     final QuickiesStore store = await QuickiesStore.open(
       factory: databaseFactoryFfi,
@@ -316,12 +237,19 @@ void main() {
       net,
       NewsSources(net, rootBundle, store),
     );
-    const plan = NewsSelection(
+    Future<NewsSelection> imported() async {
+      final document=await store.get(Buckets.providerCache,'published-news:rss-CA');
+      final rows=(document!.payload['sources']! as List).cast<Map<String,Object?>>();
+      return NewsSelection(
+      chosenUrls:{for(final row in rows)row['url']! as String},
+      imports:rows,
       scoped: true,
       region: 'NS',
       province: 'Nova Scotia',
       categories: ['My Feed', 'National', 'Local'],
     );
+    }
+    var plan=await imported();
     final received = <NewsArticle>[];
     final progress = ExperiencePreparation(plan.categories.skip(1));
     addTearDown(progress.dispose);
@@ -386,6 +314,7 @@ void main() {
       Buckets.providerCache,
       StoredDocument('published-news:rss-CA', {
         'sources': [
+          ...plan.imports,
           {
             'grade': 'A',
             'publisher': 'offline',
@@ -399,7 +328,9 @@ void main() {
         ],
       }, DateTime.now()),
     );
-    await repo.refresh(plan);
+    final offlineOnly=await imported();
+    await repo.refresh(NewsSelection(scoped:true,region:'NS',province:'Nova Scotia',
+      categories:plan.categories,chosenUrls:{'${url}offline'},imports:offlineOnly.imports));
     expect(hits.where((v) => v == 'offline').length, 2);
     expect(await repo.cached(), hasLength(4));
     final reader = NewsController(repo, PublishedReader(net, store));
@@ -454,6 +385,7 @@ void main() {
         ],
       }, DateTime.now()),
     );
+    plan=await imported();
     await repo.refresh(plan);
     await repo.refresh(plan);
     expect(hits.sublist(before), ['limited']);
@@ -507,14 +439,6 @@ class _PendingCountry extends NewsSources {
     bool force = false,
     bool localOnly = false,
   }) => rows;
-}
-
-class _RssAssets extends CachingAssetBundle {
-  @override
-  Future<ByteData> load(String key) async => ByteData.sublistView(File(key).readAsBytesSync());
-
-  @override
-  Future<String> loadString(String key, {bool cache = true}) async => File(key).readAsStringSync();
 }
 
 class _Store extends Fake implements DocumentStore {

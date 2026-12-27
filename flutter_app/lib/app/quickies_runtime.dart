@@ -38,6 +38,7 @@ import '../features/news/presentation/news_screen.dart';
 import '../features/research/data/research_prompt.dart';
 import '../features/research/presentation/research_button.dart';
 import '../features/settings/data/reader_settings.dart';
+import '../features/settings/data/source_choices.dart';
 import '../features/settings/presentation/profile_screen.dart';
 import '../features/settings/presentation/rss_setup.dart';
 import '../features/settings/presentation/experience_screen.dart';
@@ -283,6 +284,14 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     });
     final PublishedAudio audioConfig = PublishedAudio(network, store)..setChoices(settings.audioChoices);
     unawaited(audioConfig.loadRadioBlocks());
+    Object? audioRevision=settings.audioChoices['revision'];
+    settings.addListener((){
+      final choices=settings.audioChoices;
+      if(audioRevision==choices['revision'])return;
+      audioRevision=choices['revision'];
+      audioConfig.setChoices(choices);
+      unawaited(audioConfig.loadRadioBlocks());
+    });
     final QuickiesSession session = QuickiesSession(
       store,
       settings,
@@ -309,7 +318,6 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
       regions,
       audioFilters,
     );
-    session.radio.localRevision = settings.rssRevision;
 
     _loaded = session;
     final rssSync = _rssSync = RssRevisionSync(settings, sources, news.catalogueChanged);
@@ -579,7 +587,8 @@ class _ReaderState extends State<QuickiesReader> {
     super.initState();
     _billing = SupportStore(widget.session.news.repository.http)..start();
     final settings = widget.session.settings;
-    if (!settings.setupComplete) _scan = _newScan();
+    _editing=settings.needsSourceReview;
+    if (!settings.setupComplete || _editing) _scan = _newScan();
     if (settings.needsPreparation) {
       // A saved setup can open immediately. Resume its receipts in the reader,
       // even if the process was killed before early entry was available.
@@ -790,6 +799,7 @@ class _ReaderState extends State<QuickiesReader> {
         cover: !settings.setupComplete || _editing
             ? RssSetup(
                 manageSources: _manageSources,
+                audio:AudioChoices(settings,session.radio,session.spoken),
                 settings: settings,
                 regions: session.regions,
                 sources: session.news.repository.sources,

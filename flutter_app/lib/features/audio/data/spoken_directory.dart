@@ -1,5 +1,4 @@
 import 'package:quickies/core/data/technical_log.dart';
-import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:xml/xml.dart';
@@ -51,7 +50,7 @@ class SpokenDirectory {
   final PublishedAudio published;
   final AudioFilterOptions? filters;
   static const int _pageSize = 10;
-  Future<List<SpokenShow>>? _catalogue;
+
   DateTime? _lastAppleRequest;
   DateTime? _appleBackoff;
   final Map<String, (SpokenFeed, DateTime)> _feedMemory =
@@ -64,82 +63,14 @@ class SpokenDirectory {
   SpokenFeed? cachedFeed(SpokenShow show) => _feedMemory[show.id]?.$1;
 
   String preferredCountry = '';
-  final _preparedDefaults = <(bool, String), List<SpokenShow>>{};
-
-  Future<List<SpokenShow>> _defaultRows(bool briefings, String country) async {
-    final key = (briefings, '');
-    final prepared = _preparedDefaults[key];
-    if (prepared != null) return prepared;
-    final (providers, cached, curated) = await (
-      published.cachedProviders(),
-      published.cached('sources'),
-      catalogue().onError<Object>((_, _) => <SpokenShow>[]),
-    ).wait;
-    final knownBlocks = published.blocked(providers);
-    final shows = [...published.importedShows,...curated];
-    final rows = cached['sources'] ?? (curated.isEmpty
-        ? await audioCache<Object?>(() async => (await store.get(
-            Buckets.providerCache, 'setup:spoken:$briefings:'))?.payload['shows'], null)
-        : null);
-    if (rows is List) {
-      for (final row in rows.whereType<Map<String, Object?>>()) {
-        try {
-          final show = SpokenShow.fromJson(row);
-          if (show != null) shows.add(show);
-        } on Object catch (error, stack) {
-          tech.event(Op.podcasts, source: Origin.cache, error: error, stack: stack);
-        }
-      }
-    }
-    final ranked = _dedupeShows(shows.where((show) =>
-        show.briefing == briefings && !published.isBlocked(show, knownBlocks)));
-    if (ranked.isNotEmpty && curated.isNotEmpty) _preparedDefaults[key] = ranked;
-    tech.event(briefings ? Op.briefs : Op.podcasts,
-        source: curated.isEmpty ? Origin.cache : Origin.bundle, failed: ranked.isEmpty);
-    return ranked;
+  Future<List<SpokenShow>> _selected(bool briefings) async {
+    final blocks=published.blocked(await published.cachedProviders());
+    return _dedupeShows(published.importedShows.where((show)=>
+      show.briefing==briefings&&!published.isBlocked(show,blocks)));
   }
 
-  Future<SpokenPage> prepareDefault({required bool briefings, required String country}) async {
-    final defaults = await _defaultRows(briefings, country);
-    final head = defaults.take(12).toList();
-    final wanted = country.isEmpty ? preferredCountry : country;
-    await store.put(Buckets.providerCache, StoredDocument(
-      'setup:spoken:$briefings:$wanted',
-      {'shows': head.where((s)=>!published.importedShows.any((item)=>item.feed==s.feed)).map((show) => show.toJson()).toList()},
-      DateTime.now(),
-    ));
-    return SpokenPage(head, hasMore: defaults.length > head.length);
-  }
-
-  void resetPreparedDefaults() => _preparedDefaults.clear();
-
-  Future<List<SpokenShow>> catalogue() => _catalogue ??=
-      tech.run(Op.podcasts, _readCatalogue, source: Origin.bundle).onError<Object>((error, stack) {
-        _catalogue = null;
-        Error.throwWithStackTrace(error, stack);
-      });
-
-  Future<List<SpokenShow>> _readCatalogue() async {
-    final root = asMap(
-      jsonDecode(await assets.loadString('assets/audio/default-stations.json')),
-    );
-    final shows = <String, SpokenShow>{};
-    for (final key in ['podcasts', 'newsBriefs']) {
-      final records = root[key];
-      if (records is! List<Object?>) continue;
-      for (final row in records.whereType<Map<String, Object?>>()) {
-        final show = SpokenShow.fromJson(row);
-        if (show != null) shows.putIfAbsent(show.id, () => show);
-      }
-    }
-
-    final List<SpokenShow> result = shows.values.toList();
-    result.sort((SpokenShow a, SpokenShow b) {
-      if (a.featured != b.featured) return a.featured ? -1 : 1;
-      final int priority = a.priority.compareTo(b.priority);
-      return priority == 0 ? a.title.compareTo(b.title) : priority;
-    });
-    return result;
+  Future<SpokenPage> prepareDefault({required bool briefings,required String country}) async {
+    return SpokenPage(await _selected(briefings));
   }
 
   Future<AudioFilterOptions> filterOptions({
@@ -148,7 +79,7 @@ class SpokenDirectory {
   }) async {
     final Set<String> countries = <String>{};
     final Set<String> languages = <String>{};
-    for (final SpokenShow show in await catalogue()) {
+    for (final SpokenShow show in published.importedShows) {
       if (show.briefing != briefings) continue;
       if (show.country.isNotEmpty) countries.add(show.country.toUpperCase());
       final String lang = normalizeLanguageCode(show.language);
@@ -195,8 +126,10 @@ class SpokenDirectory {
     bool Function()? shouldFetchRemote,
     Future<void>? cancellation,
   }) async {
-    if (text.trim().isEmpty && category.isEmpty && language.isEmpty) {
-      final defaults = await _defaultRows(briefings, country);
+    final directory=published.enabled(briefings?'brief':'podcast');
+    if (text.trim().isEmpty && category.isEmpty && language.isEmpty &&
+        (!directory || shouldFetchRemote?.call()==false)) {
+      final defaults = await _selected(briefings);
       final offset = page == 0 ? 0 : 12 + (page - 1) * _pageSize;
       final count = page == 0 ? 12 : _pageSize;
       final rows = defaults.skip(offset).take(count).toList();
@@ -209,7 +142,7 @@ class SpokenDirectory {
           <String, List<AudioChoice>>{},
           <String, List<AudioChoice>>{},
         );
-    final List<SpokenShow> bundled = [...published.importedShows,...await catalogue()];
+    final List<SpokenShow> chosen = published.importedShows;
     final ParsedAudioQuery parsed = parseAudioQuery(text, effectiveFilters);
     final String effectiveCountry = country.isNotEmpty
         ? country
@@ -265,7 +198,7 @@ class SpokenDirectory {
     );
     final List<SpokenShow> curatedFirst = page == 0
         ? matching(
-            bundled.where(
+            chosen.where(
               (SpokenShow show) => !published.isBlocked(show, knownBlocks),
             ),
           )
@@ -278,7 +211,7 @@ class SpokenDirectory {
         effectiveCountry.isNotEmpty ||
         effectiveLanguage.isNotEmpty ||
         category.isNotEmpty;
-    final remote = discovery && shouldFetchRemote?.call() != false
+    final remote = directory && shouldFetchRemote?.call() != false
         ? await _remote.search(
             kind: briefings ? 'brief' : 'podcast',
             query: searchText,
@@ -315,24 +248,12 @@ class SpokenDirectory {
         hasMore: remote?.hasMore ?? false,
       );
     }
-    final (providers, configured) = await (
-      published.providers(),
-      published.sources().timeout(const Duration(seconds: 3), onTimeout: () => <SpokenShow>[]),
-    ).wait;
-    final Set<String> blocked = published.blocked(providers);
-    final List<SpokenShow> curatedMerged = page == 0
-        ? matching(
-            _dedupeShows([
-              ...configured,
-              ...bundled,
-            ]).where((SpokenShow show) => !published.isBlocked(show, blocked)),
-          )
-        : const <SpokenShow>[];
-
-    final List<SpokenShow> local = _dedupeShows(<SpokenShow>[
-      ...apiRows.where((SpokenShow show) => !published.isBlocked(show, blocked)),
-      ...curatedMerged,
-    ]);
+    if (!published.enabled('apple')||briefings||!discovery) {
+      return SpokenPage(localInitial,hasMore:remote?.hasMore??false);
+    }
+    final providers=await published.providers();
+    final blocked=published.blocked(providers);
+    final local=localInitial.where((show)=>!published.isBlocked(show,blocked)).toList();
     final bool dbHasMore = remote?.hasMore ?? false;
 
     final bool needAppleFallback =
@@ -351,7 +272,7 @@ class SpokenDirectory {
       cancellation: cancellation,
     );
     final Map<String, SpokenShow> known = <String, SpokenShow>{
-      for (final SpokenShow show in <SpokenShow>[...bundled, ...configured])
+      for (final SpokenShow show in chosen)
         show.id: show,
     };
     final List<SpokenShow> merged = _dedupeShows(<SpokenShow>[
@@ -427,14 +348,12 @@ class SpokenDirectory {
   // Location is only used to rank existing metadata. Never send it to discovery.
   static int briefingRank(SpokenShow show, String country, String language,
       Iterable<String> places) {
-    const origin = {'CBC World Report':'CA', 'Radiojournal':'CA', 'BBC News':'GB',
-        'RNZ News':'NZ', 'NPR News Now':'US', 'ABC News Update':'US'};
-    final code = show.country.isEmpty ? origin[show.title] : show.country;
+    final code=show.country;
     final metadata = [show.title, show.publisher, show.keywords].join(' ').toLowerCase();
-    final local = (code == null || code == country) && places.any((name) =>
+    final local = (code.isEmpty || code == country) && places.any((name) =>
         name.trim().length >= 3 && metadata.contains(name.trim().toLowerCase()));
     final lang = show.language.isEmpty
-        ? (show.title == 'Radiojournal' ? 'fr' : '')
+        ? ''
         : normalizeLanguageCode(show.language);
     final national = country.isNotEmpty && code == country;
     return (local ? 0 : national ? 10 : 20) +
@@ -447,8 +366,8 @@ class SpokenDirectory {
     required String language,
     Iterable<String> places = const [],
   }) async {
-    final (defaults, saved) = await (_defaultRows(true, ''), favorites()).wait;
-    final all = _dedupeShows([...saved.where((show) => show.briefing), ...defaults]);
+    final (defaults, saved) = await (_selected(true), favorites()).wait;
+    final all = _dedupeShows(defaults);
     final favoritesIds = saved.map((show) => show.id).toSet();
     int rank(SpokenShow show) => briefingRank(show, country, language, places) * 2 +
         (favoritesIds.contains(show.id) ? 0 : 1);
@@ -456,6 +375,13 @@ class SpokenDirectory {
     final result = <AudioItem>[];
     for (var i = 0; i < all.length && i < 9 && result.isEmpty; i += 3) {
       result.addAll(await latest(all.skip(i).take(3).toList()));
+    }
+    if (result.isEmpty && published.enabled('brief')) {
+      final directory = await searchPage('', briefings: true);
+      final tried = all.map((show) => show.id).toSet();
+      final other = directory.shows.where((show) => !tried.contains(show.id)).toList()
+        ..sort((a,b) => rank(a).compareTo(rank(b)));
+      if (other.isNotEmpty) return latest(other.take(3).toList());
     }
     return result;
   }

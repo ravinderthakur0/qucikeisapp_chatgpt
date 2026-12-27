@@ -1,3 +1,4 @@
+import 'source_fixtures.dart';
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -135,10 +136,7 @@ class _Assets extends CachingAssetBundle {
   Future<ByteData> load(String key) => throw UnimplementedError();
   @override
   Future<String> loadString(String key, {bool cache = true}) async =>
-      key.endsWith('default-stations.json')
-      ? '{"radio":[{"id":"ca","title":"Toronto","country":"CA","streams":["https://example.org/ca"]},{"id":"us","title":"USA","country":"US","streams":["https://example.org/us"]},{"id":"ns","title":"Nova Scotia","state":"Nova Scotia","country":"CA","streams":["https://example.org/ns"]},{"id":"city","title":"Halifax","city":"Halifax","country":"CA","streams":["https://example.org/city"]}]}'
-      : key.endsWith('weather-geomet-sites.json')
-      ? '[["Halifax","NS",44.65,-63.57,"fixture"]]'
+      key.endsWith('weather-geomet-sites.json') ? '[["Halifax","NS",44.65,-63.57,"fixture"]]'
       : '{}';
 }
 
@@ -274,6 +272,7 @@ void main() {
     addTearDown(client.close);
     final httpClient = BoundedHttp(client);
     final radio = RadioDirectory(httpClient, store, _Assets(), PublishedAudio(httpClient, store));
+    radio.published.setChoices({'imports':audioImports});
     await tester.pumpWidget(MaterialApp(home: Scaffold(
       body: SetupRadioPreview(player: player, radio: radio, country: 'CA'),
     )));
@@ -359,7 +358,7 @@ void main() {
         throw http.ClientException('Offline');
       });
       addTearDown(client.close);
-      final net = BoundedHttp(client);
+      final net = DirectoryHttp(client);
       final published = PublishedAudio(net, store);
       final news = NewsController(
         NewsRepository(store, net, _Sources(net, assets, store)),
@@ -367,7 +366,7 @@ void main() {
       );
       addTearDown(news.dispose);
       final radio = RadioDirectory(net, store, assets, published);
-      expect((await radio.loadBundled()).map((s) => s.item.id), ['ca', 'us', 'ns', 'city']);
+      expect(await radio.selectedStations(),isEmpty);
       final session = QuickiesSession(
         store,
         prefs,
@@ -387,6 +386,7 @@ void main() {
         () => news.configure(
           NewsSelection(
             scoped: true,
+            imports:prefs.importsFor('CA'),chosenUrls:prefs.chosenFor('CA'),
             categories: prefs.categories,
             region: prefs.region,
             province: prefs.regionLabel,
@@ -449,8 +449,12 @@ void main() {
       expect(tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'Halifax')).selected, isTrue);
       await tap('Continue');
       expect(attempts, 0);
-      await tap('Select all');
+      await tap('Select All');
       await tap('Continue');
+      await tap('Continue');
+      expect(find.text('STEP 5 OF 6'),findsOneWidget);
+      expect(find.text('0 selected'),findsOneWidget);
+      await tap('Select All');
       await tap('Get started');
       await tester.pump();
       expect(find.text('Making it yours.'), findsOneWidget);
@@ -488,21 +492,20 @@ void main() {
       news.refreshIfStale();
       await tester.pump();
       expect(attempts, completedAttempts);
-      final reopened = RadioDirectory(net, store, assets, published)
-        ..localRevision = prefs.rssRevision;
+      final reopened = RadioDirectory(net, store, assets, published);
       final page = await reopened.search(
-        const RadioFilter(country: 'CA'),
+        const RadioFilter(),
         0,
         shouldFetchRemote: () => false,
       );
-      expect(page.stations.map((row) => row.item.id), ['ca', 'us', 'ns', 'city']);
+      expect(page.stations.map((row) => row.item.title), ['Toronto','Boston','Halifax']);
       final broader = await reopened.search(
         const RadioFilter(query: 'Halifax', language: 'English', languageCode: 'en'),
         0,
         shouldFetchRemote: () => false,
       );
       expect(broader.broadened, isTrue);
-      expect(broader.stations.first.item.id, 'city');
+      expect(broader.stations.first.item.title, 'Halifax');
       await tap('Profile');
       for (final label in [
         prefs.darkReading ? 'Dark Theme' : 'Light Theme',
@@ -556,6 +559,7 @@ void main() {
       await tap('Continue');
       expect(find.text('1 selected'), findsOneWidget);
       await tap('Continue');
+      await tap('Continue');
       await tap('Save changes');
       expect(find.byType(ExperienceScreen), findsOneWidget);
       await finish();
@@ -585,7 +589,7 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
       final activeRequests = attempts;
       expect(find.text('Refreshing your feed'), findsOneWidget);
-      expect(find.text('STEP 5 OF 5'), findsNothing);
+      expect(find.text('STEP 6 OF 6'), findsNothing);
       expect(find.byType(SetupRadioPreview), findsNothing);
       final refreshId = prefs.manualRefreshId;
       expect(refreshId, isNotNull);

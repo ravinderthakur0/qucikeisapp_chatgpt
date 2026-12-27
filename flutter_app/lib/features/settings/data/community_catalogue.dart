@@ -72,6 +72,14 @@ class CommunityCatalogue {
   final BoundedHttp http;
   final DocumentStore store;
   bool offline = false;
+  final _coverage = <String, List<SourceRow>>{};
+  final pendingAudio = <SourceRow>[];
+
+  Future<List<SourceRow>?> directory(String country) async {
+    final packs = await publishers(country);
+    if (packs == null) return null;
+    return [for (final pack in packs) ...?_coverage['$country/${pack.id}']];
+  }
 
   Future<T?> _load<T>(String path, T Function(SourceRow) parse) async {
     final key = 'community:v1:$path';
@@ -151,10 +159,35 @@ class CommunityCatalogue {
           throw const FormatException();
         }
         if (row['enabled'] == false ||
+            row['blocked'] == true ||
             row['appImportAllowed'] == false ||
             row['removed'] == true) {
           continue;
         }
+        final coverage = row['coverage'];
+        // Older indexes only locate packs. Never infer permission from them.
+        if (coverage is! List || coverage.length > 500) {
+          throw const FormatException();
+        }
+        _coverage['$country/$id'] = [
+          for (final scope in coverage)
+            if (scope case [
+              final String region,
+              final String city,
+              final bool permitted,
+            ])
+              {
+                'pack': id,
+                'publisher': name,
+                'country': country,
+                'province': region,
+                'category': region.isEmpty ? 'National' : 'Local',
+                'city': city,
+                'available': permitted,
+              }
+            else
+              throw const FormatException(),
+        ];
         result[id] = (name: name, id: id);
       }
       return result.values.toList();
@@ -174,6 +207,7 @@ class CommunityCatalogue {
       }
       final result = <String, SourceRow>{};
       if (doc['removed'] == true ||
+          doc['blocked'] == true ||
           doc['enabled'] == false ||
           doc['appImportAllowed'] == false) {
         return <SourceRow>[];
@@ -196,7 +230,9 @@ class CommunityCatalogue {
           'country': country,
           'province': row['region'] ?? '',
           'city': row['city'] ?? '',
-          'grade': 'B',
+          'grade': const {'A', 'B', 'C'}.contains(row['grade'])
+              ? row['grade']
+              : 'B',
           'low': false,
         };
       }
@@ -206,14 +242,29 @@ class CommunityCatalogue {
 
   Future<List<SourceRow>?> audio() => _load('audio/catalogue.json', (doc) {
     final result = <String, SourceRow>{};
-    for (final row in _rows(doc, 'sources', 3000)) {
+    final rows = _rows(doc, 'sources', 3000);
+    pendingAudio.clear();
+    for (final row in rows) {
       final kind = row['kind'];
       final url = sourceUri(row['url']);
       final name = sourceName(row['name'] ?? row['title']);
       if (!audioKinds.containsKey(kind) ||
           url == null ||
           name == null ||
-          !_permitted(row)) {
+          row['enabled'] == false ||
+          row['blocked'] == true ||
+          row['removed'] == true) {
+        continue;
+      }
+      if (!_permitted(row)) {
+        if (row['rightsStatus'] == 'unverified') {
+          pendingAudio.add({
+            'kind': kind,
+            'name': name,
+            'url': url.toString(),
+            'available': false,
+          });
+        }
         continue;
       }
       result[url.toString()] = {
@@ -221,6 +272,8 @@ class CommunityCatalogue {
         'url': url.toString(),
         'name': name,
         'community': true,
+        'category': sourceName(row['category']) ?? '',
+        'publisher': sourceName(row['publisher']) ?? name,
         'country': sourceName(row['country']) ?? '',
         'language': sourceName(row['language']) ?? '',
       };

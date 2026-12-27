@@ -3,7 +3,8 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/platform/platform_services.dart';
-import '../../news/data/news_sources.dart';
+import '../data/reader_settings.dart';
+import '../../news/data/news_sources.dart' show rssCountries;
 
 Uri? _publicLink(Object? value) {
   if (value is! String) return null;
@@ -33,12 +34,12 @@ class _Publisher {
 
 class NewsSourceDirectory extends StatefulWidget {
   const NewsSourceDirectory({
-    required this.sources,
+    required this.settings,
     required this.platform,
     super.key,
   });
 
-  final NewsSources sources;
+  final ReaderSettings settings;
   final PlatformServices platform;
 
   @override
@@ -50,14 +51,7 @@ class _NewsSourceDirectoryState extends State<NewsSourceDirectory> {
 
   Future<List<_Publisher>> _load() async {
     final publishers = <String, _Publisher>{};
-    final countries = await Future.wait([
-      for (final country in rssCountries.keys)
-        widget.sources.priorityRows(country, localOnly: true),
-    ]);
-    const publisherSites = {
-      'feeds.bbci.co.uk': 'https://www.bbc.co.uk/news',
-      'rss.nytimes.com': 'https://www.nytimes.com',
-    };
+    final countries = [widget.settings.importsFor(widget.settings.country)];
     for (final rows in countries) {
       for (final row in rows) {
         final name = (row['publisher'] as String).trim();
@@ -70,7 +64,7 @@ class _NewsSourceDirectoryState extends State<NewsSourceDirectory> {
         final feed = _publicLink(row['url']);
         if (feed == null) continue;
         publisher.feeds.putIfAbsent(feed, () => {}).add('$country · $category');
-        publisher.website ??= _publicLink(publisherSites[feed.host]);
+
         if (!const {'feeds.feedburner.com', 'news.google.com'}.contains(feed.host)) {
           publisher.feedSite ??= Uri.parse(feed.origin);
         }

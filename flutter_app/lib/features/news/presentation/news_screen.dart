@@ -310,7 +310,7 @@ class NewsScreenState extends State<NewsScreen> {
   Widget _status(String tab) {
     final controller = widget.controller;
     if (controller.selection.scoped && controller.selection.categories.length == 1) {
-      return const Text('Choose interests in Settings to see news.');
+      return const Text('Choose News Sources and interests in Settings.');
     }
     if (controller.canRetry(tab) && widget.preparation == null &&
         (controller.report?.failures ?? 0) > 0 && controller.section(tab).isEmpty) {

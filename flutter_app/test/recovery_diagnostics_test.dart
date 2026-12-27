@@ -1,3 +1,4 @@
+import 'source_fixtures.dart';
 import 'package:quickies/features/news/data/rss_decoder.dart';
 import 'package:quickies/features/audio/domain/spoken_show.dart';
 import 'dart:convert';
@@ -49,7 +50,7 @@ void main() {
 
   test('Daily uses local, then national and world, without filtering global shows', () {
     int rank(String title) => SpokenDirectory.briefingRank(
-      SpokenShow(title:title, feed:Uri.https('example.org','/rss'), briefing:true),
+      SpokenShow(title:title,country:title.startsWith('CBC')?'CA':'', feed:Uri.https('example.org','/rss'), briefing:true),
       'CA','en',['Halifax']);
     expect(rank('Halifax News'), lessThan(rank('CBC World Report')));
     expect(rank('CBC World Report'), lessThan(rank('BBC News')));
@@ -85,14 +86,15 @@ void main() {
       storage,
       requireApproved: true,
     );
-    expect(await sources.priorityRows('CA', localOnly: true), isNotEmpty);
+    expect(await sources.priorityRows('CA', localOnly: true), isEmpty);
     final published = PublishedAudio(network, storage);
-    final radio = RadioDirectory(network, storage, rootBundle, published)
-      ..localRevision = 1;
+    final radio = RadioDirectory(network, storage, rootBundle, published);
+    expect((await radio.search(const RadioFilter(),0)).stations,isEmpty);
+    published.setChoices({'imports':audioImports});
     final spoken = SpokenDirectory(network, storage, rootBundle, published);
     for (final country in ['CA', 'IN', 'NZ', 'CA']) {
       expect(
-        (await radio.search(RadioFilter(country: country), 0)).stations,
+        (await radio.search(const RadioFilter(), 0)).stations,
         isNotEmpty,
       );
       for (final brief in [true, false]) {
@@ -105,7 +107,7 @@ void main() {
       }
     }
     expect(requests, 0);
-    expect(await sources.priorityRows('CA'), isNotEmpty);
+    expect(await sources.priorityRows('CA'), isEmpty);
     expect(requests, 1);
   });
 

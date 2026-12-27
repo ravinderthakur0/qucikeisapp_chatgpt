@@ -1,5 +1,4 @@
 import 'package:quickies/core/data/technical_log.dart';
-import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:html/parser.dart' as html;
@@ -45,128 +44,17 @@ class RadioDirectory {
   static const int _pageSize = 10;
   static const int _localLimit = 12;
   final Map<String, String> _icecastCursors = <String, String>{};
-  Future<List<RadioStation>>? _bundled;
+  Future<List<RadioStation>> selectedStations() async => deduplicateStations([
+    ...published.importedRadio,...await local(Buckets.manualStations),
+  ].where(published.visibleStation));
 
-  List<RadioStation> _nearby = const [];
-  int _preparation = 0;
-  int _revision = 0;
-  int get localRevision => _revision;
-  set localRevision(int value) {
-    if (value == _revision) return;
-    _revision = value;
-    _preparation = 0;
-    _nearby = const [];
-  }
-  static const _localKey = 'setup:local-radio-v2';
-
-  Future<List<RadioStation>> _localDefaults() async {
-    if (_preparation != 0 || localRevision == 0) return _nearby;
-    final saved = await store.get(Buckets.providerCache, _localKey);
-    if (saved == null ||
-        saved.payload['revision'] != localRevision ||
-        DateTime.now().difference(saved.updatedAt) > const Duration(days: 7)) {
-      return const [];
-    }
-    if (_preparation == 0) {
-      _nearby = _rows(saved.payload['stations'])
-          .map(RadioStation.fromJson)
-          .take(_localLimit)
-          .toList();
-      _preparation++;
-    }
-    return _nearby;
-  }
-
-  Future<List<RadioStation>> prepareLocal(
-    String country,
-    String? province,
-    String? city,
-  ) async {
-    final revision = localRevision;
-    final cached = await _localDefaults();
-    if (_preparation != 0) return cached;
-    final request = ++_preparation;
-    final best = await _discoverLocal(country, province, city);
-    if (request == _preparation && revision == localRevision) {
-      _nearby = best;
-      if (revision > 0) {
-        try {
-          await store.put(
-            Buckets.providerCache,
-            StoredDocument(_localKey, {
-              'revision': revision,
-              'stations': [for (final row in best) row.toJson()],
-            }, DateTime.now()),
-          );
-        } on Exception {
-          // Memory results can still be used with storage full.
-        }
-      }
-    }
-    return best;
-  }
-
-  Future<List<RadioStation>> _discoverLocal(
-    String country, String? province, String? city,
-  ) async {
-    if (country.isEmpty || (city ?? province ?? '').isEmpty) return const [];
-    final results = await Future.wait([
-      for (final place in {city, province}.whereType<String>().where((value) => value.isNotEmpty))
-        _safe('radio_browser', () async {
-          final rows = _rows(await _fetch(Uri.https(
-            'de1.api.radio-browser.info', '/json/stations/search', {
-              'countrycode': country, 'state': place, 'hidebroken': 'true',
-              'order': 'votes', 'reverse': 'true', 'limit': '24',
-            },
-          )).timeout(const Duration(seconds: 4)));
-          return StationPage([
-            for (final row in rows)
-              if (row['countrycode'] == country &&
-                  (row['state']?.toString().trim().toLowerCase() == place.trim().toLowerCase()))
-                if (_station(row, id: 'stationuuid', title: 'name', streams: const ['url_resolved','url'],
-                  country: 'countrycode', artwork: 'favicon', genre: 'tags') case final RadioStation station) station,
-          ]);
-        }),
-    ]);
-    return deduplicateStations(results.expand((page) => page.stations)).take(_localLimit).toList();
-  }
-
-  Future<List<RadioStation>> previewStations(String country) async {
-    final rows = (await _loadBundled()).where(published.visibleStation);
-    final english = rows.where((row) => splitLanguageCodes(row.language).contains('en'));
-    return deduplicateStations([
-      ...english.where((row) => row.country == country && row.genre == 'News'),
-      ...english.where((row) => row.country == country),
-      ...english,
-      ...rows,
-    ]).take(6).toList();
-  }
-
-  Future<List<RadioStation>> loadBundled() => _loadBundled();
-
-  Future<List<RadioStation>> _loadBundled() => _bundled ??= tech.run(Op.radio, () async {
-    final Object? bundled = jsonDecode(
-      await assets.loadString('assets/audio/default-stations.json'),
-    );
-    return _rows(asMap(bundled)['radio']).map(RadioStation.fromJson).toList();
-  }, source: Origin.bundle).onError<Object>((error, stack) {
-    _bundled = null;
-    Error.throwWithStackTrace(error, stack);
-  });
-
-  Future<List<RadioStation>> bundled(RadioFilter filter) async {
-    final List<RadioStation> base = await _loadBundled();
-    final List<RadioStation> manual = await local(Buckets.manualStations);
-    final List<RadioStation> curated = deduplicateStations(
-      <RadioStation>[...published.importedRadio,...manual, ...base].where(published.visibleStation).where(filter.matches),
-    );
-    return curated;
-  }
+  Future<List<RadioStation>> previewStations(String country) async =>
+    (await selectedStations()).take(6).toList();
 
   Future<AudioFilterOptions> filterOptions(AudioFilterOptions base) async {
     final Set<String> countries = <String>{};
     final Set<String> languages = <String>{};
-    for (final RadioStation station in await _loadBundled()) {
+    for (final RadioStation station in await selectedStations()) {
       if (station.country.isNotEmpty) {
         countries.add(station.country.toUpperCase());
       }
@@ -198,9 +86,7 @@ class RadioDirectory {
       if (broad.stations.isNotEmpty) return StationPage(visible(broad.stations), broadened: true);
     }
     // Only use approximate metadata matches when the strict query found nothing.
-    final candidates = deduplicateStations([
-      ...await local(Buckets.manualStations), ...await _localDefaults(), ...await _loadBundled(),
-    ]);
+    final candidates = await selectedStations();
     final fuzzy = _rank(visible(candidates), filter.query, matchedOnly: true);
     return StationPage(fuzzy.take(20).toList(), broadened: fuzzy.isNotEmpty);
   }
@@ -222,37 +108,16 @@ class RadioDirectory {
     bool Function()? shouldFetchRemote,
     Future<void>? cancellation,
   }) async {
-    if (filter.query.isEmpty &&
-        filter.category.isEmpty &&
-        filter.language.isEmpty &&
-        filter.languageCode.isEmpty) {
-      final curated = [...published.importedRadio,...await _loadBundled().onError<Object>((_, _) => <RadioStation>[])].where(published.visibleStation).toList();
-      if (page == 0 && curated.isNotEmpty) onBundled?.call(curated.take(_localLimit).toList());
-      final (nearby, manual, publishedRows) = await (
-        audioCache(_localDefaults, <RadioStation>[]),
-        local(Buckets.manualStations),
-        audioCache(() async => published.stationRows(await published.cached('radio')), <RadioStation>[]),
-      ).wait;
-      final merged = deduplicateStations([...manual, ...curated, ...nearby, ...publishedRows].where(published.visibleStation));
-      final curatedIds = {...manual.map((row) => row.item.id), ...curated.map((row) => row.item.id)};
-      final rows = [
-        ...merged.where((row) => row.item.id.startsWith('import_')),
-        ...merged.where((row) => !curatedIds.contains(row.item.id)),
-        ...merged.where((row) => curatedIds.contains(row.item.id) && !row.item.id.startsWith('import_')),
-      ];
-      final offset = page == 0 ? 0 : _localLimit + (page - 1) * _pageSize;
-      final count = page == 0 ? _localLimit : _pageSize;
-      final visible = rows.skip(offset).take(count).toList();
-      if (page == 0) onBundled?.call(visible);
-      return StationPage(visible, hasMore: rows.length > offset + count);
+    final plain=filter.query.isEmpty && filter.category.isEmpty && filter.language.isEmpty &&
+        filter.languageCode.isEmpty && filter.country.isEmpty;
+    final selected=await selectedStations();
+    if(plain && (!published.enabled('radio') || shouldFetchRemote?.call()==false)){
+      final offset=page*_localLimit;
+      final rows=selected.skip(offset).take(_localLimit).toList();
+      if(page==0)onBundled?.call(rows);
+      return StationPage(rows,hasMore:selected.length>offset+rows.length);
     }
-    final List<RadioStation> first = page == 0
-        ? <RadioStation>[
-            ...published.importedRadio,
-            ...await local(Buckets.manualStations),
-            ...await _loadBundled(),
-          ].where(filter.matches).toList()
-        : const <RadioStation>[];
+    final first=page==0?selected.where(filter.matches).toList():<RadioStation>[];
     if (page == 0 && first.isNotEmpty) {
       onBundled?.call(deduplicateStations(first).take(_pageSize).toList());
     }
@@ -261,7 +126,7 @@ class RadioDirectory {
         filter.category.isNotEmpty ||
         filter.language.isNotEmpty ||
         filter.languageCode.isNotEmpty;
-    final remote = discovery && shouldFetchRemote?.call() != false
+    final remote = published.enabled('radio') && shouldFetchRemote?.call() != false
         ? await _remote.search(
             kind: 'radio',
             query: filter.query,
@@ -283,9 +148,7 @@ class RadioDirectory {
       for (final row in remote?.items ?? const <Map<String, Object?>>[])
         RadioStation.fromJson(row),
     ];
-    if (!discovery && page > 0) {
-      return StationPage([], hasMore: false);
-    }
+
     final filteredRows = apiRows.where(
       (station) => RadioFilter(
         category: filter.category, language: filter.language,
@@ -293,25 +156,15 @@ class RadioDirectory {
       ).matches(station),
     );
     List<RadioStation> localPage = deduplicateStations(<RadioStation>[
-      ...filteredRows,
       ...first,
+      ...filteredRows,
     ]);
     final bool dbHasMore = remote?.hasMore ?? false;
     if (page == 0) onBundled?.call(localPage.take(_pageSize).toList());
 
-    if (page == 0 && localPage.length < _pageSize && shouldFetchRemote?.call() == true) {
-      final configured = await published.stations().timeout(
-          const Duration(seconds: 2), onTimeout: () => <RadioStation>[]);
-      if (configured.isNotEmpty) {
-        localPage = deduplicateStations([
-          ...first,
-          ...configured.where(filter.matches),
-          ...filteredRows,
-        ]);
-      }
-    }
     final bool needOnlineFallback =
-        discovery && (remote?.complete != true || filteredRows.length < _pageSize);
+        discovery && const ['radioBrowser','onlineRadios','icecast'].any(published.enabled) &&
+        (remote?.complete != true || filteredRows.length < _pageSize);
     if (!needOnlineFallback || shouldFetchRemote?.call() == false) {
       return StationPage(_rank(localPage, filter.query), hasMore: dbHasMore);
     }
@@ -322,11 +175,11 @@ class RadioDirectory {
     }
     final int offset = page * _pageSize;
     final List<StationPage> others = await Future.wait(<Future<StationPage>>[
-      if (providers['radioBrowser'] != false)
+      if (published.enabled('radioBrowser') && providers['radioBrowser'] != false)
         _safe('radio_browser', () => _browser(filter, offset, cancellation: cancellation)),
-      if (providers['onlineRadios'] != false)
+      if (published.enabled('onlineRadios') && providers['onlineRadios'] != false)
         _safe('online_radios', () => _online(filter, offset, cancellation: cancellation)),
-      if (providers['icecast'] != false &&
+      if (published.enabled('icecast') && providers['icecast'] != false &&
           (filter.query.isNotEmpty || filter.category.isNotEmpty))
         _safe('icecast', () => _icecast(filter, page, cancellation: cancellation)),
     ]);

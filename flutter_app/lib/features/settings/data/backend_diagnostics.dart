@@ -81,7 +81,7 @@ Future<String> backendReport(
       final active = sources.effectiveRows(rows, selection).where((r)=>NewsSources.eligible(r, selection))
           .where((r) => selection.categories.contains(r['category']))
           .length;
-      return 'revision ${revision is int ? revision : "bundled"} · ${cached is List ? cached.length : 0} cached · $active active / ${scoped.length} applicable / ${rows.length} approved'
+      return 'revision ${revision is int ? revision : "not cached"} · ${cached is List ? cached.length : 0} cached · $active active imports\nFirebase policy · ${scoped.length} applicable / ${rows.length} approved'
           '\nApplicable feeds · $national national · $regional regional · $city city'
           '\nLast server check · ${row?.updatedAt.toUtc().toIso8601String() ?? 'none'}';
     }),

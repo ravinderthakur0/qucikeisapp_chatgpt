@@ -1,3 +1,5 @@
+import 'source_fixtures.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -96,8 +98,18 @@ void main() {
           'id': pack.id,
           'name': pack.name,
           'file': 'countries/CA/cbc-news.json',
+          'coverage': [
+            ['', '', true],
+          ],
         },
-        {'id': 'other', 'name': 'Other', 'file': 'countries/CA/other.json'},
+        {
+          'id': 'other',
+          'name': 'Other',
+          'coverage': [
+            ['', '', false],
+          ],
+          'file': 'countries/CA/other.json',
+        },
       ],
     };
     const url = 'https://publisher.org/news';
@@ -131,12 +143,17 @@ void main() {
       'countries/CA/publishers.json',
       'countries/CA/cbc-news.json',
     ]);
-    final draft = NewsChoices(sources, selection, [], prefs)
-      ..reconcile(pack.id, rows);
-    expect(draft.publisher({'publisher': 'CBC News Nova Scotia'}), pack.name);
-    expect(draft.eligible.length, 1);
-    expect(draft.picked, isEmpty);
-    draft.selected.add(url);
+    final draft = NewsChoices(
+      sources,
+      selection,
+      await community.directory('CA'),
+      prefs,
+    );
+    expect(draft.eligible, [pack.id]);
+    expect(draft.selected, isEmpty);
+    draft.selected.add(pack.id);
+    expect(await draft.prepare(community), isTrue);
+    expect(draft.picked.map(urlOf), [url]);
     await prefs.saveSetup(
       place,
       ['National'],
@@ -165,7 +182,8 @@ void main() {
     );
     expect(plan.accepts('rss-CA:$url'), isTrue);
     expect(plan.accepts('rss-CA:https://publisher.org/other'), isFalse);
-    draft.reconcile(pack.id, []);
+    draft.selected.clear();
+    await draft.prepare(community);
     expect(draft.picked, isEmpty);
     await saved.saveSetup(
       place,
@@ -311,6 +329,219 @@ void main() {
   );
 
   testWidgets(
+    'Select All and Deselect All ignore search and skip pending packs',
+    (tester) async {
+      final rows = [
+        for (var i = 0; i < 22; i++)
+          {
+            'pack': 'pub$i',
+            'publisher': 'Publisher $i',
+            'available': i != 21,
+            'country': 'CA',
+            'city': '',
+            'province': '',
+          },
+      ];
+      final draft = NewsChoices(sources, selection, rows, prefs);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SourcePicker(
+              news: draft,
+              platform: const MethodChannelPlatformServices(),
+              onChange: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.enterText(find.byType(TextField), 'Publisher 19');
+      await tester.pumpAndSettle();
+      expect(find.text('Publisher 1'), findsNothing);
+      await tester.tap(find.text('Select All'));
+      await tester.pumpAndSettle();
+      expect(draft.selected.length, 21);
+      expect(draft.selected, isNot(contains('pub21')));
+      expect(calls, isEmpty);
+      await tester.tap(find.text('Deselect All'));
+      await tester.pumpAndSettle();
+      expect(draft.selected, isEmpty);
+      await tester.tap(find.widgetWithText(ListTile, 'Publisher 19'));
+      await tester.pumpAndSettle();
+      expect(draft.selected, {'pub19'});
+      expect(calls, isEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'audio selection ignores search, respects kind and leaves pending rows off',
+    (tester) async {
+      await store.put(
+        Buckets.providerCache,
+        StoredDocument('community:v1:audio/catalogue.json', {
+          'schemaVersion': 1,
+          'sources': [
+            for (final row in audioImports) {...row, ...granted},
+            {
+              'kind': 'radio',
+              'name': 'Pending',
+              'url': 'https://example.org/no',
+              'rightsStatus': 'unverified',
+              'appImportAllowed': false,
+            },
+          ],
+        }, DateTime.now()),
+      );
+      final draft = AudioChoices(prefs, radio, spoken);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SourcePicker(
+              audio: draft,
+              platform: const MethodChannelPlatformServices(),
+              onChange: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(draft.imports, isEmpty);
+      expect(draft.providers, isEmpty);
+      await tester.enterText(find.byType(TextField), 'Toronto');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Select All'));
+      await tester.pumpAndSettle();
+      expect(draft.imports.length, 3);
+      expect(draft.providers, audioProviders['radio']!.keys.toSet());
+      await tester.tap(find.widgetWithText(ListTile, 'Toronto'));
+      await tester.pumpAndSettle();
+      expect(draft.imports.length, 2);
+      await tester.tap(find.text('Deselect All'));
+      await tester.pumpAndSettle();
+      expect(draft.providers, isEmpty);
+      expect(draft.imports, isEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  test('publisher pack imports run concurrently with a six request ceiling and use cache', () async {
+    int active = 0, peak = 0, reads = 0;
+    final client = MockClient((request) async {
+      final id = request.url.pathSegments.last.split('.').first;
+      reads++;
+      active++;
+      if (active > peak) peak = active;
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      active--;
+      return http.Response(
+        jsonEncode({
+          'schemaVersion': 1,
+          'id': id,
+          'publisher': id,
+          'country': 'CA',
+          'feeds': [
+            {
+              ...granted,
+              'category': 'National',
+              'url': 'https://publisher.org/$id',
+            },
+          ],
+        }),
+        200,
+      );
+    });
+    addTearDown(client.close);
+    final directory = CommunityCatalogue(BoundedHttp(client), store);
+    final rows = [
+      for (var i = 0; i < 14; i++)
+        {
+          'pack': 'pub$i',
+          'publisher': 'pub$i',
+          'available': true,
+          'province': '',
+          'city': '',
+        },
+    ];
+    final draft = NewsChoices(sources, selection, rows, prefs);
+    draft.selected.addAll(draft.eligible);
+    expect(await draft.prepare(directory), isTrue);
+    expect(draft.picked.length, 14);
+    expect(peak, inInclusiveRange(2, 6));
+    expect(await draft.prepare(directory), isTrue);
+    expect(reads, 14);
+    await prefs.saveSetup(
+      place,
+      ['National'],
+      [],
+      null,
+      sources: draft.snapshot(),
+    );
+    final offline = NewsChoices(sources, selection, null, prefs);
+    expect(await offline.prepare(community), isTrue);
+    expect(offline.picked.length, 14);
+    expect(calls, isEmpty);
+  });
+
+  test('legacy subscriptions need review, custom additions and favourites survive migration', () async {
+    const url = 'https://example.org/custom';
+    await store.put(
+      Buckets.preferences,
+      StoredDocument('reader', {
+        'rssSetup': true,
+        'country': 'CA',
+        'region': 'NS',
+        'darkReading': true,
+        'newsChoices': {
+          'CA': {
+            'urls': ['https://example.org/legacy', url],
+            'imports': [
+              {...feed(url, 'World'), 'custom': true},
+            ],
+          },
+        },
+      }, DateTime.now()),
+    );
+    await store.put(
+      Buckets.stations,
+      StoredDocument('favourite', {}, DateTime.now()),
+    );
+    await prefs.load();
+    expect(prefs.needsSourceReview, isTrue);
+    expect(prefs.chosenFor('CA'), {url});
+    final draft = NewsChoices(sources, selection, null, prefs);
+    await draft.prepare(community);
+    await prefs.saveSetup(
+      place,
+      ['World'],
+      [],
+      null,
+      sources: draft.snapshot(),
+      audio: {},
+    );
+    final loaded = ReaderSettings(store);
+    await loaded.load();
+    expect(loaded.darkReading, isTrue);
+    expect(loaded.needsSourceReview, isFalse);
+    expect(loaded.chosenFor('CA'), {url});
+    expect(await store.get(Buckets.stations, 'favourite'), isNotNull);
+  });
+
+  test('global directory is opt-in and stays off after deselection', () async {
+    expect((await radio.search(const RadioFilter(), 0)).stations, isEmpty);
+    expect((await spoken.searchPage('', briefings: true)).shows, isEmpty);
+    expect(calls, isEmpty);
+    final draft = AudioChoices(prefs, radio, spoken);
+    draft.providers.add('radio');
+    await draft.save();
+    await radio.search(const RadioFilter(), 0);
+    expect(calls.single, endsWith('/v1/search'));
+    draft.providers.clear();
+    await draft.save();
+    await radio.search(const RadioFilter(query: 'world'), 0);
+    expect(calls.length, 1);
+  });
+
+  testWidgets(
     'compact audio manager handles missing catalogue and custom RSS',
     (tester) async {
       tester.view.physicalSize = const Size(360, 660);
@@ -320,10 +551,6 @@ void main() {
       // Create the settings write queue in the widget test's clock.
       prefs = ReaderSettings(store);
       final draft = AudioChoices(prefs, radio, spoken);
-      await tester.runAsync(() async {
-        await radio.loadBundled();
-        await spoken.catalogue();
-      });
       await tester.pumpWidget(
         MaterialApp(
           home: const Scaffold(),

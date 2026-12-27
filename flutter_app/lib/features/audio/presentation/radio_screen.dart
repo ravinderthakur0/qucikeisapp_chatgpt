@@ -381,7 +381,7 @@ class _RadioScreenState extends State<RadioScreen> {
           child: _favorites
               ? widget.favoriteList
               : rows.isEmpty && !_refreshing
-              ? const Center(child: Text('No matching stations'))
+              ? Center(child: Text(_query.isEmpty?'Choose Audio Sources in Settings.':'No matching stations'))
               : ValueListenableBuilder<AudioSnapshot>(
                   valueListenable: widget.player.transport,
                   builder:

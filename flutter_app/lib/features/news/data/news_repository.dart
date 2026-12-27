@@ -680,7 +680,7 @@ class NewsRepository {
                   }
                   await journal?.save(receipt, attempt, done: !retryFeed, reason: reason);
                   if (scoped && status != 0 && !retryFeed &&
-                      !selection.imports.any((row) => row['url'] == source.url.toString())) {
+                      !selection.imports.any((row) => row['custom']==true && row['url'] == source.url.toString())) {
                     reports.add({
                       'url': source.url.toString(),
                       'status': status,

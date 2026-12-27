@@ -1,3 +1,4 @@
+import priorityFixture from "./priority-fixture.cjs";
 import {stagePriority,readPriorityWorkbook,exportPriority,priorityAreas,countries,mergePriority,updatePrioritySource} from "../admin-web/prioritized.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -62,7 +63,7 @@ test("A U.S. state and the U.S. national catalogue stay separate from Canada", (
 });
 
 test('six-country priority workbook retains every primary and low-priority URL after reimport',()=>{
- const groups=Object.fromEntries(Object.values(countries).map(c=>[c,JSON.parse(readFileSync(new URL('../flutter_app/assets/news/rss-'+c+'.json',import.meta.url)))]));
+ const groups=Object.fromEntries(Object.values(countries).map(c=>[c,priorityFixture(c)]));
  const book=xlsx.read(workbookBytes(exportPriority(xlsx,groups)),{type:'array'});
  const parsed=readPriorityWorkbook(xlsx,book);
  assert.deepEqual(parsed,groups);

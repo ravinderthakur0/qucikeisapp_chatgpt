@@ -1,4 +1,13 @@
 # Quickies Android development status
+
+## 27 December 2026 · Explicit source selection
+
+The active Flutter app uses [Quickies RSS Community](https://github.com/ravinderthakur0/Quickies-RSS-Community/commit/256b49a51a4d50cb056ea198f42b41ad8ff28839) for publisher and audio imports. The previous Flutter build is `f02db83`. Missing asset metadata was recovered into the external catalogue and review files before removing the Flutter lists. Native reference apps remain intact.
+
+New readers start with no publishers or audio providers. Returning readers review sources on upgrade. Custom additions, favourites and prior explicit imports stay on device. The final setup screen follows Audio Sources. Settings retains both pickers. GitHub failures leave saved choices usable. Firestore policy and disabled URLs still restrict results.
+
+At migration, all 773 indexed feeds and 577 audio entries were awaiting rights review. No permission was granted by this change. Live Cloudflare radio discovery returned results. Podcast and brief queries were incomplete and empty. The owner can review individual sources using [the catalogue instructions](https://github.com/ravinderthakur0/Quickies-RSS-Community/blob/main/SCHEMA.md). Device verification of the signed integration update remains open.
+
 ## 26 December 2026 · News Sources and Audio Sources
 
 The reader now asks for publishers after the region and before interests. Settings opens both source managers. User-selected feeds and global audio additions are stored locally. See [Flutter index](flutter_app/INDEX.md) for the import contract and cache policy. The [community directory](https://github.com/ravinderthakur0/Quickies-RSS-Community) at `84f1b3e` marks seeded feeds unverified with imports disabled. The audio file returned 404. Existing approved feeds, bundled audio and custom additions remain available. Verify permitted imports against live files when published.

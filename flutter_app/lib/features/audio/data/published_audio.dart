@@ -25,6 +25,8 @@ class PublishedAudio {
   final Map<String, Future<Map<String, Object?>>> _pending =
       <String, Future<Map<String, Object?>>>{};
 
+  Set<String> _providers={};
+  bool enabled(String key)=>_providers.contains(key);
   Set<String> _excluded = {};
   Set<String> _radioBlocks = {};
   Set<String> _providerBlocks = {};
@@ -32,6 +34,8 @@ class PublishedAudio {
   List<SpokenShow> importedShows = [];
 
   void setChoices(Map<String,Object?> settings) {
+    final providers=settings['providers'];
+    _providers=providers is List?providers.whereType<String>().toSet():{};
     final hidden = settings['disabled'];
     _excluded = hidden is List ? hidden.whereType<String>().toSet() : {};
     importedRadio = [];
@@ -39,16 +43,19 @@ class PublishedAudio {
     final rows = settings['imports'];
     if(rows is! List) return;
     for(final row in rows.whereType<Map<String,Object?>>()){
+      if(row['community']!=true && row['custom']!=true)continue;
       final url = parseWebUri(row['url']);
       final title = row['name'];
       if(url == null || url.scheme!='https' || title is! String || title.isEmpty) continue;
       final country = row['country'] is String ? row['country'] as String : '';
       final language = row['language'] is String ? row['language'] as String : '';
+      final publisher=row['publisher'] is String ? row['publisher'] as String : title;
+      final category=row['category'] is String ? row['category'] as String : '';
       if(row['kind']=='radio') {
-        importedRadio.add(RadioStation.fromJson({'title':title,'publisher':title,
+        importedRadio.add(RadioStation.fromJson({'title':title,'publisher':publisher,'genre':category,
           'id':'import_${articleId(url)}','streams':[url.toString()],'country':country,'language':language,'live':true}));
       } else if(row['kind']=='brief'||row['kind']=='podcast'){
-        importedShows.add(SpokenShow(feed:url,title:title,briefing:row['kind']=='brief',
+        importedShows.add(SpokenShow(feed:url,title:title,publisher:publisher,category:category,briefing:row['kind']=='brief',
           country:country,language:language));
       }
     }
@@ -62,9 +69,21 @@ class PublishedAudio {
   };
 
   Future<void> loadRadioBlocks() async {
-    final (providers, radio) = await (cachedProviders(), cached('radio')).wait;
-    _providerBlocks = blocked(providers);
+    final (config, radio) = await (cachedProviders(), cached('radio')).wait;
+    _providerBlocks = blocked(config);
     _radioBlocks = disabledStations(radio);
+    // Refresh administrator vetoes in the background without importing Firebase rows.
+    if (_providers.isEmpty && importedRadio.isEmpty && importedShows.isEmpty) return;
+    try {
+      await Future.wait<void>([
+        providers().then<void>((data) => _providerBlocks = blocked(data)),
+        if (importedRadio.isNotEmpty || _providers.any((key) =>
+            const {'radio','radioBrowser','onlineRadios','icecast'}.contains(key)))
+          stations().then<void>((_) {}),
+      ]);
+    } on Object catch (error) {
+      tech.event(Op.catalogue, error: error);
+    }
   }
 
   bool visibleStation(RadioStation station) => station.item.streams.every((url) =>

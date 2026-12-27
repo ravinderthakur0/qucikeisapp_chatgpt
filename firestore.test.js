@@ -366,9 +366,9 @@ test("RSS catalogue accepts expanded admin lists and keeps the size and access b
   const {report}=require('./functions/rss-health');
   const assert=require('node:assert/strict');
   const codes=['CA','US','IN','GB','AU','NZ'];
-  const catalogues=codes.map(code=>JSON.parse(fs.readFileSync('flutter_app/assets/news/rss-'+code+'.json','utf8')));
+  const catalogues=codes.map(require('./scripts/priority-fixture.cjs'));
   const all=catalogues.flat();
-  assert.equal(new Set(all.map(r=>r.url)).size,1241);
+  assert.equal(new Set(all.map(r=>r.url)).size,1240);
   assert.equal(all.filter(r=>r.low).length,467);
   await assertSucceeds(admin.runTransaction(async tx=>{
     const refs=codes.map(c=>admin.doc('public_config/rss-'+c));

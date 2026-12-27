@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:quickies/core/data/bounded_http.dart';
 import 'package:quickies/core/data/quickies_store.dart';
 import 'package:quickies/core/models/news_article.dart';
+import 'package:quickies/core/models/catalogue.dart';
 import 'package:quickies/features/news/data/news_repository.dart';
 import 'package:quickies/features/news/data/news_sources.dart';
 import 'package:quickies/features/settings/data/reader_settings.dart';
@@ -65,7 +66,7 @@ void main() {
   });
 
   test(
-    'merges admin overrides with native sources and respects disabled rows',
+    'legacy admin rows cannot activate unselected publishers',
     () async {
       final QuickiesStore store = await QuickiesStore.open(
         factory: databaseFactoryFfi,
@@ -105,14 +106,9 @@ void main() {
         ),
       );
       addTearDown(client.close);
-      final sources = NewsSources(BoundedHttp(client), _Feeds(), store);
+      final sources = NewsSources(BoundedHttp(client), rootBundle, store);
       final published = await sources.forScope('CA', force: false);
-      expect(published.map((source) => source.url.path), [
-        '/replacement',
-        '/off',
-      ]);
-      expect(published.first.publisher, 'From the admin');
-      expect(published.last.category, 'Sports');
+      expect(published,isEmpty);
     },
   );
 
@@ -176,7 +172,7 @@ void main() {
       final NewsRepository repository = NewsRepository(
         store,
         network,
-        NewsSources(network, _Feeds(), store),
+        _SelectedSources(network, rootBundle, store),
       );
       const NewsSelection selection = NewsSelection(
         categories: <String>['My Feed', 'Local', 'National'],
@@ -224,7 +220,7 @@ void main() {
       );
       expect((await repository.refresh(topical, tab: 'Politics')).affected, 1);
       expect((await repository.refresh(topical, tab: 'Sports')).affected, 1);
-      final reopened = NewsRepository(store, network, NewsSources(network, _Feeds(), store));
+      final reopened = NewsRepository(store, network, NewsSources(network, rootBundle, store));
       expect(await reopened.cached(), isNotEmpty);
       await reopened.images.invalidate(received.first.imageUrl!);
       expect(await reopened.cached(), isEmpty);
@@ -235,18 +231,12 @@ void main() {
   );
 }
 
-class _Feeds extends CachingAssetBundle {
+
+class _SelectedSources extends NewsSources {
+  _SelectedSources(super.http,super.bundle,super.store);
   @override
-  Future<ByteData> load(String key) async => ByteData.sublistView(
-    Uint8List.fromList(
-      utf8.encode(
-        jsonEncode([
-          ['fast', 'Fast', 'https://reader.example.com/fast', 'National', ''],
-          ['slow', 'Slow', 'https://reader.example.com/slow', 'National', ''],
-          ['off', 'Off', 'https://reader.example.com/off', 'Sports', ''],
-          ['us', 'US', 'https://reader.example.com/off', 'National', 'US'],
-        ]),
-      ),
-    ),
-  );
+  Future<List<NewsSource>> forScope(String scope,{required bool force})async=>[
+    for(final id in ['fast','slow','off'])
+      NewsSource(id:id,publisher:id,url:Uri.https('reader.example.com','/$id'),category:id=='off'?'Sports':'Canada'),
+  ];
 }

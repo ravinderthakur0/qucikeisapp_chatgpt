@@ -304,7 +304,7 @@ class ProfileScreen extends StatelessWidget {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.of(context).push<void>(
                 MaterialPageRoute(builder: (_) => NewsSourceDirectory(
-                  sources: news.repository.sources, platform: platform,
+                  settings:settings, platform: platform,
                 )),
               ),
             ),

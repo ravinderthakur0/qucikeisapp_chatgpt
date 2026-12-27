@@ -1,3 +1,4 @@
+import 'source_fixtures.dart';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -56,6 +57,7 @@ void main() {
       [],
       null,
       selectAll: true,
+      sources:{'imports':[{...feed('https://example.org/rss','Science'),'pack':'example'}]},
     );
     await prefs.finishPreparation([]);
     var server = 2, reads = 0;

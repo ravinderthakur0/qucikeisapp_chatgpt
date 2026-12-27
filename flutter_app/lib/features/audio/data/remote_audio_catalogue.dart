@@ -18,6 +18,12 @@ class RemoteAudioCatalogue {
   );
   final BoundedHttp http;
   final DocumentStore store;
+  // Directory results remain transient. A provider opt-in never overrides a veto.
+  bool _visible(Map<String,Object?> row)=>row['enabled']!=false &&
+    (row['usagePermission']==null || row['usagePermission']=='approved') &&
+    row['removed']!=true && row['blocked']!=true && row['appImportAllowed']!=false &&
+    (row['rightsStatus']==null||const {'approved','verified','permitted','licensed'}.contains(row['rightsStatus']));
+
   static const _cache = 'audio-search-pages';
   final RssHealth? health;
   final Map<String, String?> _cursors = {};
@@ -51,7 +57,7 @@ class RemoteAudioCatalogue {
         final saved = await store.get(_cache, cacheKey);
         if (saved == null || now.difference(saved.updatedAt) > const Duration(days: 2)) return null;
         recent = now.difference(saved.updatedAt) < const Duration(minutes: 15);
-        final items = (saved.payload['items']! as List).whereType<Map<String, Object?>>().toList();
+        final items = (saved.payload['items']! as List).whereType<Map<String, Object?>>().where(_visible).toList();
         final next = saved.payload['cursor'];
         if (next is String) _cursors['$key/${page + 1}'] = next;
         tech.event(Op.audioSearch, source: Origin.cache, stage: Stage.cached, category: kind, received: items.length);
@@ -91,11 +97,13 @@ class RemoteAudioCatalogue {
       final next = data['nextCursor'];
       _cursors['$key/${page + 1}'] = next is String ? next : null;
       if (_cursors.length > 100) _cursors.remove(_cursors.keys.first);
-      final items = rows.whereType<Map<String, Object?>>().toList();
+      final items = rows.whereType<Map<String, Object?>>().where(_visible).toList();
       tech.event(Op.audioSearch, category: kind, received: items.length,
           source: Origin.internet, stage: data['complete'] == false ? Stage.partial : Stage.completed);
-      if (items.isEmpty && data['complete'] != true && local != null) return local;
-      if (items.isNotEmpty) {
+      if (rows.isEmpty && data['complete'] != true && local != null) return local;
+      if (items.isEmpty && local != null) {
+        await store.delete(_cache, cacheKey);
+      } else if (items.isNotEmpty) {
         try {
           await store.put(_cache, StoredDocument(cacheKey, {'items': items, 'cursor': next, 'complete': data['complete'] == true}, now));
           await store.prune(_cache, maxEntries: 100, before: now.subtract(const Duration(days: 2)));

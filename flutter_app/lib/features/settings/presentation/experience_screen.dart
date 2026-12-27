@@ -218,7 +218,7 @@ class _ExperienceScreenState extends State<ExperienceScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SetupHeader(step: manual ? null : 4, back: widget.onBack),
+                SetupHeader(step: manual ? null : 5, back: widget.onBack),
                 Expanded(
                   child: ListView(
                     padding: const EdgeInsets.only(top: 18, bottom: 8),
@@ -449,7 +449,7 @@ class _ExperienceScreenState extends State<ExperienceScreen>
                                   p.radioDone,
                                   p.radioDone
                                       ? '${p.stations} stations ready'
-                                      : 'Finding stations near you.',
+                                      : 'Preparing selected stations.',
                                 ),
                                 const Divider(height: 1),
                                 stage(

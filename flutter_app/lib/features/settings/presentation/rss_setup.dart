@@ -4,6 +4,7 @@ import 'dart:async';
 import 'setup_glass.dart';
 import 'source_picker.dart';
 import '../data/source_choices.dart';
+import '../data/community_catalogue.dart';
 import '../data/setup_scan.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -17,6 +18,7 @@ class RssSetup extends StatefulWidget {
     super.key,
     this.onSaved,
     this.manageSources = false,
+    this.audio,
     this.onCancel,
     this.scan,
     required this.settings,
@@ -27,6 +29,7 @@ class RssSetup extends StatefulWidget {
   final VoidCallback? onSaved, onCancel;
   final SetupScan? scan;
   final bool manageSources;
+  final AudioChoices? audio;
   final ReaderSettings settings;
   final List<NewsRegion> regions;
   final PlatformServices platform;
@@ -40,7 +43,9 @@ class _RssSetupState extends State<RssSetup> {
   static const flags = ['🇨🇦', '🇺🇸', '🇮🇳', '🇬🇧', '🇦🇺', '🇳🇿'];
   int step = 0;
   NewsChoices? choicesDraft;
-  bool _importing = false;
+  late final catalogue=CommunityCatalogue(widget.sources.http,widget.sources.store);
+  late final audio = widget.audio;
+  bool get chooseAudio => audio!=null && !widget.manageSources;
   bool busy = false;
   bool _detecting = false;
   int _detection = 0;
@@ -50,23 +55,13 @@ class _RssSetupState extends State<RssSetup> {
   LocationReading? detected;
   final topics = <String>{}, cities = <String>{};
   List<String> available = [];
-  Future<List<Map<String, Object?>>>? _catalogue;
+  Future<List<SourceRow>?>? _catalogue;
   List<Map<String, Object?>>? _rows;
   List<String> supported = [];
   Future<void>? _citiesReady;
 
-  Future<List<Map<String, Object?>>> _load(String code) async {
-    try {
-      return await widget.sources.priorityRows(code).timeout(const Duration(seconds: 3));
-    } on Object catch (error, stack) {
-      tech.event(Op.catalogue, error: error, stack: stack);
-      try {
-        return await widget.sources.priorityRows(code, localOnly: true).timeout(const Duration(seconds: 2));
-      } on Object catch (error, stack) {
-        tech.event(Op.catalogue, source: Origin.cache, error: error, stack: stack, attempt: 2);
-        return widget.sources.bundledRows(code).timeout(const Duration(seconds: 5));
-      }
-    }
+  Future<List<SourceRow>?> _load(String code) async {
+    return catalogue.directory(code).timeout(const Duration(seconds: 9), onTimeout: () => null);
   }
   int _locationChange = 0;
   String? _scanningCountry;
@@ -79,6 +74,8 @@ class _RssSetupState extends State<RssSetup> {
     _scanningCountry = country;
     _rows = null;
     _catalogue = _load(country);
+    // Firebase revisions still supply administrator restrictions, never picker entries.
+    unawaited(widget.sources.priorityRows(country).then<void>((_) {},onError:(Object _){}));
     // Attach the failure handler immediately, even before a region is chosen.
     unawaited(_catalogue!.then<void>((_) {}, onError: (Object _) {}));
   }
@@ -89,7 +86,10 @@ class _RssSetupState extends State<RssSetup> {
     if (place == null) return;
     final List<Map<String, Object?>> rows;
     try {
-      rows = await (_catalogue ??= _load(country));
+      final index=await (_catalogue ??= _load(country));
+      if(!mounted || revision!=_locationChange)return;
+      _rows=index;
+      rows=index??widget.settings.importsFor(country);
     } on Object catch (error, stack) {
       tech.event(Op.catalogue, error: error, stack: stack);
       if (mounted && revision == _locationChange) {
@@ -101,7 +101,7 @@ class _RssSetupState extends State<RssSetup> {
     }
     if (!mounted || revision != _locationChange) return;
     setState(() {
-      _rows = rows;
+      // Keep saved local choices available during a GitHub outage.
       final supported = <String, String>{
         for (final row in rows)
           if (row['category'] == 'Local' &&
@@ -109,7 +109,7 @@ class _RssSetupState extends State<RssSetup> {
             (row['city']! as String).trim().toLowerCase(): (row['city']! as String).trim(),
       }..remove('');
       available = supported.values.toList()..sort();
-      final selected = cities.map((city) => supported[city.trim().toLowerCase()]).whereType<String>().toList();
+      final selected = _rows==null?cities.toList():cities.map((city) => supported[city.trim().toLowerCase()]).whereType<String>().toList();
       final suggested = preferDetected ? supported[detected?.city?.trim().toLowerCase()] : null;
       cities
         ..clear()
@@ -238,27 +238,18 @@ class _RssSetupState extends State<RssSetup> {
       if (step == 1) {
         await (_citiesReady ??= _supportedCities());
         if (!mounted) return;
-        if (_rows == null) {
-          await (_citiesReady = _supportedCities());
-          if (!mounted) return;
-          if (_rows == null) {
-            message = 'Could not load available feeds. Retry or choose another country.';
-            return;
-          }
-        }
         choicesDraft ??= NewsChoices(widget.sources, NewsSelection(
           scoped: true, country: country, region: place.code, province: place.label,
           cities: cities.toList(),
-        ), _rows!, widget.settings);
-        _importing = false;
+        ), _rows, widget.settings);
         step++;
       } else if (step == 2) {
-        final draft = choicesDraft!;
-        if (_importing) return;
-        if (draft.picked.isEmpty && draft.eligible.isNotEmpty) {
-          message='Choose at least one publisher.';
+        final draft=choicesDraft!;
+        if(!await draft.prepare(catalogue)){
+          message='Some selected publishers are unavailable. Retry or change your choices.';
           return;
         }
+        if(!mounted)return;
         final keepAll = supported.isNotEmpty && topics.length == supported.length;
         supported = NewsSources.supported(draft.picked, NewsSelection(
           scoped: true, country: country, region: place.code,
@@ -270,11 +261,11 @@ class _RssSetupState extends State<RssSetup> {
         topics.retainAll(supported);
         step++;
       } else {
-        final editing = widget.settings.setupComplete;
-        if (editing && supported.isEmpty) {
-          message = 'No approved feeds here. Choose another region or city.';
+        if(step==3 && chooseAudio){
+          step++;
           return;
         }
+        final editing = widget.settings.setupComplete;
         tech.event(Op.interests);
         await widget.settings.saveSetup(
           place,
@@ -284,12 +275,14 @@ class _RssSetupState extends State<RssSetup> {
           cities.toList(),
           detected,
           sources: choicesDraft!.snapshot(),
+          audio:chooseAudio?audio!.snapshot():null,
           selectAll: supported.isEmpty
               ? !editing || widget.settings.allInterests
               : topics.length == supported.length,
         );
         if (!mounted) return;
-        if (_rows != null) widget.settings.updateCatalogue(country, _rows!);
+        if(chooseAudio)audio!.apply();
+        widget.settings.updateCatalogue(country, choicesDraft!.picked);
         if (widget.onSaved != null) {
           widget.onSaved!();
         } else if (editing) {
@@ -418,7 +411,7 @@ class _RssSetupState extends State<RssSetup> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 child: Text(
-                  ['Your country', 'Your region', 'News Sources', 'Your interests'][step],
+                  ['Your country', 'Your region', 'News Sources', 'Your interests','Audio Sources'][step],
                   style: const TextStyle(
                     fontSize: 30,
                     fontWeight: FontWeight.w800,
@@ -426,12 +419,12 @@ class _RssSetupState extends State<RssSetup> {
                   ),
                 ),
               ),
-              if (step == 2)
-                Expanded(child: SourcePicker(
-                  news: choicesDraft!, platform: widget.platform,
+              if (step == 2 || step == 4)
+                Expanded(child: IgnorePointer(ignoring: busy, child: SourcePicker(
+                  key:ValueKey(step),news:step==2?choicesDraft:null,
+                  audio:step==4?audio:null,platform: widget.platform,
                   onChange: () => setState(() => message = ''),
-                  onImporting: (pending) => setState(() => _importing = pending),
-                ))
+                )))
               else Flexible(
                 child: SetupGlass(
                   child: ListView(
@@ -550,7 +543,7 @@ class _RssSetupState extends State<RssSetup> {
                           ],
                         ),
                         if (supported.isEmpty)
-                          const Text('No approved feeds for this selection. Try another region or city.')
+                          const Text('No feeds selected. Add sources later in Settings.')
                         else if (topics.isEmpty)
                           const Text(
                             'Your feed will be empty until you select an interest.',
@@ -572,7 +565,7 @@ class _RssSetupState extends State<RssSetup> {
                     borderRadius: BorderRadius.circular(18),
                   ),
                 ),
-                onPressed: busy || step == 2 && _importing || step == 1 && region == null ? null : next,
+                onPressed: busy || step == 1 && region == null ? null : next,
                 child: busy
                     ? const SizedBox.square(
                         dimension: 18,
@@ -582,7 +575,7 @@ class _RssSetupState extends State<RssSetup> {
                         ),
                       )
                     : Text(
-                        step < 3
+                        step < 3 || step==3 && chooseAudio
                             ? 'Continue'
                             : widget.settings.setupComplete
                             ? 'Save changes'
