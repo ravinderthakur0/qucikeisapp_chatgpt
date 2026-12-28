@@ -160,7 +160,8 @@ void main() {
       prefs,
     );
     expect(draft.eligible, [pack.id]);
-    expect(draft.selected, {pack.id});
+    expect(draft.selected, isEmpty);
+    draft.selected.add(pack.id);
     expect(await draft.prepare(community), isTrue);
     expect(draft.picked.map(urlOf), [url]);
     await prefs.saveSetup(
@@ -282,7 +283,8 @@ void main() {
     final index = await community.directory('CA');
     final draft = NewsChoices(sources, selection, index, prefs);
     expect(draft.options, hasLength(6));
-    expect(draft.selected, hasLength(4));
+    expect(draft.selected, isEmpty);
+    draft.selected.addAll(draft.eligible.where((key) => draft.nearby(draft.options[key]!)));
     expect(calls, hasLength(2));
     expect(prefs.chosenFor('CA'), isEmpty);
     String key(String id) =>
@@ -540,8 +542,7 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.text('Deselect All'));
-      await tester.pumpAndSettle();
+      expect(draft.selected, isEmpty);
       await tester.enterText(find.byType(TextField), 'Publisher 19');
       await tester.pumpAndSettle();
       expect(find.text('Publisher 1'), findsNothing);
@@ -639,10 +640,8 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Deselect All'), findsOneWidget);
+      expect(draft.selected, isEmpty);
       expect(find.text('Calgary'), findsNothing);
-      await tester.tap(find.text('Deselect All'));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('Select All'));
       await tester.pumpAndSettle();
       expect(draft.selected, {'Halifax|Nova Scotia|Halifax'});

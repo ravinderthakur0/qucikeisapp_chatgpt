@@ -39,7 +39,6 @@ class NewsChoices {
       options[key] = row;
       if (nearby(row)) {
         recommended.add(key);
-        if (!sameArea && !excluded.contains(key)) selected.add(key);
       }
     }
     selected.retainAll(eligible);

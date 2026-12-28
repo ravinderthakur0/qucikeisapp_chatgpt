@@ -77,6 +77,7 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
   String? _city;
   WeatherDetails _details = const WeatherDetails();
   List<WeatherPhoto> _photos = const [];
+  String? _photoConditions;
   DateTime? _lastAttempt;
   DateTime? _lastSuccess;
   int _request = 0;
@@ -170,6 +171,7 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
         (_weatherLocation?.latitude != position.latitude ||
             _weatherLocation?.longitude != position.longitude ||
             _weatherLocation?.city != position.city ||
+            _weatherLocation?.region != position.region ||
             _weatherLocation?.country != position.country ||
             (!_locating &&
                 _lastAttempt != null &&
@@ -269,7 +271,8 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
         position.latitude == _weatherLocation?.latitude &&
         position.longitude == _weatherLocation?.longitude &&
         position.country == _weatherLocation?.country &&
-        position.city == _weatherLocation?.city;
+        position.city == _weatherLocation?.city &&
+        position.region == _weatherLocation?.region;
     _weatherLocation = position;
     _lastAttempt = DateTime.now();
     setState(() {
@@ -280,6 +283,7 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
         _weather = null;
         _lastSuccess = null;
         _photos = const [];
+        _photoConditions = null;
         _details = const WeatherDetails();
       }
     });
@@ -290,13 +294,6 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
         if (current()) setState(() => _details = details);
       }),
     );
-    if (_photos.isEmpty) {
-      unawaited(
-        widget.repository.photos(position).then((photos) {
-          if (current()) setState(() => _photos = photos);
-        }),
-      );
-    }
     DailyForecast? forecast;
     try {
       forecast = await forecastJob;
@@ -314,6 +311,28 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
       }
       _weatherUnavailable = _weather == null;
     });
+    if (_weather == null) return;
+    final slot = _weatherSlot(_weather!);
+    final conditions = [
+      if (slot.night) 'night',
+      switch (slot.scene) {
+        design.WeatherScene.snow => 'snow',
+        design.WeatherScene.storm || design.WeatherScene.rain => 'rain',
+        design.WeatherScene.dusk => 'sunset',
+        _ => '',
+      },
+    ].join(' ').trim();
+    if (conditions == _photoConditions && _photos.isNotEmpty) return;
+    final photos = await widget.repository.photos(
+      position,
+      conditions: conditions,
+    );
+    if (current()) {
+      setState(() {
+        _photoConditions = conditions;
+        _photos = photos;
+      });
+    }
   }
 
   Future<void> _briefing() async {
@@ -387,6 +406,9 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
     return design.DailyWeatherSlot(
       locationLabel: _city ?? weather.label,
       region: _weatherLocation?.region,
+      utcOffset: _weatherLocation?.country == 'IN'
+          ? const Duration(hours: 5, minutes: 30)
+          : null,
       readings: weather.readings,
       details: _details,
       sunrise: rise,
@@ -452,7 +474,9 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
                 ],
               ),
               data: design.DailyCardData(
-                dateLabel: dates.formatFullDate(_now),
+                dateLabel: weather == null
+                    ? dates.formatFullDate(_now)
+                    : dates.formatMediumDate(_now),
                 greeting: dailyGreeting(_now),
                 regionLabel: prefs.regionLabel,
                 weather: weather == null

@@ -158,6 +158,7 @@ void main() {
         jsonEncode({
           'query': {
             'pages': [
+              entry('Halifax portrait painting', 'Public domain', 'artist'),
               entry('Halifax', 'CC BY-NC 4.0', 'Alex'),
               entry('Other', 'CC0', ''),
               entry('Halifax', 'CC BY 4.0', ''),
@@ -174,6 +175,37 @@ void main() {
     expect((await repo.photos(halifax)).single.license, 'CC BY 4.0');
     expect(calls, 1);
   });
+
+  test(
+    'regional and country photo searches use the selected area and weather',
+    () async {
+      final queries = <String>[];
+      final client = MockClient((request) async {
+        queries.add(
+          request.url.queryParameters['gsrsearch'] ??
+              request.url.queryParameters['q']!,
+        );
+        return http.Response('{}', 200);
+      });
+      addTearDown(client.close);
+      final repo = DailyRepository(BoundedHttp(client), _Store(), rootBundle);
+      for (final region in ['Punjab', 'Ontario', null]) {
+        await repo.photos(
+          LocationReading(
+            latitude: 30,
+            longitude: 75,
+            region: region,
+            country: region == 'Punjab' ? 'IN' : 'CA',
+          ),
+          conditions: 'snow',
+        );
+      }
+      for (final place in ['Punjab India', 'Ontario Canada', 'Canada']) {
+        expect(queries, contains('$place landscape snow filetype:bitmap'));
+      }
+      expect(queries, contains('Punjab landscape snow'));
+    },
+  );
 
   testWidgets(
     'weather fills the phone panel without burying the city or forecast',
@@ -226,14 +258,14 @@ void main() {
       );
       expect(
         tester.getTopLeft(find.text('Calgary')).dy,
-        inInclusiveRange(8, 40),
+        inInclusiveRange(8, 65),
       );
       final bottom = tester
           .getBottomLeft(find.text('Environment and Climate Change Canada'))
           .dy;
       expect(bottom, inInclusiveRange(600, 637));
       expect(find.byType(Image), findsOneWidget);
-      expect(tester.getTopLeft(find.text('Good morning')).dy, greaterThan(637));
+      expect(tester.getTopLeft(find.text('Good morning')).dy, lessThan(40));
       expect(tester.takeException(), isNull);
     },
   );

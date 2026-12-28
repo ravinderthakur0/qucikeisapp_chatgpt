@@ -458,8 +458,10 @@ void main() {
       expect(tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'Halifax')).selected, isTrue);
       await tap('Continue');
       expect(attempts, 0);
-      expect(find.text('1 selected'),findsOneWidget);
+      expect(find.text('0 selected'),findsOneWidget);
+      await tap('Select All');
       await confirmSources();
+      await tap('Select all');
       expect(prefs.importsFor('CA'),isEmpty);
       await tap('Continue');
       expect(find.text('STEP 5 OF 8'),findsOneWidget);

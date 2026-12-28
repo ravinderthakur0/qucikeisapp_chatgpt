@@ -33,6 +33,7 @@ class DailyWeatherSlot {
   const DailyWeatherSlot({
     this.locationLabel,
     this.region,
+    this.utcOffset,
     this.temperature,
     this.feelsLike,
     this.high,
@@ -53,6 +54,9 @@ class DailyWeatherSlot {
 
   final String? locationLabel;
   final String? region;
+  final Duration? utcOffset;
+  DateTime displayTime(DateTime instant) =>
+      utcOffset == null ? instant.toLocal() : instant.toUtc().add(utcOffset!);
   final double? temperature;
   final double? feelsLike;
   final double? high;
@@ -214,6 +218,8 @@ class DailyCard extends StatelessWidget {
                   if (ready) ...[
                     _GlassOverGlassWeatherCard(
                       weather: data.weather,
+                      daily: data,
+                      play: onAudioTap,
                       now: now,
                       viewportHeight: bounds.hasBoundedHeight
                           ? bounds.maxHeight
@@ -227,60 +233,62 @@ class DailyCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          data.dateLabel ?? '',
-                          style: TextStyle(color: mutedText, fontSize: 13),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          data.greeting ?? '',
-                          style: TextStyle(
-                            color: primaryText,
-                            fontSize: 27,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.5,
+                        if (!ready) ...[
+                          Text(
+                            data.dateLabel ?? '',
+                            style: TextStyle(color: mutedText, fontSize: 13),
                           ),
-                        ),
-                        const SizedBox(height: 14),
-                        if (showWeather && !ready) weatherPrompt,
-                        const SizedBox(height: 12),
-                        if (onAudioTap != null) ...[
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: CircleAvatar(
-                              backgroundColor: QuickiesColors.red,
-                              child: Icon(
+                          const SizedBox(height: 2),
+                          Text(
+                            data.greeting ?? '',
+                            style: TextStyle(
+                              color: primaryText,
+                              fontSize: 27,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.5,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          if (showWeather && !ready) weatherPrompt,
+                          const SizedBox(height: 12),
+                          if (onAudioTap != null) ...[
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: CircleAvatar(
+                                backgroundColor: QuickiesColors.red,
+                                child: Icon(
+                                  data.audioPlaying
+                                      ? Icons.pause
+                                      : Icons.play_arrow,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              title: Text(
                                 data.audioPlaying
-                                    ? Icons.pause
-                                    : Icons.play_arrow,
-                                color: Colors.white,
+                                    ? 'Pause today’s news'
+                                    : 'Listen to today’s news',
+                                style: TextStyle(
+                                  color: primaryText,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                            ),
-                            title: Text(
-                              data.audioPlaying
-                                  ? 'Pause today’s news'
-                                  : 'Listen to today’s news',
-                              style: TextStyle(
-                                color: primaryText,
-                                fontWeight: FontWeight.w600,
+                              subtitle: Text(
+                                'Your daily audio briefing',
+                                style: TextStyle(color: mutedText),
                               ),
+                              trailing: data.audioLoading
+                                  ? const SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : Icon(Icons.graphic_eq, color: mutedText),
+                              onTap: onAudioTap,
                             ),
-                            subtitle: Text(
-                              'Your daily audio briefing',
-                              style: TextStyle(color: mutedText),
-                            ),
-                            trailing: data.audioLoading
-                                ? const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : Icon(Icons.graphic_eq, color: mutedText),
-                            onTap: onAudioTap,
-                          ),
-                          Divider(color: primaryText.withValues(alpha: 0.1)),
+                            Divider(color: primaryText.withValues(alpha: 0.1)),
+                          ],
                         ],
                         if (data.localStories.isNotEmpty) ...[
                           Row(
@@ -407,11 +415,15 @@ class _GlassOverGlassWeatherCard extends StatefulWidget {
   const _GlassOverGlassWeatherCard({
     required this.weather,
     required this.viewportHeight,
+    required this.daily,
+    required this.play,
     required this.now,
   });
 
   final DailyWeatherSlot weather;
   final double viewportHeight;
+  final DailyCardData daily;
+  final VoidCallback? play;
   final DateTime now;
 
   @override
@@ -422,21 +434,26 @@ class _GlassOverGlassWeatherCard extends StatefulWidget {
 class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   bool _motion = false;
-  WeatherPhoto? _failedPhoto;
-  WeatherPhoto? _secondFailure;
-  void _photoFailed(WeatherPhoto failed, WeatherPhoto primary) {
+  int _photoIndex = 0;
+  final _failedImages = <String>{};
+  @override
+  void didUpdateWidget(_GlassOverGlassWeatherCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.weather.photos != widget.weather.photos ||
+        oldWidget.weather.scene != widget.weather.scene ||
+        oldWidget.weather.night != widget.weather.night) {
+      _photoIndex = 0;
+      _failedImages.clear();
+    }
+  }
+
+  void _photoFailed(WeatherPhoto failed) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _choosePhoto(widget.weather, widget.now) != primary) {
-        return;
+      if (mounted &&
+          widget.weather.photos.contains(failed) &&
+          _failedImages.add(failed.image)) {
+        setState(() {});
       }
-      setState(() {
-        if (failed == primary) {
-          _failedPhoto = failed;
-          _secondFailure = null;
-        } else {
-          _secondFailure = failed;
-        }
-      });
     });
   }
 
@@ -552,12 +569,16 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
       if (w.low != null) 'Low ${w.low!.round()}°C',
     ].join(' · ');
     final tiles = _readings(w);
-    final primary = _choosePhoto(w, widget.now);
-    final photo = primary == _failedPhoto
-        ? w.photos
-              .where((p) => p != primary && _secondFailure == null)
-              .firstOrNull
-        : primary;
+    final pool = _matchingPhotos(w)
+        .where((p) => !_failedImages.contains(p.image))
+        .toList();
+    final interval =
+        widget.now.millisecondsSinceEpoch ~/
+        const Duration(hours: 6).inMilliseconds;
+    final photo = pool.isEmpty || _failedImages.length >= 2
+        ? null
+        : pool[(interval + _photoIndex) % pool.length];
+    final daily = widget.daily;
     final provider = switch (w.attribution) {
       'Environment and Climate Change Canada' => 'ECCC',
       'National Weather Service' => 'NWS',
@@ -605,7 +626,7 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                             if (photo != null)
                               _CityPhoto(
                                 photo: photo,
-                                onError: () => _photoFailed(photo, primary!),
+                                onError: () => _photoFailed(photo),
                               ),
                             if (photo != null && night)
                               const ColoredBox(color: Color(0x62011532)),
@@ -667,30 +688,94 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                         children: [
                           Row(
                             children: [
-                              const Icon(
-                                Icons.location_on_rounded,
-                                color: Color(0xffe7f1ff),
-                                size: 18,
-                              ),
-                              const SizedBox(width: 3),
                               Expanded(
-                                child: Text(
-                                  w.locationLabel ?? '',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.w700,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Wrap(
+                                      spacing: 5,
+                                      children: [
+                                        if (daily.greeting != null)
+                                          Text(
+                                            daily.greeting!,
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        if (daily.dateLabel != null)
+                                          Text(
+                                            daily.dateLabel!,
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.location_on_rounded,
+                                          color: Color(0xffe7f1ff),
+                                          size: 18,
+                                        ),
+                                        const SizedBox(width: 3),
+                                        Expanded(
+                                          child: Text(
+                                            w.locationLabel ?? '',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 17,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (pool.length > 1 && photo != null)
+                                IconButton(
+                                  tooltip: 'Next local photo',
+                                  color: Colors.white,
+                                  style: IconButton.styleFrom(
+                                    backgroundColor: Colors.black38,
                                   ),
+                                  icon: const Icon(
+                                    Icons.refresh_rounded,
+                                    size: 20,
+                                  ),
+                                  onPressed: () =>
+                                      setState(() => _photoIndex++),
                                 ),
-                              ),
-                              Text(
-                                band.name,
-                                style: const TextStyle(
-                                  color: Color(0xffe4edfc),
-                                  fontSize: 12,
+                              if (widget.play != null)
+                                IconButton(
+                                  tooltip: daily.audioPlaying
+                                      ? 'Pause news'
+                                      : 'Play news',
+                                  style: IconButton.styleFrom(
+                                    backgroundColor: QuickiesColors.red,
+                                    foregroundColor: Colors.white,
+                                  ),
+                                  icon: daily.audioLoading
+                                      ? const SizedBox.square(
+                                          dimension: 15,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : Icon(
+                                          daily.audioPlaying
+                                              ? Icons.pause_rounded
+                                              : Icons.play_arrow_rounded,
+                                        ),
+                                  onPressed: daily.audioLoading
+                                      ? null
+                                      : widget.play,
                                 ),
-                              ),
                             ],
                           ),
                           if (caption.isNotEmpty)
@@ -754,7 +839,7 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                                 ),
                               ),
                             ),
-                          const SizedBox(height: 46),
+                          const SizedBox(height: 16),
                         ],
                       ),
                       Column(
@@ -782,9 +867,7 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                           if (w.hourly.isNotEmpty)
                             Padding(
                               padding: const EdgeInsets.only(top: 3),
-                              child: _WeatherGlass(
-                                child: _HourlyStrip(w.hourly),
-                              ),
+                              child: _WeatherGlass(child: _HourlyStrip(w)),
                             ),
                           if (w.attribution != null || photo != null) ...[
                             const SizedBox(height: 7),
@@ -824,39 +907,45 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
     const ice = Color(0xff91daff);
     const lilac = Color(0xffd4bbff);
     Widget tile(IconData icon, Color color, String label, String value) =>
-        _WeatherGlass(
-          child: Row(
-            children: [
-              Icon(icon, size: 18, color: color),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 11.5,
+        _WeatherEffect(
+          icon: icon,
+          animation: _anim,
+          weather: w,
+          now: widget.now,
+          child: _WeatherGlass(
+            child: Row(
+              children: [
+                Icon(icon, size: 18, color: color),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 11.5,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      value,
-                      style: const TextStyle(
-                        color: Color(0xffdbe6f6),
-                        fontSize: 11,
+                      const SizedBox(height: 2),
+                      Text(
+                        value,
+                        style: const TextStyle(
+                          color: Color(0xffdbe6f6),
+                          fontSize: 11,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
     String time(DateTime instant) =>
-        TimeOfDay.fromDateTime(instant.toLocal()).format(context);
+        TimeOfDay.fromDateTime(w.displayTime(instant)).format(context);
     return [
       if (r.wind != null || r.gust != null)
         tile(
@@ -939,8 +1028,12 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
         tile(
           Icons.public_rounded,
           mint,
-          'Planetary Kp',
-          d.kp!.toStringAsFixed(1),
+          'Geomagnetic',
+          '${d.kp! < 4
+              ? "Quiet"
+              : d.kp! < 5
+              ? "Active"
+              : "Storm"} · Kp ${d.kp!.toStringAsFixed(1)}',
         ),
       if (d.quake case final quake?)
         tile(
@@ -1036,6 +1129,212 @@ class _WeatherAlert extends StatelessWidget {
   }
 }
 
+class _WeatherEffect extends StatefulWidget {
+  const _WeatherEffect({
+    required this.icon,
+    required this.animation,
+    required this.weather,
+    required this.now,
+    required this.child,
+  });
+  final IconData icon;
+  final Animation<double> animation;
+  final DailyWeatherSlot weather;
+  final DateTime now;
+  final Widget child;
+  @override
+  State<_WeatherEffect> createState() => _WeatherEffectState();
+}
+
+class _WeatherEffectState extends State<_WeatherEffect> {
+  double? started;
+  Timer? reset;
+  @override
+  void dispose() {
+    reset?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = widget.icon;
+    final w = widget.weather;
+    final wind = icon == Icons.air_rounded;
+    if (!wind &&
+        !const [
+          Icons.water_drop_outlined,
+          Icons.wb_twilight,
+          Icons.light_mode_outlined,
+          Icons.dark_mode_outlined,
+          Icons.speed_outlined,
+          Icons.public_rounded,
+        ].contains(icon)) {
+      return widget.child;
+    }
+    final effect = Stack(
+      children: [
+        widget.child,
+        Positioned.fill(
+          child: IgnorePointer(
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: _ReadingPainter(
+                  icon,
+                  widget.animation,
+                  w,
+                  widget.now,
+                  started,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+    if (wind) return effect;
+    return GestureDetector(
+      onTap: () {
+        setState(() => started = widget.animation.value);
+        reset?.cancel();
+        reset = Timer(const Duration(milliseconds: 1450), () {
+          if (mounted && started != null) setState(() => started = null);
+        });
+      },
+      child: effect,
+    );
+  }
+}
+
+class _ReadingPainter extends CustomPainter {
+  _ReadingPainter(this.icon, this.clock, this.weather, this.now, this.start)
+    : super(repaint: icon == Icons.air_rounded || start != null ? clock : null);
+  final IconData icon;
+  final Animation<double> clock;
+  final DailyWeatherSlot weather;
+  final DateTime now;
+  final double? start;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final progress = start == null
+        ? 0.0
+        : ((clock.value - start!) % 1 * 5).clamp(0.0, 1.0);
+    final pulse = math.sin(progress * math.pi);
+    final paint = Paint()
+      ..color = const Color(0xaa98ddff)
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round;
+    final x = size.width - 17;
+    canvas.clipRRect(
+      RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(10)),
+    );
+    if (icon == Icons.air_rounded) {
+      final speed = weather.readings.wind ?? weather.readings.gust ?? 0;
+      if (speed <= 0) return;
+      for (var i = 0; i < 3; i++) {
+        final dx =
+            x -
+            21 +
+            ((clock.value * (1 + speed ~/ 6).clamp(1, 12) + i * .32) % 1) * 34;
+        final p = Offset(dx, 10 + i * 4.0);
+        canvas.drawLine(p, p + Offset(6 + i * 2.0, 0), paint);
+      }
+    } else if (icon == Icons.water_drop_outlined) {
+      final frost = (weather.readings.humidity ?? 0).clamp(0, 100) / 100;
+      paint.shader = RadialGradient(
+        radius: .72,
+        colors: [
+          Colors.transparent,
+          Colors.white.withValues(alpha: .36 * frost * (1 - pulse)),
+        ],
+      ).createShader(Offset.zero & size);
+      canvas.drawRect(Offset.zero & size, paint);
+    } else if (icon == Icons.speed_outlined) {
+      final center = Offset(x, 17);
+      paint.style = PaintingStyle.stroke;
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: 8),
+        math.pi,
+        math.pi,
+        false,
+        paint,
+      );
+      final v = ((weather.readings.pressure ?? 1013) - 960) / 100;
+      canvas.drawLine(
+        center,
+        center +
+            Offset.fromDirection(math.pi * (1 + v.clamp(0, 1)) + pulse * .5, 6),
+        paint,
+      );
+    } else if (icon == Icons.public_rounded) {
+      final kp = weather.details.kp ?? 0;
+      paint.color = const Color(0xff83efc9).withValues(alpha: .3 + .5 * pulse);
+      for (var i = 0; i < 9; i++) {
+        final bottom = Offset(x - 10 + i * 2.4, 18);
+        canvas.drawLine(
+          bottom,
+          bottom - Offset(0, i < kp ? 6 + pulse * 4 : 1),
+          paint,
+        );
+      }
+    } else if (icon == Icons.dark_mode_outlined) {
+      final phase =
+          now.difference(DateTime.utc(2000, 1, 6, 18, 14)).inSeconds /
+          86400 %
+          29.530588853 /
+          29.530588853;
+      final center = Offset(x, 13);
+      final radius = 6 + pulse * 2;
+      paint.color = const Color(0xffe1d9fe);
+      canvas.drawCircle(center, radius, paint);
+      final shadow = Path()..moveTo(center.dx, center.dy - radius);
+      final sign = phase < .5 ? 1.0 : -1.0;
+      for (int j = 0; j <= 24; j++) {
+        final angle = math.pi * j / 24;
+        shadow.lineTo(
+          center.dx +
+              sign * radius * math.sin(angle) * math.cos(phase * 2 * math.pi),
+          center.dy - radius * math.cos(angle),
+        );
+      }
+      shadow.arcToPoint(
+        Offset(center.dx, center.dy - radius),
+        radius: Radius.circular(radius),
+        clockwise: sign > 0,
+      );
+      canvas.drawPath(shadow, paint..color = const Color(0xff30425c));
+    } else {
+      final rise = weather.sunrise, set = weather.sunset;
+      if (rise == null || set == null || !set.isAfter(rise)) return;
+      final fraction =
+          (now.difference(rise).inSeconds / set.difference(rise).inSeconds)
+              .clamp(0.0, 1.0);
+      final center = Offset(x, 17);
+      paint.color = const Color(0xffffd982);
+      paint.style = PaintingStyle.stroke;
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: 8),
+        math.pi,
+        math.pi,
+        false,
+        paint,
+      );
+      final position = start == null ? fraction : progress;
+      canvas.drawCircle(
+        center + Offset.fromDirection(math.pi * (1 + position), 8),
+        2.8,
+        paint..style = PaintingStyle.fill,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ReadingPainter old) =>
+      old.start != start ||
+      old.weather != weather ||
+      old.icon != icon ||
+      old.now != now;
+}
+
 class _WeatherGlass extends StatelessWidget {
   const _WeatherGlass({required this.child});
   final Widget child;
@@ -1055,21 +1354,20 @@ class _WeatherGlass extends StatelessWidget {
   );
 }
 
-WeatherPhoto? _choosePhoto(DailyWeatherSlot weather, DateTime now) {
-  final all = weather.photos;
-  if (all.isEmpty) return null;
-  final filter = RegExp(switch (weather.scene) {
-    WeatherScene.snow => 'winter|snow',
-    WeatherScene.rain || WeatherScene.storm => 'rain|storm',
-    WeatherScene.dusk => 'sunset|dusk',
-    _ =>
-      weather.night ? 'night|twilight|dusk|evening' : 'day|sun|summer|morning',
-  }, caseSensitive: false);
-  final matched = all.where((p) => filter.hasMatch(p.title)).toList();
-  final pool = matched.isEmpty ? all : matched;
-  return pool[(now.millisecondsSinceEpoch ~/
-          const Duration(hours: 6).inMilliseconds) %
-      pool.length];
+List<WeatherPhoto> _matchingPhotos(DailyWeatherSlot weather) {
+  final night = RegExp('night|twilight|dusk|evening|moonlight|after dark');
+  final precipitation = RegExp('snow|blizzard|rain|storm');
+  final match = switch (weather.scene) {
+    WeatherScene.snow => RegExp('snow|blizzard|winter'),
+    WeatherScene.storm || WeatherScene.rain => RegExp('rain|storm|shower'),
+    WeatherScene.dusk => RegExp('sunset|dusk|twilight'),
+    _ => null,
+  };
+  return weather.photos.where((p) {
+    final name = p.title.toLowerCase();
+    if (!weather.dusk && night.hasMatch(name) != weather.night) return false;
+    return match?.hasMatch(name) ?? !precipitation.hasMatch(name);
+  }).toList();
 }
 
 class _CityPhoto extends StatelessWidget {
@@ -1100,11 +1398,12 @@ class _CityPhoto extends StatelessWidget {
             'User-Agent': 'Quickies/2.1 (+https://quickies.online)',
           },
         ),
-        width: width,
-        height: 1920,
+        width: 1920,
+        height: width,
         policy: ResizeImagePolicy.fit,
       ),
       fit: BoxFit.cover,
+      filterQuality: FilterQuality.high,
       excludeFromSemantics: true,
       errorBuilder: (_, _, _) {
         onError();
@@ -1185,8 +1484,9 @@ class _Credits extends StatelessWidget {
 }
 
 class _HourlyStrip extends StatelessWidget {
-  const _HourlyStrip(this.hours);
-  final List<DailyHourSlot> hours;
+  const _HourlyStrip(this.weather);
+  final DailyWeatherSlot weather;
+  List<DailyHourSlot> get hours => weather.hourly;
 
   @override
   Widget build(BuildContext context) {
@@ -1206,7 +1506,8 @@ class _HourlyStrip extends StatelessWidget {
           (h) => Text(
             h.time == null
                 ? ''
-                : TimeOfDay.fromDateTime(h.time!.toLocal()).format(context),
+                : TimeOfDay.fromDateTime(weather.displayTime(h.time!))
+                      .format(context),
             style: const TextStyle(fontSize: 12),
           ),
         ),

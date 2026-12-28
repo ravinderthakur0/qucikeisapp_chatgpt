@@ -256,7 +256,7 @@ class _SpokenScreenState extends State<SpokenScreen> {
           ),
         ),
         const SizedBox(height: 8),
-        SingleChildScrollView(
+        if (!widget.briefings) SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: Row(
@@ -265,32 +265,6 @@ class _SpokenScreenState extends State<SpokenScreen> {
                 _favoritesOnly,
                 () => setState(() => _favoritesOnly = !_favoritesOnly),
               ),
-              if (widget.briefings)
-                Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: QuickiesColors.red,
-                      foregroundColor: Colors.white,
-                      shape: const StadiumBorder(),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 8,
-                      ),
-                      minimumSize: const Size(0, 34),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    onPressed: _preparingQueue ? null : _recommended,
-                    child: const Text(
-                      'Play Latest News',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                )
-              else
                 for (final String label in <String>[
                   '',
                   'News',
@@ -321,7 +295,6 @@ class _SpokenScreenState extends State<SpokenScreen> {
           ),
         ),
         if (widget.briefings) ...<Widget>[
-          const SizedBox(height: 6),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -352,7 +325,8 @@ class _SpokenScreenState extends State<SpokenScreen> {
         const SizedBox(height: 6),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Row(
+          child: Wrap(
+            runSpacing: 6,
             children: <Widget>[
               AudioFilterMenu(
                 selected: _language,
@@ -361,6 +335,31 @@ class _SpokenScreenState extends State<SpokenScreen> {
                   _schedule(immediate: true);
                 },
               ),
+              if (widget.briefings)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: QuickiesColors.red,
+                      foregroundColor: Colors.white,
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 8,
+                      ),
+                      minimumSize: const Size(0, 34),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: _preparingQueue ? null : _recommended,
+                    child: const Text(
+                      'Play Latest News',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

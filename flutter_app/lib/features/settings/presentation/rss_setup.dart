@@ -174,11 +174,9 @@ class _RssSetupState extends State<RssSetup> {
         if(mounted) unawaited(next());
       });
     }
-    topics.addAll(
-      settings.setupComplete && !settings.allInterests
-          ? settings.categories.where(rssInterests.contains)
-          : rssInterests,
-    );
+    if (settings.setupComplete) {
+      topics.addAll(settings.categories.where(rssInterests.contains));
+    }
   }
 
   Future<void> detect() async {
@@ -250,14 +248,10 @@ class _RssSetupState extends State<RssSetup> {
           return;
         }
         if(!mounted)return;
-        final keepAll = supported.isNotEmpty && topics.length == supported.length;
         supported = NewsSources.supported(draft.picked, NewsSelection(
           scoped: true, country: country, region: place.code,
           province: place.label, cities: cities.toList(),
         ));
-        if (keepAll || (topics.isNotEmpty && !topics.any(supported.contains))) {
-          topics.addAll(supported);
-        }
         topics.retainAll(supported);
         step++;
       } else {
@@ -269,16 +263,12 @@ class _RssSetupState extends State<RssSetup> {
         tech.event(Op.interests);
         await widget.settings.saveSetup(
           place,
-          supported.isEmpty && widget.settings.country == country
-              ? widget.settings.categories.where(rssInterests.contains).toList()
-              : supported.where(topics.contains).toList(),
+          supported.where(topics.contains).toList(),
           cities.toList(),
           detected,
           sources: choicesDraft!.snapshot(),
           audio:chooseAudio?audio!.snapshot():null,
-          selectAll: supported.isEmpty
-              ? !editing || widget.settings.allInterests
-              : topics.length == supported.length,
+          selectAll: supported.isNotEmpty && topics.length == supported.length,
         );
         if (!mounted) return;
         if(chooseAudio)audio!.apply();
@@ -514,7 +504,7 @@ class _RssSetupState extends State<RssSetup> {
                           ),
                       ],
                       if (step == 3) ...[
-                        Row(
+                        if (supported.isNotEmpty) Row(
                           children: [
                             Expanded(child: Text('${topics.length} selected')),
                             TextButton(

@@ -1,5 +1,11 @@
 # Quickies Flutter index
 
+## 28 December 2026 · Explicit selection and Daily controls
+
+- NewsChoices restores saved imports only. RssSetup keeps News Sources before interests, starts new selections empty, and intersects interests with categories from the chosen feeds. Community directory tests cover opt-in, offline reopening and saved choices. News Briefs places Play Latest News beside Language with wrapping for narrow layouts.
+- DailyCard moves the date, greeting and briefing controls onto the weather header when available. Wind uses the existing visibility-controlled animation. Reading effects repaint individually on tap. Solar and hourly times for India use IST. Other locations retain device time.
+- WeatherDetails queries the most specific available city, region or country. Commons search and the Openverse fallback use public place names, cached results, resolution and licence filters. Title matching is approximate. The next-photo control appears for multiple matching pictures. Offline illustrations cover missing matches. Verify crops, taps, frame times and battery use on real phones.
+
 ## 28 December 2026 · Weather layout correction
 
 - `presentation/dashboard.dart` in Daily puts one weather surface first, sized to the actual space between navigation bars. City, region, warnings and temperature float above the skyline. Equal-height glass rows and the hourly curve sit over the lower fade. The greeting, date, audio and remaining sections follow on the same scroll. Extra warnings and larger text can grow the weather panel without clipping. `presentation/daily_card.dart` passes the saved region alongside the city.

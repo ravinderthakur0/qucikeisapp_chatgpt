@@ -317,26 +317,118 @@ extension WeatherExtras on DailyRepository {
     return result;
   }
 
-  Future<List<WeatherPhoto>> photos(LocationReading point) async =>
-      await _optional(() => _findPhotos(point)) ?? const [];
+  Future<List<WeatherPhoto>> photos(
+    LocationReading point, {
+    String conditions = '',
+  }) async => await _optional(() => _findPhotos(point, conditions)) ?? const [];
 
-  Future<List<WeatherPhoto>> _findPhotos(LocationReading point) async {
-    final city = (point.city ?? '').trim();
-    if (city.isEmpty ||
-        city.length > 80 ||
-        !RegExp(r"^[\p{L}\p{M} .’'-]+$", unicode: true).hasMatch(city)) {
+  bool _scenery(String title, String city) {
+    final name = title.toLowerCase().replaceAll('_', ' ');
+    return name.contains(city.toLowerCase()) &&
+        RegExp(
+          r'\b(skyline|cityscape|panorama|waterfront|harbou?r|coast|landscape|mountains?|beach|river|lake|fields?|valley|sunset|sunrise|downtown|seafront|snowfall)\b',
+        ).hasMatch(name) &&
+        !RegExp(
+          r'paint|portrait|illustrat|drawing|atelier|manuscript|engraving|map of|museum|miniature|lithograph|artwork|watercolou?r|postcard|sculpture|statue|sketch',
+        ).hasMatch(name);
+  }
+
+  Future<List<WeatherPhoto>> _openverse(String city, String query) async {
+    final data = await _cached(
+      'openverse:$query',
+      Uri.https('api.openverse.org', '/v1/images/', {
+        'q': query,
+        'license': 'cc0,pdm,by',
+        'size': 'large',
+        'page_size': '16',
+        'mature': 'false',
+      }),
+      const Duration(days: 7),
+      stale: const Duration(days: 30),
+      limit: 130000,
+    );
+    final photos = <WeatherPhoto>[];
+    for (final item in _objects(asMap(data)['results'])) {
+      final title = _text(item['title']);
+      final image = Uri.tryParse(_text(item['url']));
+      final source = Uri.tryParse(_text(item['foreign_landing_url']));
+      final terms = Uri.tryParse(_text(item['license_url']));
+      final author = _text(item['creator']).trim();
+      final license = _text(item['license']);
+      final size = _finite(item['filesize']);
+      if (!_scenery(title, city) ||
+          item['mature'] == true ||
+          !const {'cc0', 'pdm', 'by'}.contains(license) ||
+          (license == 'by' && author.isEmpty) ||
+          image == null ||
+          image.scheme != 'https' ||
+          image.userInfo.isNotEmpty ||
+          !const {
+            'live.staticflickr.com',
+            'upload.wikimedia.org',
+          }.contains(image.host) ||
+          source == null ||
+          source.scheme != 'https' ||
+          !const {
+            'www.flickr.com',
+            'flickr.com',
+            'commons.wikimedia.org',
+          }.contains(source.host) ||
+          terms == null ||
+          terms.host != 'creativecommons.org' ||
+          terms.scheme != 'https' ||
+          size == null ||
+          size <= 0 ||
+          size > 4000000 ||
+          item['filetype'] != 'jpg' ||
+          (_finite(item['width']) ?? 0) < 1600 ||
+          (_finite(item['height']) ?? 0) < 1080) {
+        continue;
+      }
+      photos.add((
+        image: image.toString(),
+        page: source.toString(),
+        artist: author,
+        license: license == 'by'
+            ? 'CC BY ${_text(item['license_version'])}'
+            : license == 'pdm'
+            ? 'Public domain'
+            : 'CC0',
+        terms: terms.toString(),
+        title: title,
+      ));
+    }
+    return photos;
+  }
+
+  Future<List<WeatherPhoto>> _findPhotos(
+    LocationReading point,
+    String conditions,
+  ) async {
+    final region = point.region?.trim() ?? '';
+    final country = rssCountries[point.country] ?? '';
+    final area = [
+      point.city?.trim() ?? '',
+      region,
+      country,
+    ].where((s) => s.isNotEmpty).firstOrNull;
+    if (area == null ||
+        area.length > 90 ||
+        !RegExp(r"^[\p{L}\p{M}\d .,’'()-]+$", unicode: true).hasMatch(area)) {
       return [];
     }
-    final region = point.region ?? '';
-    final place = [
-      city,
-      if (region.length > 3 && region != city)
-        region
-      else
-        rssCountries[point.country],
-    ].whereType<String>().join(' ');
-    final country = rssCountries[point.country] ?? '';
-    for (final query in {'$place skyline', '$city $country landscape'}) {
+    final broad = area == region || area == country;
+    final place = {
+      area,
+      if (region.length > 3) region,
+      country,
+    }.where((s) => s.isNotEmpty).join(' ');
+    final scene = broad ? 'landscape' : 'skyline';
+    final queries = {
+      '$place $scene $conditions'.trim(),
+      '$area $country landscape'.trim(),
+    };
+    for (final query in queries) {
       final data = await _optional(
         () => _cached(
           'commons:$query',
@@ -365,17 +457,12 @@ extension WeatherExtras on DailyRepository {
         final info = _objects(page['imageinfo']).firstOrNull;
         if (info == null ||
             info['mime'] != 'image/jpeg' ||
-            (_finite(info['width']) ?? 0) < 1280 ||
-            (_finite(info['height']) ?? 0) < 720) {
+            (_finite(info['width']) ?? 0) < 1600 ||
+            (_finite(info['height']) ?? 0) < 1080) {
           continue;
         }
         final title = _text(page['title']).replaceFirst('File:', '');
-        if (!title
-            .toLowerCase()
-            .replaceAll('_', ' ')
-            .contains(city.toLowerCase())) {
-          continue;
-        }
+        if (!_scenery(title, area)) continue;
         final metadata = asMap(info['extmetadata']);
         String field(String key) => _text(asMap(metadata[key])['value']).trim();
         final license = field('LicenseShortName');
@@ -415,6 +502,6 @@ extension WeatherExtras on DailyRepository {
       }
       if (result.isNotEmpty) return result;
     }
-    return [];
+    return _openverse(area, '$area $scene $conditions'.trim());
   }
 }
