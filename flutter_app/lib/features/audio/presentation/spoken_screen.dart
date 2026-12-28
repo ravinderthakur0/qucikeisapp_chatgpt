@@ -593,7 +593,7 @@ class _SpokenShowRow extends StatelessWidget {
                 SizedBox.square(
                   dimension: 38,
                   child: CachedArtwork(
-                    initialsLabel: display.title,
+                    radio:true, initialsLabel: display.title,
                     url: display.artwork,
                     alternateArtwork: display.alternateArtwork,
                     sourceId: display.id,

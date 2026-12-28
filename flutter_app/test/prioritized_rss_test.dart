@@ -124,8 +124,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('STEP 4 OF 8'), findsOneWidget);
       final offered=['National','World',if(permitted)'Local'];
-      expect(find.text('0 selected'),findsOneWidget);
       expect(find.text('Trending'), findsNothing);
+      await tester.tap(find.text('Clear all'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Select all'));
       await tester.pumpAndSettle();
       expect(find.text('${offered.length} selected'), findsOneWidget);

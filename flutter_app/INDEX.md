@@ -420,3 +420,6 @@ Failed sources stay visible during the current visit with retry guidance. The ne
 - SupportStore listens to Flutter in_app_purchase updates and recovers unfinished transactions. The Firebase verifier and configuration are documented in [PAYMENTS.md](../PAYMENTS.md). Store checkout defaults off. Recurring support is disabled and all existing content stays free.
 - NewsSources.supported uses the same eligibility checks as selected. Setup retains compatible selections and navigation uses the catalogue instead of article counts. Background workers own their SQLite connections. Test coverage includes six-country switching, delayed selection, background close, settings, link validation and allocation rounding.
 - Device, live store, charity destination and publishing checks remain open. Rollback build is dff2c03.
+
+- Radio search waits 280 ms after typing. Clearing restores the station list. Weather readings are static, with a labelled news playback control. Podcast and brief thumbnails use generated fallback artwork.
+- Fresh setup selects available interests after publishers are chosen. Settings uses the same editor without onboarding step labels.

@@ -49,6 +49,7 @@ class RadioScreen extends StatefulWidget {
 }
 
 class _RadioScreenState extends State<RadioScreen> {
+  final _queryController=TextEditingController();
   Timer? _debounce;
   Completer<void>? _searchCancel;
   bool _broadened = false;
@@ -94,6 +95,7 @@ class _RadioScreenState extends State<RadioScreen> {
   @override
   void dispose() {
     widget.player.favoritesChanged.removeListener(_reloadFavorites);
+    _queryController.dispose();
     _debounce?.cancel();
     _searchCancel?.complete();
     _searchCancel = null;
@@ -124,19 +126,20 @@ class _RadioScreenState extends State<RadioScreen> {
   void _schedule({bool immediate = false}) {
     _debounce?.cancel();
     final int generation = ++_generation;
-    _resetPage();
     _searchCancel?.complete();
     _searchCancel = Completer<void>();
-    if (_query.trim().isNotEmpty) {
-      _broadened = false;
-      unawaited(_preview(generation));
+    void search(){
+      if(!mounted || generation!=_generation)return;
+      _resetPage();
+      _broadened=false;
+      unawaited(_load(generation));
     }
     if (immediate) {
-      unawaited(_load(generation));
+      search();
     } else {
       _debounce = Timer(
         const Duration(milliseconds: 280),
-        () => unawaited(_load(generation)),
+        search,
       );
     }
   }
@@ -148,20 +151,6 @@ class _RadioScreenState extends State<RadioScreen> {
     language: widget.filters.languageLabel(_language),
     languageCode: _language,
   );
-
-  Future<void> _preview(int generation) async {
-    try {
-      final result = await widget.directory.search(_filter, 0, shouldFetchRemote: () => false);
-      if (mounted && generation == _generation && _page == 0 && !_refreshing) {
-        setState(() {
-          _stations = result.stations;
-          _broadened = result.broadened;
-        });
-      }
-    } on Exception {
-      // The debounced request can still return provider results.
-    }
-  }
 
   Future<void> _load(int generation, {bool append = false}) async {
     if (!mounted || generation != _generation) return;
@@ -302,6 +291,9 @@ class _RadioScreenState extends State<RadioScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: TextField(
+            controller:_queryController,
+            textInputAction:TextInputAction.search,
+            onSubmitted:(_)=>_schedule(immediate:true),
             maxLines: 1,
             decoration: InputDecoration(
               hintText: 'Search radio',
@@ -315,16 +307,26 @@ class _RadioScreenState extends State<RadioScreen> {
                 borderRadius: BorderRadius.circular(8),
                 borderSide: const BorderSide(color: Color(0xFF343434)),
               ),
-              suffixIcon: IconButton(
+              suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                valueListenable:_queryController,
+                builder:(_,value,_)=>value.text.isNotEmpty ? IconButton(
+                  tooltip:'Clear search',icon:const Icon(Icons.close),
+                  onPressed:(){
+                    _queryController.clear();
+                    _query='';
+                    setState(()=>_stations=[]);
+                    _schedule(immediate:true);
+                  },
+                ):IconButton(
                 tooltip: 'Add station',
                 onPressed: _manual,
                 icon: const Icon(Icons.add),
-              ),
+              )),
             ),
             onChanged: (String text) {
               _searchVisit = widget.player.visibility.visit;
               _query = text;
-              _schedule();
+              _schedule(immediate: text.trim().isEmpty);
             },
           ),
         ),

@@ -10,6 +10,7 @@ test("support rejects pending, canceled, mismatched and revoked transactions", a
   assert.ok(!validApple({...apple, revocationDate:1}, apple.productId));
   assert.ok(validPlay({purchaseState:0}, false));
   assert.ok(validPlay({purchaseState:0, purchaseType:0}, true));
+  assert.ok(!validPlay({purchaseState:0}, true));
   assert.ok(!validPlay({purchaseState:0, purchaseType:0}, false));
   for (const purchaseState of [1,2]) assert.ok(!validPlay({purchaseState}, false));
   await assert.rejects(verifySupport({data:{platform:"ios",probe:true}}, null));

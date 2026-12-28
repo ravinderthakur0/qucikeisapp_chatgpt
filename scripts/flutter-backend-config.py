@@ -62,7 +62,7 @@ if args.client_file:
     except (OSError, KeyError, TypeError, ValueError, plistlib.InvalidFileException):
         raise SystemExit('Firebase client file is unreadable or has unexpected registration data') from None
 
-if args.client_file or any(options.get(flag) == 'true' for flag in ('QUICKIES_RSS_PUSH', 'QUICKIES_RSS_REPORTS')):
+if args.client_file or os.environ.get("QUICKIES_SANDBOX") == "true" or any(options.get(flag) == 'true' for flag in ('QUICKIES_RSS_PUSH', 'QUICKIES_RSS_REPORTS')):
     sender = options.get('QUICKIES_FIREBASE_SENDER_ID')
     if (sender != '493413811669'
             or options.get('QUICKIES_FIREBASE_APP_ID') != expected_app_id

@@ -707,6 +707,8 @@ class _SourcePickerState extends State<SourcePicker> {
                       ),
                     ],
                   ),
+                  if(count==1 || count==2)
+                    Text('Want more variety? You can add more sources anytime in Settings.',style:small),
                   if (widget.onConfirm != null) ...[
                     ExpansionTile(
                       dense: true,

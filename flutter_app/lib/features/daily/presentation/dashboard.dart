@@ -434,6 +434,7 @@ class _GlassOverGlassWeatherCard extends StatefulWidget {
 class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   bool _motion = false;
+  String? _prefetched;
   int _photoIndex = 0;
   final _failedImages = <String>{};
   @override
@@ -578,6 +579,23 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
     final photo = pool.isEmpty || _failedImages.length >= 2
         ? null
         : pool[(interval + _photoIndex) % pool.length];
+    if (photo != null && pool.length > 1 && _motion && _inView) {
+      final next = pool[(interval + _photoIndex + 1) % pool.length];
+      if (next.image != _prefetched) {
+        _prefetched = next.image;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _motion && _inView && _prefetched == next.image) {
+            unawaited(
+              precacheImage(
+                _CityPhoto.provider(context, next),
+                context,
+                onError: (_, _) {},
+              ),
+            );
+          }
+        });
+      }
+    }
     final daily = widget.daily;
     final provider = switch (w.attribution) {
       'Environment and Climate Change Canada' => 'ECCC',
@@ -752,11 +770,17 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                                       setState(() => _photoIndex++),
                                 ),
                               if (widget.play != null)
-                                IconButton(
-                                  tooltip: daily.audioPlaying
-                                      ? 'Pause news'
-                                      : 'Play news',
-                                  style: IconButton.styleFrom(
+                                FilledButton.icon(
+                                  label: Text(
+                                    daily.audioPlaying
+                                        ? 'Pause news'
+                                        : 'Play latest news',
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                  style: FilledButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                    ),
                                     backgroundColor: QuickiesColors.red,
                                     foregroundColor: Colors.white,
                                   ),
@@ -907,41 +931,35 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
     const ice = Color(0xff91daff);
     const lilac = Color(0xffd4bbff);
     Widget tile(IconData icon, Color color, String label, String value) =>
-        _WeatherEffect(
-          icon: icon,
-          animation: _anim,
-          weather: w,
-          now: widget.now,
-          child: _WeatherGlass(
-            child: Row(
-              children: [
-                Icon(icon, size: 18, color: color),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        label,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 11.5,
-                        ),
+        _WeatherGlass(
+          child: Row(
+            children: [
+              Icon(icon, size: 18, color: color),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 11.5,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        value,
-                        style: const TextStyle(
-                          color: Color(0xffdbe6f6),
-                          fontSize: 11,
-                        ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      value,
+                      style: const TextStyle(
+                        color: Color(0xffdbe6f6),
+                        fontSize: 11,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         );
     String time(DateTime instant) =>
@@ -1129,212 +1147,6 @@ class _WeatherAlert extends StatelessWidget {
   }
 }
 
-class _WeatherEffect extends StatefulWidget {
-  const _WeatherEffect({
-    required this.icon,
-    required this.animation,
-    required this.weather,
-    required this.now,
-    required this.child,
-  });
-  final IconData icon;
-  final Animation<double> animation;
-  final DailyWeatherSlot weather;
-  final DateTime now;
-  final Widget child;
-  @override
-  State<_WeatherEffect> createState() => _WeatherEffectState();
-}
-
-class _WeatherEffectState extends State<_WeatherEffect> {
-  double? started;
-  Timer? reset;
-  @override
-  void dispose() {
-    reset?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final icon = widget.icon;
-    final w = widget.weather;
-    final wind = icon == Icons.air_rounded;
-    if (!wind &&
-        !const [
-          Icons.water_drop_outlined,
-          Icons.wb_twilight,
-          Icons.light_mode_outlined,
-          Icons.dark_mode_outlined,
-          Icons.speed_outlined,
-          Icons.public_rounded,
-        ].contains(icon)) {
-      return widget.child;
-    }
-    final effect = Stack(
-      children: [
-        widget.child,
-        Positioned.fill(
-          child: IgnorePointer(
-            child: RepaintBoundary(
-              child: CustomPaint(
-                painter: _ReadingPainter(
-                  icon,
-                  widget.animation,
-                  w,
-                  widget.now,
-                  started,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-    if (wind) return effect;
-    return GestureDetector(
-      onTap: () {
-        setState(() => started = widget.animation.value);
-        reset?.cancel();
-        reset = Timer(const Duration(milliseconds: 1450), () {
-          if (mounted && started != null) setState(() => started = null);
-        });
-      },
-      child: effect,
-    );
-  }
-}
-
-class _ReadingPainter extends CustomPainter {
-  _ReadingPainter(this.icon, this.clock, this.weather, this.now, this.start)
-    : super(repaint: icon == Icons.air_rounded || start != null ? clock : null);
-  final IconData icon;
-  final Animation<double> clock;
-  final DailyWeatherSlot weather;
-  final DateTime now;
-  final double? start;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final progress = start == null
-        ? 0.0
-        : ((clock.value - start!) % 1 * 5).clamp(0.0, 1.0);
-    final pulse = math.sin(progress * math.pi);
-    final paint = Paint()
-      ..color = const Color(0xaa98ddff)
-      ..strokeWidth = 1.4
-      ..strokeCap = StrokeCap.round;
-    final x = size.width - 17;
-    canvas.clipRRect(
-      RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(10)),
-    );
-    if (icon == Icons.air_rounded) {
-      final speed = weather.readings.wind ?? weather.readings.gust ?? 0;
-      if (speed <= 0) return;
-      for (var i = 0; i < 3; i++) {
-        final dx =
-            x -
-            21 +
-            ((clock.value * (1 + speed ~/ 6).clamp(1, 12) + i * .32) % 1) * 34;
-        final p = Offset(dx, 10 + i * 4.0);
-        canvas.drawLine(p, p + Offset(6 + i * 2.0, 0), paint);
-      }
-    } else if (icon == Icons.water_drop_outlined) {
-      final frost = (weather.readings.humidity ?? 0).clamp(0, 100) / 100;
-      paint.shader = RadialGradient(
-        radius: .72,
-        colors: [
-          Colors.transparent,
-          Colors.white.withValues(alpha: .36 * frost * (1 - pulse)),
-        ],
-      ).createShader(Offset.zero & size);
-      canvas.drawRect(Offset.zero & size, paint);
-    } else if (icon == Icons.speed_outlined) {
-      final center = Offset(x, 17);
-      paint.style = PaintingStyle.stroke;
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: 8),
-        math.pi,
-        math.pi,
-        false,
-        paint,
-      );
-      final v = ((weather.readings.pressure ?? 1013) - 960) / 100;
-      canvas.drawLine(
-        center,
-        center +
-            Offset.fromDirection(math.pi * (1 + v.clamp(0, 1)) + pulse * .5, 6),
-        paint,
-      );
-    } else if (icon == Icons.public_rounded) {
-      final kp = weather.details.kp ?? 0;
-      paint.color = const Color(0xff83efc9).withValues(alpha: .3 + .5 * pulse);
-      for (var i = 0; i < 9; i++) {
-        final bottom = Offset(x - 10 + i * 2.4, 18);
-        canvas.drawLine(
-          bottom,
-          bottom - Offset(0, i < kp ? 6 + pulse * 4 : 1),
-          paint,
-        );
-      }
-    } else if (icon == Icons.dark_mode_outlined) {
-      final phase =
-          now.difference(DateTime.utc(2000, 1, 6, 18, 14)).inSeconds /
-          86400 %
-          29.530588853 /
-          29.530588853;
-      final center = Offset(x, 13);
-      final radius = 6 + pulse * 2;
-      paint.color = const Color(0xffe1d9fe);
-      canvas.drawCircle(center, radius, paint);
-      final shadow = Path()..moveTo(center.dx, center.dy - radius);
-      final sign = phase < .5 ? 1.0 : -1.0;
-      for (int j = 0; j <= 24; j++) {
-        final angle = math.pi * j / 24;
-        shadow.lineTo(
-          center.dx +
-              sign * radius * math.sin(angle) * math.cos(phase * 2 * math.pi),
-          center.dy - radius * math.cos(angle),
-        );
-      }
-      shadow.arcToPoint(
-        Offset(center.dx, center.dy - radius),
-        radius: Radius.circular(radius),
-        clockwise: sign > 0,
-      );
-      canvas.drawPath(shadow, paint..color = const Color(0xff30425c));
-    } else {
-      final rise = weather.sunrise, set = weather.sunset;
-      if (rise == null || set == null || !set.isAfter(rise)) return;
-      final fraction =
-          (now.difference(rise).inSeconds / set.difference(rise).inSeconds)
-              .clamp(0.0, 1.0);
-      final center = Offset(x, 17);
-      paint.color = const Color(0xffffd982);
-      paint.style = PaintingStyle.stroke;
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: 8),
-        math.pi,
-        math.pi,
-        false,
-        paint,
-      );
-      final position = start == null ? fraction : progress;
-      canvas.drawCircle(
-        center + Offset.fromDirection(math.pi * (1 + position), 8),
-        2.8,
-        paint..style = PaintingStyle.fill,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_ReadingPainter old) =>
-      old.start != start ||
-      old.weather != weather ||
-      old.icon != icon ||
-      old.now != now;
-}
-
 class _WeatherGlass extends StatelessWidget {
   const _WeatherGlass({required this.child});
   final Widget child;
@@ -1355,7 +1167,9 @@ class _WeatherGlass extends StatelessWidget {
 }
 
 List<WeatherPhoto> _matchingPhotos(DailyWeatherSlot weather) {
-  final night = RegExp('night|twilight|dusk|evening|moonlight|after dark');
+  final night = RegExp(
+    'night|twilight|dusk|evening|moonlight|after dark|blue hour|after sunset|at sunset|city lights',
+  );
   final precipitation = RegExp('snow|blizzard|rain|storm');
   final match = switch (weather.scene) {
     WeatherScene.snow => RegExp('snow|blizzard|winter'),
@@ -1382,26 +1196,30 @@ class _CityPhoto extends StatelessWidget {
     ),
   );
 
-  @override
-  Widget build(BuildContext context) {
+  static ImageProvider provider(BuildContext context, WeatherPhoto photo) {
     final width =
         (MediaQuery.sizeOf(context).width *
                 MediaQuery.devicePixelRatioOf(context))
             .ceil()
             .clamp(640, 1920);
-    return Image(
-      image: ResizeImage(
-        CachedNetworkImageProvider(
-          photo.image,
-          cacheManager: _cache,
-          headers: const {
-            'User-Agent': 'Quickies/2.1 (+https://quickies.online)',
-          },
-        ),
-        width: 1920,
-        height: width,
-        policy: ResizeImagePolicy.fit,
+    return ResizeImage(
+      CachedNetworkImageProvider(
+        photo.image,
+        cacheManager: _cache,
+        headers: const {
+          'User-Agent': 'Quickies/2.1 (+https://quickies.online)',
+        },
       ),
+      width: 1920,
+      height: width,
+      policy: ResizeImagePolicy.fit,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Image(
+      image: provider(context, photo),
       fit: BoxFit.cover,
       filterQuality: FilterQuality.high,
       excludeFromSemantics: true,

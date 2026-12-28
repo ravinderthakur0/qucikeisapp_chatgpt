@@ -461,7 +461,7 @@ void main() {
       expect(find.text('0 selected'),findsOneWidget);
       await tap('Select All');
       await confirmSources();
-      await tap('Select all');
+      expect(find.text('Clear all'),findsOneWidget);
       expect(prefs.importsFor('CA'),isEmpty);
       await tap('Continue');
       expect(find.text('STEP 5 OF 8'),findsOneWidget);
@@ -548,16 +548,13 @@ void main() {
       }
       await tap('Support Quickies');
       await tester.pumpAndSettle();
-      expect(find.text('One-time support for Quickies'), findsOneWidget);
-      expect(find.text('Monthly support'), findsOneWidget);
-      expect(Theme.of(tester.element(find.text('Monthly support'))).brightness, Brightness.dark);
+      expect(find.text('Help keep Quickies independent.'),findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pageBack();
       await tester.pumpAndSettle();
       await tap('Support a Cause');
       await tester.pumpAndSettle();
-      expect(find.text('Quickies 100%'), findsOneWidget);
-      expect(find.text('Charity 0%'), findsOneWidget);
+      expect(find.text('Your donation goes directly to the charity.'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pageBack();
       await tester.pumpAndSettle();

@@ -1,10 +1,10 @@
 # Quickies support and publishing checklist
 
-All content stays free. The APK and unsigned IPA workflows omit payment flags. No payment product, billing account, external configuration, server deployment or store release was activated.
+All content stays free. The APK and unsigned IPA workflows default to payments off. Both support an optional sandbox build. No payment product, billing account, external configuration, server deployment or store release was activated.
 
 ## Products to reserve on both stores
 
-Use the same IDs in Play Console and App Store Connect. Prices below are Canadian targets. Choose supported Canadian price points, confirm tax treatment and review regional overrides. Only the store's localized price is offered for a real purchase.
+The support screen offers the first three amounts. Use the same IDs in Play Console and App Store Connect. Prices below are Canadian targets. Choose supported Canadian price points, confirm tax treatment and review regional overrides. Only the store's localized price is offered for a real purchase.
 
 | Play product ID | Apple product ID | Type | CAD |
 | --- | --- | --- | ---: |
@@ -42,10 +42,14 @@ Google uses application default credentials. Apple's official library verifies S
 
 6. Only after server readiness, supply private build configuration through CI. Set QUICKIES_BILLING_MODE to match the server, QUICKIES_VERIFY_URL to the approved callable URL https://us-central1-quickiesnewsapp.cloudfunctions.net/verifySupport and the existing QUICKIES_FIREBASE_APP_ID, QUICKIES_FIREBASE_API_KEY and QUICKIES_FIREBASE_SENDER_ID client configuration. Restrict the client API key to the registered app and required APIs. Never bundle service keys or financial credentials. The existing client pins quickiesnewsapp. To use another Firebase project for isolated testing, adjust the project and endpoint pins together in a dedicated test build. Never use production data in automated tests.
 7. Publish the reviewed web-links/public/quickies-support.json at https://quickies.online/quickies-support.json only with owner approval. Confirm public DNS, HTTPS and correct hosting. Change each named charity path on its reviewed HTTPS host or set the value to false to suppress the link after a successful configuration fetch. Offline fallback uses bundled destinations. A different host or organization requires app review and an allowlist change. Check final redirects, fees, country eligibility and charity status regularly. Set android and ios only after confirming official live store URLs. The share fallback is https://quickies.online/.
-8. Charities collect directly in the external browser. Check [Apple 3.2.1 and 3.2.2](https://developer.apple.com/app-store/review/guidelines/) and [Play payments](https://support.google.com/googleplay/android-developer/answer/9858738) in each launch territory. Keep the app free. Review charity names and links with the organizations where required. The slider is a budget planner. Users independently confirm a localized store price and manually enter their donation. No pooling, forwarding, commission or donation receipt from Quickies.
+8. Charities collect directly in the external browser. Check [Apple 3.2.1 and 3.2.2](https://developer.apple.com/app-store/review/guidelines/) and [Play payments](https://support.google.com/googleplay/android-developer/answer/9858738) in each launch territory. Keep the app free. Review charity names and links with the organizations where required. The support page shows localized store prices. Users choose a charity separately and confirm donations on its website. No pooling, forwarding, commission or donation receipt from Quickies.
 
 ## Verification before release
 
 - [ ] Use Play license tests and Apple sandbox or TestFlight on signed devices. Verify prices in CAD and another currency, cancellation, declined and pending orders, approval after relaunch, interruption after verification, retries, duplicates, empty products, rejected App Check and invalid or revoked proofs. Confirm one ledger entry per purchase, Play consumption, StoreKit finish and repeat purchases only after user action.
-- [ ] Verify lost-connectivity recovery before Play's acknowledgement deadline. Reconcile refunds and monitor verification failures. Verify both themes, native share on phones and iPad, every charity destination and both allocation endpoints. Verify migration and saved data on real devices.
+- [ ] Verify lost-connectivity recovery before Play's acknowledgement deadline. Reconcile refunds and monitor verification failures. Verify both themes, native share on phones and iPad, every charity destination. Verify migration and saved data on real devices.
 - [ ] Obtain explicit approval for production configuration and publishing. Confirm store review and payout readiness, then perform a supervised production purchase and reconciliation only with authorization. Monitor failures and refunds. To stop new checkout, disable new sales in the consoles while keeping verification available for unfinished purchases.
+
+For a Google Play license test, select `billing_test` in the manual Quickies integration download workflow. Install the resulting test APK on a device with a Play license tester account. Its exact application ID and one-time products must be registered in Play Console. Confirm that checkout displays a test payment method.
+
+For Apple, enable `billing_test` in the iPhone workflow. Sign the build with the registered bundle and entitlements before testing on a device with an Apple sandbox account. The unsigned artifact alone cannot run. Both test builds require the sandbox verifier and App Check. On Android, a sandbox flag cannot turn a real payment into a test payment. Cancel checkout if Play does not identify it as a test.

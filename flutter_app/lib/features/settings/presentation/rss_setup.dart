@@ -53,6 +53,7 @@ class _RssSetupState extends State<RssSetup> {
   late String country;
   NewsRegion? region;
   LocationReading? detected;
+  bool _initializedTopics=false;
   final topics = <String>{}, cities = <String>{};
   List<String> available = [];
   Future<List<SourceRow>?>? _catalogue;
@@ -252,6 +253,10 @@ class _RssSetupState extends State<RssSetup> {
           scoped: true, country: country, region: place.code,
           province: place.label, cities: cities.toList(),
         ));
+        if(!_initializedTopics && !widget.settings.setupComplete && supported.isNotEmpty){
+          topics.addAll(supported);
+          _initializedTopics=true;
+        }
         topics.retainAll(supported);
         step++;
       } else {
@@ -299,7 +304,7 @@ class _RssSetupState extends State<RssSetup> {
       if (widget.onCancel != null) {
         widget.onCancel!();
       } else {
-        Navigator.maybePop(context);
+        Navigator.pop(context);
       }
       return;
     }
@@ -393,21 +398,23 @@ class _RssSetupState extends State<RssSetup> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SetupHeader(
+              if(!widget.settings.setupComplete) SetupHeader(
                 step: step,
                 busy: busy,
                 back: step > 0 || widget.settings.setupComplete ? back : null,
               ),
               Padding(
                 padding: EdgeInsets.symmetric(vertical: step==2||step>=4?8:16),
-                child: Text(
+                child: Row(children:[
+                  if(widget.settings.setupComplete) IconButton(icon:const Icon(Icons.arrow_back),onPressed:busy?null:back),
+                  Expanded(child:Text(
                   ['Your country', 'Your region', 'News Sources', 'Your interests',...audioKinds.values][step],
                   style: const TextStyle(
                     fontSize: 30,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -1,
                   ),
-                ),
+                ))]),
               ),
               if (step == 2 || step >= 4)
                 Expanded(child: IgnorePointer(ignoring: busy, child: SourcePicker(

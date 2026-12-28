@@ -1,6 +1,11 @@
 name: Quickies integration downloads
 on:
   workflow_dispatch:
+    inputs:
+      billing_test:
+        description: Enable Google Play sandbox purchase testing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -41,6 +46,7 @@ jobs:
       - name: Build isolated APK with Google test ads
         working-directory: flutter_app
         env:
+          QUICKIES_SANDBOX: ${{ inputs.billing_test }}
           QUICKIES_ANDROID_DISTRIBUTION: integration
           QUICKIES_FIREBASE_APP_ID: ${{ vars.QUICKIES_ANDROID_FIREBASE_APP_ID }}
           QUICKIES_FIREBASE_API_KEY: ${{ secrets.QUICKIES_ANDROID_FIREBASE_API_KEY }}
@@ -54,7 +60,11 @@ jobs:
           QUICKIES_SUPPORT_URL: ${{ vars.QUICKIES_SUPPORT_URL }}
         run: |
           python3 ../scripts/flutter-backend-config.py android "$RUNNER_TEMP/backend.json"
-          flutter build apk --release --build-number="$((10000 + GITHUB_RUN_NUMBER))" --no-pub --target-platform android-arm64 --dart-define=QUICKIES_DEMO_ADS=true \
+          billing_flags=()
+          if [[ "$QUICKIES_SANDBOX" == "true" ]]; then
+            billing_flags+=(--dart-define=QUICKIES_BILLING_MODE=sandbox --dart-define=QUICKIES_VERIFY_URL=https://us-central1-quickiesnewsapp.cloudfunctions.net/verifySupport)
+          fi
+          flutter build apk "${billing_flags[@]}" --release --build-number="$((10000 + GITHUB_RUN_NUMBER))" --no-pub --target-platform android-arm64 --dart-define=QUICKIES_DEMO_ADS=true \
             --dart-define=QUICKIES_DETAILED_LOG=true --dart-define-from-file="$RUNNER_TEMP/backend.json" \
             --dart-define="QUICKIES_PRIVACY_URL=$QUICKIES_PRIVACY_URL" \
             --dart-define="QUICKIES_TERMS_URL=$QUICKIES_TERMS_URL" \
