@@ -91,6 +91,7 @@ class NewsChoices {
 
   // Stage every selected pack before touching the previous configuration.
   Future<bool> prepare(CommunityCatalogue catalogue) async {
+    catalogue.retryBundles();
     final groups = <String, List<String>>{};
     for (final key in selected) {
       final option = options[key]!;
@@ -178,21 +179,27 @@ class AudioChoices {
     if (prefs['disabled'] case final List list) {
       disabled.addAll(list.whereType<String>());
     }
-    if (prefs['imports'] case final List list) {
+  }
+
+  Map<String, SourceRow> _savedRows() {
+    final result = <String, SourceRow>{};
+    if (settings.audioChoices['imports'] case final List list) {
       for (final row in list.whereType<SourceRow>()) {
         if (sourceUri(row['url']) != null &&
             (row['custom'] == true || row['community'] == true)) {
-          imports[urlOf(row)] = row;
-          offered[urlOf(row)] = row;
+          result[urlOf(row)] = row;
         }
       }
     }
+    return result;
   }
+
   final ReaderSettings settings;
   final RadioDirectory radio;
   final SpokenDirectory spoken;
   final disabled = <String>{}, blocked = <String>{};
-  final imports = <String, SourceRow>{}, offered = <String, SourceRow>{};
+  late final imports = _savedRows();
+  late final offered = <String, SourceRow>{...imports};
   final manual = <String>{};
   bool allowed(Uri uri) => blocked.isEmpty || !blocked.contains(articleId(uri));
   bool _allowedUrl(String url) => blocked.isEmpty || allowed(Uri.parse(url));
@@ -276,8 +283,22 @@ class AudioChoices {
     }
   }
 
-  Future<void> save() async {
-    await settings.saveAudio(snapshot());
+  Future<void> save({String? kind}) async {
+    final value = snapshot();
+    if (kind != null) {
+      final prior = settings.audioChoices;
+      value['imports'] = [
+        if (prior['imports'] case final List list)
+          ...list.whereType<SourceRow>().where((r) => r['kind'] != kind),
+        ...imports.values.where(
+          (r) => r['kind'] == kind && _allowedUrl(urlOf(r)),
+        ),
+      ];
+      if (kind != 'radio') value['disabled'] = prior['disabled'] ?? <String>[];
+    }
+    await settings.saveAudio(value);
     apply();
+    await radio.published.loaded;
+    await spoken.published.loaded;
   }
 }

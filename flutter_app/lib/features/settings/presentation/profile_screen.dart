@@ -19,7 +19,7 @@ import '../../audio/data/spoken_directory.dart';
 import '../data/source_choices.dart';
 import '../data/community_catalogue.dart' show communityHome;
 import 'source_picker.dart';
-import 'about_quickies.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 part 'support_pages.dart';
 
@@ -196,38 +196,6 @@ class ProfileScreen extends StatelessWidget {
     ),
   );
 
-  Future<void> _research(BuildContext context) async {
-    final TextEditingController text = TextEditingController(
-      text: settings.research,
-    );
-    final String? value = await showDialog<String>(
-      context: context,
-      builder: (BuildContext context) => AlertDialog(
-        title: const Text('Research instructions'),
-        content: TextField(
-          controller: text,
-          maxLines: 5,
-          maxLength: 4000,
-          decoration: const InputDecoration(
-            labelText: 'Your additional instructions',
-          ),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, text.text),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    text.dispose();
-    if (value != null) await settings.setResearch(value);
-  }
-
   void _diagnostics(BuildContext context) {
     var running = false;
     var report = '', outcome = '';
@@ -297,27 +265,20 @@ class ProfileScreen extends StatelessWidget {
           children: <Widget>[
             ListTile(
               onLongPress: () => _diagnostics(context),
-              title: const Text('About Quickies'),
-              subtitle: const Text('An independent news, live radio and podcast reader.'),
+              title: const Text('Quickies'),
+              subtitle: FutureBuilder<PackageInfo>(future:PackageInfo.fromPlatform(),builder:(_,info)=>Text([
+                if(info.data case final PackageInfo app) 'Version ${app.version}',
+                'An independent RSS reader and audio discovery app. Choose your own news, radio, news briefs and podcasts.',
+              ].join('\n'))),
             ),
-            ListTile(
-              title: const Text('News Sources'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.of(context).push<void>(
-                MaterialPageRoute(builder: (_) => NewsSourceDirectory(
-                  settings:settings, platform: platform,
-                )),
-              ),
+            const ExpansionTile(
+              title:Text('Source Information & Usage Terms'),
+              children:[ListTile(subtitle:Text(sourceTerms))],
             ),
+            _credit('Community Directory',communityHome),
+            _credit('Copyright & Removal Requests', '$communityHome/issues/new?template=removal-request.yml'),
             ExpansionTile(
-              title: const Text('Radio, Podcasts & News Briefs'),
-              children: [
-                const ListTile(subtitle: Text('Search covers your selected sources. Broadcasters and publishers host the audio. Content and artwork belong to their rights holders.')),
-                _credit('Quickies community directory', communityHome),
-              ],
-            ),
-            ExpansionTile(
-              title: const Text('Weather Data'),
+              title: const Text('Data Attribution & Licences'),
               children: [
                 _credit('Environment and Climate Change Canada', 'https://eccc-msc.github.io/open-data/licence/readme_en/'),
                 _credit('NOAA National Weather Service', 'https://www.weather.gov/documentation/services-web-api'),
@@ -359,11 +320,6 @@ class ProfileScreen extends StatelessWidget {
             ListTile(
               title: const Text('Open-Source Licences'),
               onTap: () => showLicensePage(context: context),
-            ),
-            ListTile(
-              leading: const Icon(Icons.auto_awesome_outlined),
-              title: const Text('Research instructions'),
-              onTap: () => _research(context),
             ),
           ],
         ),

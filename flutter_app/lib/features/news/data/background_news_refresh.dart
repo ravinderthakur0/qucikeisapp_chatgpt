@@ -41,7 +41,7 @@ void quickiesBackgroundNews() {
     try {
       store = await QuickiesStore.open(background: true);
       settings = ReaderSettings(store);
-      await settings.load();
+      await settings.load(newsOnly: true);
       final prepared = settings.feedPreparedAt;
       if (!settings.setupComplete || settings.needsPreparation ||
           settings.manualRefreshId != null ||

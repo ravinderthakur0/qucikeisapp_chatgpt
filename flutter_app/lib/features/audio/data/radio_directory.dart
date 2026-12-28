@@ -40,12 +40,15 @@ class RadioDirectory {
   final PublishedAudio published;
   final AudioFilterOptions? filters;
   static const int _localLimit = 12;
-  Future<List<RadioStation>> selectedStations() async => deduplicateStations(
-    [
-      ...published.importedRadio,
-      ...await local(Buckets.manualStations),
-    ].where(published.visibleStation),
-  );
+  Future<List<RadioStation>> selectedStations() async {
+    await published.loaded;
+    return deduplicateStations(
+      [
+        ...published.importedRadio,
+        ...await local(Buckets.manualStations),
+      ].where(published.visibleStation),
+    );
+  }
 
   Future<List<RadioStation>> previewStations(String country) async =>
       (await selectedStations()).take(6).toList();
@@ -148,7 +151,14 @@ class RadioDirectory {
     Future<void>? cancellation,
   }) async {
     final selected = await selectedStations();
-    final rows = _rank(selected.where(filter.matches), filter.query);
+    final rows =
+        filter.query.isEmpty &&
+            filter.category.isEmpty &&
+            filter.country.isEmpty &&
+            filter.language.isEmpty &&
+            filter.languageCode.isEmpty
+        ? selected
+        : _rank(selected.where(filter.matches), filter.query);
     final offset = page * _localLimit;
     final result = rows.skip(offset).take(_localLimit).toList();
     if (page == 0) onBundled?.call(result);

@@ -2,6 +2,8 @@ import 'source_fixtures.dart';
 
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -601,6 +603,9 @@ void main() {
       await tester.tap(find.widgetWithText(ListTile, 'Toronto'));
       await tester.pumpAndSettle();
       expect(draft.imports.length, 2);
+      await tester.tap(find.text('Select All'));
+      await tester.pumpAndSettle();
+      expect(draft.imports.length, 3);
       await tester.tap(find.text('Deselect All'));
       await tester.pumpAndSettle();
       expect(draft.imports, isEmpty);
@@ -634,13 +639,15 @@ void main() {
           ),
         ),
       );
-      expect(find.text('All selected'), findsOneWidget);
+      expect(find.text('Deselect All'), findsOneWidget);
       expect(find.text('Calgary'), findsNothing);
       await tester.tap(find.text('Deselect All'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Select All'));
       await tester.pumpAndSettle();
       expect(draft.selected, {'Halifax|Nova Scotia|Halifax'});
+      await tester.tap(find.text('Local News'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Source information'));
       await tester.pumpAndSettle();
       expect(find.byType(SelectableText), findsOneWidget);
@@ -713,6 +720,64 @@ void main() {
         isTrue,
       );
       expect(calls, hasLength(3));
+    },
+  );
+
+  test('only verified pages are cached and a missing page preserves previous imports', () async {
+    final part = {
+      'schemaVersion': 1,
+      'kind': 'radio',
+      'sources': [
+        {
+          ...granted,
+          'kind': 'radio',
+          'name': 'North',
+          'url': 'https://example.org/north',
+        },
+      ],
+    };
+    final hash = sha256.convert(utf8.encode(jsonEncode(part))).toString();
+    replies['audio/catalogue.json'] = {
+      'schemaVersion': 1,
+      'sources': [],
+      'pages': {
+        'radio': {'000': hash, '001': hash},
+      },
+    };
+    replies['audio/radio/000.json'] = part;
+    replies['audio/radio/001.json'] = {...part, 'sources': []};
+    final rows = await community.audio('radio');
+    expect(rows!.single['name'], 'North');
+    expect(community.partialAudio, isTrue);
+    calls.clear();
+    await community.audio('radio');
+    expect(calls, ['audio/radio/001.json']);
+    final draft = AudioChoices(prefs, radio, spoken);
+    draft.toggle(rows.single, true);
+    draft.reconcile([], kind: 'radio', partial: true);
+    expect(draft.imports, hasLength(1));
+  });
+
+  test(
+    'saving one audio tab leaves other saved kinds and unsaved drafts alone',
+    () async {
+      final draft = AudioChoices(prefs, radio, spoken);
+      for (final kind in audioKinds.keys) {
+        draft.toggle({
+          'name': kind,
+          'kind': kind,
+          'url': 'https://example.org/$kind',
+          'custom': true,
+        }, true);
+      }
+      await draft.save(kind: 'brief');
+      expect((prefs.audioChoices['imports'] as List).whereType<SourceRow>().single['kind'], 'brief');
+      await draft.save(kind: 'radio');
+      expect((prefs.audioChoices['imports'] as List).whereType<SourceRow>().map((r) => r['kind']), [
+        'brief',
+        'radio',
+      ]);
+      expect(draft.imports, hasLength(3));
     },
   );
 
@@ -858,7 +923,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Catalogue offline'), findsOneWidget);
       for (final label in ['News Briefs', 'Podcasts']) {
-        await tester.tap(find.text('Skip for now'));
+        await tester.tap(find.text(label));
         await tester.pumpAndSettle();
         await tester.pump(const Duration(seconds: 9));
         await tester.pumpAndSettle();
@@ -876,10 +941,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
       expect(draft.imports.values.map((row) => row['kind']), ['podcast']);
-      final button = find.widgetWithText(
-        FilledButton,
-        'Download Selected Sources',
-      );
+      final button = find.widgetWithText(FilledButton, 'Save Changes');
       expect(tester.widget<FilledButton>(button).onPressed, isNull);
       expect(prefs.audioChoices, isEmpty);
       final check = find.byType(CheckboxListTile);
@@ -890,12 +952,12 @@ void main() {
       expect(
         tester
             .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Download Selected Sources'),
+              find.widgetWithText(FilledButton, 'Save Changes'),
             )
             .onPressed,
         isNotNull,
       );
-      await tester.tap(find.text('Download Selected Sources'));
+      await tester.tap(find.text('Save Changes'));
       await tester.pumpAndSettle();
       expect(prefs.audioChoices['imports'], isNotEmpty);
       expect(radio.published.importedShows.map((s) => s.title), ['Own show']);

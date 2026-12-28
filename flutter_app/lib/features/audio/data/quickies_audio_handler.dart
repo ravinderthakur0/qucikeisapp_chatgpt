@@ -212,7 +212,10 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   late final visibility = AudioVisibility(store);
   final RssHealth? health;
   final Future<void> Function()? beforePlay;
-  final AudioPlayer _player = AudioPlayer();
+  // Use the native HTTPS stack even on HLS subrequests. The default header
+  // proxy uses cleartext localhost, which release Android builds can block.
+  final AudioPlayer _player = AudioPlayer(useProxyForRequestHeaders:false);
+  StreamSubscription<Object>? _serviceErrors;
   // Lists and Daily display transport state only. The player keeps full position updates.
   final ValueNotifier<AudioSnapshot> transport = ValueNotifier<AudioSnapshot>(
     const AudioSnapshot(),
@@ -300,6 +303,9 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   Future<void> _connect() async {
     unawaited(visibility.restore().onError<Object>((_, _) {}));
     try {
+      _serviceErrors ??= AudioService.asyncError.listen((error){
+        tech.event(Op.playback,category:'media_session',stage:Stage.failed,error:error);
+      });
       await AudioService.init<QuickiesAudioHandler>(
         builder: () => this,
         config: const AudioServiceConfig(
@@ -312,9 +318,10 @@ class QuickiesAudioHandler extends BaseAudioHandler {
         ),
       );
       if (_closed) return;
+      tech.event(Op.playback,category:'media_session',stage:Stage.completed);
       _broadcast();
     } on Object catch (error, stack) {
-      tech.event(Op.playback, error: error, stack: stack);
+      tech.event(Op.playback,category:'media_session',stage:Stage.failed,error:error,stack:stack);
     }
     try {
       final session = await AudioSession.instance;
@@ -322,7 +329,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
       if (_closed) return;
       _disconnect = session.becomingNoisyEventStream.listen((_) => unawaited(pause()));
     } on Object catch (error, stack) {
-      tech.event(Op.playback, error: error, stack: stack);
+      tech.event(Op.playback,category:'media_session',stage:Stage.failed,error:error,stack:stack);
     }
   }
 
@@ -395,7 +402,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
       if (!_attempts.take(item.streams[i], retry: retry && i == from)) continue;
       final watch = Stopwatch()..start();
       final category = item.live ? 'radio' : item.briefing ? 'brief' : 'podcast';
-      final key = item.sourceId == null ? null : articleId(item.streams[i].replace(query: '', fragment: '')).substring(0,12);
+      final key = item.sourceId == null && !item.live ? null : articleId(item.streams[i].replace(query: '', fragment: '')).substring(0,12);
       try {
         await _player
             .setAudioSource(
@@ -408,7 +415,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
               ),
               initialPosition: initial,
             )
-            .timeout(Duration(seconds: item.briefing ? 4 : 8));
+            .timeout(Duration(seconds: item.briefing ? 4 : item.live && item.streams[i].path.toLowerCase().endsWith(".m3u8") ? 15 : 8));
         if (generation != _generation) return;
         _loading = false;
         _stream = i;
@@ -631,7 +638,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     // Keep the Android foreground service active while switching sources.
     // Audible state remains driven by the underlying player.
     final transportPlaying = item != null && _canAutoPlay &&
-        (playing || loading || _waitingForNetwork);
+        (playing || _waitingForNetwork || (loading && playbackState.value.playing));
     playbackState.add(
       PlaybackState(
         androidCompactActionIndices: [
@@ -693,6 +700,11 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   Future<void> _preparePlayback() async {
     try {
       await beforePlay?.call().timeout(const Duration(seconds: 2));
+      if(defaultTargetPlatform==TargetPlatform.iOS){
+        // Speech synthesis may have changed the shared iOS audio session.
+        final session=await AudioSession.instance;
+        await session.configure(const AudioSessionConfiguration.music());
+      }
     } on Exception {
       // Narration can be unavailable independently of media playback.
     }
@@ -803,6 +815,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     for (final timer in _failed.values) {
       timer.cancel();
     }
+    await _serviceErrors?.cancel();
     await _disconnect?.cancel();
     await _events.cancel();
     await _positions.cancel();

@@ -24,24 +24,15 @@ class _AudioSourcesPageState extends State<AudioSourcesPage> {
   bool busy = false;
   int page = 0;
   void back() {
-    if (busy) return;
-    if (page == 0) {
-      Navigator.pop(context);
-      return;
-    }
-    setState(() => page--);
+    if (!busy) Navigator.pop(context);
   }
 
   String error = '';
   Future<void> save() async {
     if (busy) return;
-    if (page < 2) {
-      setState(() => page++);
-      return;
-    }
     setState(() => busy = true);
     try {
-      await widget.choices.save();
+      await widget.choices.save(kind: audioKinds.keys.elementAt(page));
       if (mounted) Navigator.pop(context);
     } on Object {
       if (mounted) {
@@ -55,23 +46,20 @@ class _AudioSourcesPageState extends State<AudioSourcesPage> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: page == 0 && !busy,
-    onPopInvokedWithResult: (popped, _) {
-      if (!popped && page > 0) back();
-    },
+    canPop: !busy,
     child: Scaffold(
       body: SetupCanvas(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
+              padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(
                 children: [
                   BackButton(onPressed: back),
                   Expanded(
                     child: Text(
-                      audioKinds.values.elementAt(page),
+                      'Audio Sources',
                       style: const TextStyle(
                         fontSize: 28,
                         fontWeight: FontWeight.w800,
@@ -79,6 +67,48 @@ class _AudioSourcesPageState extends State<AudioSourcesPage> {
                       ),
                     ),
                   ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  for (final (i, title) in audioKinds.values.indexed)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: TextButton(
+                          onPressed: busy || page == i
+                              ? null
+                              : () => setState(() {
+                                  page = i;
+                                  error = '';
+                                }),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 3),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            foregroundColor: Theme.of(context)
+                                .colorScheme
+                                .onSurface,
+                            disabledForegroundColor: setupTint(context),
+                            backgroundColor: page == i
+                                ? setupTint(context).withValues(alpha: .14)
+                                : null,
+                          ),
+                          child: FittedBox(
+                            child: Text(
+                              title,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -91,6 +121,7 @@ class _AudioSourcesPageState extends State<AudioSourcesPage> {
                   audio: widget.choices,
                   platform: widget.platform,
                   onChange: () => setState(() => error = ''),
+                  managing: true,
                   onConfirm: save,
                   busy: busy,
                 ),
@@ -113,6 +144,7 @@ class SourcePicker extends StatefulWidget {
     required this.onChange,
     this.onConfirm,
     this.kind = 'radio',
+    this.managing = false,
     this.busy = false,
   }) : assert((news == null) != (audio == null));
   final NewsChoices? news;
@@ -121,7 +153,7 @@ class SourcePicker extends StatefulWidget {
   final PlatformServices platform;
   final VoidCallback onChange;
   final VoidCallback? onConfirm;
-  final bool busy;
+  final bool managing, busy;
   @override
   State<SourcePicker> createState() => _SourcePickerState();
 }
@@ -130,8 +162,9 @@ class _SourcePickerState extends State<SourcePicker> {
   String query = '', notice = '';
   String get kind => widget.kind;
   final expanded = <String>{};
-  bool otherExpanded = false, termsExpanded = false;
+  bool otherExpanded = false;
 
+  String progress = 'Checking community catalogue…';
   bool loading = true, agreed = false;
   NewsChoices? get news => widget.news;
   AudioChoices? get audio => widget.audio;
@@ -150,14 +183,23 @@ class _SourcePickerState extends State<SourcePicker> {
     final draft = audio!;
     try {
       await draft.local();
+      _audioRows = null;
       if (!mounted) return;
       setState(() {});
-      final rows = await catalogue
-          .audio(kind)
-          .timeout(const Duration(seconds: 8));
+      final rows = await catalogue.audio(kind, () => !mounted, (loaded, total) {
+        if (mounted && (loaded == 1 || loaded % 5 == 0)) {
+          setState(() => progress = 'Loading sources · $loaded/$total');
+        }
+      });
       if (!mounted) return;
       if (rows != null) {
+        _audioRows = null;
+        _labels.clear();
+        _searchWords.clear();
         draft.reconcile(rows, kind: kind, partial: catalogue.partialAudio);
+        if (catalogue.partialAudio) {
+          notice = 'Some sources could not load. Saved choices are kept.';
+        }
       }
     } on Object {
       catalogue.offline = true;
@@ -193,6 +235,7 @@ class _SourcePickerState extends State<SourcePicker> {
           return;
         }
         a.toggle(row, true);
+        _audioRows = null;
       }
       query = '';
       search.clear();
@@ -200,6 +243,9 @@ class _SourcePickerState extends State<SourcePicker> {
     widget.onChange();
   }
 
+  Map<String, SourceRow>? _audioRows;
+  final _labels = <String, String>{};
+  final _searchWords = <String, String>{};
   final search = TextEditingController();
   @override
   void dispose() {
@@ -297,10 +343,10 @@ class _SourcePickerState extends State<SourcePicker> {
     final filters = audio?.radio.filters;
     final items =
         news?.options ??
-        {
+        (_audioRows ??= {
           for (final row in audio!.rows)
             if (row['kind'] == kind) urlOf(row): row,
-        };
+        });
     String name(String key) =>
         (items[key]!['name'] ?? items[key]!['publisher'])! as String;
     bool selected(String key) =>
@@ -354,9 +400,7 @@ class _SourcePickerState extends State<SourcePicker> {
       if (news != null) {
         if (optional) return r['province']! as String;
         if (r['category'] == 'Local') {
-          return r['city'] != ''
-              ? r['city']! as String
-              : r['province']! as String;
+          return 'Local News';
         }
         final category = r['category'] as String? ?? 'National';
         return const {'National', 'World', 'Trending'}.contains(category)
@@ -364,7 +408,10 @@ class _SourcePickerState extends State<SourcePicker> {
             : category;
       }
       final label = switch (kind) {
-        'radio' => country(r),
+        'radio' =>
+          country(r) == 'UN' || country(r).isEmpty
+              ? 'Other Countries'
+              : country(r),
         'brief' => language(r),
         _ => r['category'] as String? ?? '',
       };
@@ -381,14 +428,14 @@ class _SourcePickerState extends State<SourcePicker> {
           news != null && row['custom'] != true && !news!.nearby(row);
       if (!optional) primary.add(entry.key);
       if (selected(entry.key)) count++;
-      final label = group(row, optional);
+      final label = _labels[entry.key] ??= group(row, optional);
       if (query.isNotEmpty &&
-          ![
+          !(_searchWords[entry.key] ??= [
             name(entry.key),
             label,
             detail(row),
             row['publisher'],
-          ].join(' ').toLowerCase().contains(query)) {
+          ].join(' ').toLowerCase()).contains(query)) {
         continue;
       }
       (optional ? extra : main).putIfAbsent(label, () => []).add(entry.key);
@@ -437,13 +484,11 @@ class _SourcePickerState extends State<SourcePicker> {
     }
 
     void addGroups(Map<String, List<String>> groups, {bool optional = false}) {
-      int rank(String label) => news?.selection.cities.contains(label) == true
+      int rank(String label) => label == 'Local News'
           ? 0
-          : news?.selection.province == label
-          ? 1
           : label == 'National & world'
-          ? 2
-          : 3;
+          ? 1
+          : 2;
       final labels = groups.keys.toList()
         ..sort(
           (a, b) => rank(a) != rank(b)
@@ -451,24 +496,19 @@ class _SourcePickerState extends State<SourcePicker> {
               : a.toLowerCase().compareTo(b.toLowerCase()),
         );
       for (final label in labels) {
-        final keys = groups[label]!
-          ..sort(
-            (a, b) => name(a).toLowerCase().compareTo(name(b).toLowerCase()),
-          );
+        final keys = groups[label]!;
         final id = '$optional:$label';
         final n = keys.where(selected).length;
-        final show =
-            expanded.contains(id) ||
-            query.isNotEmpty ||
-            keys.length <= 3 && news != null && !optional;
-        if (query.isEmpty && !(keys.length <= 3 && news != null && !optional)) {
+        final show = expanded.contains(id) || query.isNotEmpty;
+        if (query.isEmpty) {
           rows.add(
             () => ListTile(
               contentPadding: EdgeInsets.zero,
               minLeadingWidth: 28,
               horizontalTitleGap: 6,
               dense: true,
-              minTileHeight: 46,
+              minTileHeight: 42,
+              visualDensity: VisualDensity.compact,
               leading: IconButton(
                 tooltip: n == keys.length ? 'Deselect $label' : 'Select $label',
                 onPressed: () => toggle(keys, n != keys.length),
@@ -513,6 +553,11 @@ class _SourcePickerState extends State<SourcePicker> {
           );
         }
         if (show) {
+          if (query.isEmpty) {
+            keys.sort(
+              (a, b) => name(a).toLowerCase().compareTo(name(b).toLowerCase()),
+            );
+          }
           for (final key in keys) {
             rows.add(() => entryTile(key));
           }
@@ -619,11 +664,40 @@ class _SourcePickerState extends State<SourcePicker> {
                       style: small,
                     )
                   else if (audio != null && loading)
-                    Text('Checking community catalogue…', style: small),
+                    Text(progress, style: small),
                   Wrap(
                     alignment: WrapAlignment.spaceBetween,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          foregroundColor: tint,
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                        ),
+                        onPressed: !ready || primary.isEmpty && count == 0
+                            ? null
+                            : () => toggle(
+                                all || primary.isEmpty ? items.keys : primary,
+                                !all && primary.isNotEmpty,
+                              ),
+                        icon: Icon(
+                          all
+                              ? Icons.check_box_rounded
+                              : count > 0
+                              ? Icons.indeterminate_check_box_rounded
+                              : Icons.check_box_outline_blank_rounded,
+                          size: 20,
+                        ),
+                        label: Text(
+                          all || primary.isEmpty && count > 0
+                              ? 'Deselect All'
+                              : 'Select All',
+                          style: small?.copyWith(
+                            color: tint,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
                       Text(
                         '$count selected',
                         style: small?.copyWith(
@@ -631,36 +705,8 @@ class _SourcePickerState extends State<SourcePicker> {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      for (final enable in [true, false])
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            foregroundColor: tint,
-                            textStyle: small?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                          ),
-                          onPressed:
-                              !ready ||
-                                  (enable ? primary.isEmpty || all : count == 0)
-                              ? null
-                              : () => toggle(
-                                  enable ? primary : items.keys,
-                                  enable,
-                                ),
-                          child: Text(
-                            enable
-                                ? (all ? 'All selected' : 'Select All')
-                                : 'Deselect All',
-                          ),
-                        ),
                     ],
                   ),
-                  if (news != null && extra.isNotEmpty)
-                    Text(
-                      'Select All includes local, national and world news.',
-                      style: small,
-                    ),
                   if (widget.onConfirm != null) ...[
                     ExpansionTile(
                       dense: true,
@@ -670,16 +716,7 @@ class _SourcePickerState extends State<SourcePicker> {
                         'Source Information & Usage Terms',
                         style: small?.copyWith(fontWeight: FontWeight.w700),
                       ),
-                      onExpansionChanged: (open) =>
-                          setState(() => termsExpanded = open),
-                      subtitle: termsExpanded
-                          ? null
-                          : Text(
-                              sourceTerms.split('\n\n').first,
-                              style: small,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                      visualDensity: VisualDensity.compact,
                       children: [
                         Text(sourceTerms, style: small),
                         TextButton.icon(
@@ -692,6 +729,7 @@ class _SourcePickerState extends State<SourcePicker> {
                     CheckboxListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
+                      visualDensity: VisualDensity.compact,
                       controlAffinity: ListTileControlAffinity.leading,
                       activeColor: tint,
                       title: Text(
@@ -737,7 +775,9 @@ class _SourcePickerState extends State<SourcePicker> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(child: list),
-        if (!hasSelection && ready)
+        if (!hasSelection &&
+            !widget.managing &&
+            (ready || audio != null && !hadSelection && !widget.busy))
           TextButton(
             onPressed: widget.onConfirm,
             child: Text(
@@ -748,7 +788,12 @@ class _SourcePickerState extends State<SourcePicker> {
         else
           const SizedBox(height: 12),
         FilledButton(
-          onPressed: ready && agreed && hasSelection ? widget.onConfirm : null,
+          onPressed:
+              ready &&
+                  ((agreed && hasSelection) ||
+                      (widget.managing && !hasSelection && hadSelection))
+              ? widget.onConfirm
+              : null,
           style: FilledButton.styleFrom(
             backgroundColor: const Color(0xffa71313),
             foregroundColor: Colors.white,
@@ -757,7 +802,13 @@ class _SourcePickerState extends State<SourcePicker> {
               borderRadius: BorderRadius.circular(18),
             ),
           ),
-          child: Text(widget.busy ? 'Preparing…' : 'Download Selected Sources'),
+          child: Text(
+            widget.busy
+                ? 'Preparing…'
+                : widget.managing
+                ? 'Save Changes'
+                : 'Download Selected Sources',
+          ),
         ),
       ],
     );

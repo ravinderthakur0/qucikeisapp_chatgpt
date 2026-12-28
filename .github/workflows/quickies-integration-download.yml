@@ -82,6 +82,11 @@ jobs:
           actual=$("$tools/apksigner" verify --print-certs "$apk" | awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}')
           test "$actual" = "$(tr -d '[:space:]' < .github/apk-signing-certificate.sha256)"
           "$tools/aapt2" dump badging "$apk" | sed -n '1p' | grep -F "name='online.quickies.migration.quickies.finaltest'"
+          "$tools/aapt2" dump resources "$apk" > "$RUNNER_TEMP/resources.txt"
+          for icon in play_arrow pause stop skip_previous skip_next; do
+            grep -qF "drawable/audio_service_$icon" "$RUNNER_TEMP/resources.txt"
+          done
+          grep -qF 'drawable/ic_stat_quickies' "$RUNNER_TEMP/resources.txt"
           python3 - <<'PYTHON'
           import base64, json, os
           try:

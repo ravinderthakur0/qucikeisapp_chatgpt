@@ -797,7 +797,7 @@ class _ReaderState extends State<QuickiesReader> {
         cover: !settings.setupComplete || _editing
             ? RssSetup(
                 manageSources: _manageSources,
-                audio:AudioChoices(settings,session.radio,session.spoken),
+                audio: _manageSources?null:AudioChoices(settings,session.radio,session.spoken),
                 settings: settings,
                 regions: session.regions,
                 sources: session.news.repository.sources,
@@ -875,6 +875,7 @@ class _ReaderState extends State<QuickiesReader> {
               instructions: session.research,
               platform: platform,
               visible: visible,
+              saveInstructions: settings.setResearch,
               custom: settings.research,
               remoteMaster: session.news.remoteResearch,
             ),

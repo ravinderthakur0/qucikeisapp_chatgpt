@@ -1,0 +1,3 @@
+<!-- audio_service looks these up by name after release shrinking. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/audio_service_*,@drawable/ic_stat_quickies" />

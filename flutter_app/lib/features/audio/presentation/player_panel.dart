@@ -112,7 +112,7 @@ class _Identity extends StatelessWidget {
           child: CachedArtwork(
             key: ValueKey(item.id),
             sourceId: item.sourceId ?? item.id,
-            initialsLabel: item.title,
+            radio: item.live, initialsLabel: item.title,
             logo: true,
             fit: BoxFit.contain,
             url: item.artwork,

@@ -1,6 +1,9 @@
 import 'package:quickies/core/data/technical_log.dart';
+
 import 'dart:convert';
 import 'dart:io' show gzip;
+import 'dart:isolate';
+
 import 'package:sqflite/sqflite.dart' show DatabaseException;
 
 import 'package:flutter/foundation.dart';
@@ -91,9 +94,11 @@ class ReaderSettings extends ChangeNotifier {
   final Map<String, Object?> _data = <String, Object?>{};
   static const String _id = 'reader';
 
-  Future<void> load() async {
+  Future<void> load({bool newsOnly = false}) async {
     final StoredDocument? saved = await store.get(Buckets.preferences, _id);
-    if (saved != null) _data.addAll(_unpack(saved.payload));
+    if (saved != null) {
+      _data.addAll(newsOnly ? saved.payload : await _unpack(saved.payload));
+    }
     notifyListeners();
   }
 
@@ -104,7 +109,8 @@ class ReaderSettings extends ChangeNotifier {
 
   bool get setupComplete => _data['rssSetup'] == true;
   DateTime? get feedPreparedAt => switch (_data['rssPreparedAt']) {
-    final int millis when millis > 0 && millis <= DateTime.now().millisecondsSinceEpoch =>
+    final int millis
+        when millis > 0 && millis <= DateTime.now().millisecondsSinceEpoch =>
       DateTime.fromMillisecondsSinceEpoch(millis),
     _ => null,
   };
@@ -117,14 +123,23 @@ class ReaderSettings extends ChangeNotifier {
   }
 
   List<String>? _supported, _pendingSupported;
-  bool get allInterests => _data['rssSelectAll'] == true ||
-      _data['rssSelectAll'] == null && _strings('rssInterests').length == rssInterests.length;
+  bool get allInterests =>
+      _data['rssSelectAll'] == true ||
+      _data['rssSelectAll'] == null &&
+          _strings('rssInterests').length == rssInterests.length;
 
   void updateCatalogue(String code, List<Map<String, Object?>> rows) {
     if (!setupComplete || country != code) return;
-    final next = NewsSources.supported(importsFor(code), NewsSelection(
-      country: code, region: region, province: regionLabel, cities: cities, scoped: true,
-    ));
+    final next = NewsSources.supported(
+      importsFor(code),
+      NewsSelection(
+        country: code,
+        region: region,
+        province: regionLabel,
+        cities: cities,
+        scoped: true,
+      ),
+    );
     if (needsPreparation || manualRefreshId != null) {
       _pendingSupported = next;
       return;
@@ -145,64 +160,155 @@ class ReaderSettings extends ChangeNotifier {
   }
 
   // Android may reject a large SQLite row when setup also holds a rollback copy.
-  final _compressed = Expando<String>();
-  Map<String,Object?> _pack(Map<String,Object?> data) {
-    final result={...data};
-    final audio=data['audioChoices'];
-    if(audio is Map<String,Object?> && audio['imports'] is List && (audio['imports']! as List).length>100) {
-      final text=_compressed[audio]??=base64Encode(gzip.encode(utf8.encode(jsonEncode(audio))));
-      result['audioChoices']={'compressed':text};
+  final _compressed = Expando<Map<String, Object?>>();
+  static const _parts = 'audio-selection-parts';
+  static const _width = 384 * 1024;
+  static String _encode(Map<String, Object?> value) =>
+      base64Encode(gzip.encode(utf8.encode(jsonEncode(value))));
+  static Map<String, Object?> _decode(String text) =>
+      asMap(jsonDecode(utf8.decode(gzip.decode(base64Decode(text)))));
+  static Future<String> _compress(Map<String, Object?> audio) =>
+      Isolate.run(() => _encode(audio));
+  static Future<Map<String, Object?>> _decompress(String text) =>
+      Isolate.run(() => _decode(text));
+
+  // Write immutable parts before switching the pointer in reader preferences.
+  Future<Map<String, Object?>> _pack(Map<String, Object?> data) async {
+    final result = {...data};
+    final audio = data['audioChoices'];
+    if (audio is Map<String, Object?> &&
+        audio['imports'] is List &&
+        (audio['imports']! as List).length > 100) {
+      var ref = _compressed[audio];
+      if (ref == null) {
+        final text = (audio['imports']! as List).length > 1500
+            ? await _compress(audio)
+            : _encode(audio);
+        if (text.length <= _width) {
+          ref = {'compressed': text};
+        } else {
+          final rev = audio['revision'] as int;
+          final count = (text.length / _width).ceil();
+          for (var i = 0; i < count; i++) {
+            await store.put(
+              _parts,
+              StoredDocument('$rev/$i', {
+                'part': text.substring(
+                  i * _width,
+                  ((i + 1) * _width).clamp(0, text.length),
+                ),
+              }, DateTime.now()),
+            );
+          }
+          ref = {'parts': count, 'revision': rev};
+        }
+        _compressed[audio] = ref;
+      }
+      result['audioChoices'] = ref;
     }
-    if(data['previousSetup'] case final Map<String,Object?> previous) {
-      result['previousSetup']=_pack(previous);
+    if (data['previousSetup'] case final Map<String, Object?> previous) {
+      result['previousSetup'] = await _pack(previous);
     }
     return result;
   }
 
-  Map<String,Object?> _unpack(Map<String,Object?> data) {
-    final result={...data};
-    final text=asMap(data['audioChoices'])['compressed'];
-    if(text is String) {
-      final audio=asMap(jsonDecode(utf8.decode(gzip.decode(base64Decode(text)))));
-      _compressed[audio]=text;
-      result['audioChoices']=audio;
+  Future<Map<String, Object?>> _unpack(Map<String, Object?> data) async {
+    final result = {...data};
+    final ref = asMap(data['audioChoices']);
+    final text = ref['compressed'];
+    Map<String, Object?>? audio;
+    if (text is String) {
+      audio = _decode(text);
+    } else if (ref['parts'] case final int count) {
+      final rev = ref['revision'] as int;
+      final buffer = StringBuffer();
+      for (var i = 0; i < count; i++) {
+        final row = await store.get(_parts, '$rev/$i');
+        buffer.write(row!.payload['part'] as String);
+      }
+      audio = await _decompress(buffer.toString());
     }
-    if(data['previousSetup'] case final Map<String,Object?> previous) {
-      result['previousSetup']=_unpack(previous);
+    if (audio != null) {
+      _compressed[audio] = ref;
+      result['audioChoices'] = audio;
+    }
+    if (data['previousSetup'] case final Map<String, Object?> previous) {
+      result['previousSetup'] = await _unpack(previous);
     }
     return result;
+  }
+
+  Iterable<Map<String, Object?>> _snapshots(Map<String, Object?> data) sync* {
+    if (data['audioChoices'] case final Map<String, Object?> audio) yield audio;
+    if (data['previousSetup'] case final Map<String, Object?> previous) {
+      yield* _snapshots(previous);
+    }
+  }
+
+  Future<void> _discardOldParts(Map<String, Object?> next) async {
+    final retained = _snapshots(next).map((row) => row['revision']).toSet();
+    for (final old in _snapshots(_data)) {
+      final ref = _compressed[old];
+      if (ref == null || retained.contains(old['revision'])) continue;
+      if (ref['parts'] case final int count) {
+        final rev = ref['revision'];
+        for (var i = 0; i < count; i++) {
+          await store.delete(_parts, '$rev/$i');
+        }
+      }
+    }
   }
 
   Future<void> _persist(Map<String, Object?> next) async {
     for (var attempt = 1; ; attempt++) {
       try {
-        await store.put(Buckets.preferences, StoredDocument(_id, _pack(next), DateTime.now()));
+        await store.put(
+          Buckets.preferences,
+          StoredDocument(_id, await _pack(next), DateTime.now()),
+        );
+        try {
+          await _discardOldParts(next);
+        } on Object catch (e) {
+          tech.event(Op.databaseWrite, error: e);
+        }
         return;
       } on DatabaseException catch (error, stack) {
-        tech.event(Op.settingsSave, error: error, stack: stack, attempt: attempt);
-        if (attempt >= 3 || !RegExp('busy|locked', caseSensitive: false).hasMatch(error.toString())) rethrow;
+        tech.event(
+          Op.settingsSave,
+          error: error,
+          stack: stack,
+          attempt: attempt,
+        );
+        if (attempt >= 3 ||
+            !RegExp(
+              'busy|locked',
+              caseSensitive: false,
+            ).hasMatch(error.toString())) {
+          rethrow;
+        }
         await Future<void>.delayed(Duration(milliseconds: 150 * attempt));
       }
     }
   }
 
-  Future<void> finishPreparation(Iterable<String> available, {int? revision}) => _serialize(() async {
-    if (revision != null && revision != rssRevision) return;
-    final next = <String, Object?>{
-      ..._data,
-      'rssPreparing': false,
-      'previousSetup': null,
-      'rssEarlyEntered': false,
-      'manualRefreshId': null,
-      'rssPreparedAt': DateTime.now().millisecondsSinceEpoch,
-      'rssAvailable': available.toList(),
-    };
-    await _persist(next);
-    _supported = _pendingSupported ?? _supported;
-    _pendingSupported = null;
-    _data.addAll(next);
-    notifyListeners();
-  });
+  Future<void> finishPreparation(Iterable<String> available, {int? revision}) =>
+      _serialize(() async {
+        if (revision != null && revision != rssRevision) return;
+        final next = <String, Object?>{
+          ..._data,
+          'rssPreparing': false,
+          'previousSetup': null,
+          'rssEarlyEntered': false,
+          'manualRefreshId': null,
+          'rssPreparedAt': DateTime.now().millisecondsSinceEpoch,
+          'rssAvailable': available.toList(),
+        };
+        await _persist(next);
+        _supported = _pendingSupported ?? _supported;
+        _pendingSupported = null;
+        _data.addAll(next);
+        notifyListeners();
+      });
 
   int? get manualRefreshId => _value<int>('manualRefreshId');
 
@@ -212,19 +318,27 @@ class ReaderSettings extends ChangeNotifier {
     }
   }
 
-  Map<String,Object?> sourcesFor(String code) => asMap(asMap(_data['newsChoices'])[code]);
-  bool get needsSourceReview => setupComplete && _data['sourceSelectionVersion'] != 2;
+  Map<String, Object?> sourcesFor(String code) =>
+      asMap(asMap(_data['newsChoices'])[code]);
+  bool get needsSourceReview =>
+      setupComplete && _data['sourceSelectionVersion'] != 2;
   Set<String> chosenFor(String code) => {
-    for(final row in importsFor(code))
-      if(row['url'] case final String url) url,
+    for (final row in importsFor(code))
+      if (row['url'] case final String url) url,
   };
-  List<Map<String,Object?>> importsFor(String code) => switch(sourcesFor(code)['imports']){
-    final List list => list.whereType<Map<String,Object?>>().where((row)=>
-      row['custom']==true || row['pack'] is String).toList(), _=>[],
-  };
+  List<Map<String, Object?>> importsFor(String code) =>
+      switch (sourcesFor(code)['imports']) {
+        final List list =>
+          list
+              .whereType<Map<String, Object?>>()
+              .where((row) => row['custom'] == true || row['pack'] is String)
+              .toList(),
+        _ => [],
+      };
 
-  Map<String,Object?> get audioChoices => asMap(_data['audioChoices']);
-  Future<void> saveAudio(Map<String,Object?> value) => _change('audioChoices',value);
+  Map<String, Object?> get audioChoices => asMap(_data['audioChoices']);
+  Future<void> saveAudio(Map<String, Object?> value) =>
+      _change('audioChoices', value);
 
   List<String> get cities => _strings('rssCities');
   int get rssRevision => _value<int>('rssRevision') ?? 0;
@@ -234,25 +348,49 @@ class ReaderSettings extends ChangeNotifier {
     List<String> cities,
     LocationReading? location, {
     bool selectAll = false,
-    Map<String,Object?>? sources,
-    Map<String,Object?>? audio,
+    Map<String, Object?>? sources,
+    Map<String, Object?>? audio,
   }) => _serialize(() async {
     final locationRegion = location?.region?.trim().toLowerCase();
-    final inSelectedRegion = location?.country == place.country &&
+    final inSelectedRegion =
+        location?.country == place.country &&
         (locationRegion == place.label.toLowerCase() ||
             locationRegion == place.code.split('-').last.toLowerCase());
     final detected = inSelectedRegion ? location : null;
     final next = <String, Object?>{
       ..._data,
-      if (setupComplete) 'previousSetup': _data['previousSetup'] ?? {
-        for (final key in const ['sourceSelectionVersion','audioChoices','newsChoices', 'country', 'region', 'regionLabel', 'city', 'rssInterests',
-            'rssSelectAll', 'rssCities', 'rssAvailable', 'rssPreparedAt', 'rssPreparing',
-            'manualLocation', 'locationLatitude', 'locationLongitude', 'locationArea',
-            'locationCountry', 'weatherCity', 'automaticWeather']) key: _data[key],
-      },
-      if (sources != null) 'newsChoices':{...asMap(_data['newsChoices']),place.country:sources},
-      'audioChoices':?audio,
-      if(sources!=null) 'sourceSelectionVersion':2,
+      if (setupComplete)
+        'previousSetup':
+            _data['previousSetup'] ??
+            {
+              for (final key in const [
+                'sourceSelectionVersion',
+                'audioChoices',
+                'newsChoices',
+                'country',
+                'region',
+                'regionLabel',
+                'city',
+                'rssInterests',
+                'rssSelectAll',
+                'rssCities',
+                'rssAvailable',
+                'rssPreparedAt',
+                'rssPreparing',
+                'manualLocation',
+                'locationLatitude',
+                'locationLongitude',
+                'locationArea',
+                'locationCountry',
+                'weatherCity',
+                'automaticWeather',
+              ])
+                key: _data[key],
+            },
+      if (sources != null)
+        'newsChoices': {...asMap(_data['newsChoices']), place.country: sources},
+      'audioChoices': ?audio,
+      if (sources != null) 'sourceSelectionVersion': 2,
       'rssSetup': true,
       'rssPreparing': true,
       'rssEarlyEntered': false,
@@ -287,7 +425,12 @@ class ReaderSettings extends ChangeNotifier {
   Future<void> restoreSetup() => _serialize(() async {
     final previous = _data['previousSetup'];
     if (previous is! Map<String, Object?>) return;
-    final next = {..._data, ...previous, 'previousSetup': null, 'rssRevision': rssRevision + 1};
+    final next = {
+      ..._data,
+      ...previous,
+      'previousSetup': null,
+      'rssRevision': rssRevision + 1,
+    };
     await _persist(next);
     _supported = _pendingSupported = null;
     _data.addAll(next);
@@ -325,7 +468,8 @@ class ReaderSettings extends ChangeNotifier {
       _value<bool>('manualLocation') ?? region != null;
   bool get attemptedLocation => _data['locationAttempted'] == true;
   bool get locationFresh => switch (_data['locationChecked']) {
-    final int value when value > 0 && value <= DateTime.now().millisecondsSinceEpoch =>
+    final int value
+        when value > 0 && value <= DateTime.now().millisecondsSinceEpoch =>
       DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(value)) <
           const Duration(days: 1),
     _ => false,
@@ -347,11 +491,17 @@ class ReaderSettings extends ChangeNotifier {
           _ => 'Canada',
         }
       : key;
-  List<String> get _selected => _strings('rssInterests').where(rssInterests.contains).toSet().toList();
+  List<String> get _selected =>
+      _strings('rssInterests').where(rssInterests.contains).toSet().toList();
   List<String> get categories => setupComplete
-      ? ['My Feed', ...(_supported == null
-          ? _selected
-          : allInterests ? _supported! : _selected.where(_supported!.contains))]
+      ? [
+          'My Feed',
+          ...(_supported == null
+              ? _selected
+              : allInterests
+              ? _supported!
+              : _selected.where(_supported!.contains)),
+        ]
       : <String>[
           'My Feed',
           'Local',

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
@@ -18,6 +19,7 @@ class CachedArtwork extends StatelessWidget {
     this.publisherSite,
     this.logo = false,
     this.initialsLabel,
+    this.radio = false,
     this.fit = BoxFit.cover,
     super.key,
   });
@@ -28,7 +30,7 @@ class CachedArtwork extends StatelessWidget {
   final Uri? feed;
   final List<Uri> alternateArtwork;
   final Uri? publisherSite;
-  final bool logo;
+  final bool logo, radio;
   final String? initialsLabel;
   final BoxFit fit;
 
@@ -98,7 +100,10 @@ class CachedArtwork extends StatelessWidget {
     }
     final artworkFallback = initialsLabel == null
         ? fallback
-        : _InitialsArtwork(initialsLabel!);
+        : _InitialsArtwork(
+            initialsLabel!,
+            radio ? sourceId ?? initialsLabel! : null,
+          );
     return ClipRRect(
       borderRadius: BorderRadius.circular(7),
       child: ColoredBox(
@@ -165,7 +170,8 @@ class _ReaderArtworkState extends State<_ReaderArtwork> {
 }
 
 class _InitialsArtwork extends StatelessWidget {
-  const _InitialsArtwork(this.label);
+  const _InitialsArtwork(this.label, this.station);
+  final String? station;
   final String label;
 
   @override
@@ -184,6 +190,42 @@ class _InitialsArtwork extends StatelessWidget {
             .map((word) => String.fromCharCode(word.runes.first))
             .join()
             .toUpperCase();
+    if (station case final String key) {
+      final seed = key.runes.fold<int>(0, (h, v) => (h * 31 + v) & 0x7fffffff);
+      final style = seed % 6;
+      return CustomPaint(
+        painter: _StationPattern(seed),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (style == 5)
+                    const Icon(
+                      Icons.radio_rounded,
+                      size: 18,
+                      color: Colors.white,
+                    ),
+                  Text(
+                    initials.isEmpty ? 'Q' : initials,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      color: Colors.white,
+                      letterSpacing: .4,
+                      fontWeight: FontWeight.w800,
+                      shadows: [Shadow(blurRadius: 3, color: Colors.black54)],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     const colors = [
       Color(0xff681919),
       Color(0xff233958),
@@ -211,6 +253,115 @@ class _InitialsArtwork extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+// Static, generated only for a visible station whose artwork is not ready.
+class _StationPattern extends CustomPainter {
+  const _StationPattern(this.seed);
+  final int seed;
+  @override
+  bool shouldRepaint(_StationPattern old) => seed != old.seed;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final hue = ((seed ~/ 6) % 360).toDouble();
+    final bounds = Offset.zero & size;
+    final gradient = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [
+        HSLColor.fromAHSL(1, hue, .69, .33).toColor(),
+        HSLColor.fromAHSL(1, (hue + 46) % 360, .76, .16).toColor(),
+      ],
+    );
+    canvas.drawRect(bounds, Paint()..shader = gradient.createShader(bounds));
+    final ink = Paint()
+      ..color = const Color(0x39ffffff)
+      ..strokeWidth = 1.25
+      ..strokeCap = StrokeCap.round;
+    final unit = size.shortestSide;
+    final center = size.center(Offset.zero);
+    switch (seed % 6) {
+      case 0:
+        ink.style = PaintingStyle.stroke;
+        for (int k = 0; k < 3; k++) {
+          final path = Path();
+          for (int i = 0; i <= 24; i++) {
+            final y =
+                center.dy +
+                unit * (.14 + .05 * k) * math.sin(i * .33 + k + seed % 11);
+            if (i == 0) {
+              path.moveTo(0, y);
+            } else {
+              path.lineTo(size.width * i / 24, y);
+            }
+          }
+          canvas.drawPath(path, ink);
+        }
+      case 1:
+        for (int k = 0; k < 5; k++) {
+          final height = unit * (.24 + ((seed >> (2 * k)) % 64) / 120);
+          final bar = Rect.fromCenter(
+            center: Offset(size.width * (.16 + .17 * k), center.dy),
+            width: unit * .10,
+            height: height,
+          );
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(bar, Radius.circular(unit * .06)),
+            ink,
+          );
+        }
+      case 2:
+        ink.style = PaintingStyle.stroke;
+        for (int i = 0; i < 3; i++) {
+          final circle = Rect.fromCircle(
+            center: center,
+            radius: unit * (.25 + i * .1),
+          );
+          for (final start in [-.85, math.pi - .85]) {
+            canvas.drawArc(circle, start, 1.7, false, ink);
+          }
+        }
+      case 3:
+        canvas.drawPath(
+          Path()
+            ..moveTo(size.width * .3, 0)
+            ..lineTo(size.width, 0)
+            ..lineTo(size.width, size.height * .69)
+            ..close(),
+          ink,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(0, size.height * .4)
+            ..lineTo(0, size.height)
+            ..lineTo(size.width * .7, size.height)
+            ..close(),
+          ink..color = Colors.black12,
+        );
+      case 4:
+        canvas.save();
+        canvas.translate(center.dx, center.dy);
+        for (int i = 0; i < 20; i++) {
+          canvas.drawLine(
+            Offset(0, unit * .44),
+            Offset(0, unit * (i % 5 == 0 ? .34 : .39)),
+            ink,
+          );
+          canvas.rotate(math.pi / 10);
+        }
+        canvas.restore();
+      case 5:
+        canvas.drawCircle(
+          center,
+          unit * .5,
+          ink
+            ..shader = const RadialGradient(
+              colors: [Colors.white24, Colors.transparent],
+            ).createShader(bounds),
+        );
+    }
   }
 }
 

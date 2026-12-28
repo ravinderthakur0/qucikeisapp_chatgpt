@@ -1,5 +1,9 @@
 # International RSS coverage and rollout
 
+## 28 December 2026 · Active public directory
+
+[Snapshot 602872b](https://github.com/ravinderthakur0/Quickies-RSS-Community/tree/602872b4d8e16a32155af1f85e26b456706596f8) contains 1,249 listed news feeds (CA 130, US 339, IN 281, GB 166, AU 180, NZ 153), 38,312 radio streams, 1,298 briefs and 47,656 podcasts. These are directory counts before local region, interest, administrative and user filters. The expansion used static HTTPS and metadata checks. Live availability, playable media and rights remain unverified. Keep private or withheld URLs and explicit restrictions excluded. Manage removals manually in the directory. The GitHub workflow refreshes hashes and indexes after source edits. No credentials or scheduled probes are required in the app.
+
 ## 27 December 2026 · Public link checks
 
 The [community directory](https://github.com/ravinderthakur0/Quickies-RSS-Community/tree/7ecb4d8541f2f1a8b3e310a878baed7095ca7960) is the Flutter source of publisher metadata. Historical workbook and Firebase totals below do not indicate import eligibility. Of 773 active news candidates, the public endpoint check identified 738 feed responses. The audio catalogue has 966 radio, 1,287 brief and 1,444 podcast links eligible for import across the base and type-specific packs. The app never imports directly from the 120,308 archived rows. Artwork references point to external hosts. Publisher images are excluded from the Flutter bundle.

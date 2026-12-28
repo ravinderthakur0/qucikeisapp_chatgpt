@@ -59,9 +59,11 @@ class SpokenDirectory {
 
   String preferredCountry = '';
   Future<List<SpokenShow>> _selected(bool briefings) async {
+    await published.loaded;
     final blocks=published.blocked(await published.cachedProviders());
-    return _dedupeShows(published.importedShows.where((show)=>
-      show.briefing==briefings&&!published.isBlocked(show,blocks)));
+    // The source selection already guarantees unique canonical URLs.
+    return published.importedShows.where((show)=>
+      show.briefing==briefings&&!published.isBlocked(show,blocks)).toList();
   }
 
   Future<SpokenPage> prepareDefault({required bool briefings,required String country}) async {
@@ -72,6 +74,7 @@ class SpokenDirectory {
     required bool briefings,
     required AudioFilterOptions base,
   }) async {
+    await published.loaded;
     final Set<String> countries = <String>{};
     final Set<String> languages = <String>{};
     for (final SpokenShow show in published.importedShows) {
@@ -135,6 +138,7 @@ class SpokenDirectory {
           <String, List<AudioChoice>>{},
           <String, List<AudioChoice>>{},
         );
+    await published.loaded;
     final List<SpokenShow> chosen = published.importedShows;
     final ParsedAudioQuery parsed = parseAudioQuery(text, effectiveFilters);
     final String effectiveCountry = country.isNotEmpty

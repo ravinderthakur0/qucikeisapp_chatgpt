@@ -1,5 +1,11 @@
 # Quickies Android development status
 
+## 28 December 2026 · Directory expansion and audio playback
+
+The [community directory](https://github.com/ravinderthakur0/Quickies-RSS-Community/commit/602872b4d8e16a32155af1f85e26b456706596f8) now lists 1,249 news links and 87,266 audio links. Availability of the additions is untested. No publisher clearance is inferred. The source index workflow ran successfully. A local import and offline reopen test covered the full directory snapshot. Confirmed selections stay on the device. No new reporting service was added. Earlier counts and setup details below describe previous builds.
+
+Settings offers independent audio tabs. First launch still shows each choice in sequence. New radio placeholders use six stable local patterns. Android build 10054 lacked the audio library's dynamically named transport drawables. Preserve them during shrinking. The player now uses native request headers and allows more time for HLS. Test media controls on a physical Samsung and iPhone, CBC Halifax playback, large selections and in-place upgrades. See [Flutter notes](flutter_app/INDEX.md).
+
 ## 27 December 2026 · Grouped imports and separate audio steps
 
 The [community update](https://github.com/ravinderthakur0/Quickies-RSS-Community/commit/7ecb4d8541f2f1a8b3e310a878baed7095ca7960) preceded the reader update from Android build 10053. A Flutter smoke test using that directory snapshot staged all 738 news links across six countries and saved and reopened 3,697 audio choices. Halifax suggested 44 of 83 Canadian feeds. Select All covers the suggested area, national and international feeds. Extra provinces stay optional. Info buttons expose individual links.

@@ -409,7 +409,7 @@ class _RssSetupState extends State<RssSetup> {
                 back: step > 0 || widget.settings.setupComplete ? back : null,
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
+                padding: EdgeInsets.symmetric(vertical: step==2||step>=4?8:16),
                 child: Text(
                   ['Your country', 'Your region', 'News Sources', 'Your interests',...audioKinds.values][step],
                   style: const TextStyle(

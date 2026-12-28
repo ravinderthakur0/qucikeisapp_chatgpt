@@ -1,5 +1,9 @@
 import 'package:quickies/core/data/technical_log.dart';
+
 import 'dart:convert';
+import 'dart:isolate';
+
+import '../../../core/models/catalogue.dart';
 
 import '../../../core/data/bounded_http.dart';
 import '../../../core/data/quickies_store.dart';
@@ -10,8 +14,11 @@ import '../domain/radio_station.dart';
 
 Future<T> audioCache<T>(Future<T> Function() read, T fallback) async {
   try {
-    return await tech.run(Op.databaseRead,
-        () => read().timeout(const Duration(seconds: 1)), source: Origin.cache);
+    return await tech.run(
+      Op.databaseRead,
+      () => read().timeout(const Duration(seconds: 1)),
+      source: Origin.cache,
+    );
   } on Object {
     return fallback;
   }
@@ -31,8 +38,9 @@ class PublishedAudio {
   List<RadioStation> importedRadio = [];
   List<SpokenShow> importedShows = [];
 
+  Future<void> loaded = Future<void>.value();
   Object? _revision;
-  void setChoices(Map<String,Object?> settings) {
+  void setChoices(Map<String, Object?> settings) {
     final revision = settings['revision'];
     if (revision != null && revision == _revision) return;
     final hidden = settings['disabled'];
@@ -41,32 +49,97 @@ class PublishedAudio {
     importedShows = [];
     final rows = settings['imports'];
     _revision = revision;
-    if(rows is! List) return;
-    for(final row in rows.whereType<Map<String,Object?>>()){
-      if(row['community']!=true && row['custom']!=true)continue;
-      final url = parseWebUri(row['url']);
-      final title = row['name'];
-      if(url == null || url.scheme!='https' || title is! String || title.isEmpty) continue;
-      final country = row['country'] is String ? row['country'] as String : '';
-      final language = row['language'] is String ? row['language'] as String : '';
-      final publisher=row['publisher'] is String ? row['publisher'] as String : title;
-      final category=row['category'] is String ? row['category'] as String : '';
-      final image=parseWebUri(row['artwork']);
-      if(row['kind']=='radio') {
-        importedRadio.add(RadioStation.fromJson({'title':title,'publisher':publisher,'genre':category,'artwork':image?.toString(),
-          'id':'import_${articleId(url)}','streams':[url.toString()],'country':country,'language':language,'live':true}));
-      } else if(row['kind']=='brief'||row['kind']=='podcast'){
-        importedShows.add(SpokenShow(feed:url,title:title,artwork:image,publisher:publisher,category:category,briefing:row['kind']=='brief',
-          country:country,language:language));
-      }
+    loaded = Future<void>.value();
+    if (rows is! List) return;
+    if (rows.length > 1500) {
+      loaded = _background(rows)
+          .then<void>((pair) {
+            if (_revision != revision) return;
+            importedRadio = pair.$1;
+            importedShows = pair.$2;
+          })
+          .onError<Object>((error, stack) {
+            tech.event(Op.catalogue, error: error, stack: stack);
+            if (_revision == revision) {
+              final pair = _readChoices(rows);
+              importedRadio = pair.$1;
+              importedShows = pair.$2;
+            }
+          });
+    } else {
+      final pair = _readChoices(rows);
+      importedRadio = pair.$1;
+      importedShows = pair.$2;
     }
   }
 
-  Set<String> disabledStations(Map<String,Object?> config) => {
-    if(config['stations'] case final List rows)
-      for(final row in rows.whereType<Map<String,Object?>>())
-        if(row['enabled']==false)
-          if(parseWebUri(row['url']) case final Uri uri) articleId(uri),
+  static Future<(List<RadioStation>, List<SpokenShow>)> _background(
+    List rows,
+  ) => Isolate.run(() => _readChoices(rows));
+
+  static (List<RadioStation>, List<SpokenShow>) _readChoices(List rows) {
+    final importedRadio = <RadioStation>[];
+    final importedShows = <SpokenShow>[];
+    for (final row in rows.whereType<Map<String, Object?>>()) {
+      if (row['community'] != true && row['custom'] != true) continue;
+      final url = parseWebUri(row['url']);
+      final title = row['name'];
+      if (url == null ||
+          url.scheme != 'https' ||
+          title is! String ||
+          title.isEmpty) {
+        continue;
+      }
+      final country = row['country'] is String ? row['country'] as String : '';
+      final language = row['language'] is String
+          ? row['language'] as String
+          : '';
+      final publisher = row['publisher'] is String
+          ? row['publisher'] as String
+          : title;
+      final category = row['category'] is String
+          ? row['category'] as String
+          : '';
+      final image = parseWebUri(row['artwork']);
+      if (row['kind'] == 'radio') {
+        importedRadio.add(
+          RadioStation(
+            AudioItem(
+              id: 'import_${articleId(url)}',
+              title: title,
+              publisher: publisher,
+              artwork: image,
+              streams: [url],
+              live: true,
+            ),
+            genre: category,
+            country: country,
+            language: language,
+          ),
+        );
+      } else if (row['kind'] == 'brief' || row['kind'] == 'podcast') {
+        importedShows.add(
+          SpokenShow(
+            feed: url,
+            title: title,
+            artwork: image,
+            publisher: publisher,
+            category: category,
+            briefing: row['kind'] == 'brief',
+            country: country,
+            language: language,
+          ),
+        );
+      }
+    }
+    return (importedRadio, importedShows);
+  }
+
+  Set<String> disabledStations(Map<String, Object?> config) => {
+    if (config['stations'] case final List rows)
+      for (final row in rows.whereType<Map<String, Object?>>())
+        if (row['enabled'] == false)
+          if (parseWebUri(row['url']) case final Uri uri) articleId(uri),
   };
 
   Future<void> loadRadioBlocks() async {
@@ -74,22 +147,25 @@ class PublishedAudio {
     _providerBlocks = blocked(config);
     _radioBlocks = disabledStations(radio);
     // Refresh administrator vetoes in the background without importing Firebase rows.
+    await loaded;
     if (importedRadio.isEmpty && importedShows.isEmpty) return;
     try {
       await Future.wait<void>([
         providers().then<void>((data) => _providerBlocks = blocked(data)),
-        if (importedRadio.isNotEmpty)
-          stations().then<void>((_) {}),
+        if (importedRadio.isNotEmpty) stations().then<void>((_) {}),
       ]);
     } on Object catch (error) {
       tech.event(Op.catalogue, error: error);
     }
   }
 
-  bool visibleStation(RadioStation station) => station.item.streams.every((url) =>
-      (_excluded.isEmpty || !_excluded.contains(canonicalArticleUri(url).toString())) &&
-      (_radioBlocks.isEmpty || !_radioBlocks.contains(articleId(url))) &&
-      (_providerBlocks.isEmpty || !_providerBlocks.contains(articleId(url))));
+  bool visibleStation(RadioStation station) => station.item.streams.every(
+    (url) =>
+        (_excluded.isEmpty ||
+            !_excluded.contains(canonicalArticleUri(url).toString())) &&
+        (_radioBlocks.isEmpty || !_radioBlocks.contains(articleId(url))) &&
+        (_providerBlocks.isEmpty || !_providerBlocks.contains(articleId(url))),
+  );
 
   Future<Map<String, Object?>> providers() => _cached('providers', () async {
     final Object? response = await http.json(
@@ -113,9 +189,15 @@ class PublishedAudio {
     return fields;
   });
 
-  Future<Map<String, Object?>> cached(String id) => audioCache(() async =>
-      (await store.get(Buckets.providerCache, 'published-audio:$id'))?.payload ??
-          <String, Object?>{}, <String, Object?>{});
+  Future<Map<String, Object?>> cached(String id) => audioCache(
+    () async =>
+        (await store.get(
+          Buckets.providerCache,
+          'published-audio:$id',
+        ))?.payload ??
+        <String, Object?>{},
+    <String, Object?>{},
+  );
 
   Future<Map<String, Object?>> cachedProviders() => cached('providers');
 
@@ -251,7 +333,8 @@ class PublishedAudio {
   }
 
   bool isBlocked(SpokenShow show, Set<String> blocked) =>
-      _excluded.isNotEmpty && _excluded.contains(canonicalArticleUri(show.feed).toString()) ||
+      _excluded.isNotEmpty &&
+          _excluded.contains(canonicalArticleUri(show.feed).toString()) ||
       blocked.isNotEmpty && blocked.contains(articleId(show.feed));
 
   Future<Map<String, Object?>> _cached(
@@ -270,7 +353,10 @@ class PublishedAudio {
   ) async {
     final String key = 'published-audio:$id';
     final DateTime now = DateTime.now();
-    final cached = await audioCache<StoredDocument?>(() => store.get(Buckets.providerCache, key), null);
+    final cached = await audioCache<StoredDocument?>(
+      () => store.get(Buckets.providerCache, key),
+      null,
+    );
     if (cached != null &&
         now.difference(cached.updatedAt) < const Duration(minutes: 15)) {
       return cached.payload;
@@ -284,10 +370,17 @@ class PublishedAudio {
     } on Exception catch (error) {
       final Map<String, Object?> prior = cached?.payload ?? <String, Object?>{};
       // Avoid a network request per keystroke during an outage.
-      final denied = error is HttpFailure && (error.status == 403 || error.status == 404);
+      final denied =
+          error is HttpFailure && (error.status == 403 || error.status == 404);
       try {
-        await store.put(Buckets.providerCache, StoredDocument(
-            key, prior, denied ? now : now.subtract(const Duration(minutes: 14))));
+        await store.put(
+          Buckets.providerCache,
+          StoredDocument(
+            key,
+            prior,
+            denied ? now : now.subtract(const Duration(minutes: 14)),
+          ),
+        );
       } on Object {
         tech.event(Op.databaseWrite, failed: true);
       }

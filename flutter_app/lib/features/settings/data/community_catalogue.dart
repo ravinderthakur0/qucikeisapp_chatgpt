@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
@@ -95,6 +97,8 @@ class CommunityCatalogue {
   final BoundedHttp http;
   final DocumentStore store;
   bool offline = false;
+  final _bundles = <String, String>{};
+  final _bulk = <String, Future<SourceRow?>>{};
   final _coverage = <String, List<SourceRow>>{};
 
   Future<List<SourceRow>?> directory(String country) async {
@@ -145,7 +149,7 @@ class CommunityCatalogue {
     }
   }
 
-  List<SourceRow> _rows(SourceRow doc, String key, int limit) {
+  static List<SourceRow> _rows(SourceRow doc, String key, int limit) {
     final rows = doc[key];
     if (rows is! List ||
         rows.length > limit ||
@@ -175,6 +179,10 @@ class CommunityCatalogue {
       if (doc['country'] != country) throw const FormatException();
       final result = <String, PublisherPack>{};
       if (!_open(doc)) return <PublisherPack>[];
+      if (doc['bundle'] case final String revision
+          when _digest.hasMatch(revision)) {
+        _bundles[country] = revision;
+      }
       for (final row in _rows(doc, 'publishers', 1000)) {
         final id = row['id'];
         final name = sourceName(row['name']);
@@ -255,12 +263,53 @@ class CommunityCatalogue {
     });
   }
 
-  Future<List<SourceRow>?> feeds(String country, PublisherPack pack) {
+  static final _digest = RegExp(r'^[0-9a-f]{64}$');
+
+  Future<Uint8List?> _revision(String path, String hash) async {
+    final key = 'directory:$path';
+    try {
+      final cached = await store.get(Buckets.providerCache, key);
+      if (cached?.payload['hash'] == hash) {
+        final bytes = base64Decode(cached!.payload['data']! as String);
+        if (sha256.convert(bytes).toString() == hash) return bytes;
+      }
+    } on Object catch (e) {
+      tech.event(Op.catalogue, source: Origin.cache, error: e);
+    }
+    try {
+      final bytes = await http.bytes(
+        Uri.parse('$_root$path?v=$hash'),
+        limit: 768 * 1024,
+        deadline: const Duration(seconds: 8),
+      );
+      if (sha256.convert(bytes).toString() != hash) {
+        throw const FormatException('Directory revision mismatch');
+      }
+      try {
+        await store.put(
+          Buckets.providerCache,
+          StoredDocument(key, {
+            'hash': hash,
+            'data': base64Encode(bytes),
+          }, DateTime.now()),
+        );
+      } on Object catch (e) {
+        tech.event(Op.databaseWrite, source: Origin.cache, error: e);
+      }
+      return bytes;
+    } on Object catch (e) {
+      offline = true;
+      tech.event(Op.catalogue, source: Origin.internet, error: e);
+      return null;
+    }
+  }
+
+  Future<List<SourceRow>?> feeds(String country, PublisherPack pack) async {
     final id = pack.id;
     if (!rssCountries.containsKey(country) || !_id.hasMatch(id)) {
       throw const FormatException();
     }
-    return _load('countries/$country/$id.json', (doc) {
+    List<SourceRow> parse(SourceRow doc) {
       if (doc['country'] != country ||
           doc['id'] != id ||
           doc['publisher'] != pack.name) {
@@ -290,23 +339,59 @@ class CommunityCatalogue {
           'grade': const {'A', 'B', 'C'}.contains(row['grade'])
               ? row['grade']
               : 'B',
-          'low': false,
+          'low': row['low'] == true,
         };
       }
       return result.values.toList();
-    });
+    }
+
+    if (_bundles[country] case final String hash) {
+      final bundle = await _bulk.putIfAbsent(hash, () async {
+        final bytes = await _revision('packs/$country.json', hash);
+        if (bytes == null) return null;
+        final doc = asMap(jsonDecode(utf8.decode(bytes)));
+        if (doc['schemaVersion'] != 1 ||
+            doc['country'] != country ||
+            !_open(doc)) {
+          throw const FormatException();
+        }
+        return asMap(doc['publishers']);
+      });
+      if (bundle == null) return null;
+      final row = bundle[id];
+      if (row is! SourceRow || row['schemaVersion'] != 1) return [];
+      return parse(row);
+    }
+    return _load('countries/$country/$id.json', parse);
   }
 
+  void retryBundles() => _bulk.clear();
   bool partialAudio = false;
-  Future<List<SourceRow>?> audio([String? kind]) async {
+  Future<List<SourceRow>?> audio([
+    String? kind,
+    bool Function()? cancelled,
+    void Function(int, int)? progress,
+  ]) async {
+    partialAudio = false;
     if (kind != null && !audioKinds.containsKey(kind)) return null;
     final base = await _load('audio/catalogue.json', (doc) {
       final packs = asMap(doc['packs']);
+      final pages = asMap(asMap(doc['pages'])[kind]);
+      if (pages.length > 100 ||
+          pages.entries.any(
+            (entry) =>
+                !RegExp(r'^[0-9]{3}$').hasMatch(entry.key) ||
+                entry.value is! String ||
+                !_digest.hasMatch(entry.value! as String),
+          )) {
+        throw const FormatException();
+      }
       return (
         rows: _audioRows(doc),
+        pages: _open(doc) ? pages : <String, Object?>{},
         expand: _open(doc) && kind != null && packs[kind] == 'audio/$kind.json',
       );
-    });
+    }).timeout(const Duration(seconds: 8));
     if (base == null) return null;
     final result = base.rows
         .where((row) => kind == null || row['kind'] == kind)
@@ -319,10 +404,52 @@ class CommunityCatalogue {
       partialAudio = more == null;
       if (more != null) result.addAll(more.where((row) => row['kind'] == kind));
     }
+    if (kind != null && base.pages.isNotEmpty) {
+      final pages = base.pages.entries.toList();
+      final parts = List<List<SourceRow>?>.filled(pages.length, null);
+      int next = 0, failures = 0, completed = 0;
+      Future<void> worker() async {
+        while (next < pages.length &&
+            failures < 4 &&
+            cancelled?.call() != true) {
+          final i = next++, page = pages[i];
+          final bytes = await _revision(
+            'audio/$kind/${page.key}.json',
+            page.value! as String,
+          );
+          if (bytes != null) {
+            try {
+              parts[i] = await _parsePage(bytes, kind);
+            } on Object catch (e) {
+              tech.event(Op.catalogue, error: e);
+            }
+          }
+          if (parts[i] == null) failures++;
+          progress?.call(++completed, pages.length);
+        }
+      }
+
+      await Future.wait(
+        List.generate(pages.length.clamp(0, 4), (_) => worker()),
+      );
+      partialAudio = partialAudio || parts.contains(null);
+      for (final rows in parts) {
+        if (rows != null) result.addAll(rows);
+      }
+    }
     return result;
   }
 
-  List<SourceRow> _audioRows(SourceRow doc) {
+  static Future<List<SourceRow>> _parsePage(Uint8List bytes, String kind) =>
+      Isolate.run(() {
+        final doc = asMap(jsonDecode(utf8.decode(bytes)));
+        if (doc['kind'] != kind || doc['schemaVersion'] != 1) {
+          throw const FormatException();
+        }
+        return _audioRows(doc).where((row) => row['kind'] == kind).toList();
+      });
+
+  static List<SourceRow> _audioRows(SourceRow doc) {
     final result = <String, SourceRow>{};
     if (!_open(doc)) return result.values.toList();
     for (final row in _rows(doc, 'sources', 3000)) {
