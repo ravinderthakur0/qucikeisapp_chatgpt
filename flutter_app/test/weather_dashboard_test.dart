@@ -176,6 +176,69 @@ void main() {
   });
 
   testWidgets(
+    'weather fills the phone panel without burying the city or forecast',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(384, 645));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final now = DateTime(2026, 12, 28, 4);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DailyCard(
+              now: now,
+              showWeather: true,
+              weatherPrompt: const SizedBox.shrink(),
+              data: DailyCardData(
+                greeting: 'Good morning',
+                dateLabel: 'Monday, December 28',
+                weather: DailyWeatherSlot(
+                  temperature: -8,
+                  region: 'Alberta',
+                  locationLabel: 'Calgary',
+                  night: true,
+                  scene: WeatherScene.night,
+                  condition: 'Mainly Clear',
+                  feelsLike: -11,
+                  high: 3,
+                  low: -9,
+                  attribution: 'Environment and Climate Change Canada',
+                  sunrise: DateTime(2026, 12, 28, 11, 41),
+                  sunset: DateTime(2026, 12, 28, 19, 35),
+                  readings: const WeatherReadings(
+                    wind: 7,
+                    humidity: 75,
+                    pressure: 1019,
+                  ),
+                  details: const WeatherDetails(aqhi: 2, kp: 1.3),
+                  hourly: [
+                    for (var i = 1; i <= 4; i++)
+                      DailyHourSlot(
+                        time: now.add(Duration(hours: i)),
+                        temperature: -9,
+                        precipitationChance: 0,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(
+        tester.getTopLeft(find.text('Calgary')).dy,
+        inInclusiveRange(8, 40),
+      );
+      final bottom = tester
+          .getBottomLeft(find.text('Environment and Climate Change Canada'))
+          .dy;
+      expect(bottom, inInclusiveRange(600, 637));
+      expect(find.byType(Image), findsOneWidget);
+      expect(tester.getTopLeft(find.text('Good morning')).dy, greaterThan(637));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'disabled system motion still animates weather only on the visible slide',
     (tester) async {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);

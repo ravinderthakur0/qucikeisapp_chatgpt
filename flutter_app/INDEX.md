@@ -1,5 +1,11 @@
 # Quickies Flutter index
 
+## 28 December 2026 · Weather layout correction
+
+- `presentation/dashboard.dart` in Daily puts one weather surface first, sized to the actual space between navigation bars. City, region, warnings and temperature float above the skyline. Equal-height glass rows and the hourly curve sit over the lower fade. The greeting, date, audio and remaining sections follow on the same scroll. Extra warnings and larger text can grow the weather panel without clipping. `presentation/daily_card.dart` passes the saved region alongside the city.
+- `assets/daily/weather-scenes.png` is an original generated four-scene atlas for startup, offline use and unavailable photos. The skyline is illustrative. Eligible cached or downloaded Commons photos replace the illustration. Weather effects remain isolated from the static image.
+- `test/weather_dashboard_test.dart` checks that the header and forecast footer fit the 384 × 645 test viewport with nine readings. The focused suite passed 13 tests. Check the full screen on a physical phone, including large text and real local photo crops.
+
 ## 28 December 2026 · Daily weather
 
 - The Flutter weather panel follows the supplied Halifax dashboard references. `lib/features/daily/presentation/dashboard.dart` keeps the header, warnings, readings and hourly temperature plot over a city photo with a sky fallback. Weather effects alone ignore the phone animation setting by request. The painter sleeps when scrolled out, on a hidden slide, under another route or when the app is inactive. `daily_card.dart` keeps location requests separate, rejects superseded responses and refreshes visible forecasts using the existing clock. Other Daily sections and the native reference screens remain unchanged.

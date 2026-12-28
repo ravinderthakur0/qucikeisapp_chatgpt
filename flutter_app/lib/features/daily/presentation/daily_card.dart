@@ -386,6 +386,7 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
     };
     return design.DailyWeatherSlot(
       locationLabel: _city ?? weather.label,
+      region: _weatherLocation?.region,
       readings: weather.readings,
       details: _details,
       sunrise: rise,
