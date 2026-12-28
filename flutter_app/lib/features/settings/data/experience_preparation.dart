@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/models/catalogue.dart';
 import '../../daily/data/daily_repository.dart';
-import '../../audio/data/audio_artwork_cache.dart';
 import '../../audio/data/radio_directory.dart';
 import '../../audio/data/spoken_directory.dart';
 import '../../news/data/news_repository.dart';
@@ -120,18 +119,6 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
     _update();
   }
 
-  Future<void> _artwork(Iterable<Uri?> urls) async {
-    final pending = urls.whereType<Uri>().toSet().iterator;
-    await Future.wait(List.generate(4, (_) async {
-      while (!_closed && pending.moveNext()) {
-        await AudioArtworkCache.instance.getOrFetchThumbnail(
-          pending.current,
-          priority: () => _closed ? 0 : 1,
-        );
-      }
-    }));
-  }
-
   void fail() {
     failed = true;
     _update();
@@ -205,11 +192,6 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
         optional(() async {
           final rows=await radio.selectedStations();
           stations=rows.length;
-          final cache = AudioArtworkCache.instance;
-          await cache.ensureManifestLoaded(radio.assets);
-          unawaited(_artwork(rows
-              .where((row) => cache.bundledAssetFor(sourceId: row.item.id) == null)
-              .map((row) => row.item.artwork ?? cache.fallbackArtworkUri(row.item.id))));
         }).whenComplete(() {
           radioDone = true;
           _update();
@@ -223,11 +205,6 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
               ),
           ]);
           shows = pages.fold(0, (n, p) => n + p.shows.length);
-          final cache = AudioArtworkCache.instance;
-          await cache.ensureManifestLoaded(radio.assets);
-          unawaited(_artwork(pages.expand((page) => page.shows)
-              .where((show) => cache.bundledAssetFor(sourceId: show.id) == null)
-              .map((show) => show.artwork ?? cache.fallbackArtworkUri(show.id))));
         }).whenComplete(() {
           spokenDone = true;
           _update();

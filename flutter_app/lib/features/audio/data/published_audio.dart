@@ -25,22 +25,22 @@ class PublishedAudio {
   final Map<String, Future<Map<String, Object?>>> _pending =
       <String, Future<Map<String, Object?>>>{};
 
-  Set<String> _providers={};
-  bool enabled(String key)=>_providers.contains(key);
   Set<String> _excluded = {};
   Set<String> _radioBlocks = {};
   Set<String> _providerBlocks = {};
   List<RadioStation> importedRadio = [];
   List<SpokenShow> importedShows = [];
 
+  Object? _revision;
   void setChoices(Map<String,Object?> settings) {
-    final providers=settings['providers'];
-    _providers=providers is List?providers.whereType<String>().toSet():{};
+    final revision = settings['revision'];
+    if (revision != null && revision == _revision) return;
     final hidden = settings['disabled'];
     _excluded = hidden is List ? hidden.whereType<String>().toSet() : {};
     importedRadio = [];
     importedShows = [];
     final rows = settings['imports'];
+    _revision = revision;
     if(rows is! List) return;
     for(final row in rows.whereType<Map<String,Object?>>()){
       if(row['community']!=true && row['custom']!=true)continue;
@@ -51,11 +51,12 @@ class PublishedAudio {
       final language = row['language'] is String ? row['language'] as String : '';
       final publisher=row['publisher'] is String ? row['publisher'] as String : title;
       final category=row['category'] is String ? row['category'] as String : '';
+      final image=parseWebUri(row['artwork']);
       if(row['kind']=='radio') {
-        importedRadio.add(RadioStation.fromJson({'title':title,'publisher':publisher,'genre':category,
+        importedRadio.add(RadioStation.fromJson({'title':title,'publisher':publisher,'genre':category,'artwork':image?.toString(),
           'id':'import_${articleId(url)}','streams':[url.toString()],'country':country,'language':language,'live':true}));
       } else if(row['kind']=='brief'||row['kind']=='podcast'){
-        importedShows.add(SpokenShow(feed:url,title:title,publisher:publisher,category:category,briefing:row['kind']=='brief',
+        importedShows.add(SpokenShow(feed:url,title:title,artwork:image,publisher:publisher,category:category,briefing:row['kind']=='brief',
           country:country,language:language));
       }
     }
@@ -73,12 +74,11 @@ class PublishedAudio {
     _providerBlocks = blocked(config);
     _radioBlocks = disabledStations(radio);
     // Refresh administrator vetoes in the background without importing Firebase rows.
-    if (_providers.isEmpty && importedRadio.isEmpty && importedShows.isEmpty) return;
+    if (importedRadio.isEmpty && importedShows.isEmpty) return;
     try {
       await Future.wait<void>([
         providers().then<void>((data) => _providerBlocks = blocked(data)),
-        if (importedRadio.isNotEmpty || _providers.any((key) =>
-            const {'radio','radioBrowser','onlineRadios','icecast'}.contains(key)))
+        if (importedRadio.isNotEmpty)
           stations().then<void>((_) {}),
       ]);
     } on Object catch (error) {
@@ -99,16 +99,6 @@ class PublishedAudio {
     final Map<String, Object?> fields = firestoreFields(
       asMap(response)['fields'],
     );
-    for (final String flag in <String>[
-      'apple',
-      'radioBrowser',
-      'onlineRadios',
-      'icecast',
-    ]) {
-      if (fields.containsKey(flag) && fields[flag] is! bool) {
-        throw const FormatException('Invalid audio provider flag');
-      }
-    }
     final Object? blocked = fields['blocked'];
     if (blocked != null &&
         (blocked is! List<Object?> ||
@@ -262,7 +252,7 @@ class PublishedAudio {
 
   bool isBlocked(SpokenShow show, Set<String> blocked) =>
       _excluded.isNotEmpty && _excluded.contains(canonicalArticleUri(show.feed).toString()) ||
-      blocked.contains(articleId(show.feed));
+      blocked.isNotEmpty && blocked.contains(articleId(show.feed));
 
   Future<Map<String, Object?>> _cached(
     String id,

@@ -1,5 +1,6 @@
 import 'package:quickies/core/data/technical_log.dart';
 import 'dart:convert';
+import 'dart:io' show gzip;
 import 'package:sqflite/sqflite.dart' show DatabaseException;
 
 import 'package:flutter/foundation.dart';
@@ -92,7 +93,7 @@ class ReaderSettings extends ChangeNotifier {
 
   Future<void> load() async {
     final StoredDocument? saved = await store.get(Buckets.preferences, _id);
-    if (saved != null) _data.addAll(saved.payload);
+    if (saved != null) _data.addAll(_unpack(saved.payload));
     notifyListeners();
   }
 
@@ -143,10 +144,39 @@ class ReaderSettings extends ChangeNotifier {
     return result;
   }
 
+  // Android may reject a large SQLite row when setup also holds a rollback copy.
+  final _compressed = Expando<String>();
+  Map<String,Object?> _pack(Map<String,Object?> data) {
+    final result={...data};
+    final audio=data['audioChoices'];
+    if(audio is Map<String,Object?> && audio['imports'] is List && (audio['imports']! as List).length>100) {
+      final text=_compressed[audio]??=base64Encode(gzip.encode(utf8.encode(jsonEncode(audio))));
+      result['audioChoices']={'compressed':text};
+    }
+    if(data['previousSetup'] case final Map<String,Object?> previous) {
+      result['previousSetup']=_pack(previous);
+    }
+    return result;
+  }
+
+  Map<String,Object?> _unpack(Map<String,Object?> data) {
+    final result={...data};
+    final text=asMap(data['audioChoices'])['compressed'];
+    if(text is String) {
+      final audio=asMap(jsonDecode(utf8.decode(gzip.decode(base64Decode(text)))));
+      _compressed[audio]=text;
+      result['audioChoices']=audio;
+    }
+    if(data['previousSetup'] case final Map<String,Object?> previous) {
+      result['previousSetup']=_unpack(previous);
+    }
+    return result;
+  }
+
   Future<void> _persist(Map<String, Object?> next) async {
     for (var attempt = 1; ; attempt++) {
       try {
-        await store.put(Buckets.preferences, StoredDocument(_id, next, DateTime.now()));
+        await store.put(Buckets.preferences, StoredDocument(_id, _pack(next), DateTime.now()));
         return;
       } on DatabaseException catch (error, stack) {
         tech.event(Op.settingsSave, error: error, stack: stack, attempt: attempt);

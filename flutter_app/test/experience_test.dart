@@ -11,7 +11,6 @@ import 'package:quickies/core/data/bounded_http.dart';
 import 'package:quickies/core/data/quickies_store.dart';
 import 'package:quickies/core/models/catalogue.dart';
 import 'package:quickies/core/platform/platform_services.dart';
-import 'package:quickies/features/audio/data/audio_artwork_cache.dart';
 import 'package:quickies/features/audio/data/published_audio.dart';
 import 'package:quickies/features/audio/data/quickies_audio_handler.dart';
 import 'package:quickies/features/audio/data/radio_directory.dart';
@@ -186,7 +185,6 @@ void main() {
 
   testWidgets('player follows skips and collapses without stopping playback', (tester) async {
     // Keep shared artwork loading inside the test bundle and fake clock.
-    await AudioArtworkCache.instance.ensureManifestLoaded(_Assets());
     await tester.binding.setSurfaceSize(const Size(390, 820));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final player = _Player();
@@ -464,10 +462,17 @@ void main() {
       await confirmSources();
       expect(prefs.importsFor('CA'),isEmpty);
       await tap('Continue');
-      expect(find.text('STEP 5 OF 6'),findsOneWidget);
+      expect(find.text('STEP 5 OF 8'),findsOneWidget);
       expect(find.text('0 selected'),findsOneWidget);
       await tap('Select All');
       await confirmSources();
+      expect(find.text('STEP 6 OF 8'),findsOneWidget);
+      expect(find.text('News Briefs'),findsOneWidget);
+      expect(prefs.audioChoices,isEmpty);
+      await tap('Skip for now');
+      expect(find.text('STEP 7 OF 8'),findsOneWidget);
+      expect(find.text('Podcasts'),findsOneWidget);
+      await tap('Skip for now');
       await tester.pump();
       expect(find.text('Making it yours.'), findsOneWidget);
       final progress = tester.widget<ExperienceScreen>(find.byType(ExperienceScreen)).progress;
@@ -573,6 +578,8 @@ void main() {
       await confirmSources();
       await tap('Continue');
       await confirmSources();
+      await tap('Skip for now');
+      await tap('Skip for now');
       expect(find.byType(ExperienceScreen), findsOneWidget);
       await finish();
       final revision = prefs.rssRevision;
@@ -601,7 +608,7 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
       final activeRequests = attempts;
       expect(find.text('Refreshing your feed'), findsOneWidget);
-      expect(find.text('STEP 6 OF 6'), findsNothing);
+      expect(find.text('STEP 8 OF 8'), findsNothing);
       expect(find.byType(SetupRadioPreview), findsNothing);
       final refreshId = prefs.manualRefreshId;
       expect(refreshId, isNotNull);

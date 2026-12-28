@@ -1,5 +1,11 @@
 # Quickies Android development status
 
+## 27 December 2026 · Grouped imports and separate audio steps
+
+The [community update](https://github.com/ravinderthakur0/Quickies-RSS-Community/commit/7ecb4d8541f2f1a8b3e310a878baed7095ca7960) preceded the reader update from Android build 10053. A Flutter smoke test using that directory snapshot staged all 738 news links across six countries and saved and reopened 3,697 audio choices. Halifax suggested 44 of 83 Canadian feeds. Select All covers the suggested area, national and international feeds. Extra provinces stay optional. Info buttons expose individual links.
+
+Radio, News Briefs and Podcasts have separate confirmation or skip steps. Directory search runs on the device. The Android test build excludes the old artwork bundle and source lists. Publishers still host their own material. See [coverage and limits](flutter_app/RSS_COVERAGE.md) and [implementation notes](flutter_app/INDEX.md). Physical upgrade testing and live playback across regions remain open.
+
 ## 27 December 2026 · Public source imports
 
 The [community directory](https://github.com/ravinderthakur0/Quickies-RSS-Community/commit/1839dd795cdedddab3440d9c1484af52c5d63781) distinguishes access from rights status. Checks of public HTTPS responses identified 738 news feeds and 572 audio links after merging one duplicate. Publisher rights remain unverified. 39 endpoints that failed checks stayed disabled. The separate review archive remains excluded.

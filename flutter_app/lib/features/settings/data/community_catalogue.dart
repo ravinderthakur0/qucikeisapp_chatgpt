@@ -104,7 +104,7 @@ class CommunityCatalogue {
   }
 
   Future<T?> _load<T>(String path, T Function(SourceRow) parse) async {
-    final key = 'community:v2:$path';
+    final key = 'community:v3:$path';
     T decode(SourceRow doc) {
       if (doc['schemaVersion'] != 1) throw const FormatException();
       return parse(doc);
@@ -190,6 +190,7 @@ class CommunityCatalogue {
           if (choices is! List || choices.length > 500) {
             throw const FormatException();
           }
+          final links = asMap(row['links']);
           _coverage['$country/$id'] = [
             for (final item in choices)
               if (item
@@ -213,6 +214,9 @@ class CommunityCatalogue {
                   'province': region,
                   'city': city,
                   'ref': ref,
+                  if (links[ref] case final String url
+                      when feedReference(url) == ref && sourceUri(url) != null)
+                    'url': url,
                   'available': true,
                 }
               else
@@ -293,7 +297,32 @@ class CommunityCatalogue {
     });
   }
 
-  Future<List<SourceRow>?> audio() => _load('audio/catalogue.json', (doc) {
+  bool partialAudio = false;
+  Future<List<SourceRow>?> audio([String? kind]) async {
+    if (kind != null && !audioKinds.containsKey(kind)) return null;
+    final base = await _load('audio/catalogue.json', (doc) {
+      final packs = asMap(doc['packs']);
+      return (
+        rows: _audioRows(doc),
+        expand: _open(doc) && kind != null && packs[kind] == 'audio/$kind.json',
+      );
+    });
+    if (base == null) return null;
+    final result = base.rows
+        .where((row) => kind == null || row['kind'] == kind)
+        .toList();
+    if (base.expand) {
+      final more = await _load('audio/$kind.json', (doc) {
+        if (doc['kind'] != kind) throw const FormatException();
+        return _audioRows(doc);
+      });
+      partialAudio = more == null;
+      if (more != null) result.addAll(more.where((row) => row['kind'] == kind));
+    }
+    return result;
+  }
+
+  List<SourceRow> _audioRows(SourceRow doc) {
     final result = <String, SourceRow>{};
     if (!_open(doc)) return result.values.toList();
     for (final row in _rows(doc, 'sources', 3000)) {
@@ -311,6 +340,8 @@ class CommunityCatalogue {
         'url': url.toString(),
         'name': name,
         'community': true,
+        if (sourceUri(row['artwork']) case final Uri image)
+          'artwork': image.toString(),
         'category': sourceName(row['category']) ?? '',
         'publisher': sourceName(row['publisher']) ?? name,
         'country': sourceName(row['country']) ?? '',
@@ -318,5 +349,5 @@ class CommunityCatalogue {
       };
     }
     return result.values.toList();
-  });
+  }
 }

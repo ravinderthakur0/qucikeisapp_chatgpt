@@ -33,6 +33,8 @@ class NewsChoices {
     }
     for (final row in index ?? const <SourceRow>[]) {
       if (row['available'] == false) continue;
+      final uri = sourceUri(row['url']);
+      if (uri != null && sources.denied(country, uri)) continue;
       final key = keyFor(row);
       options[key] = row;
       if (nearby(row)) {
@@ -78,7 +80,8 @@ class NewsChoices {
     if (uri == null ||
         sources.denied(country, uri) ||
         options.containsKey(uri.toString()) ||
-        saved.containsKey(uri.toString())) {
+        saved.containsKey(uri.toString()) ||
+        options.values.any((item) => sourceUri(item['url']) == uri)) {
       return false;
     }
     options[uri.toString()] = row;
@@ -169,30 +172,11 @@ class NewsChoices {
   };
 }
 
-const audioProviders = {
-  'radio': {
-    'radio': 'Quickies audio directory',
-    'radioBrowser': 'Radio Browser',
-    'onlineRadios': 'Online Radio',
-    'icecast': 'Icecast',
-  },
-  'brief': {'brief': 'Quickies audio directory'},
-  'podcast': {'podcast': 'Quickies audio directory', 'apple': 'Apple Podcasts'},
-};
-
 class AudioChoices {
   AudioChoices(this.settings, this.radio, this.spoken) {
     final prefs = settings.audioChoices;
     if (prefs['disabled'] case final List list) {
       disabled.addAll(list.whereType<String>());
-    }
-    if (prefs['providers'] case final List list) {
-      providers.addAll(
-        list.whereType<String>().where(
-          (key) =>
-              audioProviders.values.any((choices) => choices.containsKey(key)),
-        ),
-      );
     }
     if (prefs['imports'] case final List list) {
       for (final row in list.whereType<SourceRow>()) {
@@ -207,14 +191,13 @@ class AudioChoices {
   final ReaderSettings settings;
   final RadioDirectory radio;
   final SpokenDirectory spoken;
-  final disabled = <String>{}, blocked = <String>{}, providers = <String>{};
+  final disabled = <String>{}, blocked = <String>{};
   final imports = <String, SourceRow>{}, offered = <String, SourceRow>{};
   final manual = <String>{};
-  bool get hasSelection =>
-      providers.isNotEmpty || rows.any((row) => selected(urlOf(row)));
-  bool allowed(Uri uri) => !blocked.contains(articleId(uri));
+  bool allowed(Uri uri) => blocked.isEmpty || !blocked.contains(articleId(uri));
+  bool _allowedUrl(String url) => blocked.isEmpty || allowed(Uri.parse(url));
   Iterable<SourceRow> get rows =>
-      offered.values.where((r) => allowed(Uri.parse(urlOf(r))));
+      offered.values.where((r) => _allowedUrl(urlOf(r)));
   bool selected(String url) =>
       !disabled.contains(url) &&
       (imports.containsKey(url) || manual.contains(url));
@@ -243,13 +226,15 @@ class AudioChoices {
     }
   }
 
-  void reconcile(List<SourceRow> rows) {
+  void reconcile(List<SourceRow> rows, {String? kind, bool partial = false}) {
+    bool inScope(SourceRow row) =>
+        row['community'] == true && (kind == null || row['kind'] == kind);
     final current = {for (final row in rows) urlOf(row): row};
     offered.removeWhere(
-      (_, r) => r['community'] == true || r['available'] == false,
+      (url, r) => inScope(r) && (!partial || current.containsKey(url)),
     );
     imports.removeWhere((url, r) {
-      if (r['community'] != true) return false;
+      if (!inScope(r) || partial && !current.containsKey(url)) return false;
       final replacement = current[url];
       if (replacement != null &&
           replacement['available'] != false &&
@@ -259,7 +244,7 @@ class AudioChoices {
       disabled.add(url);
       return true;
     });
-    imports.updateAll((url, r) => r['community'] == true ? current[url]! : r);
+    imports.updateAll((url, r) => inScope(r) ? current[url] ?? r : r);
     for (final row in rows) {
       offered.putIfAbsent(urlOf(row), () => row);
     }
@@ -267,23 +252,20 @@ class AudioChoices {
 
   void toggle(SourceRow row, bool enable) {
     final url = urlOf(row);
-    if (row['available'] == false || !allowed(Uri.parse(url))) return;
+    if (row['available'] == false || !_allowedUrl(url)) return;
     offered[url] = row;
     if (enable) {
       disabled.remove(url);
       if (!manual.contains(url)) imports[url] = row;
     } else {
-      disabled.add(url);
+      if (manual.contains(url)) disabled.add(url);
       imports.remove(url);
     }
   }
 
   SourceRow snapshot() => {
-    'providers': providers.toList(),
     'disabled': disabled.toList(),
-    'imports': imports.values
-        .where((r) => allowed(Uri.parse(urlOf(r))))
-        .toList(),
+    'imports': imports.values.where((r) => _allowedUrl(urlOf(r))).toList(),
     'revision': DateTime.now().microsecondsSinceEpoch,
   };
 

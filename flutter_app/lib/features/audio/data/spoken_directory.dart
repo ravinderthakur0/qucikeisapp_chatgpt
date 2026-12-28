@@ -7,7 +7,6 @@ import '../../../core/data/bounded_http.dart';
 import '../../../core/data/quickies_store.dart';
 import '../../../core/models/catalogue.dart';
 import '../../../core/models/news_article.dart';
-import '../../news/data/news_sources.dart';
 import '../../news/data/rss_health.dart';
 import '../../news/data/rss_decoder.dart';
 import '../domain/audio_filter_options.dart';
@@ -15,7 +14,6 @@ import '../domain/audio_normalization.dart';
 import '../domain/spoken_search.dart';
 import '../domain/spoken_show.dart';
 import 'published_audio.dart';
-import 'remote_audio_catalogue.dart';
 
 class SpokenFeed {
   const SpokenFeed(this.show, this.episodes);
@@ -44,15 +42,12 @@ class SpokenDirectory {
 
   final BoundedHttp http;
   final RssHealth? health;
-  late final RemoteAudioCatalogue _remote = RemoteAudioCatalogue(http, store: store, health: health);
   final DocumentStore store;
   final AssetBundle assets;
   final PublishedAudio published;
   final AudioFilterOptions? filters;
   static const int _pageSize = 10;
 
-  DateTime? _lastAppleRequest;
-  DateTime? _appleBackoff;
   final Map<String, (SpokenFeed, DateTime)> _feedMemory =
       <String, (SpokenFeed, DateTime)>{};
   final Map<String, Future<SpokenFeed>> _pendingFeeds =
@@ -126,9 +121,7 @@ class SpokenDirectory {
     bool Function()? shouldFetchRemote,
     Future<void>? cancellation,
   }) async {
-    final directory=published.enabled(briefings?'brief':'podcast');
-    if (text.trim().isEmpty && category.isEmpty && language.isEmpty &&
-        (!directory || shouldFetchRemote?.call()==false)) {
+    if (text.trim().isEmpty && category.isEmpty && language.isEmpty) {
       final defaults = await _selected(briefings);
       final offset = page == 0 ? 0 : 12 + (page - 1) * _pageSize;
       final count = page == 0 ? 12 : _pageSize;
@@ -193,99 +186,12 @@ class SpokenDirectory {
       return found.map(((SpokenShow, int) row) => row.$1).toList();
     }
 
-    final Set<String> knownBlocks = published.blocked(
-      await published.cachedProviders(),
-    );
-    final List<SpokenShow> curatedFirst = page == 0
-        ? matching(
-            chosen.where(
-              (SpokenShow show) => !published.isBlocked(show, knownBlocks),
-            ),
-          )
-        : const <SpokenShow>[];
-    if (page == 0 && curatedFirst.isNotEmpty) {
-      onBundled?.call(curatedFirst.take(_pageSize).toList());
-    }
-    final discovery =
-        text.trim().isNotEmpty ||
-        effectiveCountry.isNotEmpty ||
-        effectiveLanguage.isNotEmpty ||
-        category.isNotEmpty;
-    final remote = directory && shouldFetchRemote?.call() != false
-        ? await _remote.search(
-            kind: briefings ? 'brief' : 'podcast',
-            query: searchText,
-            language: normalizeLanguageCode(effectiveLanguage),
-            country: effectiveCountry,
-            category: category,
-            onCached: page == 0 ? (rows) => onBundled?.call(_dedupeShows([
-              ...curatedFirst,
-              ...rows.map(SpokenShow.fromJson).whereType<SpokenShow>()
-                  .where((show) => !published.isBlocked(show, knownBlocks)),
-            ])) : null,
-            page: page,
-            cancellation: cancellation,
-          )
-        : null;
-    final apiRows = (remote?.items ?? const <Map<String, Object?>>[])
-        .map(SpokenShow.fromJson)
-        .whereType<SpokenShow>()
-        .where((show) => effectiveCountry.isEmpty ||
-            show.country.toUpperCase() == effectiveCountry.toUpperCase());
-    final List<SpokenShow> localInitial = _dedupeShows(<SpokenShow>[
-      ...apiRows.where(
-        (SpokenShow show) => !published.isBlocked(show, knownBlocks),
-      ),
-      ...curatedFirst,
-    ]);
-    if (page == 0 && onBundled != null) {
-      onBundled(localInitial);
-    }
-
-    if (page > 0 || shouldFetchRemote?.call() == false) {
-      return SpokenPage(
-        localInitial,
-        hasMore: remote?.hasMore ?? false,
-      );
-    }
-    if (!published.enabled('apple')||briefings||!discovery) {
-      return SpokenPage(localInitial,hasMore:remote?.hasMore??false);
-    }
-    final providers=await published.providers();
-    final blocked=published.blocked(providers);
-    final local=localInitial.where((show)=>!published.isBlocked(show,blocked)).toList();
-    final bool dbHasMore = remote?.hasMore ?? false;
-
-    final bool needAppleFallback =
-        !briefings &&
-        page == 0 &&
-        text.trim().length >= 2 &&
-        providers['apple'] != false &&
-        (remote?.complete != true || apiRows.length < _pageSize);
-    if (!needAppleFallback || shouldFetchRemote?.call() == false) {
-      return SpokenPage(local, hasMore: dbHasMore);
-    }
-
-    final List<SpokenShow> external = await _apple(
-      text,
-      effectiveCountry.isNotEmpty ? effectiveCountry : 'US',
-      cancellation: cancellation,
-    );
-    final Map<String, SpokenShow> known = <String, SpokenShow>{
-      for (final SpokenShow show in chosen)
-        show.id: show,
-    };
-    final List<SpokenShow> merged = _dedupeShows(<SpokenShow>[
-      ...local,
-      ...matching(
-        external
-            .map(
-              (SpokenShow show) => _dedupeShows([?known[show.id], show]).single,
-            )
-            .where((SpokenShow show) => !published.isBlocked(show, blocked)),
-      ),
-    ]);
-    return SpokenPage(merged, hasMore: dbHasMore);
+    final blocked=published.blocked(await published.cachedProviders());
+    final rows=matching(chosen.where((show)=>!published.isBlocked(show,blocked)));
+    final offset=page*_pageSize;
+    final results=rows.skip(offset).take(_pageSize).toList();
+    if(page==0) onBundled?.call(results);
+    return SpokenPage(results,hasMore:rows.length>offset+results.length);
   }
 
   List<SpokenShow> _dedupeShows(Iterable<SpokenShow> shows) {
@@ -376,62 +282,7 @@ class SpokenDirectory {
     for (var i = 0; i < all.length && i < 9 && result.isEmpty; i += 3) {
       result.addAll(await latest(all.skip(i).take(3).toList()));
     }
-    if (result.isEmpty && published.enabled('brief')) {
-      final directory = await searchPage('', briefings: true);
-      final tried = all.map((show) => show.id).toSet();
-      final other = directory.shows.where((show) => !tried.contains(show.id)).toList()
-        ..sort((a,b) => rank(a).compareTo(rank(b)));
-      if (other.isNotEmpty) return latest(other.take(3).toList());
-    }
     return result;
-  }
-
-  Future<List<SpokenShow>> _apple(String text, String country, {Future<void>? cancellation}) async {
-    final Uri url = Uri.https('itunes.apple.com', '/search', <String, String>{
-      'term': text,
-      'country': country.toLowerCase(),
-      'media': 'podcast',
-      'entity': 'podcast',
-      'limit': '60',
-    });
-    final String key = 'podcasts:$url';
-    final DateTime now = DateTime.now();
-    final StoredDocument? prior = await store.get(Buckets.providerCache, key);
-    Object? response = prior?.payload['apple'];
-    if ((prior == null ||
-            now.difference(prior.updatedAt) > const Duration(minutes: 10)) &&
-        (_lastAppleRequest == null ||
-            now.difference(_lastAppleRequest!).inSeconds >= 4) &&
-        (_appleBackoff == null || now.isAfter(_appleBackoff!))) {
-      _lastAppleRequest = now;
-      try {
-        response = await http.json(url, limit: 1500000, cancellation: cancellation, deadline: const Duration(seconds: 3));
-        health?.success('podcast_search', 'apple');
-        await store.put(
-          Buckets.providerCache,
-          StoredDocument(key, <String, Object?>{'apple': response}, now),
-        );
-      } on Exception catch (error) {
-        health?.failure('podcast_search', 'apple', error);
-        _appleBackoff = now.add(const Duration(minutes: 1));
-      }
-    }
-    final Object? rows = asMap(response)['results'];
-    if (rows is! List<Object?>) return <SpokenShow>[];
-    return rows
-        .whereType<Map<String, Object?>>()
-        .map(
-          (Map<String, Object?> row) => SpokenShow.fromJson(<String, Object?>{
-            'feed': row['feedUrl'],
-            'title': row['collectionName'],
-            'publisher': row['artistName'],
-            'artwork': row['artworkUrl100'],
-            'category': row['primaryGenreName'],
-            'country': row['country'] ?? country,
-          }),
-        )
-        .whereType<SpokenShow>()
-        .toList();
   }
 
   Future<List<SpokenEpisode>> episodes(SpokenShow show) async =>

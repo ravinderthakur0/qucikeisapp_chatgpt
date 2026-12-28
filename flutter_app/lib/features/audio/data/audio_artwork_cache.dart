@@ -48,7 +48,6 @@ class AudioArtworkCache {
   static const MethodChannel _channel = MethodChannel(
     'online.quickies/artwork',
   );
-  static const String _manifestAsset = 'assets/audio/artwork/manifest.json';
   final int maxCacheBytes;
   static const int _maxMemoryEntries = 350;
   static const int _maxConcurrentDownloads = 4;
@@ -56,13 +55,6 @@ class AudioArtworkCache {
   final http.Client _client;
   final bool _ownsClient;
   final Directory? _cacheDirOverride;
-
-  Map<String, String> _byId = const <String, String>{};
-  Map<String, String> _byUrl = const <String, String>{};
-  Map<String, String> _urlById = const <String, String>{};
-  Map<String, int> _counts = const <String, int>{};
-  bool _manifestLoaded = false;
-  Future<void>? _manifestLoading;
 
   Directory? _diskDir;
   final LinkedHashMap<String, Uint8List> _memory =
@@ -75,87 +67,9 @@ class AudioArtworkCache {
   int _activeDownloads = 0;
   int _writesSincePrune = 0;
 
-  Map<String, int> get bundledCounts => _counts;
-  bool get isManifestLoaded => _manifestLoaded;
-
-  Future<void> ensureManifestLoaded([AssetBundle? assets]) {
-    if (_manifestLoaded) return Future<void>.value();
-    return _manifestLoading ??= _loadManifest(assets ?? rootBundle)
-        .whenComplete(() {
-          _manifestLoading = null;
-        });
-  }
-
-  Future<void> _loadManifest(AssetBundle assets) async {
-    try {
-      final String raw = await assets.loadString(_manifestAsset);
-      final Object? parsed = jsonDecode(raw);
-      if (parsed is Map<String, Object?>) {
-        final Set<String> approved =
-            (parsed['approvedAssets'] as List<Object?>? ?? <Object?>[])
-                .whereType<String>()
-                .toSet();
-        _byId = _stringMap(parsed['byId'])
-          ..removeWhere((_, String path) => !approved.contains(path));
-        _byUrl = _stringMap(parsed['byUrl'])
-          ..removeWhere((_, String path) => !approved.contains(path));
-        _urlById = _stringMap(parsed['urlById']);
-        final Object? rawCounts = parsed['counts'];
-        if (rawCounts is Map<String, Object?>) {
-          _counts = <String, int>{
-            for (final MapEntry<String, Object?> e in rawCounts.entries)
-              if (e.value is num) e.key: (e.value! as num).toInt(),
-          };
-        }
-      }
-    } on Object {
-      // Missing or unreadable manifest leaves bundled lookup empty without crashing.
-    } finally {
-      _manifestLoaded = true;
-    }
-  }
-
-  Future<bool> verifyBundledArtwork([AssetBundle? assets]) async {
-    final AssetBundle bundle = assets ?? rootBundle;
-    await ensureManifestLoaded(bundle);
-    if (_byId.isEmpty) return false;
-    final String? sample = _byId.values.firstOrNull;
-    if (sample == null) return false;
-    try {
-      final ByteData data = await bundle.load(sample);
-      return data.lengthInBytes > 32;
-    } on Object {
-      return false;
-    }
-  }
-
   Future<void> prepareDiskCache() async {
     final Directory dir = await _ensureDiskDir();
     await _pruneIfNeeded(dir);
-  }
-
-  String? bundledAssetFor({String? sourceId, Uri? url}) {
-    if (sourceId != null && sourceId.isNotEmpty) {
-      final String? byIdHit = _byId[sourceId];
-      if (byIdHit != null) return byIdHit;
-    }
-    if (url != null) {
-      final String canonical = canonicalArticleUri(url).toString();
-      final String? byUrlHit = _byUrl[canonical];
-      if (byUrlHit != null) return byUrlHit;
-      final Uri? small = preferredArtworkUri(url);
-      if (small != null) {
-        final String? smallHit = _byUrl[canonicalArticleUri(small).toString()];
-        if (smallHit != null) return smallHit;
-      }
-    }
-    return null;
-  }
-
-  Uri? fallbackArtworkUri(String? sourceId) {
-    if (sourceId == null || sourceId.isEmpty) return null;
-    final String? raw = _urlById[sourceId];
-    return raw == null ? null : parseWebUri(raw.replaceAll('&amp;', '&'));
   }
 
   static Uri? preferredArtworkUri(Uri? source) {
@@ -610,14 +524,6 @@ class AudioArtworkCache {
       if (_waiters[i].priority() > _waiters[next].priority()) next = i;
     }
     _waiters.removeAt(next).ready.complete(true);
-  }
-
-  Map<String, String> _stringMap(Object? raw) {
-    if (raw is! Map<String, Object?>) return <String, String>{};
-    return <String, String>{
-      for (final MapEntry<String, Object?> e in raw.entries)
-        if (e.value is String) e.key: e.value! as String,
-    };
   }
 
   void dispose() {

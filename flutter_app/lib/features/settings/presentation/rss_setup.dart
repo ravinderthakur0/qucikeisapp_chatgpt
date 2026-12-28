@@ -261,7 +261,7 @@ class _RssSetupState extends State<RssSetup> {
         topics.retainAll(supported);
         step++;
       } else {
-        if(step==3 && chooseAudio){
+        if(step>=3 && step<6 && chooseAudio){
           step++;
           return;
         }
@@ -411,7 +411,7 @@ class _RssSetupState extends State<RssSetup> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 child: Text(
-                  ['Your country', 'Your region', 'News Sources', 'Your interests','Audio Sources'][step],
+                  ['Your country', 'Your region', 'News Sources', 'Your interests',...audioKinds.values][step],
                   style: const TextStyle(
                     fontSize: 30,
                     fontWeight: FontWeight.w800,
@@ -419,10 +419,10 @@ class _RssSetupState extends State<RssSetup> {
                   ),
                 ),
               ),
-              if (step == 2 || step == 4)
+              if (step == 2 || step >= 4)
                 Expanded(child: IgnorePointer(ignoring: busy, child: SourcePicker(
                   key:ValueKey(step),news:step==2?choicesDraft:null,
-                  audio:step==4?audio:null,platform: widget.platform,
+                  audio:step>=4?audio:null,kind:step>=4?audioKinds.keys.elementAt(step-4):'radio',platform: widget.platform,
                   onChange: () => setState(() => message = ''),
                   onConfirm: next, busy:busy,
                 )))
@@ -556,7 +556,7 @@ class _RssSetupState extends State<RssSetup> {
               ),
               if (message.isNotEmpty)
                 Text(message, textAlign: TextAlign.center),
-              if (step != 2 && step != 4) ...[
+              if (step != 2 && step < 4) ...[
               const SizedBox(height: 16),
               FilledButton(
                 style: FilledButton.styleFrom(

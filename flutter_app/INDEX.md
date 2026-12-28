@@ -1,5 +1,13 @@
 # Quickies Flutter index
 
+## 27 December 2026 · Grouped choices and separate global audio steps
+
+- The current Flutter setup goes through country, region, News Sources, interests, Radio, News Briefs, Podcasts and preparation. The same audio sequence is available in Settings. The user confirms or skips each kind before saving. Revisit a filled step to adjust its draft. Exiting before completion keeps the saved choices.
+- `source_picker.dart` groups local and national news by place and topic. Select All includes the main groups across the full list even while searching. Other regions have separate controls. Deselect All clears optional selections too. Audio groups use country, language and category respectively. Source info shows the validated URL. Each import requires consent and explicit confirmation. Full terms stay accessible in the app and on GitHub.
+- `community_catalogue.dart` uses a v3 cache. News links are matched to feed references. Up to six publisher packs load concurrently. Audio loads the common index and only the current kind's pack. A missing supplement preserves previously saved links. `reader_settings.dart` compresses large audio snapshots including rollback data to limit SQLite row size.
+- `radio_directory.dart` and `spoken_directory.dart` search selected links locally. Old directory flags cannot activate more sources. Firebase vetoes, favourites and playback remain separate. Cloudflare diagnostics remain available. The four direct discovery APIs and the 171 packaged artwork files are excluded from the active reader. Keep artwork out of the Flutter asset manifest and APK. Cache remote thumbnails on demand. Unavailable artwork falls back to the existing placeholder.
+- See [current coverage](RSS_COVERAGE.md). Tests cover grouped actions, URL inspection, consent, three audio stages, missing packs, offline recovery, pagination, cache and reopening. Verify on-device upgrades from 10053, background playback and native UI parity before production. Older directory and asset instructions below are historical.
+
 ## 27 December 2026 · Regional suggestions and source consent
 
 - `community_catalogue.dart` reads individual feed references from the [community schema](https://github.com/ravinderthakur0/Quickies-RSS-Community/blob/main/SCHEMA.md). The v2 cache avoids stale blanket-disabled indexes. Saved imports remain usable offline. New feeds need a public access check and explicit directory eligibility, or documented clearance. Vetoes always win.

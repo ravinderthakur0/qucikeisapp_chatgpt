@@ -564,7 +564,7 @@ void main() {
     (tester) async {
       await store.put(
         Buckets.providerCache,
-        StoredDocument('community:v2:audio/catalogue.json', {
+        StoredDocument('community:v3:audio/catalogue.json', {
           'schemaVersion': 1,
           'sources': [
             for (final row in audioImports) {...row, ...granted},
@@ -592,21 +592,127 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(draft.imports, isEmpty);
-      expect(draft.providers, isEmpty);
       await tester.enterText(find.byType(TextField), 'Toronto');
       await tester.pumpAndSettle();
       await tester.tap(find.text('Select All'));
       await tester.pumpAndSettle();
       expect(draft.imports.length, 3);
-      expect(draft.providers, audioProviders['radio']!.keys.toSet());
+      expect(draft.snapshot().containsKey('providers'), isFalse);
       await tester.tap(find.widgetWithText(ListTile, 'Toronto'));
       await tester.pumpAndSettle();
       expect(draft.imports.length, 2);
       await tester.tap(find.text('Deselect All'));
       await tester.pumpAndSettle();
-      expect(draft.providers, isEmpty);
       expect(draft.imports, isEmpty);
       await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'area bulk action leaves optional provinces off and info does not change selection',
+    (tester) async {
+      final links = _Links();
+      final draft = NewsChoices(sources, selection, [
+        for (final (province, city) in [
+          ('Nova Scotia', 'Halifax'),
+          ('Alberta', 'Calgary'),
+        ])
+          {
+            'publisher': city,
+            'category': 'Local',
+            'pack': city,
+            'province': province,
+            'city': city,
+            'country': 'CA',
+            'url': 'https://example.org/$city',
+          },
+      ], prefs);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SourcePicker(news: draft, platform: links, onChange: () {}),
+          ),
+        ),
+      );
+      expect(find.text('All selected'), findsOneWidget);
+      expect(find.text('Calgary'), findsNothing);
+      await tester.tap(find.text('Deselect All'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Select All'));
+      await tester.pumpAndSettle();
+      expect(draft.selected, {'Halifax|Nova Scotia|Halifax'});
+      await tester.tap(find.byTooltip('Source information'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectableText), findsOneWidget);
+      await tester.tap(find.text('Open link'));
+      expect(links.opened.toString(), 'https://example.org/Halifax');
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(draft.selected, hasLength(1));
+      await tester.tap(find.text('Other provinces'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Select Alberta'));
+      await tester.pumpAndSettle();
+      expect(draft.selected, hasLength(2));
+      expect(calls, isEmpty);
+    },
+  );
+
+  test(
+    'audio packs stay independent and large selections reopen offline',
+    () async {
+      replies['audio/catalogue.json'] = {
+        'schemaVersion': 1,
+        'sources': [],
+        'packs': {'radio': 'audio/radio.json', 'brief': 'audio/brief.json'},
+      };
+      for (final kind in ['radio', 'brief']) {
+        replies['audio/$kind.json'] = {
+          'schemaVersion': 1,
+          'kind': kind,
+          'sources': [
+            for (var i = 0; i < 125; i++)
+              {
+                ...granted,
+                'kind': kind,
+                'name': '$kind $i',
+                'url': 'https://example.org/$kind/$i',
+                'artwork': 'https://example.org/image.jpg',
+              },
+          ],
+        };
+      }
+      final choices = AudioChoices(prefs, radio, spoken);
+      for (final kind in ['radio', 'brief']) {
+        final rows = (await community.audio(kind))!;
+        choices.reconcile(rows, kind: kind);
+        for (final row in rows) {
+          choices.toggle(row, true);
+        }
+      }
+      expect(choices.imports, hasLength(250));
+      expect(calls, [
+        'audio/catalogue.json',
+        'audio/radio.json',
+        'audio/brief.json',
+      ]);
+      await choices.save();
+      expect(
+        radio.published.importedRadio.first.item.artwork.toString(),
+        'https://example.org/image.jpg',
+      );
+      final reopened = ReaderSettings(store);
+      await reopened.load();
+      expect(reopened.audioChoices['imports'], hasLength(250));
+      expect(
+        (await radio.search(const RadioFilter(query: 'radio'), 0)).hasMore,
+        isTrue,
+      );
+      expect(
+        (await spoken.searchPage('brief', briefings: true)).hasMore,
+        isTrue,
+      );
+      expect(calls, hasLength(3));
     },
   );
 
@@ -712,19 +818,17 @@ void main() {
     expect(await store.get(Buckets.stations, 'favourite'), isNotNull);
   });
 
-  test('global directory is opt-in and stays off after deselection', () async {
-    expect((await radio.search(const RadioFilter(), 0)).stations, isEmpty);
-    expect((await spoken.searchPage('', briefings: true)).shows, isEmpty);
+  test('legacy provider flags do not cause remote discovery', () async {
+    radio.published.setChoices({
+      'providers': ['radio', 'apple', 'icecast', 'brief', 'podcast'],
+    });
+    expect(
+      (await radio.search(const RadioFilter(query: 'news'), 0)).stations,
+      isEmpty,
+    );
+    expect((await spoken.searchPage('news', briefings: true)).shows, isEmpty);
+    expect((await spoken.searchPage('news', briefings: false)).shows, isEmpty);
     expect(calls, isEmpty);
-    final draft = AudioChoices(prefs, radio, spoken);
-    draft.providers.add('radio');
-    await draft.save();
-    await radio.search(const RadioFilter(), 0);
-    expect(calls.single, endsWith('/v1/search'));
-    draft.providers.clear();
-    await draft.save();
-    await radio.search(const RadioFilter(query: 'world'), 0);
-    expect(calls.length, 1);
   });
 
   testWidgets(
@@ -750,18 +854,17 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.pump(const Duration(seconds: 6));
+      await tester.pump(const Duration(seconds: 9));
       await tester.pumpAndSettle();
       expect(find.textContaining('Catalogue offline'), findsOneWidget);
-      await tester.tap(find.text('Podcasts'));
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Podcasts'))
-            .selected,
-        isTrue,
-      );
-      await tester.tap(find.text('Add Custom Audio Source'));
+      for (final label in ['News Briefs', 'Podcasts']) {
+        await tester.tap(find.text('Skip for now'));
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 9));
+        await tester.pumpAndSettle();
+        expect(find.text(label), findsOneWidget);
+      }
+      await tester.tap(find.byTooltip('Add Custom Audio Source'));
       await tester.pumpAndSettle();
       final fields = find.descendant(
         of: find.byType(AlertDialog),

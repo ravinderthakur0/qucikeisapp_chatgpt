@@ -116,15 +116,10 @@ void main() {
   });
 
   test(
-    'AudioArtworkCache holds unapproved bundles and caches bounded downloads',
+    'AudioArtworkCache excludes bundled art and caches bounded downloads',
     () async {
-      final AudioArtworkCache shared = AudioArtworkCache.instance;
-      final bool verified = await shared.verifyBundledArtwork(rootBundle);
-      expect(verified, isTrue);
-      expect(shared.bundledCounts['radio'], 100);
-      expect(shared.bundledCounts['news_briefs'], 100);
-      expect(shared.bundledCounts['podcasts'], 100);
-
+      final assets = await AssetManifest.loadFromAssetBundle(rootBundle);
+      expect(assets.listAssets().where((key)=>key.startsWith('assets/audio/artwork/')),isEmpty);
       expect(
         AudioArtworkCache.preferredArtworkUri(
           Uri.parse(

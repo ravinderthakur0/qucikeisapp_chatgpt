@@ -1,7 +1,6 @@
 import 'package:quickies/core/data/technical_log.dart';
 import 'dart:async';
 
-import '../features/audio/data/audio_artwork_cache.dart';
 
 import 'package:app_links/app_links.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -275,7 +274,6 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
         );
       }
     });
-    unawaited(AudioArtworkCache.instance.ensureManifestLoaded());
     final player = QuickiesAudioHandler(store, beforePlay: _platform.stopReading, health: health);
     unawaited(player.connect());
     if (_online == false) unawaited(player.networkChanged(false));

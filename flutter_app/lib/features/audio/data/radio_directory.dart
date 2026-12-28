@@ -1,23 +1,22 @@
 import 'package:quickies/core/data/technical_log.dart';
 
 import 'package:flutter/services.dart';
-import 'package:html/parser.dart' as html;
 
 import '../../../core/data/bounded_http.dart';
 import '../../../core/data/quickies_store.dart';
-import '../../../core/models/catalogue.dart';
-import '../../../core/models/news_article.dart';
-import '../../news/data/news_sources.dart';
 import '../../news/data/rss_health.dart';
 import '../domain/audio_filter_options.dart';
 import '../domain/audio_normalization.dart';
 import '../domain/radio_station.dart';
 import '../domain/spoken_search.dart';
 import 'published_audio.dart';
-import 'remote_audio_catalogue.dart';
 
 class StationPage {
-  const StationPage(this.stations, {this.hasMore = false, this.broadened = false});
+  const StationPage(
+    this.stations, {
+    this.hasMore = false,
+    this.broadened = false,
+  });
 
   final List<RadioStation> stations;
   final bool hasMore;
@@ -36,20 +35,20 @@ class RadioDirectory {
 
   final BoundedHttp http;
   final RssHealth? health;
-  late final RemoteAudioCatalogue _remote = RemoteAudioCatalogue(http, store: store, health: health);
   final DocumentStore store;
   final AssetBundle assets;
   final PublishedAudio published;
   final AudioFilterOptions? filters;
-  static const int _pageSize = 10;
   static const int _localLimit = 12;
-  final Map<String, String> _icecastCursors = <String, String>{};
-  Future<List<RadioStation>> selectedStations() async => deduplicateStations([
-    ...published.importedRadio,...await local(Buckets.manualStations),
-  ].where(published.visibleStation));
+  Future<List<RadioStation>> selectedStations() async => deduplicateStations(
+    [
+      ...published.importedRadio,
+      ...await local(Buckets.manualStations),
+    ].where(published.visibleStation),
+  );
 
   Future<List<RadioStation>> previewStations(String country) async =>
-    (await selectedStations()).take(6).toList();
+      (await selectedStations()).take(6).toList();
 
   Future<AudioFilterOptions> filterOptions(AudioFilterOptions base) async {
     final Set<String> countries = <String>{};
@@ -73,17 +72,39 @@ class RadioDirectory {
     bool Function()? shouldFetchRemote,
     Future<void>? cancellation,
   }) async {
-    List<RadioStation> visible(List<RadioStation> rows) => rows.where(published.visibleStation).toList();
-    StationPage filtered(StationPage page) => StationPage(visible(page.stations),hasMore:page.hasMore,broadened:page.broadened);
-    final exact = filtered(await _search(filter, page, onBundled: (rows)=>onBundled?.call(visible(rows)),
-      shouldFetchRemote: shouldFetchRemote, cancellation: cancellation));
-    if (page > 0 || filter.query.trim().isEmpty || exact.stations.isNotEmpty) return exact;
+    List<RadioStation> visible(List<RadioStation> rows) =>
+        rows.where(published.visibleStation).toList();
+    StationPage filtered(StationPage page) => StationPage(
+      visible(page.stations),
+      hasMore: page.hasMore,
+      broadened: page.broadened,
+    );
+    final exact = filtered(
+      await _search(
+        filter,
+        page,
+        onBundled: (rows) => onBundled?.call(visible(rows)),
+        shouldFetchRemote: shouldFetchRemote,
+        cancellation: cancellation,
+      ),
+    );
+    if (page > 0 || filter.query.trim().isEmpty || exact.stations.isNotEmpty) {
+      return exact;
+    }
     final unfiltered = RadioFilter(query: filter.query);
-    if (filter.category.isNotEmpty || filter.language.isNotEmpty ||
-        filter.languageCode.isNotEmpty || filter.country.isNotEmpty) {
-      final broad = await _search(unfiltered, 0, shouldFetchRemote: shouldFetchRemote,
-        cancellation: cancellation);
-      if (broad.stations.isNotEmpty) return StationPage(visible(broad.stations), broadened: true);
+    if (filter.category.isNotEmpty ||
+        filter.language.isNotEmpty ||
+        filter.languageCode.isNotEmpty ||
+        filter.country.isNotEmpty) {
+      final broad = await _search(
+        unfiltered,
+        0,
+        shouldFetchRemote: shouldFetchRemote,
+        cancellation: cancellation,
+      );
+      if (broad.stations.isNotEmpty) {
+        return StationPage(visible(broad.stations), broadened: true);
+      }
     }
     // Only use approximate metadata matches when the strict query found nothing.
     final candidates = await selectedStations();
@@ -91,14 +112,32 @@ class RadioDirectory {
     return StationPage(fuzzy.take(20).toList(), broadened: fuzzy.isNotEmpty);
   }
 
-  List<RadioStation> _rank(Iterable<RadioStation> stations, String term, {bool matchedOnly = false}) {
+  List<RadioStation> _rank(
+    Iterable<RadioStation> stations,
+    String term, {
+    bool matchedOnly = false,
+  }) {
     if (term.trim().isEmpty) return stations.toList();
     final search = SpokenSearch(term);
-    final rows = [
-      for (final (index, station) in stations.indexed)
-        (station, search.relevanceFor(station.item.title, station.item.publisher, station.subtitle), index),
-    ]..sort((a,b) => a.$2 == b.$2 ? a.$3.compareTo(b.$3) : b.$2.compareTo(a.$2));
-    return [for (final row in rows) if (!matchedOnly || row.$2 > 0) row.$1];
+    final rows =
+        [
+          for (final (index, station) in stations.indexed)
+            (
+              station,
+              search.relevanceFor(
+                station.item.title,
+                station.item.publisher,
+                station.subtitle,
+              ),
+              index,
+            ),
+        ]..sort(
+          (a, b) => a.$2 == b.$2 ? a.$3.compareTo(b.$3) : b.$2.compareTo(a.$2),
+        );
+    return [
+      for (final row in rows)
+        if (!matchedOnly || row.$2 > 0) row.$1,
+    ];
   }
 
   Future<StationPage> _search(
@@ -108,98 +147,12 @@ class RadioDirectory {
     bool Function()? shouldFetchRemote,
     Future<void>? cancellation,
   }) async {
-    final plain=filter.query.isEmpty && filter.category.isEmpty && filter.language.isEmpty &&
-        filter.languageCode.isEmpty && filter.country.isEmpty;
-    final selected=await selectedStations();
-    if(plain && (!published.enabled('radio') || shouldFetchRemote?.call()==false)){
-      final offset=page*_localLimit;
-      final rows=selected.skip(offset).take(_localLimit).toList();
-      if(page==0)onBundled?.call(rows);
-      return StationPage(rows,hasMore:selected.length>offset+rows.length);
-    }
-    final first=page==0?selected.where(filter.matches).toList():<RadioStation>[];
-    if (page == 0 && first.isNotEmpty) {
-      onBundled?.call(deduplicateStations(first).take(_pageSize).toList());
-    }
-    final bool discovery =
-        filter.query.isNotEmpty ||
-        filter.category.isNotEmpty ||
-        filter.language.isNotEmpty ||
-        filter.languageCode.isNotEmpty;
-    final remote = published.enabled('radio') && shouldFetchRemote?.call() != false
-        ? await _remote.search(
-            kind: 'radio',
-            query: filter.query,
-            language: normalizeLanguageCode(
-              filter.languageCode.isNotEmpty
-                  ? filter.languageCode
-                  : filter.language,
-            ),
-            country: filter.country,
-            category: filter.category,
-            onCached: page == 0 ? (rows) => onBundled?.call(deduplicateStations([
-              ...first, ...rows.map(RadioStation.fromJson).where(filter.matches),
-            ]).take(_pageSize).toList()) : null,
-            page: page,
-            cancellation: cancellation,
-          )
-        : null;
-    final apiRows = <RadioStation>[
-      for (final row in remote?.items ?? const <Map<String, Object?>>[])
-        RadioStation.fromJson(row),
-    ];
-
-    final filteredRows = apiRows.where(
-      (station) => RadioFilter(
-        category: filter.category, language: filter.language,
-        languageCode: filter.languageCode, country: filter.country,
-      ).matches(station),
-    );
-    List<RadioStation> localPage = deduplicateStations(<RadioStation>[
-      ...first,
-      ...filteredRows,
-    ]);
-    final bool dbHasMore = remote?.hasMore ?? false;
-    if (page == 0) onBundled?.call(localPage.take(_pageSize).toList());
-
-    final bool needOnlineFallback =
-        discovery && const ['radioBrowser','onlineRadios','icecast'].any(published.enabled) &&
-        (remote?.complete != true || filteredRows.length < _pageSize);
-    if (!needOnlineFallback || shouldFetchRemote?.call() == false) {
-      return StationPage(_rank(localPage, filter.query), hasMore: dbHasMore);
-    }
-
-    final Map<String, Object?> providers = await published.providers();
-    if (shouldFetchRemote?.call() == false) {
-      return StationPage(_rank(localPage, filter.query), hasMore: dbHasMore);
-    }
-    final int offset = page * _pageSize;
-    final List<StationPage> others = await Future.wait(<Future<StationPage>>[
-      if (published.enabled('radioBrowser') && providers['radioBrowser'] != false)
-        _safe('radio_browser', () => _browser(filter, offset, cancellation: cancellation)),
-      if (published.enabled('onlineRadios') && providers['onlineRadios'] != false)
-        _safe('online_radios', () => _online(filter, offset, cancellation: cancellation)),
-      if (published.enabled('icecast') && providers['icecast'] != false &&
-          (filter.query.isNotEmpty || filter.category.isNotEmpty))
-        _safe('icecast', () => _icecast(filter, page, cancellation: cancellation)),
-    ]);
-    return StationPage(
-      _rank(deduplicateStations(<RadioStation>[
-        ...localPage,
-        for (final StationPage other in others)
-          ...other.stations.where(filter.matches),
-      ]), filter.query),
-      hasMore: dbHasMore || others.any((StationPage other) => other.hasMore),
-    );
-  }
-
-  Future<StationPage> _safe(String provider, Future<StationPage> Function() work) async {
-    try {
-      return await work().timeout(const Duration(seconds: 4));
-    } on Exception catch (error) {
-      health?.failure('radio_search', provider, error);
-      return const StationPage(<RadioStation>[]);
-    }
+    final selected = await selectedStations();
+    final rows = _rank(selected.where(filter.matches), filter.query);
+    final offset = page * _localLimit;
+    final result = rows.skip(offset).take(_localLimit).toList();
+    if (page == 0) onBundled?.call(result);
+    return StationPage(result, hasMore: rows.length > offset + result.length);
   }
 
   Future<List<RadioStation>> local(String bucket) => audioCache(() async {
@@ -211,7 +164,9 @@ class RadioDirectory {
         tech.event(Op.radio, source: Origin.cache, error: error, stack: stack);
       }
     }
-    return bucket==Buckets.manualStations ? stations : stations.where(published.visibleStation).toList();
+    return bucket == Buckets.manualStations
+        ? stations
+        : stations.where(published.visibleStation).toList();
   }, <RadioStation>[]);
 
   Future<void> save(String bucket, RadioStation station) => store.put(
@@ -221,222 +176,4 @@ class RadioDirectory {
 
   Future<void> remove(String bucket, RadioStation station) =>
       store.delete(bucket, station.item.id);
-
-  Future<Object?> _fetch(Uri uri, {Future<void>? cancellation}) async {
-    final String key = 'radio:$uri';
-    StoredDocument? cached;
-    try {
-      cached = await store.get(Buckets.providerCache, key);
-    } on Object {
-      cached = null;
-    }
-    if (cached != null &&
-        DateTime.now().difference(cached.updatedAt) <
-            const Duration(minutes: 8)) {
-      return cached.payload['body'];
-    }
-    try {
-      final Object? value = await http.json(uri, limit: 512000, cancellation: cancellation, deadline: const Duration(seconds: 3));
-      health?.success(
-        'radio_search',
-        uri.host.endsWith('radio-browser.info') ? 'radio_browser' : 'online_radios',
-      );
-      try {
-        await store.put(
-          Buckets.providerCache,
-          StoredDocument(key, <String, Object?>{'body': value}, DateTime.now()),
-        );
-      } on Object {
-        // Ignore cache write errors.
-      }
-      return value;
-    } on Exception catch (error) {
-      health?.failure(
-        'radio_search',
-        uri.host.endsWith('radio-browser.info') ? 'radio_browser' : 'online_radios',
-        error,
-      );
-      if (cached != null) return cached.payload['body'];
-      rethrow;
-    }
-  }
-
-  Future<StationPage> _browser(RadioFilter filter, int offset, {Future<void>? cancellation}) async {
-    final Map<String, String> params = <String, String>{
-      'hidebroken': 'true',
-      'order': 'votes',
-      'reverse': 'true',
-      'limit': _pageSize.toString(),
-      'offset': offset.toString(),
-      if (filter.country.isNotEmpty) 'countrycode': filter.country,
-      if (filter.language.isNotEmpty) 'language': filter.language,
-      if (filter.category.isNotEmpty) 'tag': filter.category,
-    };
-    final List<List<Map<String, Object?>>> documents = await Future.wait(
-      (filter.query.isEmpty
-              ? <String>['name']
-              : <String>['name', 'state', 'country', 'tag'])
-          .map((String field) async {
-            for (final String host in <String>[
-              'de1.api.radio-browser.info',
-              'all.api.radio-browser.info',
-            ]) {
-              try {
-                return _rows(
-                  await _fetch(
-                    Uri.https(host, '/json/stations/search', <String, String>{
-                      ...params,
-                      if (filter.query.isNotEmpty) field: filter.query,
-                    }),
-                    cancellation: cancellation,
-                  ),
-                );
-              } on Exception {
-                continue;
-              }
-            }
-            return <Map<String, Object?>>[];
-          }),
-    );
-    return StationPage(
-      documents
-          .expand((List<Map<String, Object?>> rows) => rows)
-          .map(
-            (Map<String, Object?> row) => _station(
-              row,
-              id: 'stationuuid',
-              title: 'name',
-              streams: <String>['url_resolved', 'url'],
-              artwork: 'favicon',
-              country: 'countrycode',
-              genre: 'tags',
-            ),
-          )
-          .whereType<RadioStation>()
-          .toList(),
-      hasMore: documents.any(
-        (List<Map<String, Object?>> rows) => rows.length >= _pageSize,
-      ),
-    );
-  }
-
-  Future<StationPage> _online(RadioFilter filter, int offset, {Future<void>? cancellation}) async {
-    final Object? response = await _fetch(
-      Uri.https('www.onlineradios.app', '/api/v1/stations', <String, String>{
-        'limit': _pageSize.toString(),
-        'offset': offset.toString(),
-        if (filter.query.isNotEmpty)
-          'q': filter.query
-        else if (filter.category.isNotEmpty)
-          'genre': filter.category.toLowerCase(),
-        if (filter.country.isNotEmpty) 'country': filter.country.toLowerCase(),
-      }),
-      cancellation: cancellation,
-    );
-    final Map<String, Object?> page = asMap(response);
-    final List<RadioStation> stations = _rows(page['stations'])
-        .map((Map<String, Object?> row) {
-          return _station(
-            <String, Object?>{...row, 'id': 'online_${row['id']}'},
-            id: 'id',
-            title: 'name',
-            streams: <String>['stream_url'],
-            artwork: 'logo_url',
-            country: 'country',
-            genre: 'genre',
-          );
-        })
-        .whereType<RadioStation>()
-        .toList(growable: false);
-    final Object? upcoming = page['next_offset'];
-    return StationPage(stations, hasMore: upcoming is int && upcoming > offset);
-  }
-
-  Future<StationPage> _icecast(RadioFilter filter, int page, {Future<void>? cancellation}) async {
-    final String key = '${filter.query}|${filter.category}';
-    final String? cursor = _icecastCursors['$key:$page'];
-    if (page > 0 && cursor == null) return const StationPage(<RadioStation>[]);
-    final Uri url = Uri.https(
-      'dir.xiph.org',
-      filter.query.isEmpty ? '/genres/${filter.category}' : '/search',
-      <String, String>{
-        if (filter.query.isNotEmpty) 'q': filter.query,
-        'cursor': ?cursor,
-      },
-    );
-    final document = html.parse(await http.text(url, limit: 192000, cancellation: cancellation, deadline: const Duration(seconds: 3)));
-    final List<RadioStation> stations = <RadioStation>[];
-    for (final card in document.querySelectorAll('.card')) {
-      final String title = card.querySelector('.card-title')?.text.trim() ?? '';
-      final Uri? stream = parseWebUri(
-        card.querySelector('.card-footer a.btn-primary')?.attributes['href'],
-      );
-      if (stream == null || title.isEmpty) continue;
-      stations.add(
-        RadioStation(
-          AudioItem(
-            id: 'ice_${articleId(stream)}',
-            title: title,
-            publisher: title,
-            streams: <Uri>[stream],
-            live: true,
-          ),
-          genre: card
-              .querySelectorAll('a[href^="/genres/"]')
-              .map((e) => e.text)
-              .join(', '),
-        ),
-      );
-    }
-    for (final link in document.querySelectorAll('a.page-link')) {
-      if (link.text.trim() == 'Next') {
-        final String? next = url
-            .resolve(link.attributes['href'] ?? '')
-            .queryParameters['cursor'];
-        if (next != null) _icecastCursors['$key:${page + 1}'] = next;
-      }
-    }
-    return StationPage(
-      stations,
-      hasMore: _icecastCursors.containsKey('$key:${page + 1}'),
-    );
-  }
-
-  List<Map<String, Object?>> _rows(Object? value) => value is List<Object?>
-      ? value.whereType<Map<String, Object?>>().toList()
-      : <Map<String, Object?>>[];
-
-  RadioStation? _station(
-    Map<String, Object?> row, {
-    required String id,
-    required String title,
-    required List<String> streams,
-    required String artwork,
-    required String country,
-    required String genre,
-  }) {
-    final String key = row[id]?.toString() ?? '';
-    final String name = (row[title] as String? ?? '').trim();
-    final Set<Uri> urls = streams
-        .map((String field) => parseWebUri(row[field]))
-        .whereType<Uri>()
-        .toSet();
-    if (name.isEmpty || key.isEmpty || urls.isEmpty) return null;
-    return RadioStation(
-      AudioItem(
-        id: key,
-        title: name,
-        publisher: name,
-        live: true,
-        streams: urls.toList(),
-        artwork: parseWebUri(row[artwork]),
-      ),
-      country: (row[country] as String? ?? '').toUpperCase(),
-      state: row['state'] as String? ?? '',
-      city: row['city'] as String? ?? '',
-      genre: row[genre] as String? ?? '',
-      language: row['language'] as String? ?? '',
-      site: parseWebUri(row['website'] ?? row['homepage']),
-    );
-  }
 }

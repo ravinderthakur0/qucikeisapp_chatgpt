@@ -110,7 +110,7 @@ void main() {
       }
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
-      expect(find.text('STEP 3 OF 6'), findsOneWidget);
+      expect(find.text('STEP 3 OF 8'), findsOneWidget);
       expect(find.text(permitted ? '2 selected' : '1 selected'),findsOneWidget);
       final check=find.byType(CheckboxListTile);
       await tester.ensureVisible(check);
@@ -119,7 +119,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Download Selected Sources'));
       await tester.pumpAndSettle();
-      expect(find.text('STEP 4 OF 6'), findsOneWidget);
+      expect(find.text('STEP 4 OF 8'), findsOneWidget);
       final offered=['National','World',if(permitted)'Local'];
       expect(find.text('${offered.length} selected'),findsOneWidget);
       expect(find.text('Trending'), findsNothing);

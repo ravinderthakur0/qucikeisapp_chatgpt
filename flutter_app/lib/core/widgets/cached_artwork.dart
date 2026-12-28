@@ -41,40 +41,45 @@ class CachedArtwork extends StatelessWidget {
   );
   static final _warming = <Uri, Future<void>>{};
   static ImageProvider _provider(Uri source) => ResizeImage.resizeIfNeeded(
-    1080, null, CachedNetworkImageProvider(source.toString(),
-      cacheManager: _articles, maxWidth: 1200,
+    1080,
+    null,
+    CachedNetworkImageProvider(
+      source.toString(),
+      cacheManager: _articles,
+      maxWidth: 1200,
     ),
   );
 
   static Future<void> preload(Uri image, {bool decode = false}) {
     if (_warming[image] case final Future<void> pending) return pending;
     if (_warming.length >= 5) return Future.value();
-    final work = () async {
-      if (!decode) {
-        await _articles.getImageFile(image.toString(), maxWidth: 1200).last;
-        return;
-      }
-      // Resolve the exact provider used in the article card.
-      final stream = _provider(image).resolve(ImageConfiguration.empty);
-      final result = Completer<void>();
-      final listener = ImageStreamListener(
-        (frame, _) {
-          frame.dispose();
-          if (!result.isCompleted) result.complete();
-        },
-        onError: (error, stack) {
-          if (!result.isCompleted) result.completeError(error, stack);
-        },
-      );
-      stream.addListener(listener);
-      try {
-        await result.future.timeout(const Duration(seconds: 4));
-      } finally {
-        stream.removeListener(listener);
-      }
-    }().onError<Object>((_, _) {}).whenComplete(() {
-      _warming.remove(image);
-    });
+    final work =
+        () async {
+          if (!decode) {
+            await _articles.getImageFile(image.toString(), maxWidth: 1200).last;
+            return;
+          }
+          // Resolve the exact provider used in the article card.
+          final stream = _provider(image).resolve(ImageConfiguration.empty);
+          final result = Completer<void>();
+          final listener = ImageStreamListener(
+            (frame, _) {
+              frame.dispose();
+              if (!result.isCompleted) result.complete();
+            },
+            onError: (error, stack) {
+              if (!result.isCompleted) result.completeError(error, stack);
+            },
+          );
+          stream.addListener(listener);
+          try {
+            await result.future.timeout(const Duration(seconds: 4));
+          } finally {
+            stream.removeListener(listener);
+          }
+        }().onError<Object>((_, _) {}).whenComplete(() {
+          _warming.remove(image);
+        });
     return _warming[image] = work;
   }
 
@@ -84,9 +89,16 @@ class CachedArtwork extends StatelessWidget {
       final source = url;
       return source == null
           ? fallback
-          : _ReaderArtwork(key: ValueKey(source), url: source, fit: fit, fallback: fallback);
+          : _ReaderArtwork(
+              key: ValueKey(source),
+              url: source,
+              fit: fit,
+              fallback: fallback,
+            );
     }
-    final artworkFallback = initialsLabel == null ? fallback : _InitialsArtwork(initialsLabel!);
+    final artworkFallback = initialsLabel == null
+        ? fallback
+        : _InitialsArtwork(initialsLabel!);
     return ClipRRect(
       borderRadius: BorderRadius.circular(7),
       child: ColoredBox(
@@ -106,7 +118,12 @@ class CachedArtwork extends StatelessWidget {
 }
 
 class _ReaderArtwork extends StatefulWidget {
-  const _ReaderArtwork({required this.url, required this.fit, required this.fallback, super.key});
+  const _ReaderArtwork({
+    required this.url,
+    required this.fit,
+    required this.fallback,
+    super.key,
+  });
   final Uri url;
   final BoxFit fit;
   final Widget fallback;
@@ -153,11 +170,26 @@ class _InitialsArtwork extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final words = RegExp(r'[\p{L}\p{N}]+', unicode: true)
-        .allMatches(label).map((m) => m[0]!).toList();
-    final acronym = words.where((word) => RegExp(r'^[A-Z]{2,4}$').hasMatch(word)).firstOrNull;
-    final initials = acronym ?? words.take(3).map((word) => String.fromCharCode(word.runes.first)).join().toUpperCase();
-    const colors = [Color(0xff681919), Color(0xff233958), Color(0xff16423c), Color(0xff48345c)];
+    final words = RegExp(
+      r'[\p{L}\p{N}]+',
+      unicode: true,
+    ).allMatches(label).map((m) => m[0]!).toList();
+    final acronym = words
+        .where((word) => RegExp(r'^[A-Z]{2,4}$').hasMatch(word))
+        .firstOrNull;
+    final initials =
+        acronym ??
+        words
+            .take(3)
+            .map((word) => String.fromCharCode(word.runes.first))
+            .join()
+            .toUpperCase();
+    const colors = [
+      Color(0xff681919),
+      Color(0xff233958),
+      Color(0xff16423c),
+      Color(0xff48345c),
+    ];
     final hue = label.runes.fold(0, (sum, rune) => sum + rune) % colors.length;
     return ColoredBox(
       color: colors[hue],
@@ -166,9 +198,15 @@ class _InitialsArtwork extends StatelessWidget {
           padding: const EdgeInsets.all(5),
           child: FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(initials.isEmpty ? 'Q' : initials,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800,
-                letterSpacing: .4, color: Colors.white)),
+            child: Text(
+              initials.isEmpty ? 'Q' : initials,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                letterSpacing: .4,
+                color: Colors.white,
+              ),
+            ),
           ),
         ),
       ),
@@ -259,14 +297,8 @@ class _HybridAudioLogoState extends State<_HybridAudioLogo> {
     return top < bounds.size.height + 150 ? 1 : 0;
   }
 
-  Iterable<({Uri url, bool feed, bool site})> _candidates(
-    AudioArtworkCache cache,
-  ) sync* {
-    for (final Uri url in <Uri>{
-      ?widget.url,
-      ...widget.alternateArtwork,
-      ?cache.fallbackArtworkUri(widget.sourceId),
-    }) {
+  Iterable<({Uri url, bool feed, bool site})> _candidates() sync* {
+    for (final Uri url in <Uri>{?widget.url, ...widget.alternateArtwork}) {
       yield (url: url, feed: false, site: false);
     }
     if (widget.feed case final Uri feed) {
@@ -280,7 +312,7 @@ class _HybridAudioLogoState extends State<_HybridAudioLogo> {
   void _restoreMemoryThumbnail() {
     if (_settled) return;
     final AudioArtworkCache cache = AudioArtworkCache.instance;
-    for (final candidate in _candidates(cache)) {
+    for (final candidate in _candidates()) {
       final Uint8List? cached = cache.cachedMemoryThumbnail(
         candidate.url,
         fromFeed: candidate.feed,
@@ -308,37 +340,29 @@ class _HybridAudioLogoState extends State<_HybridAudioLogo> {
     int priority() => generation == _generation ? _priority() : 0;
     setState(() => _loading = true);
     final AudioArtworkCache cache = AudioArtworkCache.instance;
-    await cache.ensureManifestLoaded();
-    if (!mounted || generation != _generation) return;
     Uint8List? bytes;
-    final String? asset = cache.bundledAssetFor(
-      sourceId: widget.sourceId,
-      url: widget.url,
-    );
-    if (asset == null) {
-      final candidates = _candidates(cache).toList();
-      for (final candidate in candidates) {
-        if (priority() == 0) break;
-        bytes = await cache.readThumbnail(
-          candidate.url,
-          fromFeed: candidate.feed,
-          fromSite: candidate.site,
-        );
-        if (bytes != null) break;
-      }
-      for (final candidate in candidates) {
-        if (bytes != null || priority() == 0) break;
-        bytes = await cache.getOrFetchThumbnail(
-          candidate.url,
-          fromFeed: candidate.feed,
-          fromSite: candidate.site,
-          contain: candidate.site || widget.fit == BoxFit.contain,
-          priority: priority,
-        );
-      }
+    final candidates = _candidates().toList();
+    for (final candidate in candidates) {
+      if (priority() == 0) break;
+      bytes = await cache.readThumbnail(
+        candidate.url,
+        fromFeed: candidate.feed,
+        fromSite: candidate.site,
+      );
+      if (bytes != null) break;
+    }
+    for (final candidate in candidates) {
+      if (bytes != null || priority() == 0) break;
+      bytes = await cache.getOrFetchThumbnail(
+        candidate.url,
+        fromFeed: candidate.feed,
+        fromSite: candidate.site,
+        contain: candidate.site || widget.fit == BoxFit.contain,
+        priority: priority,
+      );
     }
     if (!mounted || generation != _generation) return;
-    final bool settled = asset != null || bytes != null || priority() > 0;
+    final bool settled = bytes != null || priority() > 0;
     setState(() {
       _loading = false;
       _settled = settled;
@@ -355,14 +379,8 @@ class _HybridAudioLogoState extends State<_HybridAudioLogo> {
 
   @override
   Widget build(BuildContext context) {
-    final bundled = AudioArtworkCache.instance.bundledAssetFor(
-      sourceId: widget.sourceId,
-      url: widget.url,
-    );
-    final ImageProvider? provider = bundled != null
-        ? AssetImage(bundled)
-        : _bytes != null ? MemoryImage(_bytes!) : null;
-    if (provider == null) return widget.fallback;
+    if (_bytes == null) return widget.fallback;
+    final provider = MemoryImage(_bytes!);
     return Image(
       image: ResizeImage.resizeIfNeeded(64, 64, provider),
       fit: widget.fit,

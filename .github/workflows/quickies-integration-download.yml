@@ -62,7 +62,7 @@ jobs:
             --dart-define="QUICKIES_SUPPORT_URL=$QUICKIES_SUPPORT_URL"
           cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/Quickies.apk"
           unzip -tq "$RUNNER_TEMP/Quickies.apk"
-          python3 -c 'import sys, zipfile; names = zipfile.ZipFile(sys.argv[1]).namelist(); assert not any(n.endswith("quickies_audio.db.gz") for n in names); assert sum("/audio/artwork/final/" in n and n.endswith(".webp") for n in names) == 171' "$RUNNER_TEMP/Quickies.apk"
+          python3 -c 'import sys, zipfile; names = zipfile.ZipFile(sys.argv[1]).namelist(); assert not any(n.endswith("quickies_audio.db.gz") for n in names); assert not any("/assets/audio/artwork/" in n for n in names)' "$RUNNER_TEMP/Quickies.apk"
       - name: Verify Firebase registration and pin the existing distribution certificate
         env:
           APK_KEYSTORE_B64: ${{ secrets.APK_KEYSTORE_B64 }}

@@ -2,7 +2,7 @@
 
 ## 27 December 2026 · Public link checks
 
-The [community directory](https://github.com/ravinderthakur0/Quickies-RSS-Community/tree/1839dd795cdedddab3440d9c1484af52c5d63781) is the Flutter source of publisher metadata. Historical workbook and Firebase totals below do not indicate import eligibility. Of 773 active news candidates, the public endpoint check identified 738 feed responses. The audio catalogue has 50 radio, 133 brief and 389 podcast links eligible for user import. The review archive remains outside app indexes.
+The [community directory](https://github.com/ravinderthakur0/Quickies-RSS-Community/tree/7ecb4d8541f2f1a8b3e310a878baed7095ca7960) is the Flutter source of publisher metadata. Historical workbook and Firebase totals below do not indicate import eligibility. Of 773 active news candidates, the public endpoint check identified 738 feed responses. The audio catalogue has 966 radio, 1,287 brief and 1,444 podcast links eligible for import across the base and type-specific packs. The app never imports directly from the 120,308 archived rows. Artwork references point to external hosts. Publisher images are excluded from the Flutter bundle.
 
 | Country | Importable news links |
 | --- | ---: |

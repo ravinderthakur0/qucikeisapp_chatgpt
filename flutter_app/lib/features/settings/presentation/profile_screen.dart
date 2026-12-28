@@ -17,6 +17,7 @@ import 'setup_glass.dart';
 import '../../audio/data/radio_directory.dart';
 import '../../audio/data/spoken_directory.dart';
 import '../data/source_choices.dart';
+import '../data/community_catalogue.dart' show communityHome;
 import 'source_picker.dart';
 import 'about_quickies.dart';
 
@@ -311,11 +312,8 @@ class ProfileScreen extends StatelessWidget {
             ExpansionTile(
               title: const Text('Radio, Podcasts & News Briefs'),
               children: [
-                const ListTile(subtitle: Text('Audio streams from broadcasters and publishers. Search uses the Quickies catalogue and public directories. Content and artwork belong to their rights holders.')),
-                _credit('Radio Browser', 'https://www.radio-browser.info/'),
-                _credit('Online Radios', 'https://www.onlineradios.app/radio-api'),
-                _credit('Xiph Icecast Directory', 'https://dir.xiph.org/'),
-                _credit('Apple Search API', 'https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/'),
+                const ListTile(subtitle: Text('Search covers your selected sources. Broadcasters and publishers host the audio. Content and artwork belong to their rights holders.')),
+                _credit('Quickies community directory', communityHome),
               ],
             ),
             ExpansionTile(
