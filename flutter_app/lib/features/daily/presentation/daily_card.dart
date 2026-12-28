@@ -39,23 +39,29 @@ class DailyCard extends StatefulWidget {
 }
 
 class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
-
   Timer? _clock;
   bool _visible = false;
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final visible = TickerMode.valuesOf(context).enabled;
+    final visible =
+        TickerMode.valuesOf(context).enabled &&
+        (ModalRoute.isCurrentOf(context) ?? true);
     if (visible == _visible) return;
     _visible = visible;
     _clock?.cancel();
     if (visible) {
       _updateTime();
       WidgetsBinding.instance.addPostFrameCallback((_) => _restoreWeather());
-      _clock = Timer.periodic(
-        const Duration(minutes: 1),
-        (_) => setState(_updateTime),
-      );
+      _clock = Timer.periodic(const Duration(minutes: 1), (_) {
+        if (!mounted ||
+            WidgetsBinding.instance.lifecycleState !=
+                AppLifecycleState.resumed) {
+          return;
+        }
+        setState(_updateTime);
+        _restoreWeather();
+      });
     }
   }
 
@@ -69,6 +75,11 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
   late Future<DailyEditorial> _content;
   DailyForecast? _weather;
   String? _city;
+  WeatherDetails _details = const WeatherDetails();
+  List<WeatherPhoto> _photos = const [];
+  DateTime? _lastAttempt;
+  DateTime? _lastSuccess;
+  int _request = 0;
   bool _weatherUnavailable = false;
   bool _locating = false;
   LocationReading? _weatherLocation;
@@ -97,7 +108,10 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _restoreWeather();
+    if (state == AppLifecycleState.resumed && _visible) {
+      setState(_updateTime);
+      _restoreWeather();
+    }
   }
 
   Future<void> _resolveConfiguredWeather() async {
@@ -105,14 +119,25 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
     final country = settings.country;
     final region = settings.regionLabel;
     final city = settings.city;
-    if (!DailyRepository.usesWeatherProxy(country) || (region == null && city == null)) return;
+    if (!DailyRepository.usesWeatherProxy(country) ||
+        (region == null && city == null)) {
+      return;
+    }
     final key = '$country/$region/$city';
     if (_resolvedLocation == key) return;
     _resolvedLocation = key;
     try {
-      final place = await widget.repository.resolveWeatherLocation(country, region, city);
-      if (mounted && settings.country == country && settings.regionLabel == region &&
-          settings.city == city && settings.savedLocation == null && place != null) {
+      final place = await widget.repository.resolveWeatherLocation(
+        country,
+        region,
+        city,
+      );
+      if (mounted &&
+          settings.country == country &&
+          settings.regionLabel == region &&
+          settings.city == city &&
+          settings.savedLocation == null &&
+          place != null) {
         await settings.chooseRegion(null, location: place);
       }
     } on Exception {
@@ -132,6 +157,7 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
     final position = widget.settings.savedLocation;
     if (position == null && _weatherLocation != null) {
       setState(() {
+        _request++;
         _weatherLocation = null;
         _weather = null;
         _locating = false;
@@ -143,7 +169,11 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
     if (position != null &&
         (_weatherLocation?.latitude != position.latitude ||
             _weatherLocation?.longitude != position.longitude ||
-            _weatherLocation?.city != position.city)) {
+            _weatherLocation?.city != position.city ||
+            _weatherLocation?.country != position.country ||
+            (!_locating &&
+                _lastAttempt != null &&
+                DateTime.now().difference(_lastAttempt!).inMinutes >= 20))) {
       unawaited(_loadWeather(position));
     }
   }
@@ -230,24 +260,59 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _loadWeather(LocationReading position, {bool retry = false}) async {
+  Future<void> _loadWeather(
+    LocationReading position, {
+    bool retry = false,
+  }) async {
+    final request = ++_request;
+    final same =
+        position.latitude == _weatherLocation?.latitude &&
+        position.longitude == _weatherLocation?.longitude &&
+        position.country == _weatherLocation?.country &&
+        position.city == _weatherLocation?.city;
     _weatherLocation = position;
+    _lastAttempt = DateTime.now();
     setState(() {
       _locating = true;
+      _weatherUnavailable = false;
       _city = position.city;
-      _weather = null;
+      if (!same) {
+        _weather = null;
+        _lastSuccess = null;
+        _photos = const [];
+        _details = const WeatherDetails();
+      }
     });
+    bool current() => mounted && request == _request;
+    final forecastJob = widget.repository.weather(position, retry: retry);
+    unawaited(
+      widget.repository.weatherDetails(position).then((details) {
+        if (current()) setState(() => _details = details);
+      }),
+    );
+    if (_photos.isEmpty) {
+      unawaited(
+        widget.repository.photos(position).then((photos) {
+          if (current()) setState(() => _photos = photos);
+        }),
+      );
+    }
     DailyForecast? forecast;
     try {
-      forecast = await widget.repository.weather(position, retry: retry);
+      forecast = await forecastJob;
     } on Exception {
-      // A saved location remains selectable when its provider is unavailable.
+      // Preserve a recent reading for the same location.
     }
-    if (!mounted || !identical(_weatherLocation, position)) return;
+    if (!current()) return;
     setState(() {
       _locating = false;
-      _weather = forecast;
-      _weatherUnavailable = forecast == null;
+      if (forecast != null) _lastSuccess = DateTime.now();
+      if (forecast != null ||
+          _lastSuccess == null ||
+          DateTime.now().difference(_lastSuccess!).inMinutes >= 120) {
+        _weather = forecast;
+      }
+      _weatherUnavailable = _weather == null;
     });
   }
 
@@ -266,13 +331,18 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
     try {
       final Locale locale = View.of(context).platformDispatcher.locale;
       final physical = widget.settings.savedLocation;
-      final country = physical?.country ?? locale.countryCode ?? widget.settings.country;
+      final country =
+          physical?.country ?? locale.countryCode ?? widget.settings.country;
       final tracks = await widget.briefings.latestForLocale(
         country: country,
         language: locale.languageCode,
         places: [
-          ?physical?.city, ?physical?.region,
-          if (widget.settings.country == country) ...[?widget.settings.regionLabel, ...widget.settings.cities],
+          ?physical?.city,
+          ?physical?.region,
+          if (widget.settings.country == country) ...[
+            ?widget.settings.regionLabel,
+            ...widget.settings.cities,
+          ],
         ],
       );
       if (!mounted) return;
@@ -292,13 +362,15 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
 
   design.DailyWeatherSlot _weatherSlot(DailyForecast weather) {
     final condition = weather.condition.toLowerCase();
-    final night = weather.sunrise != null && weather.sunset != null
-        ? _now.isBefore(weather.sunrise!) || !_now.isBefore(weather.sunset!)
-        : !(weather.isDaytime ?? (_now.hour >= 6 && _now.hour < 20));
+    final solar = solarDay(_weatherLocation!, _now);
+    final rise = weather.sunrise ?? solar.rise;
+    final sunset = weather.sunset ?? solar.set;
+    final night = !(weather.isDaytime ?? solar.day);
     final dusk =
         !night &&
-        weather.sunset != null &&
-        weather.sunset!.difference(_now).inMinutes <= 50;
+        sunset != null &&
+        sunset.isAfter(_now) &&
+        sunset.difference(_now).inMinutes <= 50;
     final scene = switch (condition) {
       _ when condition.contains('thunder') => design.WeatherScene.storm,
       _ when RegExp('snow|flurr|blizzard|sleet').hasMatch(condition) =>
@@ -314,6 +386,12 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
     };
     return design.DailyWeatherSlot(
       locationLabel: _city ?? weather.label,
+      readings: weather.readings,
+      details: _details,
+      sunrise: rise,
+      sunset: sunset,
+      alerts: weather.alerts,
+      photos: _photos,
       temperature: weather.temperature,
       condition: weather.condition,
       attribution: weather.attribution,

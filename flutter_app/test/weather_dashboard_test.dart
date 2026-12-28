@@ -1,0 +1,245 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:quickies/core/data/bounded_http.dart';
+import 'package:quickies/core/data/quickies_store.dart';
+import 'package:quickies/core/platform/platform_services.dart';
+import 'package:quickies/features/daily/data/daily_repository.dart';
+import 'package:quickies/features/daily/presentation/dashboard.dart';
+
+class _Store extends Fake implements DocumentStore {
+  final records = <String, StoredDocument>{};
+  @override
+  Future<StoredDocument?> get(String bucket, String id) async => records[id];
+  @override
+  Future<void> put(String bucket, StoredDocument document) async {
+    records[document.id] = document;
+  }
+}
+
+const halifax = LocationReading(
+  latitude: 44.65,
+  longitude: -63.59,
+  country: 'CA',
+  city: 'Halifax',
+  region: 'Nova Scotia',
+);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test('Halifax winter daylight and polar night use the location', () {
+    final day = DateTime.utc(2026, 12, 28, 16);
+    final solar = solarDay(halifax, day);
+    expect(
+      solar.rise!
+          .difference(DateTime.utc(2026, 12, 28, 11, 51))
+          .inMinutes
+          .abs(),
+      lessThan(6),
+    );
+    expect(
+      solar.set!.difference(DateTime.utc(2026, 12, 28, 20, 41)).inMinutes.abs(),
+      lessThan(6),
+    );
+    expect(solar.day, isTrue);
+    expect(
+      solarDay(const LocationReading(latitude: 82, longitude: -62), day).rise,
+      isNull,
+    );
+    expect(moonPhase(DateTime.utc(2000, 1, 6, 18, 14)), 'New · 0%');
+  });
+
+  test('local forecast failure uses MET, independently caches fresh nearby AQHI and hides missing data', () async {
+    final now = DateTime.now().toUtc();
+    Map<String, Object> station(double lat, int age, double value) => {
+      'geometry': {
+        'coordinates': [-63.59, lat],
+      },
+      'properties': {
+        'aqhi': value,
+        'observation_datetime': now
+            .subtract(Duration(minutes: age))
+            .toIso8601String(),
+      },
+    };
+    var calls = 0;
+    final client = MockClient((request) async {
+      calls++;
+      if (request.url.host == 'terminal.quickies.online') {
+        return http.Response(
+          jsonEncode({
+            'properties': {
+              'timeseries': [
+                {
+                  'time': now.toIso8601String(),
+                  'data': {
+                    'instant': {
+                      'details': {'air_temperature': 2, 'wind_speed': 5},
+                    },
+                  },
+                },
+              ],
+            },
+          }),
+          200,
+        );
+      }
+      if (request.url.path.contains('aqhi')) {
+        expect(request.url.queryParameters['latest'], 'true');
+        return http.Response(
+          jsonEncode({
+            'features': [
+              station(44.65, 250, 10),
+              station(40, 10, 7),
+              station(44.67, 13, 2.2),
+              station(44.83, 10, 5),
+            ],
+          }),
+          200,
+        );
+      }
+      if (request.url.host == 'earthquake.usgs.gov') {
+        return http.Response('{', 200);
+      }
+      return http.Response('', 503);
+    });
+    addTearDown(client.close);
+    final repository = DailyRepository(
+      BoundedHttp(client),
+      _Store(),
+      rootBundle,
+    );
+    final forecast = await repository.weather(halifax);
+    expect(forecast?.temperature, 2);
+    expect(forecast?.readings.wind, 18);
+    final details = await repository.weatherDetails(halifax);
+    expect(details.aqhi, 2);
+    expect(details.kp, isNull);
+    expect(details.quake, isNull);
+    expect(details.tides, isEmpty);
+    final before = calls;
+    expect((await repository.weatherDetails(halifax)).aqhi, 2);
+    expect(calls - before, 2);
+  });
+
+  test('Commons filters unrelated, restricted and uncredited photos and caches the city query', () async {
+    var calls = 0;
+    Map<String, Object> entry(String city, String license, String artist) => {
+      'title': 'File:$city harbour.jpg',
+      'imageinfo': [
+        {
+          'width': 2400,
+          'height': 1600,
+          'mime': 'image/jpeg',
+          'thumburl': 'https://thumb.wikimedia.org/sky.jpg',
+          'descriptionurl': 'https://commons.wikimedia.org/wiki/File:sky.jpg',
+          'extmetadata': {
+            'Artist': {'value': artist},
+            'LicenseShortName': {'value': license},
+            'LicenseUrl': {
+              'value': 'https://creativecommons.org/licenses/by/4.0/',
+            },
+          },
+        },
+      ],
+    };
+    final client = MockClient((request) async {
+      calls++;
+      expect(
+        request.url.queryParameters['gsrsearch'],
+        contains('Halifax Nova Scotia'),
+      );
+      expect(request.url.toString(), isNot(contains('44.65')));
+      return http.Response(
+        jsonEncode({
+          'query': {
+            'pages': [
+              entry('Halifax', 'CC BY-NC 4.0', 'Alex'),
+              entry('Other', 'CC0', ''),
+              entry('Halifax', 'CC BY 4.0', ''),
+              entry('Halifax', 'CC BY 4.0', '<b>Alex</b>'),
+            ],
+          },
+        }),
+        200,
+      );
+    });
+    addTearDown(client.close);
+    final repo = DailyRepository(BoundedHttp(client), _Store(), rootBundle);
+    expect((await repo.photos(halifax)).single.artist, 'Alex');
+    expect((await repo.photos(halifax)).single.license, 'CC BY 4.0');
+    expect(calls, 1);
+  });
+
+  testWidgets(
+    'disabled system motion still animates weather only on the visible slide',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      Widget slide(bool enabled) => MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 600),
+            disableAnimations: true,
+          ),
+          child: Scaffold(
+            body: SizedBox(
+              width: 320,
+              child: TickerMode(
+                enabled: enabled,
+                child: DailyCard(
+                  now: DateTime.utc(2026, 12, 28),
+                  showWeather: true,
+                  weatherPrompt: const SizedBox.shrink(),
+                  data: DailyCardData(
+                    quote: 'One line of text.\n' * 75,
+                    weather: const DailyWeatherSlot(
+                      temperature: -2,
+                      locationLabel: 'Halifax',
+                      scene: WeatherScene.snow,
+                      alerts: ['Snow warning'],
+                      readings: WeatherReadings(wind: 8, humidity: 85),
+                      details: WeatherDetails(aqhi: 2),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(slide(true));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Snow warning'), findsOneWidget);
+      expect(find.text('2 · Low'), findsOneWidget);
+      expect(find.text('UV forecast'), findsNothing);
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      await tester.pumpWidget(slide(false));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(tester.binding.transientCallbackCount, 0);
+      await tester.pumpWidget(slide(true));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      final scroll = tester
+          .state<ScrollableState>(find.byType(Scrollable))
+          .position;
+      scroll.jumpTo(scroll.maxScrollExtent);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(tester.binding.transientCallbackCount, 0);
+      scroll.jumpTo(0);
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, 0);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

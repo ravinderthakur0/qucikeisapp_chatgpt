@@ -1,9 +1,11 @@
 import 'package:quickies/core/data/technical_log.dart';
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:html/parser.dart' show parseFragment;
 import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:geocoding/geocoding.dart' as geocoding;
 
@@ -11,6 +13,8 @@ import '../../../core/data/bounded_http.dart';
 import '../../../core/data/quickies_store.dart';
 import '../../../core/platform/platform_services.dart';
 import '../../news/data/news_sources.dart';
+
+part 'weather_details.dart';
 
 class DailyEditorial {
   const DailyEditorial(this.motivation);
@@ -33,6 +37,7 @@ class DailyForecast {
     this.alerts = const <String>[],
     this.predicted = false,
     this.attribution,
+    this.readings = const WeatherReadings(),
   });
 
   final String label;
@@ -49,6 +54,7 @@ class DailyForecast {
   final List<String> alerts;
   final bool predicted;
   final String? attribution;
+  final WeatherReadings readings;
 }
 
 class WeatherHour {
@@ -89,18 +95,30 @@ class DailyRepository {
   ) async {
     if (!usesWeatherProxy(country)) return null;
     final name = rssCountries[country]!;
-    final query = <String>[if (city?.isNotEmpty == true) city!, if (region?.isNotEmpty == true) region!, name].join(', ');
+    final query = <String>[
+      if (city?.isNotEmpty == true) city!,
+      if (region?.isNotEmpty == true) region!,
+      name,
+    ].join(', ');
     try {
       final geocoder = geocoding.Geocoding();
-      final rows = await geocoder.locationFromAddress(query).timeout(const Duration(seconds: 6));
+      final rows = await geocoder
+          .locationFromAddress(query)
+          .timeout(const Duration(seconds: 6));
       final point = rows.firstOrNull;
       if (point == null) return null;
-      final marks = await geocoder.placemarkFromCoordinates(point.latitude, point.longitude)
+      final marks = await geocoder
+          .placemarkFromCoordinates(point.latitude, point.longitude)
           .timeout(const Duration(seconds: 6));
-      if (!marks.any((mark) => mark.isoCountryCode?.toUpperCase() == country)) return null;
+      if (!marks.any((mark) => mark.isoCountryCode?.toUpperCase() == country)) {
+        return null;
+      }
       return LocationReading(
-        latitude: point.latitude, longitude: point.longitude, country: country,
-        region: region, city: city ?? region ?? name,
+        latitude: point.latitude,
+        longitude: point.longitude,
+        country: country,
+        region: region,
+        city: city ?? region ?? name,
       );
     } on Exception {
       return null;
@@ -134,8 +152,10 @@ class DailyRepository {
           )
           .toList(growable: false);
 
-  final _weatherRequests = <(String?, double, double), Future<DailyForecast?>>{};
-  ({(String?, double, double) key, DailyForecast? value, DateTime until})? _preparedWeather;
+  final _weatherRequests =
+      <(String?, double, double), Future<DailyForecast?>>{};
+  ({(String?, double, double) key, DailyForecast? value, DateTime until})?
+  _preparedWeather;
 
   Future<DailyForecast?> prepareWeather(LocationReading point) async {
     final value = await weather(point);
@@ -147,14 +167,17 @@ class DailyRepository {
     return value;
   }
 
-  Future<DailyForecast?> weather(LocationReading point, {bool retry = false}) async {
+  Future<DailyForecast?> weather(
+    LocationReading point, {
+    bool retry = false,
+  }) async {
     final key = (point.country, point.latitude, point.longitude);
     final prepared = _preparedWeather;
     if (!retry &&
         prepared != null &&
         prepared.key == key &&
         prepared.until.isAfter(DateTime.now())) {
-      return prepared.value;
+      if (prepared.value != null) return prepared.value;
     }
     if (retry) _preparedWeather = null;
     return _weatherRequests.putIfAbsent(key, () async {
@@ -167,47 +190,78 @@ class DailyRepository {
   }
 
   Future<DailyForecast?> _weather(LocationReading point) async {
-    switch ((point.country ?? '').toUpperCase()) {
-      case 'CA':
-        return _canada(point);
-      case 'US':
-        return _unitedStates(point);
-      case 'AU':
-      case 'GB':
-      case 'IN':
-      case 'NZ':
-        return globalWeatherEnabled ? _globalForecast(point) : null;
-      default:
-        return null;
+    final country = point.country?.toUpperCase();
+    if (country == 'CA' || country == 'US') {
+      final local = await _optional(
+        () => country == 'CA' ? _canada(point) : _unitedStates(point),
+      );
+      if (local != null) return local;
+    } else if (country == null || !usesWeatherProxy(country)) {
+      return null;
     }
+    if (!globalWeatherEnabled) return null;
+    return _optional(() => _globalForecast(point));
   }
 
   Future<DailyForecast?> _globalForecast(LocationReading point) async {
     final lifecycle = WidgetsBinding.instance.lifecycleState;
-    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return null;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
+      return null;
+    }
     String truncate(double coordinate) =>
         ((coordinate * 10000).truncate() / 10000).toStringAsFixed(4);
     final latitude = truncate(point.latitude);
     final longitude = truncate(point.longitude);
     final endpoint = Uri.tryParse(weatherProxy);
     if (endpoint == null || endpoint.scheme != 'https') return null;
-    final uri = endpoint.replace(queryParameters: {'lat': latitude, 'lon': longitude});
-    final raw = await _cached('met-proxy:$latitude,$longitude', uri, const Duration(hours: 1), useExpiry: true);
+    final uri = endpoint.replace(
+      queryParameters: {'lat': latitude, 'lon': longitude},
+    );
+    final raw = await _cached(
+      'met-proxy:$latitude,$longitude',
+      uri,
+      const Duration(hours: 1),
+      useExpiry: true,
+    );
     return parseGlobalForecast(raw, point, DateTime.now());
   }
 
-  static DailyForecast? parseGlobalForecast(Object? response, LocationReading point, DateTime now) {
+  static DailyForecast? parseGlobalForecast(
+    Object? response,
+    LocationReading point,
+    DateTime now,
+  ) {
     final data = asMap(asMap(response)['properties'])['timeseries'];
     if (data is! List) return null;
     final hours = <WeatherHour>[];
+    var readings = const WeatherReadings();
     for (final entry in data) {
       final row = asMap(entry);
       final time = DateTime.tryParse(row['time']?.toString() ?? '');
-      if (time == null || time.isBefore(now.subtract(const Duration(hours: 1)))) continue;
+      if (time == null ||
+          time.isBefore(now.subtract(const Duration(hours: 1)))) {
+        continue;
+      }
       final payload = asMap(row['data']);
-      final temperature = asMap(asMap(payload['instant'])['details'])['air_temperature'];
+      final details = asMap(asMap(payload['instant'])['details']);
+      final temperature = details['air_temperature'];
       if (temperature is! num) continue;
-      final symbol = asMap(asMap(payload['next_1_hours'] ?? payload['next_6_hours'])['summary'])['symbol_code'] as String? ?? '';
+      if (hours.isEmpty) {
+        final speed = _finite(details['wind_speed']);
+        readings = WeatherReadings(
+          wind: speed == null ? null : speed * 3.6,
+          humidity: _finite(details['relative_humidity']),
+          pressure: _finite(details['air_pressure_at_sea_level']),
+          uv: _finite(details['ultraviolet_index_clear_sky']),
+        );
+      }
+      final symbol =
+          asMap(
+            asMap(
+              payload['next_1_hours'] ?? payload['next_6_hours'],
+            )['summary'],
+          )['symbol_code']?.toString() ??
+          '';
       final condition = switch (symbol.split('_').first) {
         final String text when text.contains('thunder') => 'Thunderstorms',
         final String text when text.contains('snow') => 'Snow',
@@ -219,13 +273,25 @@ class DailyRepository {
         'fog' => 'Fog',
         _ => 'Forecast',
       };
-      hours.add(WeatherHour(
-        time, temperature.toDouble(), condition, null,
-        isDaytime: symbol.endsWith('_night') ? false : symbol.endsWith('_day') ? true : null,
-      ));
+      hours.add(
+        WeatherHour(
+          time,
+          temperature.toDouble(),
+          condition,
+          null,
+          isDaytime: symbol.endsWith('_night')
+              ? false
+              : symbol.endsWith('_day')
+              ? true
+              : null,
+        ),
+      );
       if (hours.length == 8) break;
     }
-    if (hours.isEmpty || hours.first.time.isAfter(now.add(const Duration(hours: 2)))) return null;
+    if (hours.isEmpty ||
+        hours.first.time.isAfter(now.add(const Duration(hours: 2)))) {
+      return null;
+    }
     final first = hours.first;
     return DailyForecast(
       label: point.city ?? point.region ?? '',
@@ -234,6 +300,7 @@ class DailyRepository {
       hourly: hours,
       isDaytime: first.isDaytime,
       predicted: true,
+      readings: readings,
       attribution: 'MET Norway forecast · CC BY 4.0',
     );
   }
@@ -314,7 +381,26 @@ class DailyRepository {
     final List<double> daily = _dailyTemperatures(hourly, now);
     final DateTime? rise = _time(_english(solar['sunrise']));
     final DateTime? set = _time(_english(solar['sunset']));
+    final wind = asMap(observation['wind']);
+    final uv = _objects(asMap(fields['forecastGroup'])['forecasts'])
+        .take(2)
+        .map((f) => double.tryParse(_english(asMap(f['uv'])['index'])))
+        .whereType<double>()
+        .where((v) => v.isFinite && v >= 0)
+        .firstOrNull;
+    final pressure = _canadianMeasure(observation['pressure']);
     return DailyForecast(
+      attribution: 'Environment and Climate Change Canada',
+      readings: WeatherReadings(
+        wind: fresh ? _canadianMeasure(wind['speed']) : null,
+        gust: fresh ? _canadianMeasure(wind['gust']) : null,
+        humidity: fresh
+            ? _canadianMeasure(observation['relativeHumidity'])
+            : null,
+        pressure: fresh && pressure != null ? pressure * 10 : null,
+        visibility: fresh ? _canadianMeasure(observation['visibility']) : null,
+        uv: uv,
+      ),
       label: exact != null
           ? <String?>[point.city, point.region].whereType<String>().join(', ')
           : point.region ?? 'Canada',
@@ -403,7 +489,26 @@ class DailyRepository {
       ...rows,
     ], now);
     final String observed = _text(actual?['textDescription']);
+    double? wind(String field) {
+      final value = _measure(actual?[field]);
+      return switch (asMap(actual?[field])['unitCode']) {
+        'wmoUnit:km_h-1' => value,
+        'wmoUnit:m_s-1' when value != null => value * 3.6,
+        _ => null,
+      };
+    }
+
+    final pressure = _measure(actual?['barometricPressure']);
+    final visibility = _measure(actual?['visibility']);
     return DailyForecast(
+      attribution: 'National Weather Service',
+      readings: WeatherReadings(
+        wind: wind('windSpeed'),
+        gust: wind('windGust'),
+        humidity: _measure(actual?['relativeHumidity']),
+        pressure: pressure == null ? null : pressure / 100,
+        visibility: visibility == null ? null : visibility / 1000,
+      ),
       label: <String?>[
         point.city,
         point.region,
@@ -482,18 +587,30 @@ class DailyRepository {
 
   double? _measure(Object? value) => _number(asMap(value)['value']);
 
-  Future<Object?> _cached(String key, Uri uri, Duration ttl, {bool useExpiry = false}) async {
+  Future<Object?> _cached(
+    String key,
+    Uri uri,
+    Duration ttl, {
+    bool useExpiry = false,
+    int limit = 750000,
+    Duration stale = const Duration(hours: 2),
+  }) async {
     final StoredDocument? previous = await store.get(Buckets.weather, key);
     final DateTime now = DateTime.now();
     final expiry = previous?.payload['expires'] as int?;
-    if (previous != null && (useExpiry && expiry != null
-        ? now.millisecondsSinceEpoch < expiry
-        : now.difference(previous.updatedAt) < ttl)) {
+    if (previous != null &&
+        (useExpiry && expiry != null
+            ? now.millisecondsSinceEpoch < expiry
+            : now.difference(previous.updatedAt) < ttl)) {
       return previous.payload['value'];
     }
     try {
       if (useExpiry) {
-        final response = await http.get(uri, limit: 200000, deadline: const Duration(seconds: 8));
+        final response = await http.get(
+          uri,
+          limit: 200000,
+          deadline: const Duration(seconds: 8),
+        );
         final value = jsonDecode(utf8.decode(response.bytes));
         if (!(response.headers['cache-control'] ?? '').contains('no-store')) {
           DateTime expires = now.add(ttl);
@@ -502,21 +619,32 @@ class DailyRepository {
           } on Exception {
             // Use the bounded local lifetime if no proxy expiry is supplied.
           }
-          await store.put(Buckets.weather, StoredDocument(key, {
-            'value': value, 'expires': expires.millisecondsSinceEpoch,
-          }, now));
+          await store.put(
+            Buckets.weather,
+            StoredDocument(key, {
+              'value': value,
+              'expires': expires.millisecondsSinceEpoch,
+            }, now),
+          );
         }
         return value;
       }
-      final Object? value = await http.json(uri, limit: 750000);
+      final response = await http.get(
+        uri,
+        limit: limit,
+        deadline: const Duration(seconds: 6),
+      );
+      final Object? value = jsonDecode(utf8.decode(response.bytes));
+      if (asMap(value)['error'] != null) {
+        throw const FormatException('Weather provider error');
+      }
       await store.put(
         Buckets.weather,
         StoredDocument(key, <String, Object?>{'value': value}, now),
       );
       return value;
     } on Exception {
-      if (previous != null &&
-          now.difference(previous.updatedAt) < const Duration(hours: 2)) {
+      if (previous != null && now.difference(previous.updatedAt) < stale) {
         return previous.payload['value'];
       }
       return null;
