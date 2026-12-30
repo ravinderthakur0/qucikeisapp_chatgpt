@@ -356,7 +356,8 @@ class ReaderSettings extends ChangeNotifier {
         location?.country == place.country &&
         (locationRegion == place.label.toLowerCase() ||
             locationRegion == place.code.split('-').last.toLowerCase());
-    final detected = inSelectedRegion ? location : null;
+    final detected = inSelectedRegion && (cities.isEmpty ||
+        cities.first.toLowerCase() == location?.city?.toLowerCase()) ? location : null;
     final next = <String, Object?>{
       ..._data,
       if (setupComplete)
@@ -405,6 +406,11 @@ class ReaderSettings extends ChangeNotifier {
       'rssCities': cities,
       'manualLocation': true,
       'city': cities.firstOrNull,
+      if (detected == null && (country != place.country || region != place.code ||
+          city != cities.firstOrNull || savedLocation?.country != place.country)) ...{
+        'locationLatitude': null, 'locationLongitude': null, 'locationArea': null,
+        'locationCountry': null, 'weatherCity': null, 'automaticWeather': false,
+      },
       if (detected != null) ...{
         'locationLatitude': detected.latitude,
         'locationLongitude': detected.longitude,
@@ -455,6 +461,10 @@ class ReaderSettings extends ChangeNotifier {
     final latitude = _data['locationLatitude'];
     final longitude = _data['locationLongitude'];
     if (latitude is! num || longitude is! num) return null;
+    if (setupComplete && _data['locationCountry'] != null &&
+        _data['locationCountry'] != country) {
+      return null;
+    }
     return LocationReading(
       latitude: latitude.toDouble(),
       longitude: longitude.toDouble(),
@@ -479,7 +489,6 @@ class ReaderSettings extends ChangeNotifier {
       : _strings('additionalRegions')
             .where((String code) => code != region)
             .toList();
-  String get research => _value<String>('research') ?? '';
   bool get automaticWeather =>
       setupComplete ? savedLocation != null : _data['automaticWeather'] == true;
   List<String> get hiddenCategories =>
@@ -493,6 +502,7 @@ class ReaderSettings extends ChangeNotifier {
       : key;
   List<String> get _selected =>
       _strings('rssInterests').where(rssInterests.contains).toSet().toList();
+  List<String> get selectedInterests => _selected;
   List<String> get categories => setupComplete
       ? [
           'My Feed',
@@ -531,7 +541,6 @@ class ReaderSettings extends ChangeNotifier {
   bool dailyEnabled(String label) => !_strings('dailyDisabled').contains(label);
 
   Future<void> setDarkReading(bool value) => _change('darkReading', value);
-  Future<void> setResearch(String value) => _change('research', value);
   Future<void> setAutomaticWeather(bool value) =>
       _change('automaticWeather', value);
   Future<void> chooseRegion(

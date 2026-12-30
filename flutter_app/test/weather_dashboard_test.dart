@@ -30,6 +30,17 @@ const halifax = LocationReading(
 );
 
 void main() {
+  test('weekly forecast respects local day boundaries and limits to seven days', () {
+    final week = forecastDays([
+      for (var h=0; h<192; h++)
+        WeatherHour(DateTime.utc(2026,12,30,19+h), (h%24).toDouble(), 'Clear', null),
+    ], const Duration(hours:5,minutes:30));
+    expect(week.length,7);
+    expect(week.first.day,'Thu');
+    expect(week.first.high,23);
+    expect(week.first.low,0);
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   test('Halifax winter daylight and polar night use the location', () {
     final day = DateTime.utc(2026, 12, 28, 16);
@@ -257,11 +268,11 @@ void main() {
         ),
       );
       expect(
-        tester.getTopLeft(find.text('Calgary')).dy,
+        tester.getTopLeft(find.text('Calgary, Alberta')).dy,
         inInclusiveRange(8, 65),
       );
       final bottom = tester
-          .getBottomLeft(find.text('Environment and Climate Change Canada'))
+          .getBottomLeft(find.text('ECCC'))
           .dy;
       expect(bottom, inInclusiveRange(600, 637));
       expect(find.byType(Image), findsOneWidget);

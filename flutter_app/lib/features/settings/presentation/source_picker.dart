@@ -342,7 +342,10 @@ class _SourcePickerState extends State<SourcePicker> {
     final small = theme.textTheme.bodySmall;
     final filters = audio?.radio.filters;
     final items =
-        news?.options ??
+        news != null ? {
+          for (final entry in news!.options.entries)
+            if (news!.includes(entry.value)) entry.key: entry.value,
+        } :
         (_audioRows ??= {
           for (final row in audio!.rows)
             if (row['kind'] == kind) urlOf(row): row,
@@ -707,7 +710,10 @@ class _SourcePickerState extends State<SourcePicker> {
                       ),
                     ],
                   ),
-                  if(count==1 || count==2)
+                  if (news != null)
+                    Text('Choose several sources per interest for more stories, or tap Select All for wider coverage.',
+                      style: small?.copyWith(fontWeight: FontWeight.w600))
+                  else if(count==1 || count==2)
                     Text('Want more variety? You can add more sources anytime in Settings.',style:small),
                   if (widget.onConfirm != null) ...[
                     ExpansionTile(

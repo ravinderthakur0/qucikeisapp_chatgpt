@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/models/news_article.dart';
+import '../../../core/theme/quickies_theme.dart';
 import '../../../core/platform/platform_services.dart';
 import 'dashboard.dart' as design;
 import '../../audio/data/quickies_audio_handler.dart';
@@ -120,7 +121,7 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
     final country = settings.country;
     final region = settings.regionLabel;
     final city = settings.city;
-    if (!DailyRepository.usesWeatherProxy(country) ||
+    if ((!DailyRepository.usesWeatherProxy(country) && country != 'US' && country != 'CA') ||
         (region == null && city == null)) {
       return;
     }
@@ -143,6 +144,8 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
       }
     } on Exception {
       // Manual location remains available if geocoding fails.
+    } finally {
+      if (_resolvedLocation == key) _resolvedLocation = null;
     }
   }
 
@@ -335,6 +338,12 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
     }
   }
 
+  Future<List<WeatherPhoto>> _morePhotos(int batch) async {
+    final point = _weatherLocation;
+    if (point == null) return const [];
+    return widget.repository.photos(point, conditions: _photoConditions ?? '', batch: batch);
+  }
+
   Future<void> _briefing() async {
     final AudioSnapshot playback = widget.audio.snapshot.value;
     if (_briefingIds.contains(playback.current?.id)) {
@@ -349,24 +358,15 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
     setState(() => _briefingLoading = true);
     try {
       final Locale locale = View.of(context).platformDispatcher.locale;
-      final physical = widget.settings.savedLocation;
-      final country =
-          physical?.country ?? locale.countryCode ?? widget.settings.country;
       final tracks = await widget.briefings.latestForLocale(
-        country: country,
+        country: widget.settings.country,
         language: locale.languageCode,
-        places: [
-          ?physical?.city,
-          ?physical?.region,
-          if (widget.settings.country == country) ...[
-            ?widget.settings.regionLabel,
-            ...widget.settings.cities,
-          ],
-        ],
+        places: widget.settings.cities,
+        province: widget.settings.regionLabel,
       );
       if (!mounted) return;
       if (tracks.isEmpty) {
-        _message('No recent local-language briefing is available.');
+        _message('No recent briefing available. Choose News Briefs in Audio Sources.');
       } else {
         _briefingIds = tracks.map((item) => item.id).toSet();
         await widget.audio.open(tracks);
@@ -415,6 +415,8 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
       sunset: sunset,
       alerts: weather.alerts,
       photos: _photos,
+      morePhotos: _morePhotos,
+      week: weather.week,
       temperature: weather.temperature,
       condition: weather.condition,
       attribution: weather.attribution,
@@ -450,7 +452,8 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
         return ValueListenableBuilder<AudioSnapshot>(
           valueListenable: widget.audio.transport,
           builder: (context, state, child) {
-            return design.DailyCard(
+            return Theme(data: quickiesTheme(prefs.darkReading ? Brightness.dark : Brightness.light),
+              child: design.DailyCard(
               now: _now,
               showWeather: prefs.dailyEnabled('Weather'),
               weatherPrompt: Wrap(
@@ -517,7 +520,7 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
               onAudioTap: prefs.dailyEnabled('Audio briefing')
                   ? _briefing
                   : null,
-            );
+            ));
           },
         );
       },

@@ -225,7 +225,7 @@ void main() {
                   onAction: (_) {},
                   researchButton: ResearchButton(
                     story: story,
-                    instructions: const ResearchInstructions({}, 'Research'),
+                    instructions: const ResearchInstructions('Research'),
                     platform: platform,
                     visible: true,
                   ),

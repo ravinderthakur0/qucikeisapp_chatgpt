@@ -26,7 +26,6 @@ class NewsController extends ChangeNotifier {
   final Set<String> _checkedEditorial = {};
   final Map<String, DateTime> _lastRefresh = {};
   NewsSelection selection = const NewsSelection();
-  String remoteResearch = '';
   int? adFrequency;
   bool useAlternateAndroidAd = false;
   List<String>? externalProviders;
@@ -52,8 +51,6 @@ class NewsController extends ChangeNotifier {
     if (providers is List) {
       externalProviders = providers.whereType<String>().toList();
     }
-    final prompt = fields['masterPrompt'];
-    if (prompt is String) remoteResearch = prompt;
     _notify();
   }
 

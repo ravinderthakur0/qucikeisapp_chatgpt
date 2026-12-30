@@ -169,11 +169,6 @@ class _RadioScreenState extends State<RadioScreen> {
         shouldFetchRemote: () =>
             mounted && _visible && generation == _generation,
         cancellation: _searchCancel?.future,
-        onBundled: (List<RadioStation> items) {
-          if (mounted && generation == _generation && !append) {
-            setState(() => _stations = items);
-          }
-        },
       );
       if (!mounted || generation != _generation) return;
       setState(() {
@@ -314,7 +309,7 @@ class _RadioScreenState extends State<RadioScreen> {
                   onPressed:(){
                     _queryController.clear();
                     _query='';
-                    setState(()=>_stations=[]);
+
                     _schedule(immediate:true);
                   },
                 ):IconButton(

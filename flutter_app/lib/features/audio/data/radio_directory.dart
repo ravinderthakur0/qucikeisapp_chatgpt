@@ -110,31 +110,32 @@ class RadioDirectory {
       }
     }
     // Only use approximate metadata matches when the strict query found nothing.
+    if (cancellation != null && shouldFetchRemote?.call() == false) return exact;
     final candidates = await selectedStations();
-    final fuzzy = _rank(visible(candidates), filter.query, matchedOnly: true);
+    final fuzzy = await _rank(visible(candidates), filter.query, matchedOnly: true, current: cancellation == null ? null : shouldFetchRemote);
     return StationPage(fuzzy.take(20).toList(), broadened: fuzzy.isNotEmpty);
   }
 
-  List<RadioStation> _rank(
+  Future<List<RadioStation>> _rank(
     Iterable<RadioStation> stations,
     String term, {
     bool matchedOnly = false,
-  }) {
-    if (term.trim().isEmpty) return stations.toList();
+    bool Function()? current,
+    RadioFilter? filter,
+  }) async {
     final search = SpokenSearch(term);
-    final rows =
-        [
-          for (final (index, station) in stations.indexed)
-            (
-              station,
-              search.relevanceFor(
-                station.item.title,
-                station.item.publisher,
-                station.subtitle,
-              ),
-              index,
-            ),
-        ]..sort(
+    final rows = <(RadioStation,int,int)>[];
+    for (final (index, station) in stations.indexed) {
+      if (index % 128 == 127) {
+        await Future<void>.delayed(Duration.zero);
+        if (current != null && !current()) return [];
+      }
+      if (filter != null && !filter.matches(station)) continue;
+      final score = term.trim().isEmpty ? 0 : search.relevanceFor(
+        station.item.title, station.item.publisher, station.subtitle);
+      rows.add((station,score,index));
+    }
+    rows.sort(
           (a, b) => a.$2 == b.$2 ? a.$3.compareTo(b.$3) : b.$2.compareTo(a.$2),
         );
     return [
@@ -150,6 +151,17 @@ class RadioDirectory {
     bool Function()? shouldFetchRemote,
     Future<void>? cancellation,
   }) async {
+    await published.loaded;
+    if (filter.query.isEmpty && filter.category.isEmpty && filter.country.isEmpty &&
+        filter.language.isEmpty && filter.languageCode.isEmpty) {
+      final end = (page + 1) * _localLimit;
+      final items = deduplicateStations(published.importedRadio.where(published.visibleStation).take(end + 1));
+      if (items.length > end) {
+        final result = items.skip(page * _localLimit).take(_localLimit).toList();
+        if (page == 0) onBundled?.call(result);
+        return StationPage(result, hasMore: true);
+      }
+    }
     final selected = await selectedStations();
     final rows =
         filter.query.isEmpty &&
@@ -158,7 +170,7 @@ class RadioDirectory {
             filter.language.isEmpty &&
             filter.languageCode.isEmpty
         ? selected
-        : _rank(selected.where(filter.matches), filter.query);
+        : await _rank(selected, filter.query, filter: filter, current: cancellation == null ? null : shouldFetchRemote);
     final offset = page * _localLimit;
     final result = rows.skip(offset).take(_localLimit).toList();
     if (page == 0) onBundled?.call(result);

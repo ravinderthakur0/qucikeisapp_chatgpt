@@ -53,7 +53,7 @@ class _RssSetupState extends State<RssSetup> {
   late String country;
   NewsRegion? region;
   LocationReading? detected;
-  bool _initializedTopics=false;
+  String? _topicsCountry;
   final topics = <String>{}, cities = <String>{};
   List<String> available = [];
   Future<List<SourceRow>?>? _catalogue;
@@ -176,7 +176,7 @@ class _RssSetupState extends State<RssSetup> {
       });
     }
     if (settings.setupComplete) {
-      topics.addAll(settings.categories.where(rssInterests.contains));
+      topics.addAll(settings.selectedInterests);
     }
   }
 
@@ -241,26 +241,38 @@ class _RssSetupState extends State<RssSetup> {
           scoped: true, country: country, region: place.code, province: place.label,
           cities: cities.toList(),
         ), _rows, widget.settings);
+        final options = choicesDraft!.options.values;
+        supported = rssInterests.where((topic) => options.any((row) =>
+          row['category'] == topic || topic == 'World' && row['ref'] == null &&
+          row['category'] == 'National' && row['custom'] != true)).toList();
+        if (_topicsCountry != country && (!widget.settings.setupComplete ||
+            country != widget.settings.country || widget.settings.allInterests)) {
+          topics.addAll(supported);
+        }
+        _topicsCountry = country;
+        topics.retainAll(supported);
         step++;
-      } else if (step == 2) {
-        final draft=choicesDraft!;
+        return;
+      }
+      if (step == 2) {
+        choicesDraft!.interests = {...topics};
+        step++;
+        return;
+      }
+      if (step == 3) {
+        final draft = choicesDraft!;
         if(!await draft.prepare(catalogue)){
           message='Some selected publishers are unavailable. Retry or change your choices.';
           return;
         }
         if(!mounted)return;
-        supported = NewsSources.supported(draft.picked, NewsSelection(
-          scoped: true, country: country, region: place.code,
-          province: place.label, cities: cities.toList(),
-        ));
-        if(!_initializedTopics && !widget.settings.setupComplete && supported.isNotEmpty){
-          topics.addAll(supported);
-          _initializedTopics=true;
+        for (final row in draft.picked.where((r) => r['custom'] == true)) {
+          final topic = row['category'] as String;
+          if (!supported.contains(topic)) supported.add(topic);
+          topics.add(topic);
         }
-        topics.retainAll(supported);
-        step++;
-      } else {
-        if(step>=3 && step<6 && chooseAudio){
+      }
+      if(step>=3 && step<6 && chooseAudio){
           step++;
           return;
         }
@@ -283,7 +295,6 @@ class _RssSetupState extends State<RssSetup> {
         } else if (editing) {
           Navigator.pop(context);
         }
-      }
     } on Object catch (error, stack) {
       tech.event(Op.settingsSave, error: error, stack: stack);
       debugPrint('Setup step $step failed: ${error.runtimeType}');
@@ -404,11 +415,11 @@ class _RssSetupState extends State<RssSetup> {
                 back: step > 0 || widget.settings.setupComplete ? back : null,
               ),
               Padding(
-                padding: EdgeInsets.symmetric(vertical: step==2||step>=4?8:16),
+                padding: EdgeInsets.symmetric(vertical: step==3||step>=4?8:16),
                 child: Row(children:[
                   if(widget.settings.setupComplete) IconButton(icon:const Icon(Icons.arrow_back),onPressed:busy?null:back),
                   Expanded(child:Text(
-                  ['Your country', 'Your region', 'News Sources', 'Your interests',...audioKinds.values][step],
+                  ['Your country', 'Your region', 'Your interests', 'News Sources',...audioKinds.values][step],
                   style: const TextStyle(
                     fontSize: 30,
                     fontWeight: FontWeight.w800,
@@ -416,9 +427,9 @@ class _RssSetupState extends State<RssSetup> {
                   ),
                 ))]),
               ),
-              if (step == 2 || step >= 4)
+              if (step == 3 || step >= 4)
                 Expanded(child: IgnorePointer(ignoring: busy, child: SourcePicker(
-                  key:ValueKey(step),news:step==2?choicesDraft:null,
+                  key:ValueKey(step),news:step==3?choicesDraft:null,
                   audio:step>=4?audio:null,kind:step>=4?audioKinds.keys.elementAt(step-4):'radio',platform: widget.platform,
                   onChange: () => setState(() => message = ''),
                   onConfirm: next, busy:busy,
@@ -510,7 +521,7 @@ class _RssSetupState extends State<RssSetup> {
                             }),
                           ),
                       ],
-                      if (step == 3) ...[
+                      if (step == 2) ...[
                         if (supported.isNotEmpty) Row(
                           children: [
                             Expanded(child: Text('${topics.length} selected')),
@@ -553,7 +564,7 @@ class _RssSetupState extends State<RssSetup> {
               ),
               if (message.isNotEmpty)
                 Text(message, textAlign: TextAlign.center),
-              if (step != 2 && step < 4) ...[
+              if (step < 3) ...[
               const SizedBox(height: 16),
               FilledButton(
                 style: FilledButton.styleFrom(

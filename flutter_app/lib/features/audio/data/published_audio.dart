@@ -126,6 +126,7 @@ class PublishedAudio {
             publisher: publisher,
             category: category,
             briefing: row['kind'] == 'brief',
+            keywords: [row['city'],row['province'],row['state'],row['region']].whereType<String>().join(' '),
             country: country,
             language: language,
           ),

@@ -46,6 +46,8 @@ class DailyWeatherSlot {
     this.sunset,
     this.alerts = const [],
     this.photos = const [],
+    this.morePhotos,
+    this.week = const [],
     this.night = false,
     this.dusk = false,
     this.scene = WeatherScene.partlyCloudy,
@@ -68,6 +70,8 @@ class DailyWeatherSlot {
   final DateTime? sunrise, sunset;
   final List<String> alerts;
   final List<WeatherPhoto> photos;
+  final List<WeatherDay> week;
+  final Future<List<WeatherPhoto>> Function(int)? morePhotos;
   final bool night, dusk;
   final WeatherScene scene;
   final List<DailyHourSlot> hourly;
@@ -296,8 +300,10 @@ class DailyCard extends StatelessWidget {
                             children: [
                               Text(
                                 'Around you',
-                                style: const TextStyle(
-                                  color: Color(0xFFA71313),
+                                style: TextStyle(
+                                  color: isDark
+                                      ? const Color(0xffff9898)
+                                      : const Color(0xffa71313),
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -320,8 +326,10 @@ class DailyCard extends StatelessWidget {
                               contentPadding: EdgeInsets.zero,
                               leading: Text(
                                 '0${index + 1}',
-                                style: const TextStyle(
-                                  color: QuickiesColors.red,
+                                style: TextStyle(
+                                  color: isDark
+                                      ? const Color(0xffff9898)
+                                      : const Color(0xffa71313),
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -436,6 +444,57 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
   bool _motion = false;
   String? _prefetched;
   int _photoIndex = 0;
+  int _batch = 0, _generation = 0;
+  bool _loadingPhotos = false;
+  final _extra = <WeatherPhoto>[];
+
+  Future<void> _nextPhoto(List<WeatherPhoto> pool, int interval) async {
+    if (_loadingPhotos) return;
+    if (pool.isNotEmpty && _photoIndex + 1 < pool.length) {
+      setState(() => _photoIndex++);
+      return;
+    }
+    final fetch = widget.weather.morePhotos;
+    if (fetch == null) {
+      setState(() => _photoIndex = 0);
+      return;
+    }
+    final revision = _generation;
+    setState(() => _loadingPhotos = true);
+    try {
+      final incoming = await fetch(++_batch);
+      if (!mounted || revision != _generation) return;
+      final seen = {
+        ...widget.weather.photos,
+        ..._extra,
+      }.map((p) => p.image).toSet();
+      final fresh = _matchingPhotos(
+        widget.weather,
+        incoming,
+      ).where((p) => seen.add(p.image)).toList();
+      if (fresh.isEmpty) {
+        if (pool.length < 2) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            const SnackBar(content: Text('No new local photos available yet.')),
+          );
+        }
+        _photoIndex = 0;
+      } else {
+        _extra.addAll(fresh);
+        if (_extra.length > 32) _extra.removeRange(0, _extra.length - 32);
+        final size = _matchingPhotos(widget.weather, [
+          ...widget.weather.photos,
+          ..._extra,
+        ]).where((p) => !_failedImages.contains(p.image)).length;
+        _photoIndex = (size - fresh.length - interval) % size;
+      }
+    } finally {
+      if (mounted && revision == _generation) {
+        setState(() => _loadingPhotos = false);
+      }
+    }
+  }
+
   final _failedImages = <String>{};
   @override
   void didUpdateWidget(_GlassOverGlassWeatherCard oldWidget) {
@@ -444,6 +503,10 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
         oldWidget.weather.scene != widget.weather.scene ||
         oldWidget.weather.night != widget.weather.night) {
       _photoIndex = 0;
+      _generation++;
+      _batch = 0;
+      _loadingPhotos = false;
+      _extra.clear();
       _failedImages.clear();
     }
   }
@@ -451,7 +514,7 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
   void _photoFailed(WeatherPhoto failed) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted &&
-          widget.weather.photos.contains(failed) &&
+          (widget.weather.photos.contains(failed) || _extra.contains(failed)) &&
           _failedImages.add(failed.image)) {
         setState(() {});
       }
@@ -553,7 +616,10 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
     final w = widget.weather;
     final band = _bandFor(widget.now, w.scene);
     final night = band == TimeOfDayBand.night;
-    final base = night
+    final light = Theme.of(context).brightness == Brightness.light;
+    final base = light
+        ? const Color(0xffdce7f3)
+        : night
         ? const Color(0xff102037)
         : switch (w.scene) {
             WeatherScene.sunny => const Color(0xff15578a),
@@ -570,13 +636,14 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
       if (w.low != null) 'Low ${w.low!.round()}°C',
     ].join(' · ');
     final tiles = _readings(w);
-    final pool = _matchingPhotos(w)
-        .where((p) => !_failedImages.contains(p.image))
-        .toList();
+    final pool = _matchingPhotos(w, [
+      ...w.photos,
+      ..._extra,
+    ]).where((p) => !_failedImages.contains(p.image)).toList();
     final interval =
         widget.now.millisecondsSinceEpoch ~/
         const Duration(hours: 6).inMilliseconds;
-    final photo = pool.isEmpty || _failedImages.length >= 2
+    final photo = pool.isEmpty
         ? null
         : pool[(interval + _photoIndex) % pool.length];
     if (photo != null && pool.length > 1 && _motion && _inView) {
@@ -597,19 +664,12 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
       }
     }
     final daily = widget.daily;
-    final provider = switch (w.attribution) {
-      'Environment and Climate Change Canada' => 'ECCC',
-      'National Weather Service' => 'NWS',
-      null => '',
-      _ => 'MET Norway',
-    };
     final region = w.region;
     final caption = [
       if (region != null &&
           region.isNotEmpty &&
           !(w.locationLabel ?? '').contains(region))
         region,
-      if (provider.isNotEmpty) provider,
     ].join(' · ');
     final height = math.min(widget.viewportHeight, 900.0);
     return DefaultTextStyle(
@@ -674,7 +734,9 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                               night
                                   ? const Color(0x33061628)
                                   : Colors.transparent,
-                              base.withValues(alpha: .42),
+                              light
+                                  ? const Color(0xa0102037)
+                                  : base.withValues(alpha: .42),
                               base,
                             ],
                           ),
@@ -717,7 +779,7 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                                           Text(
                                             daily.greeting!,
                                             style: const TextStyle(
-                                              fontSize: 12,
+                                              fontSize: 15,
                                               fontWeight: FontWeight.w600,
                                             ),
                                           ),
@@ -741,7 +803,10 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                                         const SizedBox(width: 3),
                                         Expanded(
                                           child: Text(
-                                            w.locationLabel ?? '',
+                                            [
+                                              w.locationLabel,
+                                              if (caption.isNotEmpty) caption,
+                                            ].whereType<String>().join(', '),
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(
@@ -755,84 +820,102 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                                   ],
                                 ),
                               ),
-                              if (pool.length > 1 && photo != null)
-                                IconButton(
-                                  tooltip: 'Next local photo',
-                                  color: Colors.white,
-                                  style: IconButton.styleFrom(
-                                    backgroundColor: Colors.black38,
-                                  ),
-                                  icon: const Icon(
-                                    Icons.refresh_rounded,
-                                    size: 20,
-                                  ),
-                                  onPressed: () =>
-                                      setState(() => _photoIndex++),
+
+                              IconButton(
+                                tooltip: 'Next local photo',
+                                color: Colors.white,
+                                style: IconButton.styleFrom(
+                                  backgroundColor: Colors.black38,
                                 ),
-                              if (widget.play != null)
-                                FilledButton.icon(
-                                  label: Text(
-                                    daily.audioPlaying
-                                        ? 'Pause news'
-                                        : 'Play latest news',
-                                    style: const TextStyle(fontSize: 12),
-                                  ),
-                                  style: FilledButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                    ),
-                                    backgroundColor: QuickiesColors.red,
-                                    foregroundColor: Colors.white,
-                                  ),
-                                  icon: daily.audioLoading
-                                      ? const SizedBox.square(
-                                          dimension: 15,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          ),
-                                        )
-                                      : Icon(
-                                          daily.audioPlaying
-                                              ? Icons.pause_rounded
-                                              : Icons.play_arrow_rounded,
+                                icon: _loadingPhotos
+                                    ? const SizedBox.square(
+                                        dimension: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
                                         ),
-                                  onPressed: daily.audioLoading
-                                      ? null
-                                      : widget.play,
-                                ),
+                                      )
+                                    : const Icon(
+                                        Icons.refresh_rounded,
+                                        size: 20,
+                                      ),
+                                onPressed: _loadingPhotos
+                                    ? null
+                                    : () => _nextPhoto(pool, interval),
+                              ),
                             ],
                           ),
-                          if (caption.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 2),
-                              child: Text(
-                                caption,
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  color: Color(0xffdde9fc),
-                                ),
-                              ),
-                            ),
                           for (final alert in w.alerts)
                             Padding(
                               padding: const EdgeInsets.only(top: 7),
                               child: _WeatherAlert(alert),
                             ),
                           const SizedBox(height: 13),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              '${w.temperature!.round()}°C',
-                              style: const TextStyle(
-                                fontSize: 54,
-                                fontWeight: FontWeight.w800,
-                                height: 1,
-                                letterSpacing: -2,
-                                shadows: [
-                                  Shadow(blurRadius: 12, color: Colors.black38),
-                                ],
+                          Row(
+                            children: [
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    '${w.temperature!.round()}°C',
+                                    style: const TextStyle(
+                                      fontSize: 54,
+                                      fontWeight: FontWeight.w800,
+                                      height: 1,
+                                      letterSpacing: -2,
+                                      shadows: [
+                                        Shadow(
+                                          blurRadius: 12,
+                                          color: Colors.black38,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                               ),
-                            ),
+                              const SizedBox(width: 10),
+                              if (widget.play != null)
+                                Flexible(
+                                  flex: 2,
+                                  child: Align(
+                                    alignment: Alignment.centerRight,
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: FilledButton.icon(
+                                        label: Text(
+                                          daily.audioPlaying
+                                              ? 'Pause news'
+                                              : 'Play latest news',
+                                          style: const TextStyle(fontSize: 12),
+                                        ),
+                                        style: FilledButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                          ),
+                                          backgroundColor: QuickiesColors.red,
+                                          foregroundColor: Colors.white,
+                                        ),
+                                        icon: daily.audioLoading
+                                            ? const SizedBox.square(
+                                                dimension: 15,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                      strokeWidth: 2,
+                                                    ),
+                                              )
+                                            : Icon(
+                                                daily.audioPlaying
+                                                    ? Icons.pause_rounded
+                                                    : Icons.play_arrow_rounded,
+                                              ),
+                                        onPressed: daily.audioLoading
+                                            ? null
+                                            : widget.play,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                           const SizedBox(height: 5),
                           if (description.isNotEmpty)
@@ -893,6 +976,40 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                               padding: const EdgeInsets.only(top: 3),
                               child: _WeatherGlass(child: _HourlyStrip(w)),
                             ),
+                          if (w.week.length >= 3) ...[
+                            const SizedBox(height: 6),
+                            _WeatherGlass(
+                              child: Column(
+                                children: [
+                                  for (final day in w.week)
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 3,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          SizedBox(
+                                            width: 42,
+                                            child: Text(day.day),
+                                          ),
+                                          Expanded(
+                                            child: Text(
+                                              day.condition,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                          if (day.high != null)
+                                            Text(' ↑ ${day.high}°'),
+                                          if (day.low != null)
+                                            Text('  ↓ ${day.low}°'),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
                           if (w.attribution != null || photo != null) ...[
                             const SizedBox(height: 7),
                             _Credits(weather: w, photo: photo),
@@ -926,6 +1043,7 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
     final rise = w.sunrise;
     final set = w.sunset;
     final daylight = rise != null && set != null ? set.difference(rise) : null;
+    final light = Theme.of(context).brightness == Brightness.light;
     const mint = Color(0xff84efca);
     const gold = Color(0xffffd783);
     const ice = Color(0xff91daff);
@@ -934,7 +1052,11 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
         _WeatherGlass(
           child: Row(
             children: [
-              Icon(icon, size: 18, color: color),
+              Icon(
+                icon,
+                size: 18,
+                color: light ? const Color(0xff25587f) : color,
+              ),
               const SizedBox(width: 7),
               Expanded(
                 child: Column(
@@ -949,13 +1071,7 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      value,
-                      style: const TextStyle(
-                        color: Color(0xffdbe6f6),
-                        fontSize: 11,
-                      ),
-                    ),
+                    Text(value, style: const TextStyle(fontSize: 11)),
                   ],
                 ),
               ),
@@ -1156,17 +1272,29 @@ class _WeatherGlass extends StatelessWidget {
     decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(10),
       border: Border.all(color: const Color(0x40ffffff), width: .8),
-      gradient: const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0x93435972), Color(0x9f203043)],
-      ),
+      gradient: Theme.of(context).brightness == Brightness.light
+          ? const LinearGradient(colors: [Color(0xf0ffffff), Color(0xeaf2f7ff)])
+          : const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0x93435972), Color(0x9f203043)],
+            ),
     ),
-    child: child,
+    child: DefaultTextStyle.merge(
+      style: TextStyle(
+        color: Theme.of(context).brightness == Brightness.light
+            ? const Color(0xff142d47)
+            : Colors.white,
+      ),
+      child: child,
+    ),
   );
 }
 
-List<WeatherPhoto> _matchingPhotos(DailyWeatherSlot weather) {
+List<WeatherPhoto> _matchingPhotos(
+  DailyWeatherSlot weather,
+  List<WeatherPhoto> candidates,
+) {
   final night = RegExp(
     'night|twilight|dusk|evening|moonlight|after dark|blue hour|after sunset|at sunset|city lights',
   );
@@ -1177,7 +1305,7 @@ List<WeatherPhoto> _matchingPhotos(DailyWeatherSlot weather) {
     WeatherScene.dusk => RegExp('sunset|dusk|twilight'),
     _ => null,
   };
-  return weather.photos.where((p) {
+  return candidates.where((p) {
     final name = p.title.toLowerCase();
     if (!weather.dusk && night.hasMatch(name) != weather.night) return false;
     return match?.hasMatch(name) ?? !precipitation.hasMatch(name);
@@ -1257,8 +1385,12 @@ class _Credits extends StatelessWidget {
       ),
     );
     return DefaultTextStyle(
-      style: DefaultTextStyle.of(context).style
-          .copyWith(fontSize: 10.5, color: const Color(0xffc8d8ed)),
+      style: DefaultTextStyle.of(context).style.copyWith(
+        fontSize: 10.5,
+        color: Theme.of(context).brightness == Brightness.light
+            ? const Color(0xff213e5b)
+            : const Color(0xffc8d8ed),
+      ),
       child: Column(
         children: [
           if (d.tides.isNotEmpty)
@@ -1274,7 +1406,12 @@ class _Credits extends StatelessWidget {
                 if (met)
                   link(source, 'https://creativecommons.org/licenses/by/4.0/')
                 else
-                  Text(source, textAlign: TextAlign.center),
+                  Text(
+                    source == 'Environment and Climate Change Canada'
+                        ? 'ECCC'
+                        : source,
+                    textAlign: TextAlign.center,
+                  ),
               if (d.aqhi != null && met) const Text('ECCC AQHI'),
               if (d.kp != null || d.tides.isNotEmpty) const Text('NOAA'),
               if (d.quake != null) const Text('USGS'),
@@ -1339,12 +1476,12 @@ class _HourlyStrip extends StatelessWidget {
                       const Icon(
                         Icons.water_drop_rounded,
                         size: 11,
-                        color: Color(0xff85dbff),
+                        color: Color(0xff368cc4),
                       ),
                       Text(
                         '${h.precipitationChance}%',
                         style: const TextStyle(
-                          color: Color(0xffbfeaff),
+
                           fontSize: 11,
                         ),
                       ),

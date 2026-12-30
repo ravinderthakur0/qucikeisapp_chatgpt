@@ -22,10 +22,14 @@ class SpokenScreen extends StatefulWidget {
     required this.favoriteList,
     required this.filters,
     this.country = '',
+    this.newsCountry = '', this.cities = const [], this.province,
     super.key,
   });
 
   final String country;
+  final String newsCountry;
+  final List<String> cities;
+  final String? province;
   final bool briefings;
   final SpokenDirectory directory;
   final QuickiesAudioHandler player;
@@ -37,6 +41,7 @@ class SpokenScreen extends StatefulWidget {
 }
 
 class _SpokenScreenState extends State<SpokenScreen> {
+  final _queryController = TextEditingController();
   Timer? _debounce;
   Completer<void>? _searchCancel;
   bool _broadened = false;
@@ -89,43 +94,25 @@ class _SpokenScreenState extends State<SpokenScreen> {
     _searchCancel?.complete();
     _searchCancel = null;
     _scroll.dispose();
+    _queryController.dispose();
     super.dispose();
   }
 
   void _schedule({bool immediate = false}) {
     final int revision = ++_revision;
     _debounce?.cancel();
-    _resetPage();
     _searchCancel?.complete();
     _searchCancel = Completer<void>();
-    if (_query.trim().isNotEmpty) {
+    void run() {
+      if (!mounted || revision != _revision) return;
+      _resetPage();
       _broadened = false;
-      unawaited(_preview(revision));
-    }
-    if (immediate) {
       unawaited(_load(revision));
-    } else {
-      _debounce = Timer(
-        const Duration(milliseconds: 280),
-        () => unawaited(_load(revision)),
-      );
     }
-  }
-
-  Future<void> _preview(int revision) async {
-    try {
-      final result = await widget.directory.searchPage(_query,
-        briefings: widget.briefings, category: _category, language: _language,
-        shouldFetchRemote: () => false,
-      );
-      if (mounted && revision == _revision && _page == 0 && !_loading) {
-        setState(() {
-          _shows = result.shows;
-          _broadened = result.broadened;
-        });
-      }
-    } on Exception {
-      // The debounced request can still return provider results.
+    if (immediate || _query.isEmpty) {
+      run();
+    } else {
+      _debounce = Timer(const Duration(milliseconds: 280), run);
     }
   }
 
@@ -153,13 +140,6 @@ class _SpokenScreenState extends State<SpokenScreen> {
         shouldFetchRemote: () =>
             mounted && _visible && revision == _revision,
         cancellation: _searchCancel?.future,
-        onBundled: (List<SpokenShow> local) {
-          if (mounted && _revision == revision && !append) {
-            setState(() {
-              _shows = local;
-            });
-          }
-        },
       );
       final favorites = await saved;
       if (!mounted || _revision != revision) return;
@@ -232,6 +212,9 @@ class _SpokenScreenState extends State<SpokenScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: TextField(
+            controller: _queryController,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => _schedule(immediate: true),
             maxLines: 1,
             onChanged: (String value) {
               _searchVisit = widget.player.visibility.visit;
@@ -245,6 +228,16 @@ class _SpokenScreenState extends State<SpokenScreen> {
               isDense: true,
               contentPadding: const EdgeInsets.symmetric(vertical: 10),
               prefixIcon: const Icon(Icons.search, size: 20),
+              suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _queryController,
+                builder: (_, value, _) => value.text.isEmpty ? const SizedBox.shrink()
+                  : IconButton(tooltip: 'Clear search', icon: const Icon(Icons.close),
+                    onPressed: () {
+                      _queryController.clear();
+                      _query = '';
+                      _schedule(immediate: true);
+                    }),
+              ),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
               ),
@@ -484,7 +477,8 @@ class _SpokenScreenState extends State<SpokenScreen> {
       final Locale locale = View.of(context).platformDispatcher.locale;
       await _play(
         awaiting: widget.directory.latestForLocale(
-          country: widget.country.isEmpty
+          places: widget.cities, province: widget.province,
+          country: widget.newsCountry.isNotEmpty ? widget.newsCountry : widget.country.isEmpty
               ? locale.countryCode ?? ''
               : widget.country,
           language: _language.isNotEmpty ? _language : locale.languageCode,

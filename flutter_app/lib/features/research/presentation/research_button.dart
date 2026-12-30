@@ -16,9 +16,6 @@ class ResearchButton extends StatefulWidget {
     required this.instructions,
     required this.platform,
     required this.visible,
-    this.saveInstructions,
-    this.custom = '',
-    this.remoteMaster = '',
     this.providers = ResearchProvider.values,
     super.key,
   });
@@ -27,9 +24,6 @@ class ResearchButton extends StatefulWidget {
   final ResearchInstructions instructions;
   final PlatformServices platform;
   final bool visible;
-  final Future<void> Function(String)? saveInstructions;
-  final String custom;
-  final String remoteMaster;
   final List<ResearchProvider> providers;
 
   @override
@@ -94,38 +88,6 @@ class _ResearchButtonState extends State<ResearchButton> {
     super.dispose();
   }
 
-  Future<void> _research(BuildContext context) async {
-    final TextEditingController text = TextEditingController(
-      text: widget.custom,
-    );
-    final String? value = await showDialog<String>(
-      context: context,
-      builder: (BuildContext context) => AlertDialog(
-        title: const Text('Research instructions'),
-        content: TextField(
-          controller: text,
-          maxLines: 5,
-          maxLength: 4000,
-          decoration: const InputDecoration(
-            labelText: 'Your additional instructions',
-          ),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, text.text),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    text.dispose();
-    if (value != null) await widget.saveInstructions?.call(value);
-  }
-
   Future<void> _open() async {
     if (!widget.visible || _popup != null) return;
     final story = widget.story;
@@ -171,7 +133,7 @@ class _ResearchButtonState extends State<ResearchButton> {
                   child: SingleChildScrollView(
                     child: _GlassAiPad(
                       maxWidth: width,
-                      editable:widget.saveInstructions!=null,providers: options,
+                      providers: options,
                       onPromptTap: (label) => Navigator.pop(context, label),
                     ),
                   ),
@@ -191,7 +153,6 @@ class _ResearchButtonState extends State<ResearchButton> {
         label == null) {
       return;
     }
-    if(label=='edit'){await _research(context);return;}
     final provider = widget.providers
         .where((p) => p.label == label)
         .firstOrNull;
@@ -201,8 +162,6 @@ class _ResearchButtonState extends State<ResearchButton> {
         widget.platform,
         story,
         provider,
-        custom: widget.custom,
-        remoteMaster: widget.remoteMaster,
       ));
     } on Exception {
       return;
@@ -216,13 +175,12 @@ class _ResearchButtonState extends State<ResearchButton> {
 }
 
 class _GlassAiPad extends StatelessWidget {
-  final bool editable;
   final double maxWidth;
   final List<AiProviderItem> providers;
   final ValueChanged<String> onPromptTap;
 
   const _GlassAiPad({
-    required this.editable,required this.maxWidth,
+    required this.maxWidth,
     required this.providers,
     required this.onPromptTap,
   });
@@ -264,7 +222,6 @@ class _GlassAiPad extends StatelessWidget {
                         onTap: () => onPromptTap(providers[i].label),
                       ),
                     ],
-                    if(editable) TextButton(onPressed:()=>onPromptTap('edit'),child:const Text('Research instructions',style:TextStyle(color:Colors.white))),
                   ],
                 ),
               ),

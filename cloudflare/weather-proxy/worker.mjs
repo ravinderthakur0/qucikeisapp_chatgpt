@@ -59,7 +59,14 @@ async function compact(response) {
   return JSON.stringify({
     attribution: 'MET Norway',
     license,
-    properties: {timeseries: series.slice(0, 30)},
+    properties: {timeseries: series.slice(0, 192).map((row, index) => {
+      if (index < 30) return row;
+      const data = row.data || {};
+      return {time: row.time, data: {
+        instant: {details: {air_temperature: data.instant?.details?.air_temperature}},
+        next_6_hours: {summary: data.next_1_hours?.summary || data.next_6_hours?.summary},
+      }};
+    })},
   });
 }
 

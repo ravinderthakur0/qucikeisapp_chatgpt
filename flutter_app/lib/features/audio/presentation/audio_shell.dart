@@ -18,10 +18,14 @@ class QuickiesAudioScreen extends StatefulWidget {
     this.spoken,
     this.filters,
     this.country = '',
+    this.newsCountry = '', this.cities = const [], this.province,
     super.key,
   });
 
   final String country;
+  final String newsCountry;
+  final List<String> cities;
+  final String? province;
   final RadioDirectory? radio;
   final SpokenDirectory? spoken;
   final QuickiesAudioHandler player;
@@ -88,7 +92,7 @@ class _QuickiesAudioScreenState extends State<QuickiesAudioScreen> {
             TickerMode(
               enabled: _tab == 1,
               child: SpokenScreen(
-                briefings: true,
+                briefings: true, newsCountry: widget.newsCountry, cities: widget.cities, province: widget.province,
                 country: widget.country,
                 key: ValueKey(widget.country),
                 directory: spoken,

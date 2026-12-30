@@ -320,7 +320,9 @@ extension WeatherExtras on DailyRepository {
   Future<List<WeatherPhoto>> photos(
     LocationReading point, {
     String conditions = '',
-  }) async => await _optional(() => _findPhotos(point, conditions)) ?? const [];
+    int batch = 0,
+  }) async =>
+      await _optional(() => _findPhotos(point, conditions, batch)) ?? const [];
 
   bool _scenery(String title, String city) {
     final name = title.toLowerCase().replaceAll('_', ' ');
@@ -333,14 +335,19 @@ extension WeatherExtras on DailyRepository {
         ).hasMatch(name);
   }
 
-  Future<List<WeatherPhoto>> _openverse(String city, String query) async {
+  Future<List<WeatherPhoto>> _openverse(
+    String city,
+    String query,
+    int batch,
+  ) async {
     final data = await _cached(
-      'openverse:$query',
+      'openverse:$query:$batch',
       Uri.https('api.openverse.org', '/v1/images/', {
         'q': query,
         'license': 'cc0,pdm,by',
         'size': 'large',
         'page_size': '16',
+        'page': '${batch + 1}',
         'mature': 'false',
       }),
       const Duration(days: 7),
@@ -404,6 +411,7 @@ extension WeatherExtras on DailyRepository {
   Future<List<WeatherPhoto>> _findPhotos(
     LocationReading point,
     String conditions,
+    int batch,
   ) async {
     final region = point.region?.trim() ?? '';
     final country = rssCountries[point.country] ?? '';
@@ -431,13 +439,14 @@ extension WeatherExtras on DailyRepository {
     for (final query in queries) {
       final data = await _optional(
         () => _cached(
-          'commons:$query',
+          batch == 0 ? 'commons:$query' : 'commons:$query:$batch',
           Uri.https('commons.wikimedia.org', '/w/api.php', {
             'action': 'query',
             'generator': 'search',
             'gsrsearch': '$query filetype:bitmap',
             'gsrnamespace': '6',
             'gsrlimit': '24',
+            if (batch > 0) 'gsroffset': '${24 * batch}',
             'prop': 'imageinfo',
             'iiprop': 'url|extmetadata|size|mime',
             'iiurlwidth': '1920',
@@ -502,6 +511,6 @@ extension WeatherExtras on DailyRepository {
       }
       if (result.isNotEmpty) return result;
     }
-    return _openverse(area, '$area $scene $conditions'.trim());
+    return _openverse(area, '$area $scene $conditions'.trim(), batch);
   }
 }

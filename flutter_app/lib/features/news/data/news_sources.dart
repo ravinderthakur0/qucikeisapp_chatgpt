@@ -116,7 +116,7 @@ class NewsSelection {
     final bool followed =
         following.contains(place) && categories.contains('Local:$place');
     final bool world =
-        category == 'World' && (place == 'CA' || place == country);
+        category == 'World' && place == country;
     if (tab == 'My Feed') {
       return (local && categories.contains('Local')) ||
           (allowed && (place == country || world)) ||
@@ -171,10 +171,6 @@ class NewsSelection {
                 !category.startsWith('Local:'),
           ))
         country,
-      if ((tab == 'World' ||
-              tab == 'My Feed' && categories.contains('World')) &&
-          country != 'CA')
-        'CA',
       if (tab == 'My Feed') ...<String>[
         if (categories.contains('Local') && region != null && region != country)
           region!,

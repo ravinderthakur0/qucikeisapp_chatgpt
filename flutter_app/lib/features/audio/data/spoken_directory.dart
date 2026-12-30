@@ -157,9 +157,14 @@ class SpokenDirectory {
         show.category.toLowerCase() == category.toLowerCase() ||
         show.category.toLowerCase().contains(category.toLowerCase());
 
-    List<SpokenShow> matching(Iterable<SpokenShow> shows) {
+    Future<List<SpokenShow>> matching(Iterable<SpokenShow> shows) async {
+      var checked = 0;
       final List<(SpokenShow, int)> found = <(SpokenShow, int)>[];
       for (final SpokenShow show in shows) {
+        if (++checked % 128 == 0) {
+          await Future<void>.delayed(Duration.zero);
+          if (shouldFetchRemote?.call() == false && cancellation != null) return [];
+        }
         if (!matchesSpokenFilter(
           show,
           briefings: briefings,
@@ -191,7 +196,7 @@ class SpokenDirectory {
     }
 
     final blocked=published.blocked(await published.cachedProviders());
-    final rows=matching(chosen.where((show)=>!published.isBlocked(show,blocked)));
+    final rows=await matching(chosen.where((show)=>!published.isBlocked(show,blocked)));
     final offset=page*_pageSize;
     final results=rows.skip(offset).take(_pageSize).toList();
     if(page==0) onBundled?.call(results);
@@ -257,16 +262,21 @@ class SpokenDirectory {
 
   // Location is only used to rank existing metadata. Never send it to discovery.
   static int briefingRank(SpokenShow show, String country, String language,
-      Iterable<String> places) {
+      Iterable<String> places, {String? province}) {
     final code=show.country;
     final metadata = [show.title, show.publisher, show.keywords].join(' ').toLowerCase();
-    final local = (code.isEmpty || code == country) && places.any((name) =>
-        name.trim().length >= 3 && metadata.contains(name.trim().toLowerCase()));
+    bool matches(String name) {
+      final term = name.trim().toLowerCase();
+      return term.length >= 3 && (code.isEmpty || code == country) &&
+        RegExp(r'(?:^|[^a-z0-9])' + RegExp.escape(term) + r'(?:$|[^a-z0-9])').hasMatch(metadata);
+    }
+    final local = places.any(matches);
+    final regional = province != null && matches(province);
     final lang = show.language.isEmpty
         ? ''
         : normalizeLanguageCode(show.language);
     final national = country.isNotEmpty && code == country;
-    return (local ? 0 : national ? 10 : 20) +
+    return (local ? 0 : regional ? 10 : national ? 20 : 30) +
         (show.category.toLowerCase() == 'headlines' ? 0 : 4) +
         (lang == language ? 0 : lang.isEmpty ? 1 : 2);
   }
@@ -274,17 +284,22 @@ class SpokenDirectory {
   Future<List<AudioItem>> latestForLocale({
     required String country,
     required String language,
-    Iterable<String> places = const [],
+    Iterable<String> places = const [], String? province,
   }) async {
     final (defaults, saved) = await (_selected(true), favorites()).wait;
     final all = _dedupeShows(defaults);
     final favoritesIds = saved.map((show) => show.id).toSet();
-    int rank(SpokenShow show) => briefingRank(show, country, language, places) * 2 +
-        (favoritesIds.contains(show.id) ? 0 : 1);
-    all.sort((a,b) => rank(a).compareTo(rank(b)));
+    final ranks = {for (final show in all) show.id:
+        briefingRank(show, country, language, places, province: province) * 2 +
+          (favoritesIds.contains(show.id) ? 0 : 1)};
+    all.sort((a,b) => ranks[a.id]!.compareTo(ranks[b.id]!));
+    final candidates = <SpokenShow>[];
+    for (var level = 0; level < 4; level++) {
+      candidates.addAll(all.where((show) => ranks[show.id]! ~/ 20 == level).take(3));
+    }
     final result = <AudioItem>[];
-    for (var i = 0; i < all.length && i < 9 && result.isEmpty; i += 3) {
-      result.addAll(await latest(all.skip(i).take(3).toList()));
+    for (var i = 0; i < candidates.length && result.isEmpty; i += 3) {
+      result.addAll(await latest(candidates.skip(i).take(3).toList()));
     }
     return result;
   }

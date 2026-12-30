@@ -51,7 +51,9 @@ void main() {
   test('Daily uses local, then national and world, without filtering global shows', () {
     int rank(String title) => SpokenDirectory.briefingRank(
       SpokenShow(title:title,country:title.startsWith('CBC')?'CA':'', feed:Uri.https('example.org','/rss'), briefing:true),
-      'CA','en',['Halifax']);
+      'CA','en',['Halifax'],province:'Nova Scotia');
+    expect(rank('Halifax News'), lessThan(rank('Nova Scotia News')));
+    expect(rank('Nova Scotia News'), lessThan(rank('CBC World Report')));
     expect(rank('Halifax News'), lessThan(rank('CBC World Report')));
     expect(rank('CBC World Report'), lessThan(rank('BBC News')));
   });

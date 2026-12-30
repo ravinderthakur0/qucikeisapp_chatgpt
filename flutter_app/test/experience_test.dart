@@ -258,8 +258,7 @@ void main() {
     expect(reopened.savedLocation?.city, 'Halifax');
     await reopened.saveSetup(const NewsRegion('AU-NSW', 'New South Wales', 'AU'), ['World'], [], null);
     expect(reopened.country, 'AU');
-    expect(reopened.savedLocation?.city, 'Halifax');
-    expect(reopened.savedLocation?.country, 'CA');
+    expect(reopened.savedLocation, isNull);
   });
 
 
@@ -373,7 +372,7 @@ void main() {
         radio,
         SpokenDirectory(net, store, assets, published),
         DailyRepository(net, store, assets),
-        const ResearchInstructions({}, ''),
+        const ResearchInstructions(''),
         const [
           NewsRegion('NS', 'Nova Scotia', 'CA'),
           NewsRegion('ON', 'Ontario', 'CA'),
@@ -458,12 +457,12 @@ void main() {
       expect(tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'Halifax')).selected, isTrue);
       await tap('Continue');
       expect(attempts, 0);
+      expect(find.text('Clear all'),findsOneWidget);
+      await tap('Continue');
       expect(find.text('0 selected'),findsOneWidget);
       await tap('Select All');
       await confirmSources();
-      expect(find.text('Clear all'),findsOneWidget);
       expect(prefs.importsFor('CA'),isEmpty);
-      await tap('Continue');
       expect(find.text('STEP 5 OF 8'),findsOneWidget);
       expect(find.text('0 selected'),findsOneWidget);
       await tap('Select All');
@@ -573,9 +572,9 @@ void main() {
       await tester.tap(city);
       await tester.pumpAndSettle();
       await tap('Continue');
+      await tap('Continue');
       expect(find.text('1 selected'), findsOneWidget);
       await confirmSources();
-      await tap('Continue');
       await confirmSources();
       await tap('Skip for now');
       await tap('Skip for now');
@@ -632,8 +631,8 @@ void main() {
       await tap('Profile');
       await tap('News Sources');
       await tester.pumpAndSettle();
+      await tap('Continue');
       await confirmSources();
-      await tap('Save changes');
       expect(find.byType(ExperienceScreen), findsOneWidget);
       expect(prefs.manualRefreshId, isNull);
       expect(prefs.rssRevision, revision + 1);

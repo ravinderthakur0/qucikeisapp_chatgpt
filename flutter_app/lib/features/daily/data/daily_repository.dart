@@ -21,12 +21,36 @@ class DailyEditorial {
   final String motivation;
 }
 
+typedef WeatherDay = ({String day, String condition, int? high, int? low});
+
+List<WeatherDay> forecastDays(List<WeatherHour> hours, Duration offset) {
+  final groups = <DateTime, List<WeatherHour>>{};
+  for (final hour in hours) {
+    final date = hour.time.toUtc().add(offset);
+    groups
+        .putIfAbsent(DateTime.utc(date.year, date.month, date.day), () => [])
+        .add(hour);
+  }
+  const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  return groups.entries.take(7).map((entry) {
+    final sorted = entry.value.map((h) => h.temperature.round()).toList()
+      ..sort();
+    return (
+      day: labels[entry.key.weekday - 1],
+      condition: entry.value[entry.value.length ~/ 2].condition,
+      high: sorted.last,
+      low: sorted.first,
+    );
+  }).toList();
+}
+
 class DailyForecast {
   const DailyForecast({
     required this.label,
     required this.temperature,
     required this.condition,
     required this.hourly,
+    this.week = const [],
     this.regional = false,
     this.sunrise,
     this.sunset,
@@ -44,6 +68,7 @@ class DailyForecast {
   final double temperature;
   final String condition;
   final List<WeatherHour> hourly;
+  final List<WeatherDay> week;
   final bool regional;
   final DateTime? sunrise;
   final DateTime? sunset;
@@ -93,7 +118,9 @@ class DailyRepository {
     String? region,
     String? city,
   ) async {
-    if (!usesWeatherProxy(country)) return null;
+    if (!usesWeatherProxy(country) && country != 'US' && country != 'CA') {
+      return null;
+    }
     final name = rssCountries[country]!;
     final query = <String>[
       if (city?.isNotEmpty == true) city!,
@@ -286,7 +313,7 @@ class DailyRepository {
               : null,
         ),
       );
-      if (hours.length == 8) break;
+      if (hours.length >= 192) break;
     }
     if (hours.isEmpty ||
         hours.first.time.isAfter(now.add(const Duration(hours: 2)))) {
@@ -297,7 +324,13 @@ class DailyRepository {
       label: point.city ?? point.region ?? '',
       temperature: first.temperature,
       condition: first.condition,
-      hourly: hours,
+      hourly: hours.take(8).toList(),
+      week: forecastDays(
+        hours,
+        point.country == 'IN'
+            ? const Duration(hours: 5, minutes: 30)
+            : now.timeZoneOffset,
+      ),
       isDaytime: first.isDaytime,
       predicted: true,
       readings: readings,
@@ -388,8 +421,35 @@ class DailyRepository {
         .whereType<double>()
         .where((v) => v.isFinite && v >= 0)
         .firstOrNull;
+    final week = <WeatherDay>[];
+    for (final period in _objects(
+      asMap(fields['forecastGroup'])['forecasts'],
+    )) {
+      final day = _english(asMap(period['period'])['value']).split(' ').first;
+      if (day.length < 3) continue;
+      final name = day.substring(0, 3);
+      final previous = week.isNotEmpty && week.last.day == name
+          ? week.removeLast()
+          : null;
+      int? high = previous?.high, low = previous?.low;
+      for (final t in _objects(asMap(period['temperatures'])['temperature'])) {
+        final degrees = _canadianMeasure(t)?.round();
+        if (_english(t['class']) == 'high') high = degrees;
+        if (_english(t['class']) == 'low') low = degrees;
+      }
+      if (high == null && low == null) continue;
+      week.add((
+        day: name,
+        high: high,
+        low: low,
+        condition:
+            previous?.condition ??
+            _english(asMap(period['abbreviatedForecast'])['textSummary']),
+      ));
+    }
     final pressure = _canadianMeasure(observation['pressure']);
     return DailyForecast(
+      week: week.take(7).toList(),
       attribution: 'Environment and Climate Change Canada',
       readings: WeatherReadings(
         wind: fresh ? _canadianMeasure(wind['speed']) : null,
@@ -518,6 +578,7 @@ class DailyRepository {
       predicted: actual == null,
       regional: point.city == null,
       hourly: rows.take(4).toList(),
+      week: forecastDays([?current, ...rows], now.timeZoneOffset),
       isDaytime: current?.isDaytime,
       high: daily.isEmpty ? null : daily.reduce(math.max),
       low: daily.isEmpty ? null : daily.reduce(math.min),

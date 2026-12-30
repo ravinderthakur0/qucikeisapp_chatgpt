@@ -66,6 +66,11 @@ class NewsChoices {
   final NewsSources sources;
   final NewsSelection selection;
   final options = <String, SourceRow>{};
+  Set<String>? interests;
+  bool includes(SourceRow row) => interests == null ||
+      interests!.contains(row['category']) ||
+      row['ref'] == null && row['category'] == 'National' &&
+      row['custom'] != true && interests!.contains('World');
   final selected = <String>{};
   final saved = <String, SourceRow>{};
   final picked = <SourceRow>[];
@@ -83,6 +88,7 @@ class NewsChoices {
         options.values.any((item) => sourceUri(item['url']) == uri)) {
       return false;
     }
+    if (row['custom'] == true) interests?.add(row['category'] as String);
     options[uri.toString()] = row;
     selected.add(uri.toString());
     return true;
@@ -94,6 +100,7 @@ class NewsChoices {
     final groups = <String, List<String>>{};
     for (final key in selected) {
       final option = options[key]!;
+      if (!includes(option)) continue;
       final id = option['pack'] as String? ?? key;
       groups.putIfAbsent(id, () => []).add(key);
     }
@@ -132,6 +139,7 @@ class NewsChoices {
             continue;
           }
           matched.add(chosen);
+          if (interests != null && !interests!.contains(row['category'])) continue;
           if (sources.denied(country, Uri.parse(urlOf(row)))) continue;
           final item = {
             ...row,

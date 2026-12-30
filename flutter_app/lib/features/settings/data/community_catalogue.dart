@@ -470,6 +470,8 @@ class CommunityCatalogue {
         if (sourceUri(row['artwork']) case final Uri image)
           'artwork': image.toString(),
         'category': sourceName(row['category']) ?? '',
+        for (final key in ['city','state','province','region'])
+          if (sourceName(row[key]) case final String place) key: place,
         'publisher': sourceName(row['publisher']) ?? name,
         'country': sourceName(row['country']) ?? '',
         'language': sourceName(row['language']) ?? '',
