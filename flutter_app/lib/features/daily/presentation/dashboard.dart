@@ -1126,9 +1126,7 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
     const lilac = Color(0xffd4bbff);
     Widget tile(IconData icon, Color color, String label, String value) =>
         GestureDetector(
-          onTap: () => label == 'Tonight’s Sky'
-              ? _sky(context, w)
-              : _explain(context, w, label, value),
+          onTap: label == 'Tonight’s Sky' ? () => _sky(context, w) : null,
           child: _WeatherGlass(
             child: Row(
               children: [

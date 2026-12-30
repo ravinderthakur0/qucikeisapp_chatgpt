@@ -85,53 +85,6 @@ void _atmosphere(
   }
 }
 
-void _explain(
-  BuildContext context,
-  DailyWeatherSlot w,
-  String label,
-  String value,
-) {
-  final info = switch (label) {
-    'Wind' => 'Wind is the sustained speed. Gusts are short bursts that can be much stronger.',
-    'Humidity' => 'The percentage of moisture in the air compared with what it can hold at this temperature.',
-    'Pressure' => 'Air pressure in hectopascals. Falling pressure often comes before unsettled weather.',
-    'Visibility' =>
-      'Estimated distance at which objects can be seen near the ground.',
-    'Geomagnetic' => 'Kp measures global magnetic activity on a scale of 0 to 9. Higher values favour auroras near the poles. Darkness and clear skies also matter.',
-    'AQHI' => 'Canada’s Air Quality Health Index combines several pollutants. Higher numbers indicate greater health risk.',
-    'UV forecast' =>
-      'The UV index measures the strength of ultraviolet radiation.',
-    'Moon' => 'The percentage estimates the illuminated fraction of the Moon. Open Tonight’s Sky for rise and set times.',
-    'High tide' || 'Low tide' =>
-      'Predicted water level at ${w.details.tides.first.station}. Local conditions may differ. Unsuitable for navigation.',
-    'Quake · past 24h' =>
-      'Magnitude and approximate distance to a recent recorded earthquake.',
-    'Daylight' => 'Time between local sunrise and sunset. Terrain can change when the Sun comes into view.',
-    _ => 'Local time when the upper edge of the Sun crosses the horizon.',
-  };
-  showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    builder: (_) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 0, 22, 26),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '$label  ·  $value',
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 10),
-            Text(info),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
 class _Glance extends StatefulWidget {
   const _Glance(this.data, this.now, this.open);
   final DailyCardData data;

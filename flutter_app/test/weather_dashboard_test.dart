@@ -347,6 +347,9 @@ void main() {
       await tester.tap(find.text('Weather details & forecast'));
       await tester.pumpAndSettle();
       expect(find.text('2 · Low'), findsOneWidget);
+      await tester.tap(find.text('Humidity'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
       await tester.pumpWidget(slide(true));
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.text('UV forecast'), findsNothing);
