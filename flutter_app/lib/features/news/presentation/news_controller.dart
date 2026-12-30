@@ -116,7 +116,7 @@ class NewsController extends ChangeNotifier {
       ),
     );
     final String? city = selection.city?.toLowerCase();
-    final List<StoryCluster> ranked = tab == 'My Feed'
+    var ranked = tab == 'My Feed'
         ? ranking.rank(stories, DateTime.now())
         : tab == 'Local' && city != null
         ? <StoryCluster>[
@@ -128,6 +128,17 @@ class NewsController extends ChangeNotifier {
             ),
           ]
         : stories;
+    if(selection.scoped && tab=='My Feed'){
+      final buckets = List.generate(4, (_) => <StoryCluster>[]);
+      for(final story in ranked){
+        final article=story.lead;
+        final regional=article.region==selection.region && selection.region!=selection.country;
+        final local=regional && article.city?.isNotEmpty==true &&
+            (article.city?.toLowerCase()==city || selection.cities.contains(article.city));
+        buckets[local?0:regional?1:article.region==selection.country?2:3].add(story);
+      }
+      ranked=[for(final bucket in buckets)...bucket];
+    }
     final List<String>? order = _readingOrder[tab];
     if (order == null) return ranked;
     final Map<String, StoryCluster> byId = {

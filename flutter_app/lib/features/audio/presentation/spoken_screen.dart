@@ -481,7 +481,7 @@ class _SpokenScreenState extends State<SpokenScreen> {
           country: widget.newsCountry.isNotEmpty ? widget.newsCountry : widget.country.isEmpty
               ? locale.countryCode ?? ''
               : widget.country,
-          language: _language.isNotEmpty ? _language : locale.languageCode,
+          language: _language,
         ),
       );
     } finally {

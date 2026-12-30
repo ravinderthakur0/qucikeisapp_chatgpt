@@ -341,6 +341,11 @@ class ReaderSettings extends ChangeNotifier {
       _change('audioChoices', value);
 
   List<String> get cities => _strings('rssCities');
+  List<String> get audioCities {
+    final selected = cities;
+    final fallback = city;
+    return selected.isEmpty && fallback != null ? [fallback] : selected;
+  }
   int get rssRevision => _value<int>('rssRevision') ?? 0;
   Future<void> saveSetup(
     NewsRegion place,

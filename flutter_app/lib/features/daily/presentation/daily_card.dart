@@ -377,11 +377,9 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
     if (_briefingLoading) return;
     setState(() => _briefingLoading = true);
     try {
-      final Locale locale = View.of(context).platformDispatcher.locale;
       final tracks = await widget.briefings.latestForLocale(
         country: widget.settings.country,
-        language: locale.languageCode,
-        places: widget.settings.cities,
+        places: widget.settings.audioCities,
         province: widget.settings.regionLabel,
       );
       if (!mounted) return;

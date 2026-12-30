@@ -13,6 +13,7 @@ import '../domain/audio_filter_options.dart';
 import '../domain/audio_normalization.dart';
 import '../domain/spoken_search.dart';
 import '../domain/spoken_show.dart';
+import '../domain/local_audio.dart';
 import 'published_audio.dart';
 
 class SpokenFeed {
@@ -263,39 +264,30 @@ class SpokenDirectory {
   // Location is only used to rank existing metadata. Never send it to discovery.
   static int briefingRank(SpokenShow show, String country, String language,
       Iterable<String> places, {String? province}) {
-    final code=show.country;
-    final metadata = [show.title, show.publisher, show.keywords].join(' ').toLowerCase();
-    bool matches(String name) {
-      final term = name.trim().toLowerCase();
-      return term.length >= 3 && (code.isEmpty || code == country) &&
-        RegExp(r'(?:^|[^a-z0-9])' + RegExp.escape(term) + r'(?:$|[^a-z0-9])').hasMatch(metadata);
-    }
-    final local = places.any(matches);
-    final regional = province != null && matches(province);
-    final lang = show.language.isEmpty
-        ? ''
-        : normalizeLanguageCode(show.language);
-    final national = country.isNotEmpty && code == country;
-    return (local ? 0 : regional ? 10 : national ? 20 : 30) +
-        (show.category.toLowerCase() == 'headlines' ? 0 : 4) +
-        (lang == language ? 0 : lang.isEmpty ? 1 : 2);
+    return LocalAudio(country,places,province,language:language).spoken(show);
   }
 
   Future<List<AudioItem>> latestForLocale({
     required String country,
-    required String language,
+    String language='',
     Iterable<String> places = const [], String? province,
   }) async {
     final (defaults, saved) = await (_selected(true), favorites()).wait;
-    final all = _dedupeShows(defaults);
-    final favoritesIds = saved.map((show) => show.id).toSet();
-    final ranks = {for (final show in all) show.id:
-        briefingRank(show, country, language, places, province: province) * 2 +
-          (favoritesIds.contains(show.id) ? 0 : 1)};
-    all.sort((a,b) => ranks[a.id]!.compareTo(ranks[b.id]!));
-    final candidates = <SpokenShow>[];
-    for (var level = 0; level < 4; level++) {
-      candidates.addAll(all.where((show) => ranks[show.id]! ~/ 20 == level).take(3));
+    final area=LocalAudio(country,places,province,language:language);
+    final favoritesIds=saved.map((s)=>s.id).toSet();
+    final candidates=<SpokenShow>[];
+    final tiers=<int,List<(SpokenShow,int,int)>>{};
+    for(final (index,show) in _dedupeShows(defaults).indexed){
+      final rank=area.spoken(show);
+      if(rank>=30) continue;
+      final score=rank*4+(favoritesIds.contains(show.id)?0:2)+(show.category.toLowerCase()=='headlines'?0:1);
+      (tiers[rank~/10]??=[]).add((show,score,index));
+    }
+    for(var level=0;level<3;level++){
+      final rows=tiers[level];
+      if(rows==null)continue;
+      rows.sort((a,b)=>a.$2==b.$2?a.$3.compareTo(b.$3):a.$2.compareTo(b.$2));
+      candidates.addAll(rows.take(3).map((r)=>r.$1));
     }
     final result = <AudioItem>[];
     for (var i = 0; i < candidates.length && result.isEmpty; i += 3) {

@@ -10,6 +10,7 @@ import '../../../core/data/quickies_store.dart';
 import '../../../core/models/news_article.dart';
 import '../../news/data/news_sources.dart';
 import '../domain/spoken_show.dart';
+import '../domain/local_audio.dart';
 import '../domain/radio_station.dart';
 
 Future<T> audioCache<T>(Future<T> Function() read, T fallback) async {
@@ -40,9 +41,22 @@ class PublishedAudio {
 
   Future<void> loaded = Future<void>.value();
   Object? _revision;
+  LocalAudio? _area;
+  String _areaKey = '';
+  int _generation = 0;
+  void setLocation(Map<String, Object?> settings,String country, List<String> cities, String? province){
+    final key = [country,province,...cities].join('|');
+    if(key == _areaKey && settings['revision']==_revision) return;
+    _areaKey=key;
+    _area=LocalAudio(country,cities,province);
+    _revision=null;
+    setChoices(settings);
+  }
+
   void setChoices(Map<String, Object?> settings) {
     final revision = settings['revision'];
     if (revision != null && revision == _revision) return;
+    final generation = ++_generation;
     final hidden = settings['disabled'];
     _excluded = hidden is List ? hidden.whereType<String>().toSet() : {};
     importedRadio = [];
@@ -52,32 +66,32 @@ class PublishedAudio {
     loaded = Future<void>.value();
     if (rows is! List) return;
     if (rows.length > 1500) {
-      loaded = _background(rows)
+      loaded = _background(rows,_area)
           .then<void>((pair) {
-            if (_revision != revision) return;
+            if (_generation != generation) return;
             importedRadio = pair.$1;
             importedShows = pair.$2;
           })
           .onError<Object>((error, stack) {
             tech.event(Op.catalogue, error: error, stack: stack);
-            if (_revision == revision) {
-              final pair = _readChoices(rows);
+            if (_generation == generation) {
+              final pair = _readChoices(rows,_area);
               importedRadio = pair.$1;
               importedShows = pair.$2;
             }
           });
     } else {
-      final pair = _readChoices(rows);
+      final pair = _readChoices(rows,_area);
       importedRadio = pair.$1;
       importedShows = pair.$2;
     }
   }
 
   static Future<(List<RadioStation>, List<SpokenShow>)> _background(
-    List rows,
-  ) => Isolate.run(() => _readChoices(rows));
+    List rows, LocalAudio? area,
+  ) => Isolate.run(() => _readChoices(rows,area));
 
-  static (List<RadioStation>, List<SpokenShow>) _readChoices(List rows) {
+  static (List<RadioStation>, List<SpokenShow>) _readChoices(List rows, LocalAudio? area) {
     final importedRadio = <RadioStation>[];
     final importedShows = <SpokenShow>[];
     for (final row in rows.whereType<Map<String, Object?>>()) {
@@ -112,6 +126,8 @@ class PublishedAudio {
               streams: [url],
               live: true,
             ),
+            city: row['city'] is String ? row['city'] as String : '',
+            state: [row['state'],row['province'],row['region']].whereType<String>().where((s)=>s.isNotEmpty).firstOrNull??'',
             genre: category,
             country: country,
             language: language,
@@ -133,7 +149,8 @@ class PublishedAudio {
         );
       }
     }
-    return (importedRadio, importedShows);
+    if (area == null) return (importedRadio, importedShows);
+    return (area.ordered(importedRadio,area.radio),area.ordered(importedShows,area.spoken));
   }
 
   Set<String> disabledStations(Map<String, Object?> config) => {

@@ -1,3 +1,4 @@
+import 'package:quickies/features/audio/domain/local_audio.dart';
 import 'source_fixtures.dart';
 import 'package:quickies/features/news/data/rss_decoder.dart';
 import 'package:quickies/features/audio/domain/spoken_show.dart';
@@ -41,6 +42,37 @@ class _Storage extends Fake implements DocumentStore {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('selected city, province and language precede national and international sources', () async {
+    final area = LocalAudio('IN',['Ludhiana'],'Punjab');
+    expect(area.rank('IN','en','Ludhiana'),lessThan(area.rank('IN','pa','Punjab')));
+    expect(area.rank('IN','en','Punjab'),lessThan(area.rank('IN','pa','News')));
+    expect(area.rank('IN','punjabi','News'),lessThan(area.rank('IN','hi','News')));
+    expect(area.rank('IN','hi','News'),lessThan(area.rank('IN','en','News')));
+    expect(area.rank('CA','pa','Punjab'),greaterThan(area.rank('IN','en','News')));
+    expect(LocalAudio('IN',[],'Tamil Nadu').rank('IN','tamil',''),20);
+    expect(LocalAudio('AU',[],'Victoria').rank('AU','en',''),20);
+    expect(LocalAudio('US',['Washington DC'],'District of Columbia').rank('US','en','Washington, DC News'),0);
+    expect(LocalAudio('US',['New York'],'New York').rank('US','en','New Yorker'),20);
+    final client=MockClient((_)async=>throw StateError('unexpected request'));
+    addTearDown(client.close);
+    final published=PublishedAudio(BoundedHttp(client),_Storage());
+    final choices={'revision':1,'imports':[
+      for(final kind in ['radio','brief','podcast'])
+        for(final code in ['CA','IN'])
+          {'name':code,'url':'https://example.org/$kind/$code','kind':kind,'community':true,
+           'country':code,'city':code=='IN'?'Ludhiana':'Halifax','state':code=='IN'?'Punjab':'Nova Scotia'}
+    ]};
+    published.setLocation(choices,'IN',['Ludhiana'],'Punjab');
+    await published.loaded;
+    expect(published.importedRadio.first.city,'Ludhiana');
+    expect(published.importedShows.first.country,'IN');
+    published.setLocation(choices,'CA',['Halifax'],'Nova Scotia');
+    await published.loaded;
+    expect(published.importedRadio.first.city,'Halifax');
+    expect(published.importedShows.first.country,'CA');
+    expect(published.importedShows.length,4);
+  });
 
   test('live CBC and BBC timestamp formats retain UTC ordering', () {
     expect(feedDate('Thu, 24 Dec 2026 10:10:00 EST'), DateTime.utc(2026,12,24,15,10));

@@ -280,16 +280,14 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     final restored = news.load().onError<Object>((error, _) {
       debugPrint('Reader cache deferred: ${error.runtimeType}');
     });
-    final PublishedAudio audioConfig = PublishedAudio(network, store)..setChoices(settings.audioChoices);
-    unawaited(audioConfig.loadRadioBlocks());
-    Object? audioRevision=settings.audioChoices['revision'];
-    settings.addListener((){
-      final choices=settings.audioChoices;
-      if(audioRevision==choices['revision'])return;
-      audioRevision=choices['revision'];
-      audioConfig.setChoices(choices);
-      unawaited(audioConfig.loadRadioBlocks());
-    });
+    final PublishedAudio audioConfig = PublishedAudio(network, store);
+    void syncAudio(){
+      final before=audioConfig.loaded;
+      audioConfig.setLocation(settings.audioChoices,settings.country,settings.audioCities,settings.regionLabel);
+      if(!identical(before,audioConfig.loaded)) unawaited(audioConfig.loadRadioBlocks());
+    }
+    syncAudio();
+    settings.addListener(syncAudio);
     final QuickiesSession session = QuickiesSession(
       store,
       settings,
@@ -879,8 +877,8 @@ class _ReaderState extends State<QuickiesReader> {
           ),
         ),
         audio: QuickiesAudioScreen(
-          newsCountry: settings.country, cities: settings.cities, province: settings.regionLabel,
-          key: ValueKey(settings.audioChoices['revision']),
+          newsCountry: settings.country, cities: settings.audioCities, province: settings.regionLabel,
+          key: ValueKey((settings.audioChoices['revision'],settings.country,settings.region,settings.audioCities.join('|'))),
           player: session.player,
           radio: session.radio,
           spoken: session.spoken,
