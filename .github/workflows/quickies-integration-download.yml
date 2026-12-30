@@ -2,6 +2,10 @@ name: Quickies integration downloads
 on:
   workflow_dispatch:
     inputs:
+      alternate_runner:
+        description: Use the alternate standard Linux queue if the primary queue stalls
+        type: boolean
+        default: false
       billing_test:
         description: Enable Google Play sandbox purchase testing
         type: boolean
@@ -11,13 +15,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: quickies-integration-download
+  group: ${{ inputs.alternate_runner && 'quickies-integration-alternate' || 'quickies-integration-download' }}
   cancel-in-progress: true
 
 jobs:
   android:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.alternate_runner && 'ubuntu-22.04' || 'ubuntu-24.04' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
