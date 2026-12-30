@@ -19,7 +19,6 @@ import '../../audio/data/spoken_directory.dart';
 import '../data/source_choices.dart';
 import '../data/community_catalogue.dart' show communityHome;
 import 'source_picker.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 
 part 'support_pages.dart';
 
@@ -266,10 +265,7 @@ class ProfileScreen extends StatelessWidget {
             ListTile(
               onLongPress: () => _diagnostics(context),
               title: const Text('Quickies'),
-              subtitle: FutureBuilder<PackageInfo>(future:PackageInfo.fromPlatform(),builder:(_,info)=>Text([
-                if(info.data case final PackageInfo app) 'Version ${app.version}',
-                'An independent RSS reader and audio discovery app. Choose your own news, radio, news briefs and podcasts.',
-              ].join('\n'))),
+              subtitle: const Text('An independent RSS reader and audio app for the sources you choose.'),
             ),
             const ExpansionTile(
               title:Text('Source Information & Usage Terms'),
@@ -278,11 +274,16 @@ class ProfileScreen extends StatelessWidget {
             _credit('Community Directory',communityHome),
             _credit('Copyright & Removal Requests', '$communityHome/issues/new?template=removal-request.yml'),
             ExpansionTile(
-              title: const Text('Data Attribution & Licences'),
+              title: const Text('Data sources & credits'),
               children: [
                 _credit('Environment and Climate Change Canada', 'https://eccc-msc.github.io/open-data/licence/readme_en/'),
                 _credit('NOAA National Weather Service', 'https://www.weather.gov/documentation/services-web-api'),
-                _credit('MET Norway forecast and data licensing', 'https://api.met.no/doc/License'),
+                _credit('MET Norway weather forecasts', 'https://api.met.no/doc/License'),
+                _credit('Canadian Hydrographic Service', 'https://www.tides.gc.ca/'),
+                _credit('NOAA space weather', 'https://www.swpc.noaa.gov/'),
+                _credit('USGS earthquakes', 'https://earthquake.usgs.gov/'),
+                _credit('Wikimedia Commons', 'https://commons.wikimedia.org/'),
+                _credit('Openverse', 'https://openverse.org/'),
                 _credit('Creative Commons Attribution 4.0', 'https://creativecommons.org/licenses/by/4.0/'),
               ],
             ),
@@ -318,7 +319,7 @@ class ProfileScreen extends StatelessWidget {
             if (_externalPage('Support', const String.fromEnvironment('QUICKIES_SUPPORT_URL')) case final Widget link)
               link,
             ListTile(
-              title: const Text('Open-Source Licences'),
+              title: const Text('Open-source software notices'),
               onTap: () => showLicensePage(context: context),
             ),
           ],

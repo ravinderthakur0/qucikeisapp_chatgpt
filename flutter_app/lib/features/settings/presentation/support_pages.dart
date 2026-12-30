@@ -94,7 +94,14 @@ extension _SupportPages on ProfileScreen {
                             child: const Text('Support Quickies'),
                           ),
                         ],
-                        if (billing.status.isNotEmpty)
+                        if (!billing.configured) ...[
+                          const Text('You can support Quickies by sharing it with a friend.'),
+                          FilledButton.icon(
+                            onPressed: () => _shareApp(context),
+                            icon: const Icon(Icons.share_outlined),
+                            label: const Text('Share Quickies'),
+                          ),
+                        ] else if (billing.status.isNotEmpty)
                           Semantics(
                             liveRegion: true,
                             child: Text(billing.status),

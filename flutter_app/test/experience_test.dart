@@ -548,7 +548,17 @@ void main() {
       await tap('Support Quickies');
       await tester.pumpAndSettle();
       expect(find.text('Help keep Quickies independent.'),findsOneWidget);
+      expect(find.text('Share Quickies'), findsOneWidget);
+      expect(find.text('Store purchases are unavailable in this build.'), findsNothing);
       expect(tester.takeException(), isNull);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('About Quickies'));
+      await tester.pumpAndSettle();
+      await tap('About Quickies');
+      await tester.pumpAndSettle();
+      expect(find.text('Data sources & credits'), findsOneWidget);
+      expect(find.textContaining('Version '), findsNothing);
       await tester.pageBack();
       await tester.pumpAndSettle();
       await tap('Support a Cause');
