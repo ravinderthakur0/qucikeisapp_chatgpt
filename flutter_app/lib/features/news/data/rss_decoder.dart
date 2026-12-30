@@ -27,9 +27,68 @@ bool validHeadline(String text) {
       _word.hasMatch(title.replaceAll(_url, ''));
 }
 
-bool validSummary(String text) {
+final _credit = RegExp(
+  r'^\s*(?:(?:representative|file|stock|featured|cover)\s+)?(?:image|photo(?:graph)?|picture|illustration|video|screenshot)(?:\s+(?:credits?|by|courtesy|source)\b|\s*[:|/-])'
+  r'|^\s*(?:credits?|caption|courtesy of)\s*:'
+  r'|\s*[\[(](?:representative|file|express|stock|ap|reuters|pti)?[ _-]*(?:photo|image|picture|screenshot|illustration|credit)\b[^\])]*[\])]\s*\.?$',
+  caseSensitive: false,
+);
+final _captionMarkup = RegExp(
+  r'<(?:figure|figcaption|img)\b|(?:wp-caption|photo-caption|image-caption|image-credit)',
+  caseSensitive: false,
+);
+final _unspaced = RegExp(r'[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]');
+
+String? newsSummary(String raw, String headline) {
+  if (raw.isEmpty) return null;
+  if (_captionMarkup.hasMatch(raw)) {
+    final fragment = html.parseFragment(raw);
+    for (final node in fragment.querySelectorAll(
+      'figure,figcaption,img,.wp-caption,.wp-caption-text,.photo-caption,.image-caption,.image-credit',
+    )) {
+      node.remove();
+    }
+    raw = fragment.outerHtml;
+  }
+  var text = raw.contains('<') || raw.contains('&') ? cleanFeedText(raw) : raw.trim();
+  final credit = _credit.firstMatch(text);
+  if (credit != null) text = text.substring(0, credit.start).trim();
+  if (text.isEmpty || text.toLowerCase() == headline.trim().toLowerCase()) {
+    return null;
+  }
   final plain = text.replaceAll(_url, ' ').replaceAll(_boilerplate, ' ');
-  return _word.allMatches(plain).take(6).length == 6;
+  final words = _word.allMatches(plain).take(20).length;
+  if (words < 20 && _unspaced.allMatches(plain).take(40).length < 40) {
+    return null;
+  }
+  final tokens = _word.allMatches(text).take(61).toList();
+  if (tokens.length > 60) {
+    final preview = text.substring(0, tokens[60].start).trimRight();
+    final stop = RegExp(r'[.!?।。](?:\s|$)').allMatches(preview).lastOrNull;
+    if (stop != null && stop.start >= tokens[19].end) {
+      return preview.substring(0, stop.start + 1);
+    }
+    return '${text.substring(0, tokens[59].end)}…';
+  }
+  if (text.length > 360 && _unspaced.hasMatch(text)) {
+    return '${String.fromCharCodes(text.runes.take(360))}…';
+  }
+  return text;
+}
+
+String? _itemSummary(XmlElement entry, String headline) {
+  for (final tag in const ['description', 'summary', 'encoded', 'content']) {
+    for (final node in entry.childElements) {
+      if (node.name.local != tag || node.name.prefix == 'media' ||
+          (node.namespaceUri ?? '').contains('search.yahoo.com/mrss')) {
+        continue;
+      }
+      final value = newsSummary(node.children.whereType<XmlElement>().isEmpty
+          ? node.innerText : node.children.map((c) => c.toXmlString()).join(), headline);
+      if (value != null) return value;
+    }
+  }
+  return null;
 }
 
 class RssDecoder {
@@ -87,9 +146,7 @@ class RssDecoder {
         continue;
       }
       final String id = articleId(url);
-      final summary = const ['description', 'summary', 'encoded', 'content']
-          .map((tag) => cleanFeedText(_firstText(entry, [tag])))
-          .where(validSummary).firstOrNull;
+      final summary = _itemSummary(entry, headline);
       if (summary == null) {
         counts?.descriptions++;
         continue;

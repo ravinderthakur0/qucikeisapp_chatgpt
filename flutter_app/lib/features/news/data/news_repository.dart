@@ -133,17 +133,13 @@ class NewsRepository {
       try {
         var data = row.payload;
         if (feed) {
-          for (final key in ['headline', 'summary']) {
-            final value = data[key];
-            if (value is String && value.contains('<')) {
-              data = {...data, key: cleanFeedText(value)};
-            }
-          }
+          final title = cleanFeedText(data['headline'] as String? ?? '');
+          if (!validHeadline(title)) continue;
+          final summary = newsSummary(data['summary'] as String? ?? '', title);
+          if (summary == null) continue;
+          data = {...data, 'headline': title, 'summary': summary};
         }
-        final article = NewsArticle.fromJson(data);
-        if (!feed || validHeadline(article.headline) && validSummary(article.summary)) {
-          yield article;
-        }
+        yield NewsArticle.fromJson(data);
       } on TypeError {
         continue;
       } on FormatException {

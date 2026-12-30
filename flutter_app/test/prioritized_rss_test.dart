@@ -204,10 +204,10 @@ void main() {
       }
       if (path == 'low') return http.Response('blocked', 403);
       final extra = path == 'a' && newStory
-          ? '<item><title>Latest</title><description>Local residents celebrate the new museum opening.</description><link>${url}latest</link><pubDate>${DateTime.now().toUtc().toIso8601String()}</pubDate><enclosure url="${url}image.png" type="image/png"/></item>'
+          ? '<item><title>Latest</title><description>Local residents celebrate the new museum opening as the city unveils its first permanent exhibition dedicated to the history of the harbour.</description><link>${url}latest</link><pubDate>${DateTime.now().toUtc().toIso8601String()}</pubDate><enclosure url="${url}image.png" type="image/png"/></item>'
           : '';
       return http.Response(
-        '<rss><channel>$extra<item><title>Test</title><description>Local residents celebrate the new museum opening.</description><link>$url$path/read</link><pubDate>${DateTime.now().toUtc().toIso8601String()}</pubDate><enclosure url="${url}image.png" type="image/png"/></item><item><title>Missing</title><link>${url}blank</link></item></channel></rss>',
+        '<rss><channel>$extra<item><title>Test</title><description>Local residents celebrate the new museum opening as the city unveils its first permanent exhibition dedicated to the history of the harbour.</description><link>$url$path/read</link><pubDate>${DateTime.now().toUtc().toIso8601String()}</pubDate><enclosure url="${url}image.png" type="image/png"/></item><item><title>Missing</title><link>${url}blank</link></item></channel></rss>',
         200,
       );
     });
