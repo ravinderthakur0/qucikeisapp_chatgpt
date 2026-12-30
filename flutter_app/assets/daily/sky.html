@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline'">
 <style>
-*{box-sizing:border-box}body{background:#081526;color:#eaf3ff;font:14px/1.45 system-ui;margin:0 auto;padding:6px 14px 28px;max-width:640px}section{margin-bottom:12px;padding:14px;background:linear-gradient(145deg,#172f4a,#0d1d32);border-radius:18px;border:1px solid #ffffff14}h2{font-size:17px;margin:0 0 6px;color:#ffad99}small,#time,#info{color:#bdd5ed}canvas{display:block;width:100%;aspect-ratio:1;touch-action:pan-y}input{width:100%;accent-color:#ffac94}button{background:#ffffff16;border:0;border-radius:16px;color:white;padding:7px 13px;font-weight:600}#time{display:flex;justify-content:space-between;align-items:center}#pick{color:#ffdb9c;min-height:42px;padding-top:6px}.line{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid #ffffff12}.line span:last-child{color:#9fddff;text-align:right}summary{cursor:pointer;font-weight:600;padding:6px 0}pre{white-space:pre-wrap;font:11px/1.45 system-ui;color:#bcd1e0}</style>
+*{box-sizing:border-box}body{background:#081526;color:#eaf3ff;font:14px/1.45 system-ui;margin:0 auto;padding:6px 14px 28px;max-width:640px}section{margin-bottom:12px;padding:14px;background:linear-gradient(145deg,#172f4a,#0d1d32);border-radius:18px;border:1px solid #ffffff14}h2{font-size:17px;margin:0 0 6px;color:#ffad99}small,#time,#info{color:#bdd5ed}canvas{display:block;width:100%;aspect-ratio:1;touch-action:pan-y}input{width:100%;accent-color:#ffac94}button{background:#ffffff16;border:0;border-radius:16px;color:white;padding:7px 13px;font-weight:600}#time{display:flex;justify-content:space-between;align-items:center}#pick{color:#ffdb9c;min-height:42px;padding-top:6px}.line{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid #ffffff12}.line span:last-child{color:#9fddff;text-align:right}summary{cursor:pointer;font-weight:600;padding:6px 0}pre{white-space:pre-wrap;font:11px/1.45 system-ui;color:#bcd1e0}#events .line,#iss .line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;font-variant-numeric:tabular-nums}#events .line span:last-child{white-space:pre;text-align:right}#iss .line{grid-template-columns:auto minmax(0,1fr)}#iss .line span:first-child{white-space:pre}a{color:#9fddff}details details{margin-top:8px}details details summary{color:#bdd5ed;font-size:12px}</style>
 <section><h2>Above you</h2><div id=time><span id=when></span><button id=reset>Now</button></div>
 <canvas id=map width=700 height=700 aria-label="Local sky dome with north at the top and east to your left"></canvas>
 <div id=pick></div><input id=slider aria-label="Hours ahead" type=range min=0 max=96 value=0><small>Slide up to 24 hours ahead. Tap a star or planet. Face north and look up. The centre is overhead.</small></section>
@@ -9,7 +9,7 @@
 <section><h2>Moon</h2><div id=moon></div></section>
 <section><h2>Coming up</h2><div id=events></div><small>Meteor dates are typical annual peaks. Conjunction times indicate matching ecliptic longitude. Local visibility varies.</small></section>
 <section id=issbox hidden><h2>Space station</h2><div id=iss></div><small>Predicted passes above 10° over the next 48 hours. Sunlight and weather affect visibility. Orbit data from Where the ISS at?</small></section>
-<details><summary>Sky data &amp; credits</summary>Bright stars in J2000 coordinates · Astronomy Engine · satellite.js · tz-lookup<pre>/*
+<details><summary>Sky data &amp; credits</summary><a href="https://github.com/cosinekitty/astronomy">Astronomy Engine</a> · <a href="https://github.com/shashwatak/satellite-js">satellite.js</a> · <a href="https://github.com/darkskyapp/tz-lookup">tz-lookup</a> · <a href="https://wheretheiss.at/">ISS data</a><details><summary>Software licences</summary><pre>
  MIT
 
 
@@ -174,7 +174,7 @@ Affirmer&#x27;s express Statement of Purpose.
   CC0 or use of the Work.
 
 For more information, please see
-&lt;http://creativecommons.org/publicdomain/zero/1.0/&gt;</pre></details>
+&lt;http://creativecommons.org/publicdomain/zero/1.0/&gt;</pre></details></details>
 <script>/*
  MIT
 
@@ -546,7 +546,9 @@ function upcoming(){
  let shower=0;
  for(let {d,name,annual} of list.sort((a,b)=>a.d-b.d)){
  if(annual&&++shower>2)continue;
- row('events',name,d.toLocaleString('en',{timeZone:zone,day:'numeric',month:'short',year:'numeric',...(annual?{}:{hour:'numeric',minute:'2-digit'})}));
+ const stamp=d.toLocaleDateString('en',{timeZone:zone,day:'numeric',month:'short',year:'numeric'});
+ const clock=d.toLocaleTimeString('en',{timeZone:zone,hour:'numeric',minute:'2-digit'});
+ row('events',name,annual?stamp:stamp+'\n'+clock);
  }
 }
 setTimeout(upcoming,100);
@@ -570,7 +572,7 @@ window.passes=function(tle){
  const dot=(pos.x*sv.x+pos.y*sv.y+pos.z*sv.z)/len;
  const shadow=dot<0&&pos.x**2+pos.y**2+pos.z**2-dot**2<6371**2;
  const light=shadow?'Earth’s shadow':locate('Sun',best.t).altitude>-5?'Bright sky':'Potentially visible';
- row('iss',date(best.t),dir(best.az/rad)+' · '+Math.round(best.el/rad)+'° peak · '+light);best=null;count++;
+ row('iss',date(best.t).replace(', ','\n'),dir(best.az/rad)+' · '+Math.round(best.el/rad)+'° peak · '+light);best=null;count++;
  }
  }
  setTimeout(step,10)

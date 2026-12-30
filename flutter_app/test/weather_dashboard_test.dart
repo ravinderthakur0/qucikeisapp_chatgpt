@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:quickies/core/data/bounded_http.dart';
+import 'package:quickies/core/theme/quickies_theme.dart';
 import 'package:quickies/core/data/quickies_store.dart';
 import 'package:quickies/core/platform/platform_services.dart';
 import 'package:quickies/features/daily/data/daily_repository.dart';
@@ -225,9 +226,16 @@ void main() {
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(384, 645));
       addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.runAsync(() async {
+        final font = FontLoader('Plus Jakarta Sans')
+          ..addFont(rootBundle.load('assets/fonts/plus_jakarta_sans.ttf'));
+        await font.load();
+      });
+      final batches = <int>[];
       final now = DateTime(2026, 12, 28, 4);
       await tester.pumpWidget(
         MaterialApp(
+          theme: quickiesTheme(Brightness.dark),
           home: Scaffold(
             body: DailyCard(
               now: now,
@@ -235,9 +243,13 @@ void main() {
               weatherPrompt: const SizedBox.shrink(),
               data: DailyCardData(
                 greeting: 'Good morning',
-                dateLabel: 'Monday, December 28',
+                dateLabel: 'Mon, Dec 28',
                 weather: DailyWeatherSlot(
                   temperature: -8,
+                  morePhotos: (batch) async {
+                    batches.add(batch);
+                    return const [];
+                  },
                   region: 'Alberta',
                   locationLabel: 'Calgary',
                   night: true,
@@ -279,6 +291,13 @@ void main() {
       expect(bottom, inInclusiveRange(360, 637));
       expect(find.byType(Image), findsOneWidget);
       expect(tester.getTopLeft(find.text('Good morning')).dy, lessThan(40));
+      expect(tester.getCenter(find.text('Good morning')).dy,
+        closeTo(tester.getCenter(find.text('Mon, Dec 28')).dy, 1));
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.byTooltip('Next local photo'));
+        await tester.pump();
+      }
+      expect(batches, [1, 2]);
       expect(tester.takeException(), isNull);
     },
   );

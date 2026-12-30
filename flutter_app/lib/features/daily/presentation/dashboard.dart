@@ -477,48 +477,56 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
   bool _expanded = false;
   bool _motion = false;
   String? _prefetched;
-  int _photoIndex = 0;
+  String? _picked;
+  int? _pickedInterval;
   int _batch = 0, _generation = 0;
   bool _loadingPhotos = false;
   final _extra = <WeatherPhoto>[];
+  final _visited = <String>{};
 
-  Future<void> _nextPhoto(List<WeatherPhoto> pool, int interval) async {
+  void _pick(WeatherPhoto p, int interval) {
+    _picked = p.image;
+    _pickedInterval = interval;
+    _visited.add(p.image);
+  }
+
+  Future<void> _nextPhoto(
+    List<WeatherPhoto> pool,
+    int interval,
+    WeatherPhoto? current,
+  ) async {
     if (_loadingPhotos) return;
-    if (pool.isNotEmpty && _photoIndex + 1 < pool.length) {
-      setState(() => _photoIndex++);
+    if (_pickedInterval != interval) _visited.clear();
+    if (current != null) _visited.add(current.image);
+    final next = pool.where((p) => !_visited.contains(p.image)).firstOrNull;
+    if (next != null) {
+      setState(() => _pick(next, interval));
       return;
     }
     final fetch = widget.weather.morePhotos;
-    if (fetch == null) {
-      setState(() => _photoIndex = 0);
-      return;
-    }
     final revision = _generation;
     setState(() => _loadingPhotos = true);
     try {
-      final incoming = await fetch(++_batch);
-      if (!mounted || revision != _generation) return;
-      final seen = {
-        ...widget.weather.photos,
-        ..._extra,
-      }.map((p) => p.image).toSet();
-      final fresh = _matchingPhotos(
-        widget.weather,
-        incoming,
-      ).where((p) => seen.add(p.image)).toList();
-      if (fresh.isEmpty) {
-        _photoIndex = 0;
-        _batch = 0;
-        _failedImages.clear();
-      } else {
-        _extra.addAll(fresh);
-        if (_extra.length > 32) _extra.removeRange(0, _extra.length - 32);
-        final size = _matchingPhotos(widget.weather, [
+      if (fetch != null) {
+        final incoming = await fetch(_batch = _batch % 16 + 1);
+        if (!mounted || revision != _generation) return;
+        final seen = [
           ...widget.weather.photos,
           ..._extra,
-        ]).where((p) => !_failedImages.contains(p.image)).length;
-        _photoIndex = (size - fresh.length - interval) % size;
+        ].map((p) => p.image).toSet();
+        final fresh = _matchingPhotos(widget.weather, incoming)
+            .where((p) => !_failedImages.contains(p.image) && seen.add(p.image))
+            .toList();
+        if (fresh.isNotEmpty) {
+          _extra.addAll(fresh);
+          if (_extra.length > 24) _extra.removeRange(0, _extra.length - 24);
+          _pick(fresh.first, interval);
+          return;
+        }
       }
+      _visited.clear();
+      final fallback = pool.where((p) => p.image != current?.image).firstOrNull;
+      if (fallback != null) _pick(fallback, interval);
     } finally {
       if (mounted && revision == _generation) {
         setState(() => _loadingPhotos = false);
@@ -533,7 +541,9 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
     if (oldWidget.weather.photos != widget.weather.photos ||
         oldWidget.weather.scene != widget.weather.scene ||
         oldWidget.weather.night != widget.weather.night) {
-      _photoIndex = 0;
+      _picked = null;
+      _pickedInterval = null;
+      _visited.clear();
       _generation++;
       _batch = 0;
       _loadingPhotos = false;
@@ -675,11 +685,20 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
     final interval =
         widget.now.millisecondsSinceEpoch ~/
         const Duration(hours: 6).inMilliseconds;
+    final selected = _pickedInterval == interval
+        ? pool.indexWhere((p) => p.image == _picked)
+        : -1;
     final photo = pool.isEmpty
         ? null
-        : pool[(interval + _photoIndex) % pool.length];
-    if (photo != null && pool.length > 1 && _motion && _inView) {
-      final next = pool[(interval + _photoIndex + 1) % pool.length];
+        : pool[selected < 0 ? interval % pool.length : selected];
+    final next = pool
+        .where(
+          (p) =>
+              p != photo &&
+              (_pickedInterval != interval || !_visited.contains(p.image)),
+        )
+        .firstOrNull;
+    if (next != null && _motion && _inView) {
       if (next.image != _prefetched) {
         _prefetched = next.image;
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -807,7 +826,9 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Wrap(
-                                      spacing: 5,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      spacing: 7,
                                       children: [
                                         if (daily.greeting != null)
                                           Text(
@@ -869,7 +890,7 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                                       ),
                                 onPressed: _loadingPhotos
                                     ? null
-                                    : () => _nextPhoto(pool, interval),
+                                    : () => _nextPhoto(pool, interval, photo),
                               ),
                             ],
                           ),

@@ -415,7 +415,7 @@ extension WeatherExtras on DailyRepository {
     final name = title.toLowerCase().replaceAll('_', ' ');
     return name.contains(city.toLowerCase()) &&
         RegExp(
-          r'\b(skyline|cityscape|panorama|waterfront|harbou?r|coast|landscape|mountains?|beach|river|lake|fields?|valley|sunset|sunrise|downtown|village|town|street|pier|bridge|park|bay|shore|hills?|gardens?|countryside|sunlight|evening|night|rain|snow|seafront|snowfall)\b',
+          r'\b(skyline|cityscape|panorama|waterfront|harbou?r|coast|landscape|mountains?|beach|river|lake|fields?|valley|sunset|sunrise|downtown|village|town|street|pier|water|sky|aerial|panoramic|promenade|wharf|ocean|shoreline|view|townscape|dusk|bridge|park|bay|shore|hills?|gardens?|countryside|sunlight|evening|night|rain|snow|seafront|snowfall)\b',
         ).hasMatch(name) &&
         !RegExp(
           r'paint|portrait|illustrat|drawing|atelier|manuscript|engraving|map of|museum|miniature|lithograph|artwork|watercolou?r|postcard|sculpture|statue|sketch',
@@ -519,25 +519,55 @@ extension WeatherExtras on DailyRepository {
       country,
     }.where((s) => s.isNotEmpty).join(' ');
     final scene = broad ? 'landscape' : 'skyline';
+    const subjects = [
+      'waterfront',
+      'panorama',
+      'downtown',
+      'landscape',
+      'river',
+      'aerial',
+      'park',
+      'sunset',
+    ];
+    final subject = batch == 0
+        ? scene
+        : subjects[(batch - 1) % subjects.length];
+    final local = !broad && region.isNotEmpty && region != area;
+    final category = local ? '$area, $region' : area;
     final queries = {
-      '$place $scene $conditions'.trim(),
-      '$area $country'.trim(),
+      if (batch == 0)
+        '$place $scene $conditions'.trim()
+      else
+        '$area ${local ? region : country} $subject'.trim(),
+      if (batch.isEven)
+        '$area incategory:"${category.replaceAll(' ', '_')}"'
+      else
+        '$area $country $scene'.trim(),
     };
     final found = <String, WeatherPhoto>{};
     final alt = _optional(
-      () => _openverse(area, '$area $country $conditions'.trim(), batch),
+      () => _openverse(
+        area,
+        batch == 0
+            ? '$area $country $conditions'.trim()
+            : '$area $country $subject',
+        batch == 0 ? 0 : (batch - 1) ~/ subjects.length,
+      ),
     );
     for (final query in queries) {
+      final pageIndex = query == queries.first
+          ? (batch == 0 ? 0 : (batch - 1) ~/ subjects.length)
+          : batch ~/ 2;
       final data = await _optional(
         () => _cached(
-          batch == 0 ? 'commons:$query' : 'commons:$query:$batch',
+          'commons:$query:$pageIndex',
           Uri.https('commons.wikimedia.org', '/w/api.php', {
             'action': 'query',
             'generator': 'search',
             'gsrsearch': '$query filetype:bitmap',
             'gsrnamespace': '6',
             'gsrlimit': '24',
-            if (batch > 0) 'gsroffset': '${24 * batch}',
+            if (pageIndex > 0) 'gsroffset': '${24 * pageIndex}',
             'prop': 'imageinfo',
             'iiprop': 'url|extmetadata|size|mime',
             'iiurlwidth': '1920',

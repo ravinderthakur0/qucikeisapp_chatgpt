@@ -425,31 +425,42 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
         night ? design.WeatherScene.night : design.WeatherScene.sunny,
       _ => design.WeatherScene.partlyCloudy,
     };
+    final endedNotice = RegExp(
+      r'\b(ended|cancelled|canceled|expired|lifted)\s*[.!]?$',
+      caseSensitive: false,
+    );
     return design.DailyWeatherSlot(
       locationLabel: _city ?? weather.label,
       region:
           widget.settings.regionLabel == _weatherLocation?.region &&
-              widget.settings.region!=null && widget.settings.region!=widget.settings.country
+              widget.settings.region != null &&
+              widget.settings.region != widget.settings.country
           ? widget.settings.region!.split('-').last
           : _weatherLocation?.region,
       utcOffset: _offset,
       point: _weatherLocation,
       orbit: widget.repository.orbit,
-      ended: {..._expired, ...weather.expiry}.entries
-          .where(
-            (e) =>
-                e.key.isNotEmpty &&
-                !e.value.isAfter(_now) &&
-                _now.difference(e.value).inHours < 4,
-          )
-          .map((e) => e.key)
-          .firstOrNull,
+      ended:
+          weather.alerts.where(endedNotice.hasMatch).firstOrNull ??
+          {..._expired, ...weather.expiry}.entries
+              .where(
+                (e) =>
+                    e.key.isNotEmpty &&
+                    !e.value.isAfter(_now) &&
+                    _now.difference(e.value).inHours < 4,
+              )
+              .map((e) => e.key)
+              .firstOrNull,
       readings: weather.readings,
       details: _details,
       sunrise: rise,
       sunset: sunset,
       alerts: weather.alerts
-          .where((a) => weather.expiry[a]?.isAfter(_now) ?? true)
+          .where(
+            (a) =>
+                !endedNotice.hasMatch(a) &&
+                (weather.expiry[a]?.isAfter(_now) ?? true),
+          )
           .toList(),
       photos: _photos,
       morePhotos: _morePhotos,
@@ -604,7 +615,11 @@ bool _localEvent(String headline, DateTime date) {
   for (int i = 0; i <= 14; i++) {
     final day = DateTime.utc(date.year, date.month, date.day + i);
     if (RegExp(
-          r'\b' '${months[day.month - 1]}' r'[a-z]*\.?\s+' '${day.day}' r'\b',
+          r'\b'
+          '${months[day.month - 1]}'
+          r'[a-z]*\.?\s+'
+          '${day.day}'
+          r'\b',
         ).hasMatch(text) &&
         !RegExp(r'\b20\d\d\b')
             .allMatches(text)

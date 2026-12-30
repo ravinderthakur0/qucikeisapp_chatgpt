@@ -209,7 +209,12 @@ class _GlanceState extends State<_Glance> {
     String time(DateTime t) =>
         TimeOfDay.fromDateTime(w.displayTime(t)).format(context);
     if (w.alerts.isNotEmpty) {
-      add(Icons.warning_amber_rounded, 'Active weather alert', w.alerts.first);
+      rows.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 11),
+          child: _WeatherAlert(w.alerts.first),
+        ),
+      );
     } else if (w.ended != null) {
       add(Icons.check_circle_outline, 'Weather alert expired', w.ended!);
     }
@@ -455,10 +460,26 @@ class _SkyState extends State<_SkyView> {
       await web.setBackgroundColor(const Color(0xff081526));
       await web.setNavigationDelegate(
         NavigationDelegate(
-          onNavigationRequest: (r) =>
-              r.url.startsWith('https:') || r.url.startsWith('http:')
-              ? NavigationDecision.prevent
-              : NavigationDecision.navigate,
+          onNavigationRequest: (r) {
+            final uri = Uri.tryParse(r.url);
+            if (uri?.scheme == 'https' &&
+                const {
+                  'https://github.com/cosinekitty/astronomy',
+                  'https://github.com/shashwatak/satellite-js',
+                  'https://github.com/darkskyapp/tz-lookup',
+                  'https://wheretheiss.at/',
+                }.contains(r.url)) {
+              unawaited(
+                launchUrl(
+                  uri!,
+                  mode: LaunchMode.externalApplication,
+                ).catchError((_) => false),
+              );
+            }
+            return r.url.startsWith('data:text/html') || r.url == 'about:blank'
+                ? NavigationDecision.navigate
+                : NavigationDecision.prevent;
+          },
           onPageFinished: (_) async {
             try {
               final orbit = await w.orbit?.call();
