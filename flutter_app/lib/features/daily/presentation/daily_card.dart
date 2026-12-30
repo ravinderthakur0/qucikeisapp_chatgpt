@@ -76,6 +76,10 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
   late Future<DailyEditorial> _content;
   DailyForecast? _weather;
   String? _city;
+  Duration? _offset;
+  DateTime get _local => _offset == null ? _now : _now.toUtc().add(_offset!);
+  final _expired = <String, DateTime>{};
+
   WeatherDetails _details = const WeatherDetails();
   List<WeatherPhoto> _photos = const [];
   String? _photoConditions;
@@ -121,7 +125,9 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
     final country = settings.country;
     final region = settings.regionLabel;
     final city = settings.city;
-    if ((!DailyRepository.usesWeatherProxy(country) && country != 'US' && country != 'CA') ||
+    if ((!DailyRepository.usesWeatherProxy(country) &&
+            country != 'US' &&
+            country != 'CA') ||
         (region == null && city == null)) {
       return;
     }
@@ -164,6 +170,8 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
         _request++;
         _weatherLocation = null;
         _weather = null;
+        _offset = null;
+        _expired.clear();
         _locating = false;
       });
     }
@@ -284,6 +292,8 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
       _city = position.city;
       if (!same) {
         _weather = null;
+        _offset = null;
+        _expired.clear();
         _lastSuccess = null;
         _photos = const [];
         _photoConditions = null;
@@ -291,6 +301,11 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
       }
     });
     bool current() => mounted && request == _request;
+    unawaited(
+      widget.repository.localOffset(position, _now).then((offset) {
+        if (current()) setState(() => _offset = offset);
+      }),
+    );
     final forecastJob = widget.repository.weather(position, retry: retry);
     unawaited(
       widget.repository.weatherDetails(position).then((details) {
@@ -310,6 +325,7 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
       if (forecast != null ||
           _lastSuccess == null ||
           DateTime.now().difference(_lastSuccess!).inMinutes >= 120) {
+        if (same && forecast != null) _expired.addAll(_weather?.expiry ?? {});
         _weather = forecast;
       }
       _weatherUnavailable = _weather == null;
@@ -333,7 +349,7 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
     if (current()) {
       setState(() {
         _photoConditions = conditions;
-        _photos = photos;
+        if (photos.isNotEmpty) _photos = photos;
       });
     }
   }
@@ -341,7 +357,11 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
   Future<List<WeatherPhoto>> _morePhotos(int batch) async {
     final point = _weatherLocation;
     if (point == null) return const [];
-    return widget.repository.photos(point, conditions: _photoConditions ?? '', batch: batch);
+    return widget.repository.photos(
+      point,
+      conditions: _photoConditions ?? '',
+      batch: batch,
+    );
   }
 
   Future<void> _briefing() async {
@@ -366,7 +386,9 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
       );
       if (!mounted) return;
       if (tracks.isEmpty) {
-        _message('No recent briefing available. Choose News Briefs in Audio Sources.');
+        _message(
+          'No recent briefing available. Choose News Briefs in Audio Sources.',
+        );
       } else {
         _briefingIds = tracks.map((item) => item.id).toSet();
         await widget.audio.open(tracks);
@@ -405,15 +427,30 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
     };
     return design.DailyWeatherSlot(
       locationLabel: _city ?? weather.label,
-      region: _weatherLocation?.region,
-      utcOffset: _weatherLocation?.country == 'IN'
-          ? const Duration(hours: 5, minutes: 30)
-          : null,
+      region:
+          widget.settings.regionLabel == _weatherLocation?.region &&
+              widget.settings.region!=null && widget.settings.region!=widget.settings.country
+          ? widget.settings.region!.split('-').last
+          : _weatherLocation?.region,
+      utcOffset: _offset,
+      point: _weatherLocation,
+      orbit: widget.repository.orbit,
+      ended: {..._expired, ...weather.expiry}.entries
+          .where(
+            (e) =>
+                e.key.isNotEmpty &&
+                !e.value.isAfter(_now) &&
+                _now.difference(e.value).inHours < 4,
+          )
+          .map((e) => e.key)
+          .firstOrNull,
       readings: weather.readings,
       details: _details,
       sunrise: rise,
       sunset: sunset,
-      alerts: weather.alerts,
+      alerts: weather.alerts
+          .where((a) => weather.expiry[a]?.isAfter(_now) ?? true)
+          .toList(),
       photos: _photos,
       morePhotos: _morePhotos,
       week: weather.week,
@@ -427,7 +464,8 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
       night: night,
       dusk: dusk,
       hourly: [
-        for (final h in weather.hourly.take(4))
+        for (final h
+            in weather.hourly.where((h) => h.time.isAfter(_now)).take(24))
           design.DailyHourSlot(
             time: h.time,
             temperature: h.temperature,
@@ -452,78 +490,127 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
         return ValueListenableBuilder<AudioSnapshot>(
           valueListenable: widget.audio.transport,
           builder: (context, state, child) {
-            return Theme(data: quickiesTheme(prefs.darkReading ? Brightness.dark : Brightness.light),
-              child: design.DailyCard(
-              now: _now,
-              showWeather: prefs.dailyEnabled('Weather'),
-              weatherPrompt: Wrap(
-                alignment: WrapAlignment.center,
-                children: [
-                  if (prefs.savedLocation case final LocationReading position
-                      when _weatherUnavailable)
-                    TextButton(
-                      onPressed: () => _loadWeather(position, retry: true),
-                      child: const Text('Retry forecast'),
-                    ),
-                  if (prefs.country == 'CA')
-                    TextButton(
-                      onPressed: _locating ? null : _chooseWeatherCity,
-                      child: const Text('Choose city'),
-                    ),
-                  TextButton(
-                    onPressed: _locating ? null : _enableLocation,
-                    child: const Text('Use device location'),
-                  ),
-                ],
+            return Theme(
+              data: quickiesTheme(
+                prefs.darkReading ? Brightness.dark : Brightness.light,
               ),
-              data: design.DailyCardData(
-                dateLabel: weather == null
-                    ? dates.formatFullDate(_now)
-                    : dates.formatMediumDate(_now),
-                greeting: dailyGreeting(_now),
-                regionLabel: prefs.regionLabel,
-                weather: weather == null
-                    ? const design.DailyWeatherSlot()
-                    : _weatherSlot(weather),
-                audioPlaying:
-                    _briefingIds.contains(state.current?.id) && state.playing,
-                audioLoading: _briefingLoading,
-                localStories: [
-                  if (prefs.dailyEnabled('Around you'))
-                    for (final story in stories.take(3))
-                      design.DailyNewsSlot(
-                        id: story.id,
-                        headline: story.headline,
+              child: design.DailyCard(
+                now: _now,
+                showWeather: prefs.dailyEnabled('Weather'),
+                weatherPrompt: Wrap(
+                  alignment: WrapAlignment.center,
+                  children: [
+                    if (prefs.savedLocation case final LocationReading position
+                        when _weatherUnavailable)
+                      TextButton(
+                        onPressed: () => _loadWeather(position, retry: true),
+                        child: const Text('Retry forecast'),
                       ),
-                ],
-                holidays: [
-                  if (prefs.dailyEnabled('Holidays and festivals'))
-                    for (final h in upcomingHolidays(_now, prefs.region))
-                      design.DailyHolidaySlot(
-                        icon: h.icon,
-                        label: h.label,
-                        date: h.date,
-                        daysLeft: h.date
-                            .difference(
-                              DateTime(_now.year, _now.month, _now.day),
-                            )
-                            .inDays,
+                    if (prefs.country == 'CA')
+                      TextButton(
+                        onPressed: _locating ? null : _chooseWeatherCity,
+                        child: const Text('Choose city'),
                       ),
-                ],
-                quote: prefs.dailyEnabled('Daily motivation')
-                    ? editorial.data?.motivation
+                    TextButton(
+                      onPressed: _locating ? null : _enableLocation,
+                      child: const Text('Use device location'),
+                    ),
+                  ],
+                ),
+                data: design.DailyCardData(
+                  dateLabel: weather == null
+                      ? dates.formatFullDate(_now)
+                      : dates.formatMediumDate(_local),
+                  greeting: dailyGreeting(_local),
+                  regionLabel: prefs.regionLabel,
+                  weather: weather == null
+                      ? const design.DailyWeatherSlot()
+                      : _weatherSlot(weather),
+                  audioPlaying:
+                      _briefingIds.contains(state.current?.id) && state.playing,
+                  audioLoading: _briefingLoading,
+                  events: [
+                    if (prefs.dailyEnabled('Around you'))
+                      for (final article in stories.take(40))
+                        if (_localEvent(article.headline, _local))
+                          design.DailyNewsSlot(
+                            id: article.id,
+                            headline: article.headline,
+                          ),
+                  ],
+                  localStories: [
+                    if (prefs.dailyEnabled('Around you'))
+                      for (final story in stories.take(3))
+                        design.DailyNewsSlot(
+                          id: story.id,
+                          headline: story.headline,
+                        ),
+                  ],
+                  holidays: [
+                    if (prefs.dailyEnabled('Holidays and festivals'))
+                      for (final h in upcomingHolidays(_local, prefs.region))
+                        design.DailyHolidaySlot(
+                          icon: h.icon,
+                          label: h.label,
+                          date: h.date,
+                          daysLeft: h.date
+                              .difference(
+                                DateTime(_local.year, _local.month, _local.day),
+                              )
+                              .inDays,
+                        ),
+                  ],
+                  quote: prefs.dailyEnabled('Daily motivation')
+                      ? editorial.data?.motivation
+                      : null,
+                ),
+                onContinue: widget.onContinue,
+                onStoryTap: (slot) =>
+                    widget.onRead(stories.firstWhere((s) => s.id == slot.id)),
+                onAudioTap: prefs.dailyEnabled('Audio briefing')
+                    ? _briefing
                     : null,
               ),
-              onContinue: widget.onContinue,
-              onStoryTap: (slot) =>
-                  widget.onRead(stories.firstWhere((s) => s.id == slot.id)),
-              onAudioTap: prefs.dailyEnabled('Audio briefing')
-                  ? _briefing
-                  : null,
-            ));
+            );
           },
         );
       },
     );
   }
+}
+
+bool _localEvent(String headline, DateTime date) {
+  final text = headline.toLowerCase();
+  if (!RegExp(
+        r'\b(festival|concert|parade|market|fair|fireworks|carnival|marathon|exhibition)\b',
+      ).hasMatch(text) ||
+      RegExp('cancel|postpon|ended').hasMatch(text)) {
+    return false;
+  }
+  const months = [
+    'jan',
+    'feb',
+    'mar',
+    'apr',
+    'may',
+    'jun',
+    'jul',
+    'aug',
+    'sep',
+    'oct',
+    'nov',
+    'dec',
+  ];
+  for (int i = 0; i <= 14; i++) {
+    final day = DateTime.utc(date.year, date.month, date.day + i);
+    if (RegExp(
+          r'\b' '${months[day.month - 1]}' r'[a-z]*\.?\s+' '${day.day}' r'\b',
+        ).hasMatch(text) &&
+        !RegExp(r'\b20\d\d\b')
+            .allMatches(text)
+            .any((m) => m[0] != day.year.toString())) {
+      return true;
+    }
+  }
+  return false;
 }

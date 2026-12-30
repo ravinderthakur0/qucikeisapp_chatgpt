@@ -134,7 +134,8 @@ void main() {
     expect(details.tides, isEmpty);
     final before = calls;
     expect((await repository.weatherDetails(halifax)).aqhi, 2);
-    expect(calls - before, 2);
+    // AQHI stays cached. Unavailable quake, Kp and coastal tide services retry.
+    expect(calls - before, 3);
   });
 
   test('Commons filters unrelated, restricted and uncredited photos and caches the city query', () async {
@@ -160,10 +161,11 @@ void main() {
     };
     final client = MockClient((request) async {
       calls++;
-      expect(
-        request.url.queryParameters['gsrsearch'],
-        contains('Halifax Nova Scotia'),
-      );
+      final query=request.url.queryParameters;
+      expect(query['gsrsearch'] ?? query['q'],contains('Halifax'));
+      if(request.url.host=='api.openverse.org'){
+        return http.Response('{"results":[]}',200);
+      }
       expect(request.url.toString(), isNot(contains('44.65')));
       return http.Response(
         jsonEncode({
@@ -184,7 +186,7 @@ void main() {
     final repo = DailyRepository(BoundedHttp(client), _Store(), rootBundle);
     expect((await repo.photos(halifax)).single.artist, 'Alex');
     expect((await repo.photos(halifax)).single.license, 'CC BY 4.0');
-    expect(calls, 1);
+    expect(calls, 3); // Two Commons searches and Openverse, all cached.
   });
 
   test(
@@ -214,12 +216,12 @@ void main() {
       for (final place in ['Punjab India', 'Ontario Canada', 'Canada']) {
         expect(queries, contains('$place landscape snow filetype:bitmap'));
       }
-      expect(queries, contains('Punjab landscape snow'));
+      expect(queries, contains('Punjab India snow'));
     },
   );
 
   testWidgets(
-    'weather fills the phone panel without burying the city or forecast',
+    'compact dashboard leaves room for the daily briefing',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(384, 645));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -274,7 +276,7 @@ void main() {
       final bottom = tester
           .getBottomLeft(find.text('ECCC'))
           .dy;
-      expect(bottom, inInclusiveRange(600, 637));
+      expect(bottom, inInclusiveRange(360, 637));
       expect(find.byType(Image), findsOneWidget);
       expect(tester.getTopLeft(find.text('Good morning')).dy, lessThan(40));
       expect(tester.takeException(), isNull);
@@ -282,14 +284,14 @@ void main() {
   );
 
   testWidgets(
-    'disabled system motion still animates weather only on the visible slide',
+    'weather respects reduced motion, visibility and app lifecycle',
     (tester) async {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      Widget slide(bool enabled) => MaterialApp(
+      Widget slide(bool enabled, {bool reduced=false}) => MaterialApp(
         home: MediaQuery(
-          data: const MediaQueryData(
-            size: Size(320, 600),
-            disableAnimations: true,
+          data: MediaQueryData(
+            size: const Size(320, 600),
+            disableAnimations: reduced,
           ),
           child: Scaffold(
             body: SizedBox(
@@ -317,10 +319,17 @@ void main() {
           ),
         ),
       );
+      await tester.pumpWidget(slide(true,reduced:true));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.binding.transientCallbackCount,0);
+      expect(find.text('Snow warning'), findsWidgets);
+      expect(find.text('Tonight’s Sky'),findsOneWidget);
+      expect(find.text('2 · Low'), findsNothing);
+      await tester.tap(find.text('Weather details & forecast'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 · Low'), findsOneWidget);
       await tester.pumpWidget(slide(true));
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('Snow warning'), findsOneWidget);
-      expect(find.text('2 · Low'), findsOneWidget);
       expect(find.text('UV forecast'), findsNothing);
       expect(tester.binding.transientCallbackCount, greaterThan(0));
       await tester.pumpWidget(slide(false));

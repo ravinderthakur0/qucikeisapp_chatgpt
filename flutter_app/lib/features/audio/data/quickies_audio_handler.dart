@@ -1,4 +1,7 @@
+import '../../settings/data/community_catalogue.dart' show sourceUri;
+
 import 'package:quickies/core/data/technical_log.dart';
+
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
@@ -12,6 +15,33 @@ import '../../../core/data/quickies_store.dart';
 import '../../news/data/rss_health.dart';
 import '../../../core/models/catalogue.dart';
 import '../../../core/models/news_article.dart' show articleId;
+
+Future<List<Uri>> _playlist(Uri uri) async {
+  if (!RegExp(r'\.(pls|m3u)$', caseSensitive: false).hasMatch(uri.path)) {
+    return [uri];
+  }
+  final client = http.Client();
+  try {
+    final data = await BoundedHttp(client)
+        .text(uri, limit: 65536, deadline: const Duration(seconds: 3));
+    if (data.contains('#EXT-X-')) return [uri];
+    final links = <Uri>{};
+    for (final line in data.split('\n')) {
+      final url = sourceUri(
+        line.trim().replaceFirst(
+          RegExp(r'^file\d+\s*=\s*', caseSensitive: false),
+          '',
+        ),
+      );
+      if (url != null && url != uri) links.add(url);
+      if (links.length == 3) break;
+    }
+    if (links.isEmpty) throw const FormatException('Empty radio playlist');
+    return links.toList();
+  } finally {
+    client.close();
+  }
+}
 
 /// A bounded check after playback fails. Timeouts, access restrictions and
 /// temporary server errors cannot confirm that the station is offline.
@@ -55,7 +85,8 @@ class AudioVisibility extends ChangeNotifier {
   Future<void> restore() async {
     try {
       final saved = await store.get(Buckets.providerCache, _key);
-      for (final entry in saved?.payload.entries ?? const <MapEntry<String, Object?>>[]) {
+      for (final entry
+          in saved?.payload.entries ?? const <MapEntry<String, Object?>>[]) {
         if (entry.value case final int expiry) _until[entry.key] = expiry;
       }
     } on Exception {
@@ -74,7 +105,9 @@ class AudioVisibility extends ChangeNotifier {
   }
 
   void failed(AudioItem item) {
-    final expiry = DateTime.now().add(const Duration(hours: 2)).millisecondsSinceEpoch;
+    final expiry = DateTime.now()
+        .add(const Duration(hours: 2))
+        .millisecondsSinceEpoch;
     _until[item.id] = expiry;
     if (item.briefing && item.sourceId != null) _until[item.sourceId!] = expiry;
     while (_until.length > 200) {
@@ -95,9 +128,18 @@ class AudioVisibility extends ChangeNotifier {
   }
 
   void _save() {
-    unawaited(store.put(Buckets.providerCache,
-        StoredDocument(_key, Map<String, Object?>.of(_until), DateTime.now()))
-        .onError<Object>((_, _) {}));
+    unawaited(
+      store
+          .put(
+            Buckets.providerCache,
+            StoredDocument(
+              _key,
+              Map<String, Object?>.of(_until),
+              DateTime.now(),
+            ),
+          )
+          .onError<Object>((_, _) {}),
+    );
   }
 }
 
@@ -166,7 +208,8 @@ class QuickiesAudioHandler extends BaseAudioHandler {
         if (state.processingState == ProcessingState.buffering ||
             state.processingState == ProcessingState.loading) {
           _watchBuffer();
-        } else if (state.processingState == ProcessingState.ready && state.playing) {
+        } else if (state.processingState == ProcessingState.ready &&
+            state.playing) {
           _bufferTimer?.cancel();
           _bufferTimer = null;
           _stable ??= Timer(const Duration(seconds: 15), () {
@@ -176,7 +219,8 @@ class QuickiesAudioHandler extends BaseAudioHandler {
         } else {
           _cancelTimers();
         }
-        if (state.processingState == ProcessingState.completed && _current?.live == true) {
+        if (state.processingState == ProcessingState.completed &&
+            _current?.live == true) {
           unawaited(_recover());
         }
       }
@@ -214,7 +258,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   final Future<void> Function()? beforePlay;
   // Use the native HTTPS stack even on HLS subrequests. The default header
   // proxy uses cleartext localhost, which release Android builds can block.
-  final AudioPlayer _player = AudioPlayer(useProxyForRequestHeaders:false);
+  final AudioPlayer _player = AudioPlayer(useProxyForRequestHeaders: false);
   StreamSubscription<Object>? _serviceErrors;
   // Lists and Daily display transport state only. The player keeps full position updates.
   final ValueNotifier<AudioSnapshot> transport = ValueNotifier<AudioSnapshot>(
@@ -268,6 +312,7 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     }
     _unavailable = Set.unmodifiable(_failed.keys);
   }
+
   final _attempts = PlaybackAttempts();
   Timer? _bufferTimer;
   Timer? _stable;
@@ -282,11 +327,19 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   void _watchBuffer() {
     _stable?.cancel();
     _stable = null;
-    _bufferTimer ??= Timer(Duration(seconds: _current?.briefing == true ? 5 : 10), () {
-      tech.event(Op.playback, stage: Stage.buffering, error: TimeoutException('Buffer stalled'));
-      unawaited(_recover());
-    });
+    _bufferTimer ??= Timer(
+      Duration(seconds: _current?.briefing == true ? 5 : 10),
+      () {
+        tech.event(
+          Op.playback,
+          stage: Stage.buffering,
+          error: TimeoutException('Buffer stalled'),
+        );
+        unawaited(_recover());
+      },
+    );
   }
+
   int? _lastSystemSecond;
   DateTime _lastStore = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -303,8 +356,13 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   Future<void> _connect() async {
     unawaited(visibility.restore().onError<Object>((_, _) {}));
     try {
-      _serviceErrors ??= AudioService.asyncError.listen((error){
-        tech.event(Op.playback,category:'media_session',stage:Stage.failed,error:error);
+      _serviceErrors ??= AudioService.asyncError.listen((error) {
+        tech.event(
+          Op.playback,
+          category: 'media_session',
+          stage: Stage.failed,
+          error: error,
+        );
       });
       await AudioService.init<QuickiesAudioHandler>(
         builder: () => this,
@@ -318,22 +376,44 @@ class QuickiesAudioHandler extends BaseAudioHandler {
         ),
       );
       if (_closed) return;
-      tech.event(Op.playback,category:'media_session',stage:Stage.completed);
+      tech.event(
+        Op.playback,
+        category: 'media_session',
+        stage: Stage.completed,
+      );
       _broadcast();
     } on Object catch (error, stack) {
-      tech.event(Op.playback,category:'media_session',stage:Stage.failed,error:error,stack:stack);
+      tech.event(
+        Op.playback,
+        category: 'media_session',
+        stage: Stage.failed,
+        error: error,
+        stack: stack,
+      );
     }
     try {
       final session = await AudioSession.instance;
       await session.configure(const AudioSessionConfiguration.music());
       if (_closed) return;
-      _disconnect = session.becomingNoisyEventStream.listen((_) => unawaited(pause()));
+      _disconnect = session.becomingNoisyEventStream.listen(
+        (_) => unawaited(pause()),
+      );
     } on Object catch (error, stack) {
-      tech.event(Op.playback,category:'media_session',stage:Stage.failed,error:error,stack:stack);
+      tech.event(
+        Op.playback,
+        category: 'media_session',
+        stage: Stage.failed,
+        error: error,
+        stack: stack,
+      );
     }
   }
 
-  Future<void> open(List<AudioItem> items, {int index = 0, bool singleBrief = false}) async {
+  Future<void> open(
+    List<AudioItem> items, {
+    int index = 0,
+    bool singleBrief = false,
+  }) async {
     if (items.isEmpty || index < 0 || index >= items.length) return;
     final int intent = ++_generation;
     await _connection?.timeout(const Duration(seconds: 3), onTimeout: () {});
@@ -366,7 +446,12 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     await tech.run(Op.playback, () => _load(item, from: 0));
   }
 
-  Future<void> _load(AudioItem item, {required int from, Duration? resumeAt, bool retry = false}) async {
+  Future<void> _load(
+    AudioItem item, {
+    required int from,
+    Duration? resumeAt,
+    bool retry = false,
+  }) async {
     final int generation = ++_generation;
     _cancelTimers();
     _loading = true;
@@ -375,17 +460,18 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     try {
       await _player.stop().timeout(const Duration(seconds: 3));
     } on Object {
-      if (generation == _generation) _publishFailure(item, 'Playback interrupted. Try again.');
+      if (generation == _generation) {
+        _publishFailure(item, 'Playback interrupted. Try again.');
+      }
       return;
     }
     if (generation != _generation) return;
     Duration? initial = resumeAt;
     if (!item.live && initial == null) {
       try {
-        final StoredDocument? resume = await store.get(
-          Buckets.playbackPositions,
-          item.id,
-        ).timeout(const Duration(milliseconds: 500));
+        final StoredDocument? resume = await store
+            .get(Buckets.playbackPositions, item.id)
+            .timeout(const Duration(milliseconds: 500));
         initial = resume?.payload['ms'] is int
             ? Duration(milliseconds: resume!.payload['ms']! as int)
             : null;
@@ -401,29 +487,74 @@ class QuickiesAudioHandler extends BaseAudioHandler {
       }
       if (!_attempts.take(item.streams[i], retry: retry && i == from)) continue;
       final watch = Stopwatch()..start();
-      final category = item.live ? 'radio' : item.briefing ? 'brief' : 'podcast';
-      final key = item.sourceId == null && !item.live ? null : articleId(item.streams[i].replace(query: '', fragment: '')).substring(0,12);
+      final category = item.live
+          ? 'radio'
+          : item.briefing
+          ? 'brief'
+          : 'podcast';
+      final key = item.sourceId == null && !item.live
+          ? null
+          : articleId(item.streams[i].replace(query: '', fragment: ''))
+                .substring(0, 12);
       try {
-        await _player
-            .setAudioSource(
-              AudioSource.uri(
-                item.streams[i],
-                headers: const <String, String>{
-                  'User-Agent': 'Quickies/2.1 (+https://quickies.online)',
-                },
-                tag: _metadata(item),
-              ),
-              initialPosition: initial,
-            )
-            .timeout(Duration(seconds: item.briefing ? 4 : item.live && item.streams[i].path.toLowerCase().endsWith(".m3u8") ? 15 : 8));
+        final urls = item.live
+            ? await _playlist(item.streams[i])
+            : [item.streams[i]];
+        var ready = false;
+        for (final target in urls) {
+          if (generation != _generation) return;
+          if (target != item.streams[i] &&
+              !_attempts.take(target, retry: retry)) {
+            continue;
+          }
+          try {
+            await _player
+                .setAudioSource(
+                  AudioSource.uri(
+                    target,
+                    headers: const <String, String>{
+                      'User-Agent': 'Quickies/2.1 (+https://quickies.online)',
+                    },
+                    tag: _metadata(item),
+                  ),
+                  initialPosition: initial,
+                )
+                .timeout(
+                  Duration(
+                    seconds: item.briefing
+                        ? 4
+                        : item.live &&
+                              target.path.toLowerCase().endsWith(".m3u8")
+                        ? 15
+                        : urls.length > 1
+                        ? 5
+                        : 8,
+                  ),
+                );
+            ready = true;
+            break;
+          } catch (_) {
+            if (target == urls.last) rethrow;
+          }
+        }
+        if (!ready) continue;
         if (generation != _generation) return;
         _loading = false;
         _stream = i;
         _clearFailure(item);
-        tech.event(Op.playback, category: category, sourceKey: key, source: Origin.internet,
-            stage: i > 0 || _index > 0 ? Stage.recovered : Stage.prepareStream,
-            ms: watch.elapsedMilliseconds, attempt: i+1);
-        health?.success('playback', item.live ? 'radio_stream' : 'spoken_stream');
+        tech.event(
+          Op.playback,
+          category: category,
+          sourceKey: key,
+          source: Origin.internet,
+          stage: i > 0 || _index > 0 ? Stage.recovered : Stage.prepareStream,
+          ms: watch.elapsedMilliseconds,
+          attempt: i + 1,
+        );
+        health?.success(
+          'playback',
+          item.live ? 'radio_stream' : 'spoken_stream',
+        );
         _broadcast();
         if (!_canAutoPlay) return;
         await _preparePlayback();
@@ -440,9 +571,21 @@ class QuickiesAudioHandler extends BaseAudioHandler {
         return;
       } on Object catch (error) {
         if (generation == _generation) {
-          tech.event(Op.playback, category: category, sourceKey: key, source: Origin.internet,
-              stage: Stage.prepareStream, ms: watch.elapsedMilliseconds, attempt: i+1, error: error);
-          health?.failure('playback', item.live ? 'radio_stream' : 'spoken_stream', error);
+          tech.event(
+            Op.playback,
+            category: category,
+            sourceKey: key,
+            source: Origin.internet,
+            stage: Stage.prepareStream,
+            ms: watch.elapsedMilliseconds,
+            attempt: i + 1,
+            error: error,
+          );
+          health?.failure(
+            'playback',
+            item.live ? 'radio_stream' : 'spoken_stream',
+            error,
+          );
         }
         continue;
       }
@@ -492,7 +635,12 @@ class QuickiesAudioHandler extends BaseAudioHandler {
         BoundedHttp(client),
         item.streams,
       ).timeout(const Duration(seconds: 3), onTimeout: () => false);
-      if (_closed || !_networkAvailable || !offline || !_failed.containsKey(item.id)) return;
+      if (_closed ||
+          !_networkAvailable ||
+          !offline ||
+          !_failed.containsKey(item.id)) {
+        return;
+      }
       visibility.failed(item);
       if (generation == _generation && _error != null) {
         _stationOffline = true;
@@ -534,7 +682,8 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     final position = item.live ? null : _player.position;
     if (!_networkAvailable) {
       _waitForNetwork(item, position);
-    } else if (!_retriedCurrentStream && _player.processingState != ProcessingState.completed) {
+    } else if (!_retriedCurrentStream &&
+        _player.processingState != ProcessingState.completed) {
       _retriedCurrentStream = true;
       final generation = _generation;
       // Allow a short network handover before trying the same stream.
@@ -600,9 +749,13 @@ class QuickiesAudioHandler extends BaseAudioHandler {
   void _broadcast({bool positionTick = false}) {
     final AudioItem? item = _current;
     final bool playing =
-        _error == null && _player.playing && _player.processingState != ProcessingState.completed;
+        _error == null &&
+        _player.playing &&
+        _player.processingState != ProcessingState.completed;
     final bool loading =
-        _loading || (_error == null && _player.processingState == ProcessingState.buffering);
+        _loading ||
+        (_error == null &&
+            _player.processingState == ProcessingState.buffering);
     audible.value =
         item != null &&
         playing &&
@@ -623,9 +776,12 @@ class QuickiesAudioHandler extends BaseAudioHandler {
       total: _items.length,
     );
     final previous = transport.value;
-    if (previous.current != item || previous.index != _index ||
-        previous.total != _items.length || previous.unavailable != _unavailable ||
-        previous.speed != _player.speed || previous.sleepMinutes != _sleepMinutes ||
+    if (previous.current != item ||
+        previous.index != _index ||
+        previous.total != _items.length ||
+        previous.unavailable != _unavailable ||
+        previous.speed != _player.speed ||
+        previous.sleepMinutes != _sleepMinutes ||
         previous.playing != playing ||
         previous.loading != loading ||
         previous.error != _error ||
@@ -637,8 +793,12 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     _lastSystemSecond = second;
     // Keep the Android foreground service active while switching sources.
     // Audible state remains driven by the underlying player.
-    final transportPlaying = item != null && _canAutoPlay &&
-        (playing || _waitingForNetwork || (loading && playbackState.value.playing));
+    final transportPlaying =
+        item != null &&
+        _canAutoPlay &&
+        (playing ||
+            _waitingForNetwork ||
+            (loading && playbackState.value.playing));
     playbackState.add(
       PlaybackState(
         androidCompactActionIndices: [
@@ -648,7 +808,10 @@ class QuickiesAudioHandler extends BaseAudioHandler {
         ],
         controls: <MediaControl>[
           if (_index > 0) MediaControl.skipToPrevious,
-          if (transportPlaying || _waitingForNetwork) MediaControl.pause else MediaControl.play,
+          if (transportPlaying || _waitingForNetwork)
+            MediaControl.pause
+          else
+            MediaControl.play,
           if (_index + 1 < _items.length) MediaControl.skipToNext,
           MediaControl.stop,
         ],
@@ -675,7 +838,9 @@ class QuickiesAudioHandler extends BaseAudioHandler {
 
   @override
   Future<void> play() async {
-    if (_current == null || (_canAutoPlay && _player.playing && !_complete)) return;
+    if (_current == null || (_canAutoPlay && _player.playing && !_complete)) {
+      return;
+    }
     _canAutoPlay = true;
     if (_waitingForNetwork || _loading) return;
     final int intent = _generation;
@@ -691,18 +856,20 @@ class QuickiesAudioHandler extends BaseAudioHandler {
     await _preparePlayback();
     if (intent == _generation && _canAutoPlay) {
       _watchBuffer();
-      unawaited(_player.play().onError<Object>((_, _) async {
-        if (intent == _generation) await _recover();
-      }));
+      unawaited(
+        _player.play().onError<Object>((_, _) async {
+          if (intent == _generation) await _recover();
+        }),
+      );
     }
   }
 
   Future<void> _preparePlayback() async {
     try {
       await beforePlay?.call().timeout(const Duration(seconds: 2));
-      if(defaultTargetPlatform==TargetPlatform.iOS){
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
         // Speech synthesis may have changed the shared iOS audio session.
-        final session=await AudioSession.instance;
+        final session = await AudioSession.instance;
         await session.configure(const AudioSessionConfiguration.music());
       }
     } on Exception {

@@ -48,8 +48,9 @@ Future<T?> _optional<T>(Future<T?> Function() read) async {
 // Use the longitude to choose the local solar day, including near the date line.
 ({DateTime? rise, DateTime? set, bool day}) solarDay(
   LocationReading point,
-  DateTime now,
-) {
+  DateTime now, [
+  double zenith = 90.833,
+]) {
   final utc = now.toUtc();
   final shift = Duration(minutes: (4 * point.longitude).round());
   final date = utc.add(shift);
@@ -78,7 +79,7 @@ Future<T?> _optional<T>(Future<T?> Function() read) async {
       .00148 * math.sin(3 * angle);
   final lat = point.latitude * rad;
   final cosine =
-      (math.cos(90.833 * rad) - math.sin(lat) * math.sin(dec)) /
+      (math.cos(zenith * rad) - math.sin(lat) * math.sin(dec)) /
       (math.cos(lat) * math.cos(dec));
   if (cosine.abs() >= 1) return (rise: null, set: null, day: cosine < 0);
   final noon = midnight
@@ -118,7 +119,9 @@ extension WeatherExtras on DailyRepository {
     final aqhi = point.country == 'CA'
         ? _optional(() => _air(point, now))
         : null;
-    final tides = point.country == 'US'
+    final tides = point.country == 'CA'
+        ? _optional(() => _canadaTides(point, now))
+        : point.country == 'US'
         ? _optional(() => _tides(point, now))
         : null;
     return WeatherDetails(
@@ -247,6 +250,90 @@ extension WeatherExtras on DailyRepository {
     return (time: time, magnitude: mag, km: distance.round());
   }
 
+  Future<List<String>?> orbit() => _optional(() async {
+    final r = asMap(
+      await _cached(
+        'iss-v1',
+        Uri.https('api.wheretheiss.at', '/v1/satellites/25544/tles'),
+        const Duration(hours: 12),
+        stale: const Duration(days: 3),
+        limit: 4096,
+      ),
+    );
+    return [
+      for (final k in ['line1', 'line2']) _text(r[k]),
+    ];
+  });
+
+  static Future<Object?>? _zones;
+  Future<Duration?> localOffset(LocationReading p, DateTime now) =>
+      _optional(() async {
+        final a = (await (_zones ??= _asset('zones.json'))) as List;
+        final u = a[0] as String, z = a[1] as List;
+        double x = 48 * (180 + p.longitude) / 360.00000000000006,
+            y = 24 * (90 - p.latitude) / 180.00000000000003;
+        int cell(int i) => 56 * u.codeUnitAt(i) + u.codeUnitAt(i + 1) - 1995;
+        int g = cell(96 * y.floor() + 2 * x.floor()), s = -1;
+        for (int i = 0; g + z.length < 3136 && i < 16; i++) {
+          s += g + 1;
+          x = (x - x.floor()) * 2;
+          y = (y - y.floor()) * 2;
+          g = cell(8 * s + 4 * y.floor() + 2 * x.floor() + 2304);
+        }
+        final times = (a[2] as Map)[z[g + z.length - 3136]] as List;
+        for (int i = times.length - 2; i >= 0; i -= 2) {
+          if ((times[i] as int) * 3600000 <= now.millisecondsSinceEpoch) {
+            return Duration(minutes: times[i + 1] as int);
+          }
+        }
+        return null;
+      });
+
+  Future<List<Tide>> _canadaTides(LocationReading point, DateTime now) async {
+    var nearest = 25.0;
+    Map<String, Object?>? station;
+    for (final row in _objects(await _asset('chs.json'))) {
+      final km = _km(
+        point,
+        _finite(row['latitude'])!,
+        _finite(row['longitude'])!,
+      );
+      if (km < nearest) {
+        nearest = km;
+        station = row;
+      }
+    }
+    if (station == null) return [];
+    final id = station['id'];
+    final day = DateTime.utc(now.year, now.month, now.day);
+    String iso(int n) =>
+        day.add(Duration(days: n)).toIso8601String().replaceFirst('.000Z', 'Z');
+    final data = await _cached(
+      'chs:$id:$day',
+      Uri.https('api-iwls.dfo-mpo.gc.ca', '/api/v1/stations/$id/data', {
+        'time-series-code': 'wlp-hilo',
+        'from': iso(-1),
+        'to': iso(2),
+      }),
+      const Duration(days: 1),
+    );
+    final events = [
+      for (final row in _objects(data))
+        if (_time(row['eventDate']) case final t?)
+          if (_finite(row['value']) case final v?) (t, v),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    return [
+      for (int i = 1; i < events.length; i++)
+        if (events[i].$1.isAfter(now))
+          (
+            time: events[i].$1,
+            meters: events[i].$2,
+            high: events[i].$2 > events[i - 1].$2,
+            station: _text(station['officialName']),
+          ),
+    ].take(2).toList();
+  }
+
   Future<List<Tide>> _tides(LocationReading point, DateTime now) async {
     final catalog = await _cached(
       'noaa:stations',
@@ -328,7 +415,7 @@ extension WeatherExtras on DailyRepository {
     final name = title.toLowerCase().replaceAll('_', ' ');
     return name.contains(city.toLowerCase()) &&
         RegExp(
-          r'\b(skyline|cityscape|panorama|waterfront|harbou?r|coast|landscape|mountains?|beach|river|lake|fields?|valley|sunset|sunrise|downtown|seafront|snowfall)\b',
+          r'\b(skyline|cityscape|panorama|waterfront|harbou?r|coast|landscape|mountains?|beach|river|lake|fields?|valley|sunset|sunrise|downtown|village|town|street|pier|bridge|park|bay|shore|hills?|gardens?|countryside|sunlight|evening|night|rain|snow|seafront|snowfall)\b',
         ).hasMatch(name) &&
         !RegExp(
           r'paint|portrait|illustrat|drawing|atelier|manuscript|engraving|map of|museum|miniature|lithograph|artwork|watercolou?r|postcard|sculpture|statue|sketch',
@@ -434,8 +521,12 @@ extension WeatherExtras on DailyRepository {
     final scene = broad ? 'landscape' : 'skyline';
     final queries = {
       '$place $scene $conditions'.trim(),
-      '$area $country landscape'.trim(),
+      '$area $country'.trim(),
     };
+    final found = <String, WeatherPhoto>{};
+    final alt = _optional(
+      () => _openverse(area, '$area $country $conditions'.trim(), batch),
+    );
     for (final query in queries) {
       final data = await _optional(
         () => _cached(
@@ -509,8 +600,14 @@ extension WeatherExtras on DailyRepository {
         ));
         if (result.length >= 8) break;
       }
-      if (result.isNotEmpty) return result;
+      for (final p in result) {
+        found[p.image] = p;
+      }
+      if (found.length >= 6) break;
     }
-    return _openverse(area, '$area $scene $conditions'.trim(), batch);
+    for (final p in await alt ?? <WeatherPhoto>[]) {
+      found[p.image] = p;
+    }
+    return found.values.take(10).toList();
   }
 }

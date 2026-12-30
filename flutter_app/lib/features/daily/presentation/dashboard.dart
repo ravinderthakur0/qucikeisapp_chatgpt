@@ -1,3 +1,10 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:webview_flutter/webview_flutter.dart';
+
+import '../../../core/platform/platform_services.dart' show LocationReading;
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -10,6 +17,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/quickies_theme.dart';
 import '../data/daily_repository.dart';
+
+part 'insights.dart';
 
 enum WeatherScene { partlyCloudy, storm, rain, snow, sunny, wind, dusk, night }
 
@@ -32,6 +41,9 @@ class DailyHourSlot {
 class DailyWeatherSlot {
   const DailyWeatherSlot({
     this.locationLabel,
+    this.point,
+    this.orbit,
+    this.ended,
     this.region,
     this.utcOffset,
     this.temperature,
@@ -54,7 +66,22 @@ class DailyWeatherSlot {
     this.hourly = const <DailyHourSlot>[],
   });
 
+  final LocationReading? point;
+  final Future<List<String>?> Function()? orbit;
+  final String? ended;
   final String? locationLabel;
+  bool get mist =>
+      RegExp('fog|mist|haze', caseSensitive: false).hasMatch(condition ?? '');
+  bool get clear =>
+      !mist &&
+      (scene == WeatherScene.night ||
+          scene == WeatherScene.sunny ||
+          scene == WeatherScene.dusk);
+  bool get aurora =>
+      details.kp != null &&
+      point != null &&
+      details.kp! >= math.max(3, (66 - point!.latitude.abs()) / 3);
+
   final String? region;
   final Duration? utcOffset;
   DateTime displayTime(DateTime instant) =>
@@ -99,6 +126,7 @@ class DailyCardData {
     this.weather = const DailyWeatherSlot(),
     this.audioPlaying = false,
     this.audioLoading = false,
+    this.events = const [],
     this.localStories = const <DailyNewsSlot>[],
     this.holidays = const <DailyHolidaySlot>[],
     this.quote,
@@ -110,7 +138,7 @@ class DailyCardData {
   final DailyWeatherSlot weather;
   final bool audioPlaying;
   final bool audioLoading;
-  final List<DailyNewsSlot> localStories;
+  final List<DailyNewsSlot> events, localStories;
   final List<DailyHolidaySlot> holidays;
   final String? quote;
 }
@@ -220,15 +248,20 @@ class DailyCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (ready) ...[
-                    _GlassOverGlassWeatherCard(
-                      weather: data.weather,
-                      daily: data,
-                      play: onAudioTap,
-                      now: now,
-                      viewportHeight: bounds.hasBoundedHeight
-                          ? bounds.maxHeight
-                          : bounds.maxWidth * 1.8,
+                    Theme(
+                      data: quickiesTheme(Brightness.dark),
+                      child: _GlassOverGlassWeatherCard(
+                        weather: data.weather,
+                        daily: data,
+                        play: onAudioTap,
+                        now: now,
+                        viewportHeight: bounds.hasBoundedHeight
+                            ? bounds.maxHeight
+                            : bounds.maxWidth * 1.8,
+                      ),
                     ),
+                    const SizedBox(height: 10),
+                    _Glance(data, now, onStoryTap),
                     const SizedBox(height: 12),
                   ],
                   GlassSurface(
@@ -441,6 +474,7 @@ class _GlassOverGlassWeatherCard extends StatefulWidget {
 
 class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  bool _expanded = false;
   bool _motion = false;
   String? _prefetched;
   int _photoIndex = 0;
@@ -473,12 +507,9 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
         incoming,
       ).where((p) => seen.add(p.image)).toList();
       if (fresh.isEmpty) {
-        if (pool.length < 2) {
-          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-            const SnackBar(content: Text('No new local photos available yet.')),
-          );
-        }
         _photoIndex = 0;
+        _batch = 0;
+        _failedImages.clear();
       } else {
         _extra.addAll(fresh);
         if (_extra.length > 32) _extra.removeRange(0, _extra.length - 32);
@@ -557,6 +588,7 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
       WidgetsBinding.instance.addPostFrameCallback((_) => _checkVisibility());
     }
     _motion =
+        !MediaQuery.disableAnimationsOf(context) &&
         TickerMode.valuesOf(context).enabled &&
         (ModalRoute.isCurrentOf(context) ?? true);
     _syncMotion();
@@ -671,7 +703,7 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
           !(w.locationLabel ?? '').contains(region))
         region,
     ].join(' · ');
-    final height = math.min(widget.viewportHeight, 900.0);
+    final height = math.min(widget.viewportHeight * .62, 570.0);
     return DefaultTextStyle(
       style: DefaultTextStyle.of(context).style
           .copyWith(color: Colors.white, fontSize: 13, height: 1.2),
@@ -714,6 +746,8 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                       RepaintBoundary(
                         child: CustomPaint(
                           painter: _WeatherFxPainter(
+                            weather: w,
+                            now: widget.now,
                             scene: w.scene,
                             band: band,
                             animation: _anim,
@@ -779,8 +813,8 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                                           Text(
                                             daily.greeting!,
                                             style: const TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w600,
+                                              fontSize: 19,
+                                              fontWeight: FontWeight.w700,
                                             ),
                                           ),
                                         if (daily.dateLabel != null)
@@ -795,12 +829,6 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                                     const SizedBox(height: 3),
                                     Row(
                                       children: [
-                                        const Icon(
-                                          Icons.location_on_rounded,
-                                          color: Color(0xffe7f1ff),
-                                          size: 18,
-                                        ),
-                                        const SizedBox(width: 3),
                                         Expanded(
                                           child: Text(
                                             [
@@ -810,8 +838,8 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(
-                                              fontSize: 17,
-                                              fontWeight: FontWeight.w700,
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w600,
                                             ),
                                           ),
                                         ),
@@ -952,63 +980,90 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          for (var i = 0; i < tiles.length; i += 2)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 6),
-                              child: IntrinsicHeight(
-                                child: Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
+                          if (w.hourly.isNotEmpty)
+                            _WeatherGlass(child: _HourlyStrip(w)),
+                          const SizedBox(height: 7),
+                          Row(
+                            children: [
+                              Expanded(child: tiles[tiles.length - 2]),
+                              const SizedBox(width: 7),
+                              Expanded(child: tiles.last),
+                            ],
+                          ),
+                          TextButton.icon(
+                            onPressed: () =>
+                                setState(() => _expanded = !_expanded),
+                            icon: Icon(
+                              _expanded ? Icons.expand_less : Icons.expand_more,
+                              color: Colors.white,
+                            ),
+                            label: Text(
+                              _expanded
+                                  ? 'Hide details'
+                                  : 'Weather details & forecast',
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                          ),
+                          if (_expanded) ...[
+                            for (var i = 0; i < tiles.length - 2; i += 2)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: IntrinsicHeight(
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Expanded(child: tiles[i]),
+                                      const SizedBox(width: 7),
+                                      Expanded(
+                                        child: i + 1 < tiles.length - 2
+                                            ? tiles[i + 1]
+                                            : const SizedBox.shrink(),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            if (w.week.length >= 3) ...[
+                              const SizedBox(height: 6),
+                              _WeatherGlass(
+                                child: Column(
                                   children: [
-                                    Expanded(child: tiles[i]),
-                                    const SizedBox(width: 7),
-                                    Expanded(
-                                      child: i + 1 < tiles.length
-                                          ? tiles[i + 1]
-                                          : const SizedBox.shrink(),
-                                    ),
+                                    for (final day in w.week)
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 3,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            SizedBox(
+                                              width: 42,
+                                              child: Text(day.day),
+                                            ),
+                                            Icon(
+                                              _symbol(day.condition),
+                                              size: 18,
+                                              color: const Color(0xffb7ddff),
+                                            ),
+                                            const SizedBox(width: 7),
+                                            Expanded(
+                                              child: Text(
+                                                day.condition,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                            if (day.high != null)
+                                              Text(' ↑ ${day.high}°'),
+                                            if (day.low != null)
+                                              Text('  ↓ ${day.low}°'),
+                                          ],
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ),
-                            ),
-                          if (w.hourly.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 3),
-                              child: _WeatherGlass(child: _HourlyStrip(w)),
-                            ),
-                          if (w.week.length >= 3) ...[
-                            const SizedBox(height: 6),
-                            _WeatherGlass(
-                              child: Column(
-                                children: [
-                                  for (final day in w.week)
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 3,
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          SizedBox(
-                                            width: 42,
-                                            child: Text(day.day),
-                                          ),
-                                          Expanded(
-                                            child: Text(
-                                              day.condition,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                          if (day.high != null)
-                                            Text(' ↑ ${day.high}°'),
-                                          if (day.low != null)
-                                            Text('  ↓ ${day.low}°'),
-                                        ],
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
+                            ],
                           ],
                           if (w.attribution != null || photo != null) ...[
                             const SizedBox(height: 7),
@@ -1049,33 +1104,38 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
     const ice = Color(0xff91daff);
     const lilac = Color(0xffd4bbff);
     Widget tile(IconData icon, Color color, String label, String value) =>
-        _WeatherGlass(
-          child: Row(
-            children: [
-              Icon(
-                icon,
-                size: 18,
-                color: light ? const Color(0xff25587f) : color,
-              ),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 11.5,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(value, style: const TextStyle(fontSize: 11)),
-                  ],
+        GestureDetector(
+          onTap: () => label == 'Tonight’s Sky'
+              ? _sky(context, w)
+              : _explain(context, w, label, value),
+          child: _WeatherGlass(
+            child: Row(
+              children: [
+                Icon(
+                  icon,
+                  size: 18,
+                  color: light ? const Color(0xff25587f) : color,
                 ),
-              ),
-            ],
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(value, style: const TextStyle(fontSize: 11)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         );
     String time(DateTime instant) =>
@@ -1136,7 +1196,8 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
           'Daylight',
           '${daylight.inHours}h ${daylight.inMinutes % 60}m',
         ),
-      tile(Icons.dark_mode_outlined, lilac, 'Moon', moonPhase(widget.now)),
+      if (d.kp != null)
+        tile(Icons.dark_mode_outlined, lilac, 'Moon', moonPhase(widget.now)),
       if (r.pressure != null)
         tile(
           Icons.speed_outlined,
@@ -1158,6 +1219,13 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
           tide.high ? 'High tide' : 'Low tide',
           '${time(tide.time)} · ${tide.meters.toStringAsFixed(1)} m',
         ),
+      if (d.quake case final quake?)
+        tile(
+          Icons.show_chart_rounded,
+          gold,
+          'Quake · past 24h',
+          'M${quake.magnitude.toStringAsFixed(1)} · ${quake.km} km',
+        ),
       if (d.kp != null)
         tile(
           Icons.public_rounded,
@@ -1168,14 +1236,15 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
               : d.kp! < 5
               ? "Active"
               : "Storm"} · Kp ${d.kp!.toStringAsFixed(1)}',
-        ),
-      if (d.quake case final quake?)
-        tile(
-          Icons.show_chart_rounded,
-          gold,
-          'Quake · past 24h',
-          'M${quake.magnitude.toStringAsFixed(1)} · ${quake.km} km',
-        ),
+        )
+      else
+        tile(Icons.dark_mode_outlined, lilac, 'Moon', moonPhase(widget.now)),
+      tile(
+        Icons.auto_awesome_rounded,
+        ice,
+        'Tonight’s Sky',
+        'Explore sky map ›',
+      ),
     ];
   }
 }
@@ -1305,11 +1374,16 @@ List<WeatherPhoto> _matchingPhotos(
     WeatherScene.dusk => RegExp('sunset|dusk|twilight'),
     _ => null,
   };
-  return candidates.where((p) {
+  bool matches(WeatherPhoto p) {
     final name = p.title.toLowerCase();
     if (!weather.dusk && night.hasMatch(name) != weather.night) return false;
     return match?.hasMatch(name) ?? !precipitation.hasMatch(name);
-  }).toList();
+  }
+
+  return [
+    ...candidates.where(matches),
+    ...candidates.where((p) => !matches(p)),
+  ];
 }
 
 class _CityPhoto extends StatelessWidget {
@@ -1320,7 +1394,7 @@ class _CityPhoto extends StatelessWidget {
     Config(
       'quickies-city-scenes',
       stalePeriod: const Duration(days: 14),
-      maxNrOfCacheObjects: 8,
+      maxNrOfCacheObjects: 30,
     ),
   );
 
@@ -1395,7 +1469,7 @@ class _Credits extends StatelessWidget {
         children: [
           if (d.tides.isNotEmpty)
             Text(
-              '${d.tides.first.station} · MLLW · Not for navigation',
+              '${d.tides.first.station} · ${weather.point?.country == 'CA' ? 'Chart datum' : 'MLLW'} · Not for navigation',
               textAlign: TextAlign.center,
             ),
           Wrap(
@@ -1406,15 +1480,20 @@ class _Credits extends StatelessWidget {
                 if (met)
                   link(source, 'https://creativecommons.org/licenses/by/4.0/')
                 else
-                  Text(
-                    source == 'Environment and Climate Change Canada'
-                        ? 'ECCC'
-                        : source,
-                    textAlign: TextAlign.center,
-                  ),
-              if (d.aqhi != null && met) const Text('ECCC AQHI'),
-              if (d.kp != null || d.tides.isNotEmpty) const Text('NOAA'),
-              if (d.quake != null) const Text('USGS'),
+                  source.startsWith('Environment')
+                      ? link('ECCC', 'https://weather.gc.ca/')
+                      : link('NWS', 'https://www.weather.gov/'),
+              if (d.tides.isNotEmpty && weather.point?.country == 'CA')
+                link('CHS', 'https://www.tides.gc.ca/'),
+              if (weather.point?.country == 'CA')
+                link(
+                  'Open Government Licence',
+                  'https://open.canada.ca/en/open-government-licence-canada',
+                ),
+              if (d.kp != null ||
+                  d.tides.isNotEmpty && weather.point?.country == 'US')
+                link('NOAA', 'https://www.swpc.noaa.gov/'),
+              if (d.quake != null) link('USGS', 'https://earthquake.usgs.gov/'),
             ],
           ),
           if (photo case final p?)
@@ -1441,7 +1520,7 @@ class _Credits extends StatelessWidget {
 class _HourlyStrip extends StatelessWidget {
   const _HourlyStrip(this.weather);
   final DailyWeatherSlot weather;
-  List<DailyHourSlot> get hours => weather.hourly;
+  List<DailyHourSlot> get hours => weather.hourly.take(4).toList();
 
   @override
   Widget build(BuildContext context) {
@@ -1480,10 +1559,7 @@ class _HourlyStrip extends StatelessWidget {
                       ),
                       Text(
                         '${h.precipitationChance}%',
-                        style: const TextStyle(
-
-                          fontSize: 11,
-                        ),
+                        style: const TextStyle(fontSize: 11),
                       ),
                     ],
                   ),
@@ -1550,7 +1626,11 @@ class _Trend extends CustomPainter {
 }
 
 class _WeatherFxPainter extends CustomPainter {
+  final DailyWeatherSlot weather;
+  final DateTime now;
   _WeatherFxPainter({
+    required this.weather,
+    required this.now,
     required this.scene,
     required this.band,
     required this.animation,
@@ -1583,8 +1663,9 @@ class _WeatherFxPainter extends CustomPainter {
     final progress = animation.value;
     final tilt = tiltPosition.value;
     final rect = Offset.zero & size;
-    if (band == TimeOfDayBand.night) {
-      for (var i = 0; i < 14; i++) {
+    _atmosphere(canvas, size, weather, now, progress);
+    if (band == TimeOfDayBand.night && weather.clear) {
+      for (var i = 0; i < 38; i++) {
         canvas.drawCircle(
           Offset(i * 53.0 % size.width, i * 23.0 % (size.height * .65)),
           1.4 + math.sin(progress * 2 * math.pi + i) * .6,
@@ -1592,11 +1673,12 @@ class _WeatherFxPainter extends CustomPainter {
         );
       }
     }
-    if (scene == WeatherScene.partlyCloudy || scene == WeatherScene.storm) {
+    if (!weather.mist &&
+        (scene == WeatherScene.partlyCloudy || scene == WeatherScene.storm)) {
       final cloud = Paint()..color = Colors.white.withValues(alpha: .055);
       for (var i = 0; i < 3; i++) {
         final x =
-            (progress * (size.width + 120) + i * (size.width + 120) / 3) %
+            (progress * (size.width + 120) / 3 + i * (size.width + 120) / 3) %
                 (size.width + 120) -
             60;
         canvas.drawOval(
@@ -1691,6 +1773,7 @@ class _WeatherFxPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _WeatherFxPainter old) =>
+      old.weather != weather ||
       old.scene != scene ||
       old.band != band ||
       old.animation != animation ||

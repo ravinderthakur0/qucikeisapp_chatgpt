@@ -59,6 +59,7 @@ class DailyForecast {
     this.feelsLike,
     this.isDaytime,
     this.alerts = const <String>[],
+    this.expiry = const {},
     this.predicted = false,
     this.attribution,
     this.readings = const WeatherReadings(),
@@ -77,6 +78,7 @@ class DailyForecast {
   final double? feelsLike;
   final bool? isDaytime;
   final List<String> alerts;
+  final Map<String, DateTime> expiry;
   final bool predicted;
   final String? attribution;
   final WeatherReadings readings;
@@ -478,8 +480,14 @@ class DailyRepository {
           ? _canadianMeasure(observation['humidex']) ??
                 _canadianMeasure(observation['windChill'])
           : null,
-      high: daily.isEmpty ? null : daily.reduce(math.max),
-      low: daily.isEmpty ? null : daily.reduce(math.min),
+      high: daily.isEmpty
+          ? null
+          : math.max(temperature, daily.reduce(math.max)),
+      low: daily.isEmpty ? null : math.min(temperature, daily.reduce(math.min)),
+      expiry: {
+        for (final row in _objects(fields['warnings']))
+          _english(row['description']): ?_time(_english(row['expiryTime'])),
+      },
       alerts: _objects(fields['warnings'])
           .where(
             (Map<String, Object?> row) =>
@@ -519,7 +527,7 @@ class DailyRepository {
       grid,
       now,
     );
-    final Future<List<String>> alerts = _usAlerts(location, now);
+    final alerts = _usAlerts(location, now);
     final List<WeatherHour> rows = <WeatherHour>[];
     WeatherHour? current;
     for (final Map<String, Object?> row in _objects(forecast['periods'])) {
@@ -580,11 +588,14 @@ class DailyRepository {
       hourly: rows.take(4).toList(),
       week: forecastDays([?current, ...rows], now.timeZoneOffset),
       isDaytime: current?.isDaytime,
-      high: daily.isEmpty ? null : daily.reduce(math.max),
-      low: daily.isEmpty ? null : daily.reduce(math.min),
+      high: daily.isEmpty
+          ? null
+          : math.max(temperature, daily.reduce(math.max)),
+      low: daily.isEmpty ? null : math.min(temperature, daily.reduce(math.min)),
       feelsLike:
           _measure(actual?['heatIndex']) ?? _measure(actual?['windChill']),
-      alerts: await alerts,
+      alerts: (await alerts).keys.toList(),
+      expiry: await alerts,
     );
   }
 
@@ -624,7 +635,7 @@ class DailyRepository {
     return null;
   }
 
-  Future<List<String>> _usAlerts(String point, DateTime now) async {
+  Future<Map<String, DateTime>> _usAlerts(String point, DateTime now) async {
     final Map<String, Object?> response = asMap(
       await _cached(
         'us-alerts:$point',
@@ -634,16 +645,16 @@ class DailyRepository {
         const Duration(minutes: 15),
       ),
     );
-    return _objects(response['features'])
-        .map((Map<String, Object?> row) => asMap(row['properties']))
-        .where(
-          (Map<String, Object?> row) =>
-              _time(row['expires'])?.isAfter(now) == true,
-        )
-        .map((Map<String, Object?> row) => _text(row['event']))
-        .where((String title) => title.isNotEmpty)
-        .toSet()
-        .toList();
+    final active = <String, DateTime>{};
+    for (final feature in _objects(response['features'])) {
+      final row = asMap(feature['properties']);
+      final key = _text(row['event']);
+      final end = _time(row['expires']);
+      if (key.isNotEmpty && end != null && end.isAfter(active[key] ?? now)) {
+        active[key] = end;
+      }
+    }
+    return active;
   }
 
   double? _measure(Object? value) => _number(asMap(value)['value']);
