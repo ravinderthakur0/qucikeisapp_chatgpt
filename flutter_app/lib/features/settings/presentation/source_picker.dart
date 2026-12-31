@@ -1039,8 +1039,13 @@ class _ContentSourcesState extends State<ContentSources> {
   final partial = <String>{};
   String? expanded;
   String progress = 'Checking saved sources…';
-  bool agreed = false, accepting = false, localReady = false;
-  bool reminded = false;
+  bool agreed = false, accepting = false;
+  static final _initializedKinds = Expando<Set<String>>();
+  bool useDefault(String kind) {
+    if (news.settings.setupComplete) return false;
+    final kinds = _initializedKinds[news] ??= <String>{};
+    return kinds.add(kind);
+  }
   String error = '';
   NewsChoices get news => widget.news;
   AudioChoices get audio => widget.audio;
@@ -1068,6 +1073,7 @@ class _ContentSourcesState extends State<ContentSources> {
   @override
   void initState() {
     super.initState();
+    if (useDefault('news')) news.selected.addAll(feeds);
     count('news');
     if (news.offline) partial.add('news');
     unawaited(load());
@@ -1084,7 +1090,6 @@ class _ContentSourcesState extends State<ContentSources> {
       partial.addAll(audioKinds.keys);
     }
     if (!mounted) return;
-    localReady = true;
     // Keep the catalogue's four-worker limit across all audio sections.
     for (final kind in audioKinds.keys) {
       if (!mounted) return;
@@ -1105,6 +1110,11 @@ class _ContentSourcesState extends State<ContentSources> {
         partial.add(kind);
       }
       if (!mounted) return;
+      if (useDefault(kind)) {
+        for (final row in sounds.where((row) => row['kind'] == kind)) {
+          audio.toggle(row, true);
+        }
+      }
       count(kind);
     }
     setState(() => progress = '');
@@ -1155,13 +1165,18 @@ class _ContentSourcesState extends State<ContentSources> {
     final all = total > 0 && total == selected;
     final loading = progress.isNotEmpty;
     final busy = widget.busy || accepting;
-    final ready = localReady && !busy &&
+    final ready = !loading && !busy &&
         (agreed || news.settings.sourceTermsAccepted);
     final sparse = !all && (selected == 0 || titles.keys.any((kind) {
       final available = totals[kind];
       return available == null || counts[kind]! < available.clamp(0, 10);
     }));
-    final showHint = reminded && sparse && !busy;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final message = selected == 0
+        ? 'No sources selected.\nNews, radio and podcasts will be unavailable'
+        : sparse
+        ? 'For the best experience, select more sources across all categories.'
+        : 'Ready to explore. Enjoy Quikies!';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1198,10 +1213,6 @@ class _ContentSourcesState extends State<ContentSources> {
                       ),
                       Text('$selected selected', style: small),
                     ],
-                  ),
-                  Text(
-                    'Choose more sources for variety, or tap Select All.',
-                    style: small,
                   ),
                   if (loading || busy) ...[
                     const SizedBox(height: 6),
@@ -1274,66 +1285,43 @@ class _ContentSourcesState extends State<ContentSources> {
           ),
         ),
         const SizedBox(height: 8),
-        if (showHint)
-          Semantics(
-            liveRegion: true,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              margin: const EdgeInsets.only(bottom: 8),
-              decoration: BoxDecoration(
-                color: const Color(0x25ffb300),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Text(
-                selected == 0
-                    ? 'No sources selected. You can add them later in Settings.'
-                    : 'Add more for variety. Sections without sources will be empty.',
-                style: small?.copyWith(
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? const Color(0xffffd680)
-                      : const Color(0xff794700),
-                ),
-              ),
+        Semantics(
+          liveRegion: true,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            margin: const EdgeInsets.only(bottom: 8),
+            constraints: const BoxConstraints(minHeight: 52),
+            alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(
+              color: sparse ? const Color(0x25ffb300) : const Color(0x253ab879),
+              borderRadius: BorderRadius.circular(14),
             ),
-          ),
-        TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0.0, end: reminded ? 1.0 : 0.0),
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 300),
-          builder: (context, t, child) => Transform.translate(
-            offset: Offset(shake.transform(t), 0),
-            child: child,
-          ),
-          child: FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xffa71313),
-              foregroundColor: Colors.white,
-              minimumSize: const Size.fromHeight(52),
-            ),
-            onPressed: !ready
-                ? null
-                : sparse && !reminded
-                ? () => setState(() => reminded = true)
-                : confirm,
             child: Text(
-              busy
-                  ? 'Preparing…'
-                  : !showHint
-                  ? 'Download Selected Sources'
-                  : selected == 0
-                  ? 'Continue without sources'
-                  : 'Continue with selection',
+              message,
+              style: small?.copyWith(
+                color: sparse
+                    ? (dark ? const Color(0xffffd680) : const Color(0xff794700))
+                    : (dark ? const Color(0xffa4dfbd) : const Color(0xff20623d)),
+              ),
             ),
+          ),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xffa71313),
+            foregroundColor: Colors.white,
+            minimumSize: const Size.fromHeight(52),
+          ),
+          onPressed: ready ? confirm : null,
+          child: Text(
+            busy
+                ? 'Preparing…'
+                : selected == 0 && !loading
+                ? 'Continue without sources'
+                : 'Download Selected Sources',
           ),
         ),
       ],
     );
   }
-
-  static final shake = TweenSequence<double>([
-    TweenSequenceItem(tween: Tween(begin: 0.0, end: -4.0), weight: 1),
-    TweenSequenceItem(tween: Tween(begin: -4.0, end: 4.0), weight: 2),
-    TweenSequenceItem(tween: Tween(begin: 4.0, end: 0.0), weight: 1),
-  ]);
 }

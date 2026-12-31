@@ -415,10 +415,10 @@ extension WeatherExtras on DailyRepository {
     final name = title.toLowerCase().replaceAll('_', ' ');
     return name.contains(city.toLowerCase()) &&
         RegExp(
-          r'\b(skyline|cityscape|panorama|waterfront|harbou?r|coast|landscape|mountains?|beach|river|lake|fields?|valley|sunset|sunrise|downtown|village|town|street|pier|water|sky|aerial|panoramic|promenade|wharf|ocean|shoreline|view|townscape|dusk|bridge|park|bay|shore|hills?|gardens?|countryside|sunlight|evening|night|rain|snow|seafront|snowfall)\b',
+          r'\b(landmark|building|architecture|skyline|cityscape|panorama|waterfront|harbou?r|coast|landscape|mountains?|beach|river|lake|fields?|valley|sunset|sunrise|downtown|village|town|street|pier|water|sky|aerial|panoramic|promenade|wharf|ocean|shoreline|view|townscape|dusk|bridge|park|bay|shore|hills?|gardens?|countryside|sunlight|evening|night|rain|snow|seafront|snowfall)\b',
         ).hasMatch(name) &&
         !RegExp(
-          r'paint|portrait|illustrat|drawing|atelier|manuscript|engraving|map of|museum|miniature|lithograph|artwork|watercolou?r|postcard|sculpture|statue|sketch',
+          r'engraved|lithograph|historic print|paint|portrait|illustrat|drawing|atelier|manuscript|engraving|map of|museum|miniature|lithograph|artwork|watercolou?r|postcard|sculpture|statue|sketch',
         ).hasMatch(name);
   }
 
@@ -530,13 +530,13 @@ extension WeatherExtras on DailyRepository {
       'sunset',
     ];
     final subject = batch == 0
-        ? scene
+        ? (broad ? scene : 'landmark')
         : subjects[(batch - 1) % subjects.length];
     final local = !broad && region.isNotEmpty && region != area;
     final category = local ? '$area, $region' : area;
     final queries = {
       if (batch == 0)
-        '$place $scene $conditions'.trim()
+        '$place $subject $conditions'.trim()
       else
         '$area ${local ? region : country} $subject'.trim(),
       if (batch.isEven)
@@ -549,7 +549,7 @@ extension WeatherExtras on DailyRepository {
       () => _openverse(
         area,
         batch == 0
-            ? '$area $country $conditions'.trim()
+            ? (broad ? '$area $country $conditions' : '$place $subject $conditions').trim()
             : '$area $country $subject',
         batch == 0 ? 0 : (batch - 1) ~/ subjects.length,
       ),
@@ -635,9 +635,18 @@ extension WeatherExtras on DailyRepository {
       }
       if (found.length >= 6) break;
     }
-    for (final p in await alt ?? <WeatherPhoto>[]) {
-      found[p.image] = p;
+    var external = await alt ?? const <WeatherPhoto>[];
+    if (external.isEmpty && local && batch == 0 && conditions.isNotEmpty) {
+      external =
+          await _optional(() => _openverse(area, '$place landmark', 0)) ??
+          const <WeatherPhoto>[];
     }
-    return found.values.take(10).toList();
+    final ranked = <String, WeatherPhoto>{
+      for (final p in external.where((p) => p.page.contains('flickr.com/')))
+        p.image: p,
+      for (final p in external) p.image: p,
+      ...found,
+    };
+    return ranked.values.take(10).toList();
   }
 }

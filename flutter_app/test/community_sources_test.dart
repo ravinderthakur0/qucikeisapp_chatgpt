@@ -462,7 +462,7 @@ void main() {
     },
   );
 
-  testWidgets('empty setup gives one reminder and never selects sources', (tester) async {
+  testWidgets('empty catalogue shows the inline warning and can continue', (tester) async {
     prefs = ReaderSettings(store);
     final news = NewsChoices(sources, selection, [], prefs);
     final audio = AudioChoices(prefs, radio, spoken);
@@ -485,8 +485,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(check);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Download Selected Sources'));
-    await tester.pumpAndSettle();
+    expect(find.text('No sources selected.\nNews, radio and podcasts will be unavailable'), findsOneWidget);
     expect(confirmations, 0);
     expect(prefs.sourceTermsAccepted, isFalse);
     await tester.tap(find.text('Continue without sources'));

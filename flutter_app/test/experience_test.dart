@@ -466,12 +466,11 @@ void main() {
       expect(attempts, 0);
       expect(find.text('Clear all'),findsOneWidget);
       await tap('Continue');
-      expect(find.text('0 selected'),findsOneWidget);
       expect(find.text('STEP 4 OF 5'), findsOneWidget);
       expect(find.text('News Briefs'), findsOneWidget);
       expect(find.text('Podcasts'), findsOneWidget);
-      expect(find.text('Select All'), findsOneWidget);
-      await tap('Select All');
+      expect(find.text('Deselect All'), findsOneWidget);
+      expect(find.text('Ready to explore. Enjoy Quikies!'), findsOneWidget);
       expect(prefs.importsFor('CA'),isEmpty);
       expect(prefs.audioChoices,isEmpty);
       await tap('News Sources');

@@ -2,7 +2,7 @@
 
 ## Content Sources and weather card follow-up
 
-After consent, combined setup suggests more variety once if a section has fewer than ten picks and more are available, or if nothing was selected. A second tap keeps the exact selection, including audio-only or empty. Select All bypasses the reminder once loading finishes. News-only management keeps its existing validation.
+New combined setup preselects eligible sources as the catalogue loads. The status above Continue reflects the current selection. Users can deselect sources or continue with an empty selection after consent. Existing saved choices and news-only management keep their behavior.
 
 The weather header stacks greeting, date and location. Today's range sits beside the sky shortcut when available. Expand details for geomagnetic activity and tide context. Attribution links are inline. Check local photo rotation and small-screen layout on a physical phone.
 

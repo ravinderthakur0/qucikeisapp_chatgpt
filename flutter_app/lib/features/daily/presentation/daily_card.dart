@@ -529,7 +529,7 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
                 data: design.DailyCardData(
                   dateLabel: weather == null
                       ? dates.formatFullDate(_now)
-                      : dates.formatMediumDate(_local),
+                      : dates.formatFullDate(_local),
                   greeting: dailyGreeting(_local),
                   regionLabel: prefs.regionLabel,
                   weather: weather == null

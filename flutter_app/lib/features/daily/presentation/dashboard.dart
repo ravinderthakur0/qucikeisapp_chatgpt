@@ -706,7 +706,7 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
         : -1;
     final photo = pool.isEmpty
         ? null
-        : pool[selected < 0 ? interval % pool.length : selected];
+        : pool[selected < 0 ? 0 : selected];
     final next = pool
         .where(
           (p) =>
@@ -738,6 +738,16 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
           !(w.locationLabel ?? '').contains(region))
         region,
     ].join(' · ');
+    final location = [w.locationLabel, if (caption.isNotEmpty) caption]
+        .whereType<String>().join(', ');
+    const locationStyle = TextStyle(fontSize: 15, fontWeight: FontWeight.w600);
+    final locationPainter = TextPainter(
+      text: TextSpan(text: location, style: DefaultTextStyle.of(context).style.merge(locationStyle)),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final locationWidth = locationPainter.width;
+    locationPainter.dispose();
     final height = math.min(widget.viewportHeight * .62, 570.0);
     return DefaultTextStyle(
       style: DefaultTextStyle.of(context).style
@@ -851,31 +861,24 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                                           fontWeight: FontWeight.w700,
                                         ),
                                       ),
-                                    if (daily.dateLabel != null)
-                                      Text(
-                                        daily.dateLabel!,
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                    const SizedBox(height: 3),
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            [
-                                              w.locationLabel,
-                                              if (caption.isNotEmpty) caption,
-                                            ].whereType<String>().join(', '),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w600,
-                                            ),
+                                    if (daily.dateLabel case final date?)
+                                      if (location.isEmpty)
+                                        Text(date, style: const TextStyle(fontSize: 12))
+                                      else
+                                        SizedBox(
+                                          width: locationWidth,
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            alignment: Alignment.centerLeft,
+                                            child: Text(date, style: const TextStyle(fontSize: 12)),
                                           ),
                                         ),
-                                      ],
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      location,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: locationStyle,
                                     ),
                                   ],
                                 ),
@@ -1086,7 +1089,7 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                               textAlign: TextAlign.center,
                               style: const TextStyle(fontSize: 11),
                             ),
-                          if (w.attribution != null || photo != null) ...[
+                          if (_expanded && (w.attribution != null || photo != null)) ...[
                             const SizedBox(height: 7),
                             _Credits(weather: w, photo: photo),
                           ],
@@ -1479,17 +1482,12 @@ class _Credits extends StatelessWidget {
         ),
       ),
     );
-    return DefaultTextStyle(
-      style: DefaultTextStyle.of(context).style.copyWith(
-        fontSize: 11,
-        color: const Color(0xffc8d8ed),
-      ),
-      child: Column(
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 8,
         children: [
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 8,
-            children: [
               if (weather.attribution case final source?)
                 if (met)
                   link(source, 'https://creativecommons.org/licenses/by/4.0/')
@@ -1508,23 +1506,14 @@ class _Credits extends StatelessWidget {
                   d.tides.isNotEmpty && weather.point?.country == 'US')
                 link('NOAA', 'https://www.swpc.noaa.gov/'),
               if (d.quake != null) link('USGS', 'https://earthquake.usgs.gov/'),
-            ],
-          ),
-          if (photo case final p?)
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 6,
-              children: [
-                link(
-                  'Photo · ${p.artist.isEmpty ? "Commons" : p.artist} (cropped)',
-                  p.page,
-                ),
-                if (p.terms.isEmpty)
-                  Text(p.license)
-                else
-                  link(p.license, p.terms),
-              ],
+          if (photo case final p?) ...[
+            Tooltip(
+              message: '${p.artist.isEmpty ? "Photo credit" : p.artist} · ${p.license} · Cropped',
+              child: link('Photo', p.page),
             ),
+            if (p.license.startsWith('CC BY') && p.terms.isNotEmpty)
+              link('Photo licence', p.terms),
+          ],
         ],
       ),
     );

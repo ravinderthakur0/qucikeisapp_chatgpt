@@ -7,9 +7,9 @@ class DailyHoliday {
 }
 
 String dailyGreeting(DateTime date) => switch (date.hour) {
-  >= 4 && <= 11 => 'Good morning.',
-  >= 12 && <= 16 => 'Good afternoon.',
-  _ => 'Good evening.',
+  >= 4 && <= 11 => 'Good Morning.',
+  >= 12 && <= 16 => 'Good Afternoon.',
+  _ => 'Good Evening.',
 };
 
 List<DailyHoliday> upcomingHolidays(DateTime day, String? region) {

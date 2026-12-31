@@ -286,9 +286,9 @@ void main() {
         inInclusiveRange(8, 65),
       );
       final bottom = tester
-          .getBottomLeft(find.text('ECCC'))
+          .getBottomLeft(find.text('Weather details & forecast'))
           .dy;
-      expect(bottom, inInclusiveRange(360, 637));
+      expect(bottom, inInclusiveRange(290, 637));
       expect(find.byType(Image), findsOneWidget);
       expect(tester.getTopLeft(find.text('Good morning')).dy, lessThan(40));
       final dateY = tester.getCenter(find.text('Mon, Dec 28')).dy;
@@ -302,6 +302,9 @@ void main() {
       }
       expect(batches, [1, 2]);
       expect(find.text('No new local photo available right now.'), findsOneWidget);
+      expect(find.text('ECCC'), findsNothing);
+      await tester.tap(find.text('Weather details & forecast'));
+      await tester.pump();
       expect(find.text('ECCC'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
