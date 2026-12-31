@@ -1,5 +1,11 @@
 # Quickies Flutter index
 
+## Content Sources and weather card follow-up
+
+After consent, combined setup suggests more variety once if a section has fewer than ten picks and more are available, or if nothing was selected. A second tap keeps the exact selection, including audio-only or empty. Select All bypasses the reminder once loading finishes. News-only management keeps its existing validation.
+
+The weather header stacks greeting, date and location. Today's range sits beside the sky shortcut when available. Expand details for geomagnetic activity and tide context. Attribution links are inline. Check local photo rotation and small-screen layout on a physical phone.
+
 ## 28 December 2026 · Explicit selection and Daily controls
 
 - NewsChoices restores saved imports only. RssSetup keeps News Sources before interests, starts new selections empty, and intersects interests with categories from the chosen feeds. Community directory tests cover opt-in, offline reopening and saved choices. News Briefs places Play Latest News beside Language with wrapping for narrow layouts.

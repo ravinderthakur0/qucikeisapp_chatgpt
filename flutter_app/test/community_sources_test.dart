@@ -462,6 +462,42 @@ void main() {
     },
   );
 
+  testWidgets('empty setup gives one reminder and never selects sources', (tester) async {
+    prefs = ReaderSettings(store);
+    final news = NewsChoices(sources, selection, [], prefs);
+    final audio = AudioChoices(prefs, radio, spoken);
+    var confirmations = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ContentSources(
+          news: news,
+          audio: audio,
+          platform: _Links(),
+          onChange: () {},
+          onConfirm: () => confirmations++,
+          busy: false,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final check = find.byType(CheckboxListTile);
+    await tester.ensureVisible(check);
+    await tester.pumpAndSettle();
+    await tester.tap(check);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Download Selected Sources'));
+    await tester.pumpAndSettle();
+    expect(confirmations, 0);
+    expect(prefs.sourceTermsAccepted, isFalse);
+    await tester.tap(find.text('Continue without sources'));
+    await tester.pumpAndSettle();
+    expect(confirmations, 1);
+    expect(prefs.sourceTermsAccepted, isTrue);
+    expect(news.selected, isEmpty);
+    expect(audio.imports, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'terms are collapsed, directory link opens and consent cannot confirm an empty draft',
     (tester) async {

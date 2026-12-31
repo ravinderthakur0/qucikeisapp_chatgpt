@@ -862,10 +862,6 @@ class _Terms extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 6),
-        Text(
-          'Covers RSS news, radio, news briefs and podcasts.',
-          style: small?.copyWith(color: tint, fontWeight: FontWeight.w700),
-        ),
         ExpansionTile(
           dense: true,
           tilePadding: EdgeInsets.zero,
@@ -1044,6 +1040,7 @@ class _ContentSourcesState extends State<ContentSources> {
   String? expanded;
   String progress = 'Checking saved sources…';
   bool agreed = false, accepting = false, localReady = false;
+  bool reminded = false;
   String error = '';
   NewsChoices get news => widget.news;
   AudioChoices get audio => widget.audio;
@@ -1158,12 +1155,13 @@ class _ContentSourcesState extends State<ContentSources> {
     final all = total > 0 && total == selected;
     final loading = progress.isNotEmpty;
     final busy = widget.busy || accepting;
-    final noNews = news.options.isEmpty && !news.settings.setupComplete;
-    final ready =
-        localReady &&
-        !busy &&
-        (noNews || counts['news']! > 0) &&
+    final ready = localReady && !busy &&
         (agreed || news.settings.sourceTermsAccepted);
+    final sparse = !all && (selected == 0 || titles.keys.any((kind) {
+      final available = totals[kind];
+      return available == null || counts[kind]! < available.clamp(0, 10);
+    }));
+    final showHint = reminded && sparse && !busy;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1202,9 +1200,7 @@ class _ContentSourcesState extends State<ContentSources> {
                     ],
                   ),
                   Text(
-                    counts['news'] == 0 && !noNews
-                        ? 'Choose a news feed or add your own with +.'
-                        : 'Choose several sources per interest for more variety.',
+                    'Choose more sources for variety, or tap Select All.',
                     style: small,
                   ),
                   if (loading || busy) ...[
@@ -1278,22 +1274,66 @@ class _ContentSourcesState extends State<ContentSources> {
           ),
         ),
         const SizedBox(height: 8),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xffa71313),
-            foregroundColor: Colors.white,
-            minimumSize: const Size.fromHeight(52),
+        if (showHint)
+          Semantics(
+            liveRegion: true,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              margin: const EdgeInsets.only(bottom: 8),
+              decoration: BoxDecoration(
+                color: const Color(0x25ffb300),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text(
+                selected == 0
+                    ? 'No sources selected. You can add them later in Settings.'
+                    : 'Add more for variety. Sections without sources will be empty.',
+                style: small?.copyWith(
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? const Color(0xffffd680)
+                      : const Color(0xff794700),
+                ),
+              ),
+            ),
           ),
-          onPressed: ready ? confirm : null,
-          child: Text(
-            busy
-                ? 'Preparing…'
-                : selected == 0 && noNews
-                ? 'Continue without news'
-                : 'Download Selected Sources',
+        TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0.0, end: reminded ? 1.0 : 0.0),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 300),
+          builder: (context, t, child) => Transform.translate(
+            offset: Offset(shake.transform(t), 0),
+            child: child,
+          ),
+          child: FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xffa71313),
+              foregroundColor: Colors.white,
+              minimumSize: const Size.fromHeight(52),
+            ),
+            onPressed: !ready
+                ? null
+                : sparse && !reminded
+                ? () => setState(() => reminded = true)
+                : confirm,
+            child: Text(
+              busy
+                  ? 'Preparing…'
+                  : !showHint
+                  ? 'Download Selected Sources'
+                  : selected == 0
+                  ? 'Continue without sources'
+                  : 'Continue with selection',
+            ),
           ),
         ),
       ],
     );
   }
+
+  static final shake = TweenSequence<double>([
+    TweenSequenceItem(tween: Tween(begin: 0.0, end: -4.0), weight: 1),
+    TweenSequenceItem(tween: Tween(begin: -4.0, end: 4.0), weight: 2),
+    TweenSequenceItem(tween: Tween(begin: 4.0, end: 0.0), weight: 1),
+  ]);
 }

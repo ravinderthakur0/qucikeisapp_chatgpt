@@ -266,7 +266,7 @@ class _RssSetupState extends State<RssSetup> {
           return;
         }
         if(!mounted)return;
-        if (draft.picked.isEmpty && (draft.options.isNotEmpty || widget.settings.setupComplete)) {
+        if (!chooseAudio && draft.picked.isEmpty && (draft.options.isNotEmpty || widget.settings.setupComplete)) {
           message='Choose an available news source or add a custom RSS feed.';
           return;
         }

@@ -526,7 +526,13 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
       }
       _visited.clear();
       final fallback = pool.where((p) => p.image != current?.image).firstOrNull;
-      if (fallback != null) _pick(fallback, interval);
+      if (fallback != null) {
+        _pick(fallback, interval);
+      } else {
+        _photoNotice();
+      }
+    } catch (_) {
+      if (mounted && revision == _generation) _photoNotice();
     } finally {
       if (mounted && revision == _generation) {
         setState(() => _loadingPhotos = false);
@@ -534,11 +540,21 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
     }
   }
 
+  void _photoNotice() {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      const SnackBar(
+        content: Text('No new local photo available right now.'),
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
   final _failedImages = <String>{};
   @override
   void didUpdateWidget(_GlassOverGlassWeatherCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.weather.photos != widget.weather.photos ||
+    if (oldWidget.weather.locationLabel != widget.weather.locationLabel ||
+        !listEquals(oldWidget.weather.photos, widget.weather.photos) ||
         oldWidget.weather.scene != widget.weather.scene ||
         oldWidget.weather.night != widget.weather.night) {
       _picked = null;
@@ -677,7 +693,7 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
       if (w.high != null) 'High ${w.high!.round()}°C',
       if (w.low != null) 'Low ${w.low!.round()}°C',
     ].join(' · ');
-    final tiles = _readings(w);
+    final tiles = _readings(w, range);
     final pool = _matchingPhotos(w, [
       ...w.photos,
       ..._extra,
@@ -741,70 +757,72 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
             children: [
               Positioned.fill(child: ColoredBox(color: base)),
               Positioned.fill(
-                child: FractionallySizedBox(
-                  heightFactor: .76,
+                child: Align(
                   alignment: Alignment.topCenter,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      RepaintBoundary(
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            _SceneBackdrop(scene: w.scene, night: night),
-                            if (photo != null)
-                              _CityPhoto(
-                                photo: photo,
-                                onError: () => _photoFailed(photo),
-                              ),
-                            if (photo != null && night)
-                              const ColoredBox(color: Color(0x62011532)),
-                          ],
-                        ),
-                      ),
-                      RepaintBoundary(
-                        child: CustomPaint(
-                          painter: _WeatherFxPainter(
-                            weather: w,
-                            now: widget.now,
-                            scene: w.scene,
-                            band: band,
-                            animation: _anim,
-                            tiltPosition: _tilt,
-                            motion: _weatherMotion,
-                          ),
-                        ),
-                      ),
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            stops: const [0, .32, .53, .7, 1],
-                            colors: [
-                              const Color(0xae08121f),
-                              const Color(0x54091727),
-                              night
-                                  ? const Color(0x33061628)
-                                  : Colors.transparent,
-                              light
-                                  ? const Color(0xa0102037)
-                                  : base.withValues(alpha: .42),
-                              base,
+                  child: SizedBox(
+                    height: math.max(315.0, height * .76),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        RepaintBoundary(
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              _SceneBackdrop(scene: w.scene, night: night),
+                              if (photo != null)
+                                _CityPhoto(
+                                  photo: photo,
+                                  onError: () => _photoFailed(photo),
+                                ),
+                              if (photo != null && night)
+                                const ColoredBox(color: Color(0x62011532)),
                             ],
                           ),
                         ),
-                      ),
-                      const DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: RadialGradient(
-                            center: Alignment(-.88, -.36),
-                            radius: .75,
-                            colors: [Color(0x99061525), Colors.transparent],
+                        RepaintBoundary(
+                          child: CustomPaint(
+                            painter: _WeatherFxPainter(
+                              weather: w,
+                              now: widget.now,
+                              scene: w.scene,
+                              band: band,
+                              animation: _anim,
+                              tiltPosition: _tilt,
+                              motion: _weatherMotion,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              stops: const [0, .32, .53, .7, 1],
+                              colors: [
+                                const Color(0xae08121f),
+                                const Color(0x54091727),
+                                night
+                                    ? const Color(0x33061628)
+                                    : Colors.transparent,
+                                light
+                                    ? const Color(0xa0102037)
+                                    : base.withValues(alpha: .42),
+                                base,
+                              ],
+                            ),
+                          ),
+                        ),
+                        const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: RadialGradient(
+                              center: Alignment(-.88, -.36),
+                              radius: .75,
+                              colors: [Color(0x99061525), Colors.transparent],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -825,28 +843,21 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Wrap(
-                                      crossAxisAlignment:
-                                          WrapCrossAlignment.center,
-                                      spacing: 7,
-                                      children: [
-                                        if (daily.greeting != null)
-                                          Text(
-                                            daily.greeting!,
-                                            style: const TextStyle(
-                                              fontSize: 19,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        if (daily.dateLabel != null)
-                                          Text(
-                                            daily.dateLabel!,
-                                            style: const TextStyle(
-                                              fontSize: 11.5,
-                                            ),
-                                          ),
-                                      ],
-                                    ),
+                                    if (daily.greeting != null)
+                                      Text(
+                                        daily.greeting!,
+                                        style: const TextStyle(
+                                          fontSize: 21,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    if (daily.dateLabel != null)
+                                      Text(
+                                        daily.dateLabel!,
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                        ),
+                                      ),
                                     const SizedBox(height: 3),
                                     Row(
                                       children: [
@@ -908,7 +919,7 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                                   child: Text(
                                     '${w.temperature!.round()}°C',
                                     style: const TextStyle(
-                                      fontSize: 54,
+                                      fontSize: 48,
                                       fontWeight: FontWeight.w800,
                                       height: 1,
                                       letterSpacing: -2,
@@ -976,23 +987,6 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                                 shadows: [
                                   Shadow(color: Colors.black87, blurRadius: 5),
                                 ],
-                              ),
-                            ),
-                          if (range.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 3),
-                              child: Text(
-                                range,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xffe3edf9),
-                                  shadows: [
-                                    Shadow(
-                                      color: Colors.black87,
-                                      blurRadius: 5,
-                                    ),
-                                  ],
-                                ),
                               ),
                             ),
                           const SizedBox(height: 16),
@@ -1086,6 +1080,12 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                               ),
                             ],
                           ],
+                          if (_expanded && w.details.tides.isNotEmpty)
+                            Text(
+                              '${w.details.tides.first.station} · ${w.point?.country == 'CA' ? 'Chart datum' : 'MLLW'} · Not for navigation',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 11),
+                            ),
                           if (w.attribution != null || photo != null) ...[
                             const SizedBox(height: 7),
                             _Credits(weather: w, photo: photo),
@@ -1113,7 +1113,7 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
     );
   }
 
-  List<Widget> _readings(DailyWeatherSlot w) {
+  List<Widget> _readings(DailyWeatherSlot w, String range) {
     final r = w.readings;
     final d = w.details;
     final rise = w.sunrise;
@@ -1215,7 +1215,7 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
           'Daylight',
           '${daylight.inHours}h ${daylight.inMinutes % 60}m',
         ),
-      if (d.kp != null)
+      if (d.kp != null || range.isNotEmpty)
         tile(Icons.dark_mode_outlined, lilac, 'Moon', moonPhase(widget.now)),
       if (r.pressure != null)
         tile(
@@ -1255,8 +1255,10 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
               : d.kp! < 5
               ? "Active"
               : "Storm"} · Kp ${d.kp!.toStringAsFixed(1)}',
-        )
-      else
+        ),
+      if (range.isNotEmpty)
+        tile(Icons.thermostat_rounded, gold, 'Today', range)
+      else if (d.kp == null)
         tile(Icons.dark_mode_outlined, lilac, 'Moon', moonPhase(widget.now)),
       tile(
         Icons.auto_awesome_rounded,
@@ -1459,61 +1461,31 @@ class _Credits extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = photo == null ? 'Weather sources' : 'Weather & photo credits';
-    return Semantics(
-      button: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => showModalBottomSheet<void>(
-          context: context,
-          showDragHandle: true,
-          builder: (sheet) => SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-              child: _details(sheet),
-            ),
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5),
-          child: Text(label, textAlign: TextAlign.center, maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 11, color: Color(0xffb7c7d9), decoration: TextDecoration.none)),
-        ),
-      ),
-    );
-  }
-
-  Widget _details(BuildContext context) {
     final d = weather.details;
     final met = weather.attribution?.startsWith('MET Norway') == true;
-    Widget link(String label, String url) => GestureDetector(
-      onTap: () => unawaited(
-        launchUrl(
-          Uri.parse(url),
-          mode: LaunchMode.externalApplication,
-        ).onError<Object>((_, _) => false),
-      ),
-      child: Text(
-        label,
-        textAlign: TextAlign.center,
-        style: const TextStyle(color: Color(0xff8bd4ff), height: 2.5),
+    Widget link(String label, String url) => Semantics(
+      link: true,
+      child: GestureDetector(
+        onTap: () => unawaited(
+          launchUrl(
+            Uri.parse(url),
+            mode: LaunchMode.externalApplication,
+          ).onError<Object>((_, _) => false),
+        ),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Color(0xff8bd4ff), height: 2.5, fontSize: 11),
+        ),
       ),
     );
     return DefaultTextStyle(
       style: DefaultTextStyle.of(context).style.copyWith(
-        fontSize: 14,
-        color: Theme.of(context).brightness == Brightness.light
-            ? const Color(0xff213e5b)
-            : const Color(0xffc8d8ed),
+        fontSize: 11,
+        color: const Color(0xffc8d8ed),
       ),
       child: Column(
         children: [
-          if (d.tides.isNotEmpty)
-            Text(
-              '${d.tides.first.station} · ${weather.point?.country == 'CA' ? 'Chart datum' : 'MLLW'} · Not for navigation',
-              textAlign: TextAlign.center,
-            ),
           Wrap(
             alignment: WrapAlignment.center,
             spacing: 8,
@@ -1529,7 +1501,7 @@ class _Credits extends StatelessWidget {
                 link('CHS', 'https://www.tides.gc.ca/'),
               if (weather.point?.country == 'CA')
                 link(
-                  'Open Government Licence',
+                  'Licence',
                   'https://open.canada.ca/en/open-government-licence-canada',
                 ),
               if (d.kp != null ||

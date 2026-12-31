@@ -286,22 +286,22 @@ void main() {
         inInclusiveRange(8, 65),
       );
       final bottom = tester
-          .getBottomLeft(find.text('Weather sources'))
+          .getBottomLeft(find.text('ECCC'))
           .dy;
       expect(bottom, inInclusiveRange(360, 637));
       expect(find.byType(Image), findsOneWidget);
       expect(tester.getTopLeft(find.text('Good morning')).dy, lessThan(40));
-      expect(tester.getCenter(find.text('Good morning')).dy,
-        closeTo(tester.getCenter(find.text('Mon, Dec 28')).dy, 1));
+      final dateY = tester.getCenter(find.text('Mon, Dec 28')).dy;
+      expect(tester.getCenter(find.text('Good morning')).dy, lessThan(dateY));
+      expect(tester.getCenter(find.text('Calgary, Alberta')).dy, greaterThan(dateY));
+      expect(find.text('High 3°C · Low -9°C'), findsOneWidget);
+      expect(find.text('Geomagnetic'), findsNothing);
       for (var i = 0; i < 2; i++) {
         await tester.tap(find.byTooltip('Next local photo'));
         await tester.pump();
       }
       expect(batches, [1, 2]);
-      expect(find.text('ECCC'), findsNothing);
-      await tester.tap(find.text('Weather sources'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('No new local photo available right now.'), findsOneWidget);
       expect(find.text('ECCC'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -334,7 +334,9 @@ void main() {
                       scene: WeatherScene.snow,
                       alerts: ['Snow warning'],
                       readings: WeatherReadings(wind: 8, humidity: 85),
-                      details: WeatherDetails(aqhi: 2),
+                      high: 1,
+                      low: -4,
+                      details: WeatherDetails(aqhi: 2, kp: 3.3),
                     ),
                   ),
                 ),
@@ -352,6 +354,7 @@ void main() {
       await tester.tap(find.text('Weather details & forecast'));
       await tester.pumpAndSettle();
       expect(find.text('2 · Low'), findsOneWidget);
+      expect(find.text('Quiet · Kp 3.3'), findsOneWidget);
       await tester.tap(find.text('Humidity'));
       await tester.pumpAndSettle();
       expect(find.byType(BottomSheet), findsNothing);
