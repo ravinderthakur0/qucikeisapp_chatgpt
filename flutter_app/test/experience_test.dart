@@ -571,7 +571,13 @@ void main() {
       await tester.pumpAndSettle();
       await tap('Support a Cause');
       await tester.pumpAndSettle();
-      expect(find.text('Your donation goes directly to the charity.'), findsOneWidget);
+      expect(find.text('Small acts. Big impact.'), findsOneWidget);
+      await tap('Girls in Need');
+      await tester.pumpAndSettle();
+      expect(find.text('Plan International'), findsOneWidget);
+      expect(find.text('Visit Official Website'), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await tester.pageBack();
       await tester.pumpAndSettle();

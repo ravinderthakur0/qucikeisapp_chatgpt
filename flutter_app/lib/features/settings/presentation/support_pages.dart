@@ -2,9 +2,12 @@ part of 'profile_screen.dart';
 
 extension _SupportPages on ProfileScreen {
   void _openSupport(BuildContext context, {bool cause = false}) {
-    final links = cause ? SupportLinks.load(news.repository.http) : null;
-    final local = regionalCauses[settings.country];
-    var selected = local == null ? 0 : -1;
+    if (cause) {
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => _CausePage(open: _external)),
+      );
+      return;
+    }
     int? amount;
     final theme = quickiesTheme(Brightness.dark);
     Navigator.of(context).push<void>(
@@ -15,97 +18,55 @@ extension _SupportPages on ProfileScreen {
             body: StatefulBuilder(
               builder: (context, update) => ListenableBuilder(
                 listenable: billing,
-                builder: (context, _) => _panel(
-                  context,
-                  cause ? 'Support a Cause' : 'Support Quickies',
-                  [
-                    if (cause)
-                      _block('Choose a charity', [
-                        DropdownButton<int>(
-                          isExpanded: true,
-                          value: selected,
-                          items: [
-                            if (local != null)
-                              DropdownMenuItem(
-                                value: -1,
-                                child: Text(local.$1),
-                              ),
-                            for (var i = 0; i < causes.length; i++)
-                              DropdownMenuItem(
-                                value: i,
-                                child: Text(causes[i].$3),
-                              ),
-                          ],
-                          onChanged: (value) {
-                            if (value != null) update(() => selected = value);
-                          },
+                builder: (context, _) => _panel(context, 'Support Quickies', [
+                  _block('Help keep Quickies independent.', [
+                    if (SupportStore.mode == 'sandbox' &&
+                        billing.products.isNotEmpty)
+                      const Text(
+                        'Sandbox testing only. Cancel if the store shows a real charge.',
+                      ),
+                    if (billing.products.isNotEmpty) ...[
+                      TipChoices(
+                        prices: {
+                          for (final n in tipAmounts)
+                            if (billing.products[tipId(n)] case final p?)
+                              n: p.price,
+                        },
+                        selected: amount,
+                        onSelected: billing.canBuy
+                            ? (n) => update(() => amount = n)
+                            : null,
+                      ),
+                      FilledButton(
+                        onPressed:
+                            billing.canBuy &&
+                                billing.products.containsKey(tipId(amount ?? 0))
+                            ? () => billing.buy(amount!)
+                            : null,
+                        child: const Text('Support Quickies'),
+                      ),
+                    ],
+                    if (!billing.configured ||
+                        billing.status == tipsUnavailable) ...[
+                      const Text(tipsUnavailable),
+                      FilledButton.icon(
+                        onPressed: () => _shareApp(context),
+                        icon: const Icon(Icons.share_outlined),
+                        label: const Text('Share Quickies'),
+                      ),
+                    ] else if (billing.status.isNotEmpty)
+                      Semantics(liveRegion: true, child: Text(billing.status)),
+                    if (billing.configured)
+                      TextButton(
+                        onPressed: billing.busy ? null : billing.refresh,
+                        child: Text(
+                          billing.status == tipsUnavailable
+                              ? 'Try again'
+                              : 'Check unfinished purchases',
                         ),
-                        const Text(
-                          'Your donation goes directly to the charity.',
-                        ),
-                        FutureBuilder<SupportLinks>(
-                          future: links,
-                          builder: (context, result) {
-                            final url = selected < 0
-                                ? Uri.parse(local!.$2)
-                                : result.data?.charity(selected);
-                            return FilledButton.icon(
-                              onPressed: url == null
-                                  ? null
-                                  : () => _external(context, url),
-                              icon: const Icon(Icons.open_in_new, size: 16),
-                              label: Text(
-                                'Donate on ${selected < 0 ? local!.$1 : causes[selected].$3} website',
-                              ),
-                            );
-                          },
-                        ),
-                      ])
-                    else
-                      _block('Help keep Quickies independent.', [
-                        if (SupportStore.mode == 'sandbox' && billing.products.isNotEmpty)
-                          const Text(
-                            'Sandbox testing only. Cancel if the store shows a real charge.',
-                          ),
-                        if (billing.products.isNotEmpty) ...[
-                          TipChoices(
-                            prices: {for(final n in tipAmounts)
-                              if (billing.products[tipId(n)] case final p?) n:p.price},
-                            selected: amount,
-                            onSelected: billing.canBuy ? (n) => update(() => amount = n) : null,
-                          ),
-                          FilledButton(
-                            onPressed:
-                                billing.canBuy &&
-                                    billing.products.containsKey(
-                                      tipId(amount ?? 0),
-                                    )
-                                ? () => billing.buy(amount!)
-                                : null,
-                            child: const Text('Support Quickies'),
-                          ),
-                        ],
-                        if (!billing.configured || billing.status == tipsUnavailable) ...[
-                          const Text(tipsUnavailable),
-                          FilledButton.icon(
-                            onPressed: () => _shareApp(context),
-                            icon: const Icon(Icons.share_outlined),
-                            label: const Text('Share Quickies'),
-                          ),
-                        ] else if (billing.status.isNotEmpty)
-                          Semantics(
-                            liveRegion: true,
-                            child: Text(billing.status),
-                          ),
-                        if (billing.configured)
-                          TextButton(
-                            onPressed: billing.busy ? null : billing.refresh,
-                            child: Text(billing.status == tipsUnavailable ? 'Try again' : 'Check unfinished purchases'),
-                          ),
-                      ]),
-                  ],
-                  back: true,
-                ),
+                      ),
+                  ]),
+                ], back: true),
               ),
             ),
           ),
@@ -160,10 +121,279 @@ extension _SupportPages on ProfileScreen {
   }
 }
 
+class _CausePage extends StatelessWidget {
+  const _CausePage({required this.open});
+  final Future<void> Function(BuildContext, Uri) open;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Support a Cause')),
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 580),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+              children: [
+                Icon(
+                  Icons.volunteer_activism_outlined,
+                  color: setupTint(context),
+                  size: 32,
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Small acts. Big impact.',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Choose a cause close to your heart.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: muted),
+                ),
+                const SizedBox(height: 20),
+                for (var i = 0; i < _causeCards.length; i += 2)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 10,
+                        children: [
+                          for (final cause in _causeCards.skip(i).take(2))
+                            Expanded(child: _card(context, cause)),
+                        ],
+                      ),
+                    ),
+                  ),
+                const Divider(height: 28),
+                Text(
+                  "Quickies does not collect or process donations. All donations are made directly through the organization's official website.",
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _card(BuildContext context, _Cause cause) => SetupGlass(
+    child: Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: () => _showCause(context, cause),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 16),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(cause.icon, color: _accent(context, cause), size: 26),
+              const SizedBox(height: 9),
+              Text(
+                cause.label,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Color _accent(BuildContext context, _Cause cause) =>
+      Theme.of(context).brightness == Brightness.dark
+      ? cause.color
+      : Color.lerp(cause.color, Colors.black, .43)!;
+
+  void _showCause(BuildContext context, _Cause cause) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheet) {
+        final theme = Theme.of(sheet);
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
+            child: SetupGlass(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      spacing: 10,
+                      children: [
+                        Icon(cause.icon, color: _accent(sheet, cause)),
+                        Expanded(
+                          child: Text(
+                            cause.name,
+                            style: theme.textTheme.titleLarge,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Close',
+                          onPressed: () => Navigator.pop(sheet),
+                          icon: const Icon(Icons.close),
+                        ),
+                      ],
+                    ),
+                    Text(cause.label, style: theme.textTheme.labelLarge),
+                    const SizedBox(height: 10),
+                    Text(cause.description),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Donations may support the organization’s wider work.',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      onPressed: () => open(sheet, Uri.parse(cause.url)),
+                      icon: const Icon(Icons.open_in_new, size: 17),
+                      label: const Text('Visit Official Website'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _Cause {
+  const _Cause(
+    this.label,
+    this.name,
+    this.description,
+    this.url,
+    this.icon,
+    this.color,
+  );
+  final String label, name, description, url;
+  final IconData icon;
+  final Color color;
+}
+
+const _causeCards = [
+  _Cause(
+    "Children’s Education",
+    'Save the Children',
+    'Helps children access education, healthcare and protection worldwide.',
+    'https://www.savethechildren.net/donate/donate-now-save-lives-sr',
+    Icons.school_outlined,
+    Color(0xff9fc5f5),
+  ),
+  _Cause(
+    'Girls in Need',
+    'Plan International',
+    'Promotes girls’ education and equality and works to prevent child marriage and exploitation.',
+    'https://plan-international.org/',
+    Icons.favorite_border,
+    Color(0xffe6a8ca),
+  ),
+  _Cause(
+    'Sexual Assault Survivors',
+    'International Justice Mission',
+    'Helps survivors of sexual violence access justice, protection and recovery services.',
+    'https://www.ijm.org/give',
+    Icons.verified_user_outlined,
+    Color(0xffc5a9ed),
+  ),
+  _Cause(
+    'Sex Trafficking Survivors',
+    'Hope for Justice',
+    'Works to prevent trafficking and helps survivors recover and regain independence.',
+    'https://hopeforjustice.org/donate/',
+    Icons.health_and_safety_outlined,
+    Color(0xffefb995),
+  ),
+  _Cause(
+    'Human Trafficking Survivors',
+    'International Justice Mission',
+    'Works against human trafficking and forced labour and supports survivors in rebuilding their lives.',
+    'https://www.ijm.org/give',
+    Icons.volunteer_activism_outlined,
+    Color(0xff89d0c6),
+  ),
+  _Cause(
+    'Poverty & Homelessness',
+    'The Salvation Army',
+    'Provides food, shelter and essential assistance to people experiencing poverty and homelessness.',
+    'https://www.salvationarmy.org/donate',
+    Icons.home_outlined,
+    Color(0xffe8cd8b),
+  ),
+  _Cause(
+    'Hunger Relief',
+    'World Food Programme',
+    'Provides food and nutritional assistance to people facing hunger and malnutrition.',
+    'https://www.wfp.org/support-us',
+    Icons.restaurant_outlined,
+    Color(0xffe9af89),
+  ),
+  _Cause(
+    "Children’s Health",
+    'UNICEF',
+    'Improves access to healthcare, vaccinations, nutrition and clean water for children.',
+    'https://help.unicef.org/en/donate-keep-children-healthy',
+    Icons.monitor_heart_outlined,
+    Color(0xfff19dac),
+  ),
+  _Cause(
+    'Domestic Abuse Survivors',
+    'UN Women Australia',
+    'Supports efforts to end violence against women and improve access to safety and services.',
+    'https://unwomen.org.au/get-involved/donate/end-violence-against-women-and-girls/',
+    Icons.shield_outlined,
+    Color(0xffa9b5ed),
+  ),
+  _Cause(
+    'Orphans & Vulnerable Children',
+    'SOS Children’s Villages',
+    'Supports children without parental care or at risk of losing it through family-based care and education.',
+    'https://www.soschildrensvillages.ca/donate/donate-today',
+    Icons.child_care_outlined,
+    Color(0xffa0d6b7),
+  ),
+  _Cause(
+    'Disability Support',
+    'Humanity & Inclusion',
+    'Supports people with disabilities through rehabilitation, accessibility and inclusive education.',
+    'https://www.hi.org/',
+    Icons.accessible_forward,
+    Color(0xff9ac6e9),
+  ),
+  _Cause(
+    'Animal Welfare',
+    'World Animal Protection',
+    'Works to protect animals from cruelty and exploitation worldwide.',
+    'https://www.worldanimalprotection.org/support-us/donate',
+    Icons.pets_outlined,
+    Color(0xffd9c3a5),
+  ),
+];
 
 class TipChoices extends StatelessWidget {
-  const TipChoices({super.key,required this.prices,required this.selected,required this.onSelected});
-  final Map<int,String> prices;
+  const TipChoices({
+    super.key,
+    required this.prices,
+    required this.selected,
+    required this.onSelected,
+  });
+  final Map<int, String> prices;
   final int? selected;
   final ValueChanged<int>? onSelected;
 
