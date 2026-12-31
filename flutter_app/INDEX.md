@@ -442,3 +442,9 @@ Failed sources stay visible during the current visit with retry guidance. The ne
 - Setup and Change Region now use country, region, interests, Content Sources and preparation. One explicit Select All covers eligible news matching interests (including optional regions) and available radio, briefs and podcasts. The separate agreement covers all four. Expand a section to search, inspect, add a custom source or change individual and group choices. Existing Settings editors remain available.
 - SourcePicker, RssSetup, SetupHeader and ExperienceScreen retain the Flutter setup theme. Catalogue workers report checked packs and selected counts. The existing preparation screen reports article progress. The artwork cache falls back when database paths are unavailable.
 - experience_test and prioritized_rss_test exercise step counts, select/deselect, consent, combined save, recovery and region changes. Verify real-device performance on the complete directory and store sandbox billing separately. Native reference unchanged.
+
+## 31 December 2026 · Dashboard date and Support a Cause
+
+- DailyCard formats the selected local date as Thu, 31 Dec. The dashboard date no longer scales down to the width of the location.
+- Support a Cause uses the TabShell controls, an untinted fixed header and a scrollable glass dialog. Existing causes, disclosures and external URLs are unchanged.
+- Weather and experience tests cover the year boundary, header layout, tab visibility and the charity info dialog. Check tab switching, scrolling and external links on a physical device.

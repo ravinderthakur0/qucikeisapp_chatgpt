@@ -487,7 +487,6 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final MaterialLocalizations dates = MaterialLocalizations.of(context);
     final ReaderSettings prefs = widget.settings;
 
     final stories = widget.localStories.map((s) => s.lead).toList()
@@ -527,9 +526,7 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
                   ],
                 ),
                 data: design.DailyCardData(
-                  dateLabel: weather == null
-                      ? dates.formatFullDate(_now)
-                      : dates.formatFullDate(_local),
+                  dateLabel: dailyDateLabel(weather == null ? _now : _local),
                   greeting: dailyGreeting(_local),
                   regionLabel: prefs.regionLabel,
                   weather: weather == null

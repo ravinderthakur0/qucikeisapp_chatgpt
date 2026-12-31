@@ -9,6 +9,7 @@ import 'package:quickies/core/data/bounded_http.dart';
 import 'package:quickies/core/theme/quickies_theme.dart';
 import 'package:quickies/core/data/quickies_store.dart';
 import 'package:quickies/core/platform/platform_services.dart';
+import 'package:quickies/features/daily/data/daily_calendar.dart';
 import 'package:quickies/features/daily/data/daily_repository.dart';
 import 'package:quickies/features/daily/presentation/dashboard.dart';
 
@@ -31,6 +32,11 @@ const halifax = LocationReading(
 );
 
 void main() {
+  test('weather date stays short across the year boundary', () {
+    expect(dailyDateLabel(DateTime(2026, 12, 31)), 'Thu, 31 Dec');
+    expect(dailyDateLabel(DateTime(2027, 1, 1)), 'Fri, 01 Jan');
+  });
+
   test('weekly forecast respects local day boundaries and limits to seven days', () {
     final week = forecastDays([
       for (var h=0; h<192; h++)
@@ -243,7 +249,7 @@ void main() {
               weatherPrompt: const SizedBox.shrink(),
               data: DailyCardData(
                 greeting: 'Good morning',
-                dateLabel: 'Mon, Dec 28',
+                dateLabel: 'Mon, 28 Dec',
                 weather: DailyWeatherSlot(
                   temperature: -8,
                   morePhotos: (batch) async {
@@ -291,7 +297,7 @@ void main() {
       expect(bottom, inInclusiveRange(290, 637));
       expect(find.byType(Image), findsOneWidget);
       expect(tester.getTopLeft(find.text('Good morning')).dy, lessThan(40));
-      final dateY = tester.getCenter(find.text('Mon, Dec 28')).dy;
+      final dateY = tester.getCenter(find.text('Mon, 28 Dec')).dy;
       expect(tester.getCenter(find.text('Good morning')).dy, lessThan(dateY));
       expect(tester.getCenter(find.text('Calgary, Alberta')).dy, greaterThan(dateY));
       expect(find.text('High 3°C · Low -9°C'), findsOneWidget);

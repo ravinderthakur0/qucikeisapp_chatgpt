@@ -6,6 +6,16 @@ class DailyHoliday {
   final String icon;
 }
 
+String dailyDateLabel(DateTime date) {
+  const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+  final day = date.day.toString().padLeft(2, '0');
+  return '${weekdays[date.weekday - 1]}, $day ${months[date.month - 1]}';
+}
+
 String dailyGreeting(DateTime date) => switch (date.hour) {
   >= 4 && <= 11 => 'Good Morning.',
   >= 12 && <= 16 => 'Good Afternoon.',

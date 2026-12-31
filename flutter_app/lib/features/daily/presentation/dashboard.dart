@@ -741,13 +741,6 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
     final location = [w.locationLabel, if (caption.isNotEmpty) caption]
         .whereType<String>().join(', ');
     const locationStyle = TextStyle(fontSize: 15, fontWeight: FontWeight.w600);
-    final locationPainter = TextPainter(
-      text: TextSpan(text: location, style: DefaultTextStyle.of(context).style.merge(locationStyle)),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-    )..layout();
-    final locationWidth = locationPainter.width;
-    locationPainter.dispose();
     final height = math.min(widget.viewportHeight * .62, 570.0);
     return DefaultTextStyle(
       style: DefaultTextStyle.of(context).style
@@ -862,17 +855,13 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                                         ),
                                       ),
                                     if (daily.dateLabel case final date?)
-                                      if (location.isEmpty)
-                                        Text(date, style: const TextStyle(fontSize: 12))
-                                      else
-                                        SizedBox(
-                                          width: locationWidth,
-                                          child: FittedBox(
-                                            fit: BoxFit.scaleDown,
-                                            alignment: Alignment.centerLeft,
-                                            child: Text(date, style: const TextStyle(fontSize: 12)),
-                                          ),
+                                      Text(
+                                        date,
+                                        style: const TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w500,
                                         ),
+                                      ),
                                     const SizedBox(height: 2),
                                     Text(
                                       location,

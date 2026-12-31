@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/tab_shell.dart';
 import '../../../core/theme/quickies_theme.dart';
 import '../data/backend_diagnostics.dart';
 import '../data/support_links.dart';

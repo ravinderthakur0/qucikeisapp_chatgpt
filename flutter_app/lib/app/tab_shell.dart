@@ -31,6 +31,12 @@ class TabShell extends StatefulWidget {
     super.key,
   });
 
+  // Reuse the live tab controls on a pushed Settings detail route.
+  static Widget? detailNavigation(BuildContext context) =>
+      context.findAncestorStateOfType<_TabShellState>()?._navigation(
+        onLeave: () => Navigator.pop(context),
+      );
+
   final Widget? playerBar;
   final Widget audio;
   final Widget news;
@@ -117,7 +123,10 @@ class _TabShellState extends State<TabShell> {
         ],
       ),
     ),
-    bottomNavigationBar: ColoredBox(
+    bottomNavigationBar: _navigation(),
+  );
+
+  Widget _navigation({VoidCallback? onLeave}) => ColoredBox(
       color: QuickiesColors.chrome,
       child: SafeArea(
         top: false,
@@ -135,6 +144,7 @@ class _TabShellState extends State<TabShell> {
                     selected: tab == _tab,
                     child: InkWell(
                       onTap: () {
+                        onLeave?.call();
                         final reselected = tab == _tab;
                         setState(() {
                           _opened.add(tab);
@@ -188,8 +198,7 @@ class _TabShellState extends State<TabShell> {
           ),
         ),
       ),
-    ),
-  );
+    );
 }
 
 class MigrationScreen extends StatelessWidget {

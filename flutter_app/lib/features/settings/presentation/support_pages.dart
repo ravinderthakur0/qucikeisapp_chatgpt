@@ -3,8 +3,9 @@ part of 'profile_screen.dart';
 extension _SupportPages on ProfileScreen {
   void _openSupport(BuildContext context, {bool cause = false}) {
     if (cause) {
+      final navigation = TabShell.detailNavigation(context);
       Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => _CausePage(open: _external)),
+        MaterialPageRoute(builder: (_) => _CausePage(open: _external, navigation: navigation)),
       );
       return;
     }
@@ -122,7 +123,8 @@ extension _SupportPages on ProfileScreen {
 }
 
 class _CausePage extends StatelessWidget {
-  const _CausePage({required this.open});
+  const _CausePage({required this.open, required this.navigation});
+  final Widget? navigation;
   final Future<void> Function(BuildContext, Uri) open;
 
   @override
@@ -130,7 +132,14 @@ class _CausePage extends StatelessWidget {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     return Scaffold(
-      appBar: AppBar(title: const Text('Support a Cause')),
+      bottomNavigationBar: navigation,
+      appBar: AppBar(
+        title: const Text('Support a Cause'),
+        backgroundColor: theme.scaffoldBackgroundColor,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+      ),
       body: SafeArea(
         top: false,
         child: Center(
@@ -215,55 +224,62 @@ class _CausePage extends StatelessWidget {
       : Color.lerp(cause.color, Colors.black, .43)!;
 
   void _showCause(BuildContext context, _Cause cause) {
-    showModalBottomSheet<void>(
+    showDialog<void>(
       context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
       builder: (sheet) {
         final theme = Theme.of(sheet);
-        return SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
-            child: SetupGlass(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      spacing: 10,
-                      children: [
-                        Icon(cause.icon, color: _accent(sheet, cause)),
-                        Expanded(
-                          child: Text(
-                            cause.name,
-                            style: theme.textTheme.titleLarge,
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Close',
-                          onPressed: () => Navigator.pop(sheet),
-                          icon: const Icon(Icons.close),
-                        ),
-                      ],
+        final muted = theme.colorScheme.onSurface.withValues(alpha: .68);
+        return Dialog(
+          backgroundColor: theme.scaffoldBackgroundColor,
+          surfaceTintColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+          clipBehavior: Clip.antiAlias,
+          child: SetupGlass(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(cause.icon, color: _accent(sheet, cause), size: 26),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(cause.name, style: theme.textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700)),
+                      ),
+                      IconButton(
+                        tooltip: 'Close',
+                        onPressed: () => Navigator.pop(sheet),
+                        icon: const Icon(Icons.close_rounded, size: 20),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 22),
+                  Text(cause.label, style: theme.textTheme.labelLarge
+                      ?.copyWith(color: _accent(sheet, cause))),
+                  const SizedBox(height: 6),
+                  Text(cause.description),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Donations may support the organization’s wider work.',
+                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                  ),
+                  const SizedBox(height: 18),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: QuickiesColors.red,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size.fromHeight(46),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                     ),
-                    Text(cause.label, style: theme.textTheme.labelLarge),
-                    const SizedBox(height: 10),
-                    Text(cause.description),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Donations may support the organization’s wider work.',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: 14),
-                    FilledButton.icon(
-                      onPressed: () => open(sheet, Uri.parse(cause.url)),
-                      icon: const Icon(Icons.open_in_new, size: 17),
-                      label: const Text('Visit Official Website'),
-                    ),
-                  ],
-                ),
+                    onPressed: () => open(sheet, Uri.parse(cause.url)),
+                    icon: const Icon(Icons.open_in_new, size: 17),
+                    label: const Text('Visit Official Website'),
+                  ),
+                ],
               ),
             ),
           ),

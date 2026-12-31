@@ -572,6 +572,8 @@ void main() {
       await tap('Support a Cause');
       await tester.pumpAndSettle();
       expect(find.text('Small acts. Big impact.'), findsOneWidget);
+      expect(find.bySemanticsLabel('Audio').hitTestable(), findsOneWidget);
+      expect(tester.widget<AppBar>(find.byType(AppBar)).scrolledUnderElevation, 0);
       await tap('Girls in Need');
       await tester.pumpAndSettle();
       expect(find.text('Plan International'), findsOneWidget);
@@ -579,7 +581,7 @@ void main() {
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      await tester.pageBack();
+      await tap('Profile');
       await tester.pumpAndSettle();
       await tap('Dashboard');
       await tap('Weather');
