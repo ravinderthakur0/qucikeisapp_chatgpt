@@ -276,10 +276,6 @@ class _RssSetupState extends State<RssSetup> {
           topics.add(topic);
         }
       }
-      if(step>=3 && step<6 && chooseAudio){
-          step++;
-          return;
-        }
         final editing = widget.settings.setupComplete;
         tech.event(Op.interests);
         await widget.settings.saveSetup(
@@ -419,11 +415,11 @@ class _RssSetupState extends State<RssSetup> {
                 back: step > 0 || widget.settings.setupComplete ? back : null,
               ),
               Padding(
-                padding: EdgeInsets.symmetric(vertical: step==3||step>=4?8:16),
+                padding: EdgeInsets.symmetric(vertical: step==3?8:16),
                 child: Row(children:[
                   if(widget.settings.setupComplete) IconButton(icon:const Icon(Icons.arrow_back),onPressed:busy?null:back),
                   Expanded(child:Text(
-                  ['Your country', 'Your region', 'Your interests', 'News Sources',...audioKinds.values][step],
+                  ['Your country', 'Your region', 'Your interests', chooseAudio ? 'Content Sources' : 'News Sources'][step],
                   style: const TextStyle(
                     fontSize: 30,
                     fontWeight: FontWeight.w800,
@@ -431,13 +427,13 @@ class _RssSetupState extends State<RssSetup> {
                   ),
                 ))]),
               ),
-              if (step == 3 || step >= 4)
-                Expanded(child: IgnorePointer(ignoring: busy, child: SourcePicker(
-                  key:ValueKey(step),news:step==3?choicesDraft:null,
-                  audio:step>=4?audio:null,kind:step>=4?audioKinds.keys.elementAt(step-4):'radio',platform: widget.platform,
-                  onChange: () => setState(() => message = ''),
-                  onConfirm: next, busy:busy,
-                )))
+              if (step == 3)
+                Expanded(child: IgnorePointer(ignoring: busy, child: chooseAudio
+                    ? ContentSources(news: choicesDraft!, audio: audio!, platform: widget.platform,
+                        onChange: () => setState(() => message = ''), onConfirm: next, busy: busy)
+                    : SourcePicker(news: choicesDraft, platform: widget.platform,
+                        onChange: () => setState(() => message = ''), onConfirm: next, busy: busy),
+                ))
               else Flexible(
                 child: SetupGlass(
                   child: ListView(
@@ -589,7 +585,7 @@ class _RssSetupState extends State<RssSetup> {
                         ),
                       )
                     : Text(
-                        step < 3 || step==3 && chooseAudio
+                        step < 3
                             ? 'Continue'
                             : widget.settings.setupComplete
                             ? 'Save changes'

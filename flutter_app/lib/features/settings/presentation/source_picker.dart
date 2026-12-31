@@ -145,6 +145,7 @@ class SourcePicker extends StatefulWidget {
     required this.onChange,
     this.onConfirm,
     this.kind = 'radio',
+    this.embedded = false,
     this.managing = false,
     this.busy = false,
   }) : assert((news == null) != (audio == null));
@@ -154,7 +155,7 @@ class SourcePicker extends StatefulWidget {
   final PlatformServices platform;
   final VoidCallback onChange;
   final VoidCallback? onConfirm;
-  final bool managing, busy;
+  final bool managing, busy, embedded;
   @override
   State<SourcePicker> createState() => _SourcePickerState();
 }
@@ -177,7 +178,11 @@ class _SourcePickerState extends State<SourcePicker> {
       try {
         await settings.acceptSourceTerms();
       } catch (_) {
-        if (mounted) setState(() => notice = 'Could not save your agreement. Please try again.');
+        if (mounted) {
+          setState(
+            () => notice = 'Could not save your agreement. Please try again.',
+          );
+        }
         return;
       } finally {
         if (mounted) setState(() => accepting = false);
@@ -185,6 +190,7 @@ class _SourcePickerState extends State<SourcePicker> {
     }
     if (mounted) widget.onConfirm?.call();
   }
+
   NewsChoices? get news => widget.news;
   AudioChoices? get audio => widget.audio;
   late final catalogue = CommunityCatalogue(
@@ -195,7 +201,11 @@ class _SourcePickerState extends State<SourcePicker> {
   @override
   void initState() {
     super.initState();
-    if (audio != null) unawaited(load());
+    if (widget.embedded) {
+      loading = false;
+    } else if (audio != null) {
+      unawaited(load());
+    }
   }
 
   Future<void> load() async {
@@ -360,15 +370,15 @@ class _SourcePickerState extends State<SourcePicker> {
     final ink = theme.colorScheme.onSurface;
     final small = theme.textTheme.bodySmall;
     final filters = audio?.radio.filters;
-    final items =
-        news != null ? {
-          for (final entry in news!.options.entries)
-            if (news!.includes(entry.value)) entry.key: entry.value,
-        } :
-        (_audioRows ??= {
-          for (final row in audio!.rows)
-            if (row['kind'] == kind) urlOf(row): row,
-        });
+    final items = news != null
+        ? {
+            for (final entry in news!.options.entries)
+              if (news!.includes(entry.value)) entry.key: entry.value,
+          }
+        : (_audioRows ??= {
+            for (final row in audio!.rows)
+              if (row['kind'] == kind) urlOf(row): row,
+          });
     String name(String key) =>
         (items[key]!['name'] ?? items[key]!['publisher'])! as String;
     bool selected(String key) =>
@@ -687,92 +697,68 @@ class _SourcePickerState extends State<SourcePicker> {
                     )
                   else if (audio != null && loading)
                     Text(progress, style: small),
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      TextButton.icon(
-                        style: TextButton.styleFrom(
-                          foregroundColor: tint,
-                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                  if (!widget.embedded)
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            foregroundColor: tint,
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                          ),
+                          onPressed: !ready || primary.isEmpty && count == 0
+                              ? null
+                              : () => toggle(
+                                  all || primary.isEmpty ? items.keys : primary,
+                                  !all && primary.isNotEmpty,
+                                ),
+                          icon: Icon(
+                            all
+                                ? Icons.check_box_rounded
+                                : count > 0
+                                ? Icons.indeterminate_check_box_rounded
+                                : Icons.check_box_outline_blank_rounded,
+                            size: 20,
+                          ),
+                          label: Text(
+                            all || primary.isEmpty && count > 0
+                                ? 'Deselect All'
+                                : 'Select All',
+                            style: small?.copyWith(
+                              color: tint,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
-                        onPressed: !ready || primary.isEmpty && count == 0
-                            ? null
-                            : () => toggle(
-                                all || primary.isEmpty ? items.keys : primary,
-                                !all && primary.isNotEmpty,
-                              ),
-                        icon: Icon(
-                          all
-                              ? Icons.check_box_rounded
-                              : count > 0
-                              ? Icons.indeterminate_check_box_rounded
-                              : Icons.check_box_outline_blank_rounded,
-                          size: 20,
-                        ),
-                        label: Text(
-                          all || primary.isEmpty && count > 0
-                              ? 'Deselect All'
-                              : 'Select All',
+                        Text(
+                          '$count selected',
                           style: small?.copyWith(
                             color: tint,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                      ),
-                      Text(
-                        '$count selected',
-                        style: small?.copyWith(
-                          color: tint,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                  Text(
-                    news != null
-                      ? count == 0
-                        ? 'Choose at least one feed or add your own with +.'
-                        : 'Choose several feeds per interest for more stories.'
-                      : count == 0
-                        ? 'Choose sources now or add them later in Settings.'
-                        : 'Select more sources for a wider choice.',
-                    style: small?.copyWith(fontWeight: FontWeight.w600),
-                  ),
-                  if (widget.onConfirm != null && !settings.sourceTermsAccepted) ...[
-                    const SizedBox(height: 6),
-                    Text('Covers RSS news, radio, news briefs and podcasts.',
-                        style: small?.copyWith(color: tint, fontWeight: FontWeight.w700)),
-                    ExpansionTile(
-                      dense: true,
-                      tilePadding: EdgeInsets.zero,
-                      childrenPadding: const EdgeInsets.only(bottom: 4),
-                      title: Text(
-                        'Source Terms & Conditions',
-                        style: small?.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                      visualDensity: VisualDensity.compact,
-                      children: [
-                        Text(sourceTerms, style: small),
-                        TextButton.icon(
-                          onPressed: () => open(''),
-                          icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                          label: const Text('GitHub community directory'),
-                        ),
                       ],
                     ),
-                    CheckboxListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      visualDensity: VisualDensity.compact,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      activeColor: tint,
-                      title: Text(
-                        'I agree to the source terms for all four services.',
-                        style: small,
-                      ),
-                      value: agreed,
-                      onChanged: accepting ? null : (v) => setState(() => agreed = v == true),
+                  if (!widget.embedded)
+                    Text(
+                      news != null
+                          ? count == 0
+                                ? 'Choose at least one feed or add your own with +.'
+                                : 'Choose several feeds per interest for more stories.'
+                          : count == 0
+                          ? 'Choose sources now or add them later in Settings.'
+                          : 'Select more sources for a wider choice.',
+                      style: small?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  if (widget.onConfirm != null &&
+                      !settings.sourceTermsAccepted) ...[
+                    _Terms(
+                      platform: widget.platform,
+                      agreed: agreed,
+                      onChanged: accepting
+                          ? null
+                          : (v) => setState(() => agreed = v == true),
                     ),
                   ],
                   if (rows.isEmpty && ready) const Text('No matching sources'),
@@ -811,13 +797,21 @@ class _SourcePickerState extends State<SourcePicker> {
       children: [
         Expanded(child: list),
         if (!hasSelection &&
-            !widget.managing && !accepting &&
-            (audio != null || (items.isEmpty && news!.options.isEmpty && !news!.settings.setupComplete)) &&
+            !widget.managing &&
+            !accepting &&
+            (audio != null ||
+                (items.isEmpty &&
+                    news!.options.isEmpty &&
+                    !news!.settings.setupComplete)) &&
             (ready || audio != null && !hadSelection && !widget.busy))
           TextButton(
             onPressed: widget.onConfirm,
             child: Text(
-              news != null ? 'Continue without news' : hadSelection ? 'Save empty selection' : 'Skip for now',
+              news != null
+                  ? 'Continue without news'
+                  : hadSelection
+                  ? 'Save empty selection'
+                  : 'Skip for now',
               style: TextStyle(color: tint),
             ),
           )
@@ -845,6 +839,65 @@ class _SourcePickerState extends State<SourcePicker> {
                 ? 'Save Changes'
                 : 'Download Selected Sources',
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Terms extends StatelessWidget {
+  const _Terms({
+    required this.platform,
+    required this.agreed,
+    required this.onChanged,
+  });
+  final PlatformServices platform;
+  final bool agreed;
+  final ValueChanged<bool?>? onChanged;
+  @override
+  Widget build(BuildContext context) {
+    final tint = setupTint(context);
+    final small = Theme.of(context).textTheme.bodySmall;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 6),
+        Text(
+          'Covers RSS news, radio, news briefs and podcasts.',
+          style: small?.copyWith(color: tint, fontWeight: FontWeight.w700),
+        ),
+        ExpansionTile(
+          dense: true,
+          tilePadding: EdgeInsets.zero,
+          childrenPadding: const EdgeInsets.only(bottom: 4),
+          title: Text(
+            'Source Terms & Conditions',
+            style: small?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          visualDensity: VisualDensity.compact,
+          children: [
+            Text(sourceTerms, style: small),
+            TextButton.icon(
+              onPressed: () => platform
+                  .openLink(Uri.parse(communityHome))
+                  .catchError((_) {}),
+              icon: const Icon(Icons.open_in_new_rounded, size: 16),
+              label: const Text('GitHub community directory'),
+            ),
+          ],
+        ),
+        CheckboxListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          visualDensity: VisualDensity.compact,
+          controlAffinity: ListTileControlAffinity.leading,
+          activeColor: tint,
+          title: Text(
+            'I agree to the source terms for all four services.',
+            style: small,
+          ),
+          value: agreed,
+          onChanged: onChanged,
         ),
       ],
     );
@@ -947,6 +1000,298 @@ class _CustomSourceState extends State<_CustomSource> {
             });
           },
           child: const Text('Add'),
+        ),
+      ],
+    );
+  }
+}
+
+class ContentSources extends StatefulWidget {
+  const ContentSources({
+    super.key,
+    required this.news,
+    required this.audio,
+    required this.platform,
+    required this.onChange,
+    required this.onConfirm,
+    required this.busy,
+  });
+  final NewsChoices news;
+  final AudioChoices audio;
+  final PlatformServices platform;
+  final VoidCallback onChange, onConfirm;
+  final bool busy;
+
+  @override
+  State<ContentSources> createState() => _ContentSourcesState();
+}
+
+class _ContentSourcesState extends State<ContentSources> {
+  static const titles = {
+    'news': 'News Sources',
+    'radio': 'Radio Stations',
+    'brief': 'News Briefs',
+    'podcast': 'Podcasts',
+  };
+  static const icons = [
+    Icons.newspaper_rounded,
+    Icons.radio_rounded,
+    Icons.headphones_rounded,
+    Icons.mic_rounded,
+  ];
+  final totals = <String, int>{}, counts = <String, int>{};
+  final partial = <String>{};
+  String? expanded;
+  String progress = 'Checking saved sources…';
+  bool agreed = false, accepting = false, localReady = false;
+  String error = '';
+  NewsChoices get news => widget.news;
+  AudioChoices get audio => widget.audio;
+  Iterable<String> get feeds =>
+      news.eligible.where((k) => news.includes(news.options[k]!));
+  Iterable<SourceRow> get sounds =>
+      audio.rows.where((r) => r['available'] != false);
+
+  void count(String kind) {
+    if (kind == 'news') {
+      totals[kind] = feeds.length;
+      counts[kind] = feeds.where(news.selected.contains).length;
+    } else {
+      int n = 0, picked = 0;
+      for (final row in sounds) {
+        if (row['kind'] != kind) continue;
+        n++;
+        if (audio.selected(urlOf(row))) picked++;
+      }
+      totals[kind] = n;
+      counts[kind] = picked;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    count('news');
+    if (news.offline) partial.add('news');
+    unawaited(load());
+  }
+
+  Future<void> load() async {
+    final directory = CommunityCatalogue(
+      audio.radio.http,
+      audio.settings.store,
+    );
+    try {
+      await audio.local();
+    } catch (_) {
+      partial.addAll(audioKinds.keys);
+    }
+    if (!mounted) return;
+    localReady = true;
+    // Keep the catalogue's four-worker limit across all audio sections.
+    for (final kind in audioKinds.keys) {
+      if (!mounted) return;
+      final label = titles[kind]!;
+      setState(() => progress = 'Loading $label…');
+      try {
+        final rows = await directory.audio(kind, () => !mounted, (done, total) {
+          if (mounted) {
+            setState(() => progress = '$label · $done of $total packs checked');
+          }
+        });
+        if (!mounted) return;
+        if (rows == null || directory.partialAudio) partial.add(kind);
+        if (rows != null) {
+          audio.reconcile(rows, kind: kind, partial: directory.partialAudio);
+        }
+      } catch (_) {
+        partial.add(kind);
+      }
+      if (!mounted) return;
+      count(kind);
+    }
+    setState(() => progress = '');
+  }
+
+  void selectAll(bool enable) {
+    if (enable) {
+      news.selected.addAll(feeds);
+    } else {
+      news.selected.removeAll(feeds.toList());
+    }
+    for (final row in sounds) {
+      audio.toggle(row, enable);
+    }
+    setState(() {
+      for (final k in titles.keys) {
+        counts[k] = enable ? totals[k]! : 0;
+      }
+    });
+    widget.onChange();
+  }
+
+  Future<void> confirm() async {
+    if (accepting || widget.busy) return;
+    if (!news.settings.sourceTermsAccepted) {
+      if (!agreed) return;
+      setState(() => accepting = true);
+      try {
+        await news.settings.acceptSourceTerms();
+      } catch (_) {
+        if (mounted) {
+          setState(() => error = 'Could not save your agreement. Try again.');
+        }
+        return;
+      } finally {
+        if (mounted) setState(() => accepting = false);
+      }
+    }
+    if (mounted) widget.onConfirm();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = setupTint(context);
+    final small = Theme.of(context).textTheme.bodySmall;
+    final total = totals.values.fold(0, (a, b) => a + b);
+    final selected = counts.values.fold(0, (a, b) => a + b);
+    final all = total > 0 && total == selected;
+    final loading = progress.isNotEmpty;
+    final busy = widget.busy || accepting;
+    final noNews = news.options.isEmpty && !news.settings.setupComplete;
+    final ready =
+        localReady &&
+        !busy &&
+        (noNews || counts['news']! > 0) &&
+        (agreed || news.settings.sourceTermsAccepted);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: SetupGlass(
+            child: Material(
+              color: Colors.transparent,
+              child: ListView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                children: [
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      TextButton.icon(
+                        onPressed: loading || busy || total == 0
+                            ? null
+                            : () => selectAll(!all),
+                        style: TextButton.styleFrom(foregroundColor: tint),
+                        icon: Icon(
+                          all
+                              ? Icons.check_circle_rounded
+                              : selected > 0
+                              ? Icons.remove_circle_outline_rounded
+                              : Icons.circle_outlined,
+                          size: 21,
+                        ),
+                        label: Text(all ? 'Deselect All' : 'Select All'),
+                      ),
+                      Text('$selected selected', style: small),
+                    ],
+                  ),
+                  Text(
+                    counts['news'] == 0 && !noNews
+                        ? 'Choose a news feed or add your own with +.'
+                        : 'Choose several sources per interest for more variety.',
+                    style: small,
+                  ),
+                  if (loading || busy) ...[
+                    const SizedBox(height: 6),
+                    const LinearProgressIndicator(minHeight: 2),
+                    Text(
+                      busy ? 'Preparing $selected selected sources…' : progress,
+                      style: small,
+                    ),
+                  ],
+                  for (final (i, k) in titles.keys.indexed) ...[
+                    const Divider(height: 6),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      horizontalTitleGap: 10,
+                      leading: Icon(icons[i], color: tint, size: 22),
+                      title: Text(
+                        titles[k]!,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      subtitle: Text(
+                        totals.containsKey(k)
+                            ? "${counts[k]} of ${totals[k]} selected${partial.contains(k) ? ' · limited' : ''}"
+                            : 'Loading…',
+                        style: small,
+                      ),
+                      trailing: Icon(
+                        expanded == k
+                            ? Icons.expand_less_rounded
+                            : Icons.expand_more_rounded,
+                      ),
+                      onTap: !totals.containsKey(k) || busy
+                          ? null
+                          : () => setState(
+                              () => expanded = expanded == k ? null : k,
+                            ),
+                    ),
+                    if (expanded == k)
+                      SizedBox(
+                        height: 340,
+                        child: SourcePicker(
+                          key: ValueKey(k),
+                          embedded: true,
+                          kind: k,
+                          news: k == 'news' ? news : null,
+                          audio: k == 'news' ? null : audio,
+                          platform: widget.platform,
+                          onChange: () {
+                            setState(() => count(k));
+                            widget.onChange();
+                          },
+                        ),
+                      ),
+                  ],
+                  if (!news.settings.sourceTermsAccepted)
+                    _Terms(
+                      platform: widget.platform,
+                      agreed: agreed,
+                      onChanged: busy
+                          ? null
+                          : (v) => setState(() => agreed = v == true),
+                    ),
+                  if (error.isNotEmpty) Text(error),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xffa71313),
+            foregroundColor: Colors.white,
+            minimumSize: const Size.fromHeight(52),
+          ),
+          onPressed: ready ? confirm : null,
+          child: Text(
+            busy
+                ? 'Preparing…'
+                : selected == 0 && noNews
+                ? 'Continue without news'
+                : 'Download Selected Sources',
+          ),
         ),
       ],
     );

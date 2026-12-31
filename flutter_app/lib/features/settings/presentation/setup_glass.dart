@@ -118,7 +118,7 @@ class SetupHeader extends StatelessWidget {
             ),
             if (step case final int current)
               Text(
-                'STEP ${current + 1} OF 8',
+                'STEP ${current + 1} OF 5',
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
                   letterSpacing: 1.2,
@@ -133,7 +133,7 @@ class SetupHeader extends StatelessWidget {
           Row(
             spacing: 5,
             children: [
-              for (int i = 0; i < 8; i++)
+              for (int i = 0; i < 5; i++)
                 Expanded(
                   child: Container(
                     height: 3,

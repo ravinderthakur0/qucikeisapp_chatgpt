@@ -430,3 +430,9 @@ Failed sources stay visible during the current visit with retry guidance. The ne
 - Both briefing buttons rank imported shows by city, province or state, country and remaining matches. The audio directory can supply optional city, state, province and region labels. Match quality depends on those fields and the show metadata.
 - Weather uses Canadian daily periods or groups available hourly samples by day for up to seven days. Deploy the updated quickies-weather Worker with its existing bindings for extended MET coverage. Next photo pages through Commons and Openverse on demand.
 - AI Insights uses assets/research/master-prompt.txt and the current story. Provider selection and clipboard fallback are retained.
+
+## 30 December 2026 · Combined source selection
+
+- Setup and Change Region now use country, region, interests, Content Sources and preparation. One explicit Select All covers eligible news matching interests (including optional regions) and available radio, briefs and podcasts. The separate agreement covers all four. Expand a section to search, inspect, add a custom source or change individual and group choices. Existing Settings editors remain available.
+- SourcePicker, RssSetup, SetupHeader and ExperienceScreen retain the Flutter setup theme. Catalogue workers report checked packs and selected counts. The existing preparation screen reports article progress. The artwork cache falls back when database paths are unavailable.
+- experience_test and prioritized_rss_test exercise step counts, select/deselect, consent, combined save, recovery and region changes. Verify real-device performance on the complete directory and store sandbox billing separately. Native reference unchanged.

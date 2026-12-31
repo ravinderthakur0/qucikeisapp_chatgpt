@@ -426,9 +426,14 @@ class AudioArtworkCache {
 
   Future<Directory> _ensureDiskDir() async {
     if (_diskDir != null) return _diskDir!;
-    final Directory dir =
-        _cacheDirOverride ??
-        Directory(p.join(await getDatabasesPath(), 'audio_artwork_64'));
+    final Directory dir;
+    try {
+      dir = _cacheDirOverride ??
+          Directory(p.join(await getDatabasesPath(), 'audio_artwork_64'));
+    } on StateError {
+      // Storage can be unavailable while the player is being initialized.
+      throw const FileSystemException('Artwork cache unavailable');
+    }
     if (!await dir.exists()) {
       await dir.create(recursive: true);
     }
