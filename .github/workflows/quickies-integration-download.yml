@@ -97,6 +97,7 @@ jobs:
           test "$actual" = "$(tr -d '[:space:]' < .github/apk-signing-certificate.sha256)"
           "$tools/aapt2" dump badging "$apk" | sed -n '1p' | grep -F "name='online.quickies.migration.quickies.finaltest'"
           "$tools/aapt2" dump resources "$apk" > "$RUNNER_TEMP/resources.txt"
+          "$tools/aapt2" dump permissions "$apk" | grep -F 'com.android.vending.BILLING'
           for icon in play_arrow pause stop skip_previous skip_next; do
             grep -qF "drawable/audio_service_$icon" "$RUNNER_TEMP/resources.txt"
           done

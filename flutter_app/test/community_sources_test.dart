@@ -482,7 +482,7 @@ void main() {
           ),
         ),
       );
-      const title = 'Source Information & Usage Terms';
+      const title = 'Source Terms & Conditions';
       expect(find.text(sourceTerms), findsNothing);
       await tester.tap(find.text(title));
       await tester.pumpAndSettle();
@@ -493,7 +493,7 @@ void main() {
       await tester.tap(directory);
       expect(links.opened.toString(), communityHome);
       final consent = find.text(
-        'I have read and agree to the source usage terms.',
+        'I agree to the source terms for all four services.',
       );
       await tester.ensureVisible(consent);
       await tester.pumpAndSettle();

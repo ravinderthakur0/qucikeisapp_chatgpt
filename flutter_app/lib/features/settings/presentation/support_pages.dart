@@ -63,25 +63,16 @@ extension _SupportPages on ProfileScreen {
                       ])
                     else
                       _block('Help keep Quickies independent.', [
-                        if (SupportStore.mode == 'sandbox')
+                        if (SupportStore.mode == 'sandbox' && billing.products.isNotEmpty)
                           const Text(
                             'Sandbox testing only. Cancel if the store shows a real charge.',
                           ),
                         if (billing.products.isNotEmpty) ...[
-                          Wrap(
-                            spacing: 6,
-                            children: [
-                              for (final n in [2, 5, 10])
-                                if (billing.products[tipId(n)]
-                                    case final product?)
-                                  ChoiceChip(
-                                    label: Text(product.price),
-                                    selected: amount == n,
-                                    onSelected: billing.canBuy
-                                        ? (_) => update(() => amount = n)
-                                        : null,
-                                  ),
-                            ],
+                          TipChoices(
+                            prices: {for(final n in tipAmounts)
+                              if (billing.products[tipId(n)] case final p?) n:p.price},
+                            selected: amount,
+                            onSelected: billing.canBuy ? (n) => update(() => amount = n) : null,
                           ),
                           FilledButton(
                             onPressed:
@@ -94,8 +85,8 @@ extension _SupportPages on ProfileScreen {
                             child: const Text('Support Quickies'),
                           ),
                         ],
-                        if (!billing.configured) ...[
-                          const Text('You can support Quickies by sharing it with a friend.'),
+                        if (!billing.configured || billing.status == tipsUnavailable) ...[
+                          const Text(tipsUnavailable),
                           FilledButton.icon(
                             onPressed: () => _shareApp(context),
                             icon: const Icon(Icons.share_outlined),
@@ -109,7 +100,7 @@ extension _SupportPages on ProfileScreen {
                         if (billing.configured)
                           TextButton(
                             onPressed: billing.busy ? null : billing.refresh,
-                            child: const Text('Check unfinished purchases'),
+                            child: Text(billing.status == tipsUnavailable ? 'Try again' : 'Check unfinished purchases'),
                           ),
                       ]),
                   ],
@@ -167,4 +158,27 @@ extension _SupportPages on ProfileScreen {
       }
     }
   }
+}
+
+
+class TipChoices extends StatelessWidget {
+  const TipChoices({super.key,required this.prices,required this.selected,required this.onSelected});
+  final Map<int,String> prices;
+  final int? selected;
+  final ValueChanged<int>? onSelected;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    runSpacing: 4,
+    children: [
+      for (final n in tipAmounts)
+        if (prices[n] case final price?)
+          ChoiceChip(
+            label: Text(price),
+            selected: selected == n,
+            onSelected: onSelected == null ? null : (_) => onSelected!(n),
+          ),
+    ],
+  );
 }

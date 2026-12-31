@@ -4,14 +4,14 @@ All content stays free. The APK and unsigned IPA workflows default to payments o
 
 ## Products to reserve on both stores
 
-The support screen offers the first three amounts. Use the same IDs in Play Console and App Store Connect. Prices below are Canadian targets. Choose supported Canadian price points, confirm tax treatment and review regional overrides. Only the store's localized price is offered for a real purchase.
+The support screen offers up to six one-time tips at prices returned by the store. Missing products are omitted. With no available products or verifier, the screen shows “Tips unavailable.” Use the same IDs in Play Console and App Store Connect. The numeric suffix is a product identifier. Confirm regional prices in the store consoles. Only the store's localized price is offered for a real purchase.
 
-| Play product ID | Apple product ID | Type | CAD |
+| Play product ID | Apple product ID | Type | Target USD |
 | --- | --- | --- | ---: |
+| quickies_tip_1 | quickies_tip_1 | Consumable | 1 |
 | quickies_tip_2 | quickies_tip_2 | Consumable | 2 |
 | quickies_tip_5 | quickies_tip_5 | Consumable | 5 |
 | quickies_tip_10 | quickies_tip_10 | Consumable | 10 |
-| quickies_tip_25 | quickies_tip_25 | Consumable | 25 |
 | quickies_tip_50 | quickies_tip_50 | Consumable | 50 |
 | quickies_tip_100 | quickies_tip_100 | Consumable | 100 |
 | quickies_bronze_monthly | quickies_bronze_monthly | Reserved only | 2.99 |
@@ -20,6 +20,12 @@ The support screen offers the first three amounts. Use the same IDs in Play Cons
 
 - [ ] Leave all monthly IDs inactive. Support alone has no defined recurring customer value under [Apple 3.1.2](https://developer.apple.com/app-store/review/guidelines/) and [Google subscriptions policy](https://support.google.com/googleplay/android-developer/answer/9900533). Activation needs owner-approved ongoing value, store review, terms and privacy disclosures, a monthly Play base plan and Apple subscription group, cross-device restoration, server lifecycle notifications, renewal, expiration, refund and cancellation handling, and an app update. The current verifier rejects subscriptions.
 - [ ] Confirm optional developer support with each store before activation. Apple permits tips under 3.1.1. Check [Google's guidance on contributions](https://support.google.com/googleplay/android-developer/answer/10281818) for the developer's exact business model. Do not classify developer support as charitable giving.
+
+## Play internal testing
+
+The Android test APK uses the separate integration package. For the existing Play listing, use the [Play bundle workflow](.github/workflows/quickies-play-bundle.yml) on main with an unused version code greater than all previous uploads. It requires the protected quickies-play-upload environment and the pinned upload certificate. It creates a signed Quickies.aab for com.aistudio.quickiesnews.krxvpz with test ads and sandbox verification. Download the artifact, extract it and upload the AAB to an internal testing draft. The workflow does not publish to Play.
+
+Create the products after Play recognizes the billing permission. Keep real purchases disabled. Confirm the verifier and App Check work, then install from the internal testing track using a license tester. Use test payment methods only.
 
 ## Owner configuration
 

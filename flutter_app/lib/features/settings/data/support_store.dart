@@ -11,7 +11,8 @@ import 'package:in_app_purchase_storekit/store_kit_2_wrappers.dart' show SK2Tran
 import '../../../core/data/bounded_http.dart';
 import '../../news/data/rss_health.dart';
 
-const tipAmounts = [2, 5, 10, 25, 50, 100];
+const tipsUnavailable = 'Tips unavailable.';
+const tipAmounts = [1, 2, 5, 10, 50, 100];
 String tipId(int amount) => 'quickies_tip_$amount';
 
 class SupportStore extends ChangeNotifier {
@@ -30,7 +31,7 @@ class SupportStore extends ChangeNotifier {
   bool _closed = false;
   bool _checking = false;
   String? _order;
-  String status = 'Store purchases are unavailable in this build.';
+  String status = tipsUnavailable;
 
   bool get configured => (Platform.isIOS || Platform.isAndroid) &&
       const {'sandbox', 'production'}.contains(mode) && _appId.isNotEmpty &&
@@ -45,7 +46,8 @@ class SupportStore extends ChangeNotifier {
 
   void start() {
     if (!configured || _subscription != null) return;
-    _subscription = _store.purchaseStream.listen((events) {
+    try {
+      _subscription = _store.purchaseStream.listen((events) {
       for (final purchase in events) {
         unawaited(_receive(purchase));
       }
@@ -53,7 +55,11 @@ class SupportStore extends ChangeNotifier {
       _order = null;
       _show('The store is unavailable. Check unfinished purchases before retrying.');
     });
-    unawaited(refresh());
+      unawaited(refresh());
+    } on Object catch (error, stack) {
+      tech.event(Op.payments, error: error, stack: stack);
+      _show(tipsUnavailable);
+    }
   }
 
   Future<void> _server(Map<String, Object> data) async {
@@ -85,7 +91,7 @@ class SupportStore extends ChangeNotifier {
       for (final p in response.productDetails) {
         if (_ids.contains(p.id) && p.rawPrice > 0 && p.price.isNotEmpty) products[p.id] = p;
       }
-      status = products.isEmpty ? 'No contributions available in your storefront.' : '';
+      status = products.isEmpty ? tipsUnavailable : '';
       // Consumed tips have no restorable entitlement. Recover unfinished orders only.
       if (Platform.isAndroid) {
         final android = _store.getPlatformAddition<InAppPurchaseAndroidPlatformAddition>();
@@ -104,7 +110,7 @@ class SupportStore extends ChangeNotifier {
     } on Object catch (error, stack) {
       tech.event(Op.payments, error: error, stack: stack);
       products.clear();
-      status = 'Store unavailable. Check your connection and retry.';
+      status = tipsUnavailable;
     } finally {
       _checking = false;
       _show(_pending.isEmpty ? status : 'A contribution is awaiting confirmation. Check again later.');

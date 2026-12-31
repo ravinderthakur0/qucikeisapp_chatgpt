@@ -1,6 +1,6 @@
 const {createHash, X509Certificate} = require("node:crypto");
 
-const productIds = new Set([2,5,10,25,50,100].map(n => "quickies_tip_" + n));
+const productIds = new Set([1,2,5,10,50,100].map(n => "quickies_tip_" + n));
 function validPlay(row, sandbox) {
   return row.purchaseState === 0 && (row.quantity ?? 1) === 1 &&
     (sandbox ? row.purchaseType === 0 : row.purchaseType == null);

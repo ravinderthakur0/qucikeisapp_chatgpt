@@ -13,7 +13,7 @@ class NewsChoices {
     this.sources,
     this.selection,
     List<SourceRow>? index,
-    ReaderSettings settings,
+    this.settings,
   ) {
     offline = index == null;
     final previous = settings.sourcesFor(country);
@@ -63,6 +63,7 @@ class NewsChoices {
     return [id, row['province'], row['city']].join('|');
   }
 
+  final ReaderSettings settings;
   final NewsSources sources;
   final NewsSelection selection;
   final options = <String, SourceRow>{};

@@ -1,0 +1,71 @@
+name: Quickies Play internal testing bundle
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: Unused Play version code above the previous upload
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    if: github.ref == 'refs/heads/main'
+    environment: quickies-play-upload
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Validate version
+        env:
+          CODE: ${{ inputs.version_code }}
+        run: |
+          [[ "$CODE" =~ ^[1-9][0-9]{0,9}$ ]] && (( CODE <= 2100000000 )) || exit 1
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install pinned Flutter
+        run: |
+          git clone -q --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build Play package with test ads and sandbox verification only
+        working-directory: flutter_app
+        env:
+          CODE: ${{ inputs.version_code }}
+          QUICKIES_ANDROID_DISTRIBUTION: production
+          QUICKIES_SANDBOX: 'true'
+          QUICKIES_FIREBASE_APP_ID: '1:493413811669:android:4bd777fd72453c8d9fa95c'
+          QUICKIES_FIREBASE_SENDER_ID: '493413811669'
+          QUICKIES_FIREBASE_API_KEY: ${{ secrets.QUICKIES_ANDROID_PRODUCTION_FIREBASE_API_KEY }}
+          QUICKIES_RSS_PUSH: ${{ vars.QUICKIES_ANDROID_RSS_PUSH }}
+          QUICKIES_RSS_REPORTS: ${{ vars.QUICKIES_ANDROID_RSS_REPORTS }}
+          QUICKIES_RSS_REPORT_URL: ${{ vars.QUICKIES_RSS_REPORT_URL }}
+        run: |
+          flutter pub get --enforce-lockfile
+          python3 ../scripts/flutter-backend-config.py android "$RUNNER_TEMP/backend.json"
+          flutter build appbundle --release --no-pub --build-number="$CODE" \
+            --dart-define-from-file="$RUNNER_TEMP/backend.json" \
+            --dart-define=QUICKIES_DEMO_ADS=true \
+            --dart-define=QUICKIES_BILLING_MODE=sandbox \
+            --dart-define=QUICKIES_VERIFY_URL=https://us-central1-quickiesnewsapp.cloudfunctions.net/verifySupport
+          input=build/app/outputs/bundle/release/app-release.aab
+          unzip -p "$input" base/manifest/AndroidManifest.xml > "$RUNNER_TEMP/manifest.pb"
+          grep -aFq 'com.aistudio.quickiesnews.krxvpz' "$RUNNER_TEMP/manifest.pb"
+          grep -aFq 'com.android.vending.BILLING' "$RUNNER_TEMP/manifest.pb"
+      - name: Sign and verify the existing Play upload certificate
+        env:
+          PLAY_UPLOAD_KEYSTORE_B64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_B64 }}
+          PLAY_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+          APPROVED_PLAY_UPLOAD_SHA256: '568dfa21ed0970847a97f4217a3337d958ddae58f1cc873cfe0e8aeec21c1f90'
+        run: bash scripts/sign-play-bundle.sh flutter_app/build/app/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/Quickies.aab"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Quickies-Play-Internal
+          path: ${{ runner.temp }}/Quickies.aab
+          retention-days: 3
+          if-no-files-found: error

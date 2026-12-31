@@ -268,7 +268,7 @@ class ProfileScreen extends StatelessWidget {
               subtitle: const Text('An independent RSS reader and audio app for the sources you choose.'),
             ),
             const ExpansionTile(
-              title:Text('Source Information & Usage Terms'),
+              title:Text('Source Terms & Conditions'),
               children:[ListTile(subtitle:Text(sourceTerms))],
             ),
             _credit('Community Directory',communityHome),

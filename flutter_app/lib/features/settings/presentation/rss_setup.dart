@@ -266,6 +266,10 @@ class _RssSetupState extends State<RssSetup> {
           return;
         }
         if(!mounted)return;
+        if (draft.picked.isEmpty && (draft.options.isNotEmpty || widget.settings.setupComplete)) {
+          message='Choose an available news source or add a custom RSS feed.';
+          return;
+        }
         for (final row in draft.picked.where((r) => r['custom'] == true)) {
           final topic = row['category'] as String;
           if (!supported.contains(topic)) supported.add(topic);
@@ -552,10 +556,10 @@ class _RssSetupState extends State<RssSetup> {
                           ],
                         ),
                         if (supported.isEmpty)
-                          const Text('No feeds selected. Add sources later in Settings.')
+                          const Text('No catalogue available. Add a custom feed on the next screen.')
                         else if (topics.isEmpty)
                           const Text(
-                            'Your feed will be empty until you select an interest.',
+                            'Choose at least one interest to see news sources.',
                           ),
                       ],
                     ],
@@ -575,7 +579,7 @@ class _RssSetupState extends State<RssSetup> {
                     borderRadius: BorderRadius.circular(18),
                   ),
                 ),
-                onPressed: busy || step == 1 && region == null ? null : next,
+                onPressed: busy || step == 1 && region == null || step == 2 && supported.isNotEmpty && topics.isEmpty ? null : next,
                 child: busy
                     ? const SizedBox.square(
                         dimension: 18,

@@ -337,6 +337,10 @@ class ReaderSettings extends ChangeNotifier {
       };
 
   Map<String, Object?> get audioChoices => asMap(_data['audioChoices']);
+  static const _termsVersion = 1;
+  bool get sourceTermsAccepted => _data['sourceTermsVersion'] == _termsVersion;
+  Future<void> acceptSourceTerms() => _change('sourceTermsVersion', _termsVersion);
+
   Future<void> saveAudio(Map<String, Object?> value) =>
       _change('audioChoices', value);
 

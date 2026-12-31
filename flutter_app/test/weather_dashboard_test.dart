@@ -286,7 +286,7 @@ void main() {
         inInclusiveRange(8, 65),
       );
       final bottom = tester
-          .getBottomLeft(find.text('ECCC'))
+          .getBottomLeft(find.text('Weather sources'))
           .dy;
       expect(bottom, inInclusiveRange(360, 637));
       expect(find.byType(Image), findsOneWidget);
@@ -298,6 +298,11 @@ void main() {
         await tester.pump();
       }
       expect(batches, [1, 2]);
+      expect(find.text('ECCC'), findsNothing);
+      await tester.tap(find.text('Weather sources'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('ECCC'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

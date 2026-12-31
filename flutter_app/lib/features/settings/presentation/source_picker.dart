@@ -6,6 +6,7 @@ import '../../../core/platform/platform_services.dart';
 import '../../news/data/news_sources.dart';
 import '../data/community_catalogue.dart';
 import '../data/source_choices.dart';
+import '../data/reader_settings.dart';
 import 'setup_glass.dart';
 
 class AudioSourcesPage extends StatefulWidget {
@@ -165,7 +166,25 @@ class _SourcePickerState extends State<SourcePicker> {
   bool otherExpanded = false;
 
   String progress = 'Checking community catalogue…';
-  bool loading = true, agreed = false;
+  bool loading = true, agreed = false, accepting = false;
+  ReaderSettings get settings => news?.settings ?? audio!.settings;
+
+  Future<void> confirm() async {
+    if (accepting || widget.busy) return;
+    if (!settings.sourceTermsAccepted) {
+      if (!agreed) return;
+      setState(() => accepting = true);
+      try {
+        await settings.acceptSourceTerms();
+      } catch (_) {
+        if (mounted) setState(() => notice = 'Could not save your agreement. Please try again.');
+        return;
+      } finally {
+        if (mounted) setState(() => accepting = false);
+      }
+    }
+    if (mounted) widget.onConfirm?.call();
+  }
   NewsChoices? get news => widget.news;
   AudioChoices? get audio => widget.audio;
   late final catalogue = CommunityCatalogue(
@@ -443,7 +462,7 @@ class _SourcePickerState extends State<SourcePicker> {
       }
       (optional ? extra : main).putIfAbsent(label, () => []).add(entry.key);
     }
-    final ready = !widget.busy && (audio == null || !loading);
+    final ready = !accepting && !widget.busy && (audio == null || !loading);
     final all = primary.isNotEmpty && primary.every(selected);
     final rows = <Widget Function()>[];
     Widget entryTile(String key) {
@@ -710,18 +729,26 @@ class _SourcePickerState extends State<SourcePicker> {
                       ),
                     ],
                   ),
-                  if (news != null)
-                    Text('Choose several sources per interest for more stories, or tap Select All for wider coverage.',
-                      style: small?.copyWith(fontWeight: FontWeight.w600))
-                  else if(count==1 || count==2)
-                    Text('Want more variety? You can add more sources anytime in Settings.',style:small),
-                  if (widget.onConfirm != null) ...[
+                  Text(
+                    news != null
+                      ? count == 0
+                        ? 'Choose at least one feed or add your own with +.'
+                        : 'Choose several feeds per interest for more stories.'
+                      : count == 0
+                        ? 'Choose sources now or add them later in Settings.'
+                        : 'Select more sources for a wider choice.',
+                    style: small?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                  if (widget.onConfirm != null && !settings.sourceTermsAccepted) ...[
+                    const SizedBox(height: 6),
+                    Text('Covers RSS news, radio, news briefs and podcasts.',
+                        style: small?.copyWith(color: tint, fontWeight: FontWeight.w700)),
                     ExpansionTile(
                       dense: true,
                       tilePadding: EdgeInsets.zero,
                       childrenPadding: const EdgeInsets.only(bottom: 4),
                       title: Text(
-                        'Source Information & Usage Terms',
+                        'Source Terms & Conditions',
                         style: small?.copyWith(fontWeight: FontWeight.w700),
                       ),
                       visualDensity: VisualDensity.compact,
@@ -741,11 +768,11 @@ class _SourcePickerState extends State<SourcePicker> {
                       controlAffinity: ListTileControlAffinity.leading,
                       activeColor: tint,
                       title: Text(
-                        'I have read and agree to the source usage terms.',
+                        'I agree to the source terms for all four services.',
                         style: small,
                       ),
                       value: agreed,
-                      onChanged: (v) => setState(() => agreed = v == true),
+                      onChanged: accepting ? null : (v) => setState(() => agreed = v == true),
                     ),
                   ],
                   if (rows.isEmpty && ready) const Text('No matching sources'),
@@ -784,12 +811,13 @@ class _SourcePickerState extends State<SourcePicker> {
       children: [
         Expanded(child: list),
         if (!hasSelection &&
-            !widget.managing &&
+            !widget.managing && !accepting &&
+            (audio != null || (items.isEmpty && news!.options.isEmpty && !news!.settings.setupComplete)) &&
             (ready || audio != null && !hadSelection && !widget.busy))
           TextButton(
             onPressed: widget.onConfirm,
             child: Text(
-              hadSelection ? 'Save empty selection' : 'Skip for now',
+              news != null ? 'Continue without news' : hadSelection ? 'Save empty selection' : 'Skip for now',
               style: TextStyle(color: tint),
             ),
           )
@@ -798,9 +826,9 @@ class _SourcePickerState extends State<SourcePicker> {
         FilledButton(
           onPressed:
               ready &&
-                  ((agreed && hasSelection) ||
+                  (((agreed || settings.sourceTermsAccepted) && hasSelection) ||
                       (widget.managing && !hasSelection && hadSelection))
-              ? widget.onConfirm
+              ? (hasSelection ? confirm : widget.onConfirm)
               : null,
           style: FilledButton.styleFrom(
             backgroundColor: const Color(0xffa71313),
@@ -823,7 +851,9 @@ class _SourcePickerState extends State<SourcePicker> {
   }
 }
 
-const sourceTerms = '''Quickies is an independent RSS reader and discovery platform that allows users to import publicly accessible third-party RSS feeds and streaming links from a community-maintained directory.
+const sourceTerms = '''These terms apply to RSS news feeds, radio stations, news briefs and podcasts, including custom sources. You decide which sources to import. You can change your selections in Settings. Agreeing does not select any source.
+
+Quickies is an independent RSS reader and discovery platform that allows users to import publicly accessible third-party RSS feeds and streaming links from a community-maintained directory.
 
 Quickies does not claim ownership of third-party content. Articles, images, trademarks, audio and other materials remain the property of their respective rights holders.
 

@@ -1459,6 +1459,32 @@ class _Credits extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final label = photo == null ? 'Weather sources' : 'Weather & photo credits';
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => showModalBottomSheet<void>(
+          context: context,
+          showDragHandle: true,
+          builder: (sheet) => SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+              child: _details(sheet),
+            ),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Text(label, textAlign: TextAlign.center, maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11, color: Color(0xffb7c7d9), decoration: TextDecoration.none)),
+        ),
+      ),
+    );
+  }
+
+  Widget _details(BuildContext context) {
     final d = weather.details;
     final met = weather.attribution?.startsWith('MET Norway') == true;
     Widget link(String label, String url) => GestureDetector(
@@ -1471,15 +1497,12 @@ class _Credits extends StatelessWidget {
       child: Text(
         label,
         textAlign: TextAlign.center,
-        style: const TextStyle(
-          decoration: TextDecoration.underline,
-          decorationColor: Colors.white54,
-        ),
+        style: const TextStyle(color: Color(0xff8bd4ff), height: 2.5),
       ),
     );
     return DefaultTextStyle(
       style: DefaultTextStyle.of(context).style.copyWith(
-        fontSize: 10.5,
+        fontSize: 14,
         color: Theme.of(context).brightness == Brightness.light
             ? const Color(0xff213e5b)
             : const Color(0xffc8d8ed),

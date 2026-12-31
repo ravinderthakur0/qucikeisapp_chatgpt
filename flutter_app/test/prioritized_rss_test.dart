@@ -50,11 +50,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
-    expect(find.text('No feeds selected. Add sources later in Settings.'), findsOneWidget);
+    expect(find.text('No catalogue available. Add a custom feed on the next screen.'), findsOneWidget);
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     expect(find.text('News Sources'), findsOneWidget);
-    await tester.tap(find.text('Skip for now'));
+    await tester.tap(find.text('Continue without news'));
     await tester.pumpAndSettle();
     expect(prefs.country, 'AU');
     expect(prefs.region, 'AU-NSW');

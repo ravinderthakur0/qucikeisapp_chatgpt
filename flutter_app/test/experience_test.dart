@@ -438,7 +438,14 @@ void main() {
         expect(tester.takeException(), isNull);
       }
 
+      var agreedOnce = false;
       Future<void> confirmSources() async {
+        if (agreedOnce) {
+          expect(find.byType(CheckboxListTile), findsNothing);
+          await tap('Download Selected Sources');
+          return;
+        }
+        agreedOnce = true;
         final check = find.byType(CheckboxListTile);
         expect(tester.widget<CheckboxListTile>(check).value,isFalse);
         final button = find.widgetWithText(FilledButton, 'Download Selected Sources');
@@ -549,7 +556,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Help keep Quickies independent.'),findsOneWidget);
       expect(find.text('Share Quickies'), findsOneWidget);
-      expect(find.text('Store purchases are unavailable in this build.'), findsNothing);
+      expect(find.text('Tips unavailable.'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pageBack();
       await tester.pumpAndSettle();
