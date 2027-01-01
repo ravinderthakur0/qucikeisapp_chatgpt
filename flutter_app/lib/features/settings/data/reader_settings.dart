@@ -104,8 +104,14 @@ class ReaderSettings extends ChangeNotifier {
 
   // Keep the persisted references intact until the complete restore succeeds.
   // Serialize with saves so no concurrent change can be lost.
-  Future<void> audioReady = Future<void>.value();
-  Future<void> restoreAudio() => audioReady = _serialize(() async {
+  Future<void>? audioReady;
+  Future<void> restoreAudio() {
+    final work = _restoreAudio();
+    audioReady = work;
+    return work;
+  }
+
+  Future<void> _restoreAudio() => _serialize(() async {
     if (_data['audioChoices'] == null && _data['previousSetup'] == null) return;
     try {
       final restored = await _unpack(_data).timeout(const Duration(seconds: 45));

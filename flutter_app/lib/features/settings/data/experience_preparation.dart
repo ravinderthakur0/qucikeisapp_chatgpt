@@ -57,10 +57,11 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
   }
 
   Timer? _tick;
-  void _update() {
+  void _update({bool immediate = false}) {
     if (_closed) return;
-    if (ready || failed || finishing) {
+    if (immediate || ready || failed || finishing) {
       _tick?.cancel();
+      _tick = null;
       notifyListeners();
       return;
     }
@@ -101,7 +102,7 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
       topics[source.category]?.total++;
     }
     planned = true;
-    _update();
+    _update(immediate: true);
   }
 
   @override
@@ -126,7 +127,7 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
     if (t.active > 0) t.active--;
     if (failed) t.failed++;
     t.done++;
-    _update();
+    _update(immediate: t.complete);
   }
 
   void cancel() {
@@ -154,8 +155,9 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
       if (_closed) return;
       final count = news.section('My Feed').length;
       if (count != cards) {
+        final canEnter = cards < 6 && count >= 6;
         cards = count;
-        _update();
+        _update(immediate: canEnter);
       }
     }
 
