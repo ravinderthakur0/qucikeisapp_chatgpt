@@ -320,7 +320,10 @@ class NewsController extends ChangeNotifier {
 
   Future<void> prepareEditorial() => _configuration ??= _loadConfiguration();
 
+  Completer<void>? _feedAbort;
   void stopManualRefresh() {
+    final abort = _feedAbort;
+    if (abort != null && !abort.isCompleted) abort.complete();
     _pending = false;
     _preparationId++;
     _preparing = false;
@@ -400,6 +403,7 @@ class NewsController extends ChangeNotifier {
     bool current() => !_disposed && generation == _generation;
     refreshing = true;
     final idle = _idle = Completer<void>();
+    final abort = _feedAbort = Completer<void>();
     stage = NewsLoadStage.sources;
     _retry?.cancel();
     _retry = null;
@@ -424,6 +428,7 @@ class NewsController extends ChangeNotifier {
         tab: tab,
         force: force,
         existing: _articles.values,
+        cancelSource: (_) => abort.future,
         progress: progress,
         setupRevision: setupRevision,
         onArticles: (articles) {
@@ -465,6 +470,7 @@ class NewsController extends ChangeNotifier {
     } finally {
       _flushIncoming();
       refreshing = false;
+      _feedAbort = null;
       _idle = null;
       idle.complete();
       stage = null;
@@ -678,6 +684,8 @@ class NewsController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    final abort = _feedAbort;
+    if (abort != null && !abort.isCompleted) abort.complete();
     _retry?.cancel();
     _publish?.cancel();
     _incoming.clear();

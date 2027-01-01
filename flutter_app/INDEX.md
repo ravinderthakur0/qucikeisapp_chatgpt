@@ -4,7 +4,7 @@
 
 The startup recovery screen covers any initialization error. Restore preferences before decoding optional audio, preserve the stored references on failure, retry transient database locks once and load local source priorities asynchronously. No destructive reset. The physical failure still needs confirmation with a cold start after background work and a large saved directory.
 
-Reader refresh batches incremental arrivals and limits concurrent feed jobs. Scoped feeds use newest-first ordering after the viewed prefix. Prior-session views use existing bounded local signals, with bookmarks retained. Existing seven-day article pruning remains. Opening Refresh Feed is idle, the same button starts or stops a manual pass, and Back leaves work running. Cancellation stops scheduling and rejects stale results while outstanding requests unwind. Check reopening, offline startup, scroll position, manual stop and the dashboard hint on device.
+Reader refresh batches incremental arrivals and limits concurrent feed jobs. Scoped feeds use newest-first ordering after the viewed prefix. Prior-session views use existing bounded local signals, with bookmarks retained. Existing seven-day article pruning remains. Opening Refresh Feed is idle, the same button starts or stops a manual pass, and Back leaves work running. Cancellation stops scheduling and rejects stale results and signals in-flight feed downloads to abort. Outstanding image checks unwind without publishing stale updates. Check reopening, offline startup, scroll position, manual stop and the dashboard hint on device.
 
 ## Content Sources and weather card follow-up
 

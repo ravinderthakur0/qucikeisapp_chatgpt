@@ -186,7 +186,9 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
       } on Object catch (error, stack) {
         tech.event(op, source: Origin.cache, error: error, stack: stack, attempt: attempt);
         if (attempt >= 2 || !RegExp('busy|locked', caseSensitive: false)
-            .hasMatch(error.toString())) rethrow;
+            .hasMatch(error.toString())) {
+          rethrow;
+        }
         await Future<void>.delayed(const Duration(milliseconds: 250));
       }
     }
