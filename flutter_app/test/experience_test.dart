@@ -10,6 +10,8 @@ import 'package:quickies/app/quickies_runtime.dart';
 import 'package:quickies/core/data/bounded_http.dart';
 import 'package:quickies/core/data/quickies_store.dart';
 import 'package:quickies/core/models/catalogue.dart';
+import 'package:quickies/core/models/news_article.dart';
+import 'package:quickies/features/news/domain/reader_ranking.dart';
 import 'package:quickies/core/platform/platform_services.dart';
 import 'package:quickies/features/audio/data/published_audio.dart';
 import 'package:quickies/features/audio/data/quickies_audio_handler.dart';
@@ -140,6 +142,38 @@ class _Assets extends CachingAssetBundle {
 }
 
 void main() {
+  test('unavailable audio parts do not block reading or erase references', () async {
+    final store = _Store();
+    await store.put(Buckets.preferences, StoredDocument('reader', {
+      'rssSetup': true, 'country': 'IN', 'rssAvailable': ['World'],
+      'audioChoices': {'revision': 42, 'parts': 2},
+    }, DateTime.now()));
+    final prefs = ReaderSettings(store);
+    await prefs.load(newsOnly: true);
+    expect(prefs.setupComplete, isTrue);
+    await prefs.restoreAudio();
+    expect(prefs.country, 'IN');
+    await prefs.setDarkReading(true);
+    expect((await store.get(Buckets.preferences, 'reader'))!.payload['audioChoices'],
+        {'revision': 42, 'parts': 2});
+    prefs.dispose();
+  });
+
+  test('read markers take effect only in a new reader session', () async {
+    final store = _Store();
+    final article = NewsArticle(id: 'read', headline: 'Local highlights',
+      summary: 'Updates', publisher: 'Example', url: Uri.parse('https://example.org/story'),
+      category: 'Local', publishedAt: DateTime.now());
+    final current = ReaderRanking(store);
+    await current.load();
+    await current.record(article, ReaderSignal.view);
+    await current.load();
+    expect(current.previouslyViewed(article.id), isFalse);
+    final reopened = ReaderRanking(store);
+    await reopened.load();
+    expect(reopened.previouslyViewed(article.id), isTrue);
+  });
+
   testWidgets('stalled database open offers branded retry and ignores late results', (tester) async {
     final first = Completer<QuickiesStore>();
     final second = Completer<QuickiesStore>();
@@ -607,6 +641,10 @@ void main() {
       await tap('Profile');
       await tap('Refresh Feed');
       expect(find.byType(ExperienceScreen), findsOneWidget);
+      expect(prefs.manualRefreshId, isNull);
+      await tester.tap(find.widgetWithText(FilledButton, 'Refresh Feed'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       await finish(label: 'Back to Quickies');
       expect(prefs.rssRevision, revision);
       expect(prefs.cities, ['Halifax']);
@@ -626,6 +664,10 @@ void main() {
       await tap('Profile');
       await tap('Refresh Feed');
       expect(find.byType(ExperienceScreen), findsOneWidget);
+      expect(prefs.manualRefreshId, isNull);
+      await tester.tap(find.widgetWithText(FilledButton, 'Refresh Feed'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       await tester.pump(const Duration(seconds: 3));
       final activeRequests = attempts;
       expect(find.text('Refreshing your feed'), findsOneWidget);
@@ -640,7 +682,11 @@ void main() {
       await tap('Refresh Feed');
       expect(prefs.manualRefreshId, refreshId);
       expect(attempts, activeRequests);
-      await finish(label: 'Back to Quickies');
+      await tap('Stop refresh');
+      expect(prefs.manualRefreshId, isNull);
+      expect(find.widgetWithText(FilledButton, 'Refresh Feed'), findsOneWidget);
+      await tester.tap(find.byTooltip('Back').hitTestable());
+      await tester.pump();
       expect(find.text('Refresh Feed').hitTestable(), findsOneWidget);
       pending.complete();
       await tester.pump();

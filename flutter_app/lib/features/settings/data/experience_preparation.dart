@@ -56,8 +56,18 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
         4;
   }
 
+  Timer? _tick;
   void _update() {
-    if (!_closed) notifyListeners();
+    if (_closed) return;
+    if (ready || failed || finishing) {
+      _tick?.cancel();
+      notifyListeners();
+      return;
+    }
+    _tick ??= Timer(const Duration(milliseconds: 160), () {
+      _tick = null;
+      if (!_closed) notifyListeners();
+    });
   }
 
   bool _early = false;
@@ -119,6 +129,10 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
     _update();
   }
 
+  void cancel() {
+    _closed = true;
+  }
+
   void fail() {
     failed = true;
     _update();
@@ -134,6 +148,7 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
     SetupScan? earlyScan,
     int? manualRefreshId,
   }) async {
+    if (_closed) return;
     final revision = settings.rssRevision;
     void countCards() {
       if (_closed) return;
@@ -264,6 +279,7 @@ class ExperiencePreparation extends ChangeNotifier implements FeedProgress {
   @override
   void dispose() {
     _closed = true;
+    _tick?.cancel();
     super.dispose();
   }
 }

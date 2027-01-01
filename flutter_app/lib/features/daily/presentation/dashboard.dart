@@ -442,6 +442,19 @@ class DailyCard extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (onContinue != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.keyboard_arrow_up_rounded, color: mutedText, size: 21),
+                          const SizedBox(width: 4),
+                          Flexible(child: Text('Swipe up for your feed',
+                            style: TextStyle(color: mutedText, fontSize: 13, fontWeight: FontWeight.w600))),
+                        ],
+                      ),
+                    ),
                 ],
               ),
             ),

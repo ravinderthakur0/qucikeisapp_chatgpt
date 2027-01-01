@@ -31,6 +31,9 @@ class ExperienceScreen extends StatefulWidget {
     this.onBack,
     this.onRestore,
     this.onEnterEarly,
+    this.onToggle,
+    this.idle = false,
+    this.canStop = false,
     super.key,
   });
   final ExperiencePreparation progress;
@@ -40,6 +43,8 @@ class ExperienceScreen extends StatefulWidget {
   final VoidCallback? onBack;
   final VoidCallback? onRestore;
   final VoidCallback? onEnterEarly;
+  final VoidCallback? onToggle;
+  final bool idle, canStop;
   @override
   State<ExperienceScreen> createState() => _ExperienceScreenState();
 }
@@ -79,13 +84,17 @@ class _ExperienceScreenState extends State<ExperienceScreen>
     expanded.clear();
     _entering = false;
     welcome.reset();
-    if (!MediaQuery.disableAnimationsOf(context)) pulse.repeat(reverse: true);
+    if (widget.idle) {
+      pulse.stop();
+    } else if (!MediaQuery.disableAnimationsOf(context)) {
+      pulse.repeat(reverse: true);
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (widget.idle || MediaQuery.disableAnimationsOf(context)) {
       pulse.stop();
     } else if (!pulse.isAnimating && !widget.progress.ready) {
       pulse.repeat(reverse: true);
@@ -126,6 +135,34 @@ class _ExperienceScreenState extends State<ExperienceScreen>
       foregroundColor: Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
     );
+    if (widget.idle) {
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped) widget.onBack?.call();
+        },
+        child: Scaffold(body: SetupCanvas(child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SetupHeader(back: widget.onBack),
+            Expanded(child: Center(child: SingleChildScrollView(child: Column(
+              children: [
+                Icon(Icons.refresh_rounded, size: 52, color: setupTint(context)),
+                const SizedBox(height: 18),
+                const Text('Check for new stories', textAlign: TextAlign.center,
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 26)),
+                const SizedBox(height: 12),
+                const Text('Refresh your selected feeds while you keep reading.',
+                  textAlign: TextAlign.center),
+                const SizedBox(height: 22),
+                FilledButton(style: buttonStyle, onPressed: widget.onToggle,
+                  child: const Text('Refresh Feed')),
+              ],
+            )))),
+          ],
+        ))),
+      );
+    }
     final tint = setupTint(context);
     final percent = (p.fraction * 100).floor();
     final active = p.topics.entries.where((e) => e.value.active > 0);
@@ -296,7 +333,7 @@ class _ExperienceScreenState extends State<ExperienceScreen>
                       AnimatedSwitcher(
                         duration: const Duration(milliseconds: 240),
                         child: Text(
-                          manual ? 'Refreshing your feed' : p.ready ? 'Welcome to Quickies.' : 'Making it yours.',
+                          manual ? (p.ready ? 'Refresh complete' : p.failed ? 'Refresh interrupted' : 'Refreshing your feed') : p.ready ? 'Welcome to Quickies.' : 'Making it yours.',
                           key: ValueKey(p.ready),
                           textAlign: TextAlign.center,
                           style: const TextStyle(
@@ -322,10 +359,14 @@ class _ExperienceScreenState extends State<ExperienceScreen>
                           padding: const EdgeInsets.only(top: 12),
                           child: FilledButton(
                             style: buttonStyle,
-                            onPressed: manual
+                            onPressed: widget.canStop && !p.ready
+                                ? widget.onToggle
+                                : manual
                                 ? widget.onBack
                                 : p.ready ? _enter : p.failed ? widget.onRetry : widget.onEnterEarly,
-                            child: Text(manual
+                            child: Text(widget.canStop && !p.ready
+                                ? 'Stop refresh'
+                                : manual
                                 ? 'Back to Quickies'
                                 : p.ready ? 'Get Started' : p.failed ? 'Retry setup' : 'Explore Quickies'),
                           ),

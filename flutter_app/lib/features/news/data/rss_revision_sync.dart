@@ -56,7 +56,7 @@ Future<void> handleBackgroundRssRevision(RemoteMessage message) async {
   final client = http.Client();
   final settings = ReaderSettings(store);
   try {
-    await settings.load();
+    await settings.load(newsOnly: true);
     await applyRevision(
       message.data,
       settings,

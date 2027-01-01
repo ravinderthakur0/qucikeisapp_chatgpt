@@ -218,6 +218,7 @@ class AudioChoices {
       (imports.containsKey(url) || manual.contains(url));
 
   Future<void> local() async {
+    await settings.audioReady;
     final published = radio.published;
     final (config, stations, added) = await (
       published.cachedProviders(),

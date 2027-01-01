@@ -102,6 +102,19 @@ class ReaderSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Keep the persisted references intact until the complete restore succeeds.
+  // Serialize with saves so no concurrent change can be lost.
+  Future<void> audioReady = Future<void>.value();
+  Future<void> restoreAudio() => audioReady = _serialize(() async {
+    if (_data['audioChoices'] == null && _data['previousSetup'] == null) return;
+    try {
+      final restored = await _unpack(_data).timeout(const Duration(seconds: 45));
+      _data.addAll(restored);
+    } on Object catch (error, stack) {
+      tech.event(Op.catalogue, source: Origin.cache, error: error, stack: stack);
+    }
+  });
+
   T? _value<T>(String key) {
     final value = _data[key];
     return value is T ? value : null;
@@ -218,7 +231,7 @@ class ReaderSettings extends ChangeNotifier {
     final text = ref['compressed'];
     Map<String, Object?>? audio;
     if (text is String) {
-      audio = _decode(text);
+      audio = text.length > 32768 ? await _decompress(text) : _decode(text);
     } else if (ref['parts'] case final int count) {
       final rev = ref['revision'] as int;
       final buffer = StringBuffer();
@@ -311,6 +324,13 @@ class ReaderSettings extends ChangeNotifier {
       });
 
   int? get manualRefreshId => _value<int>('manualRefreshId');
+
+  Future<void> stopManualRefresh(int id) => _serialize(() async {
+    if (manualRefreshId != id) return;
+    await _persist({..._data, 'manualRefreshId': null});
+    _data['manualRefreshId'] = null;
+    notifyListeners();
+  });
 
   Future<void> beginManualRefresh() async {
     if (manualRefreshId == null) {

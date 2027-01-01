@@ -57,6 +57,7 @@ class NewsController extends ChangeNotifier {
   List<ReaderAnnouncement> announcements = [];
   LoadState<List<NewsArticle>> state = const NotLoaded<List<NewsArticle>>();
   List<NewsArticle> saved = [];
+  Set<String> get _savedIds => saved.map((article) => article.id).toSet();
   Set<String> hidden = {};
   String? regionLabel;
   Map<String, String> additionalRegions = {};
@@ -91,20 +92,36 @@ class NewsController extends ChangeNotifier {
       !identifyingRegion &&
       (selection.scoped || _retryCount >= _retryDelays.length);
 
-  List<String> displayCategories(List<String> configured) => !selection.scoped
-      ? configured
-      : [for (final tab in configured) if (tab == 'My Feed' || section(tab).isNotEmpty) tab];
+  List<String> displayCategories(List<String> configured) {
+    if (!selection.scoped) return configured;
+    final available = <String>{'My Feed'};
+    final bookmarks = _savedIds;
+    for (final item in _articles.values) {
+      if (available.contains(item.category) || item.imageUrl == null ||
+          hidden.contains(item.id) || ranking.previouslyViewed(item.id) && !bookmarks.contains(item.id)) {
+        continue;
+      }
+      if (selection.accepts(item.feedId) &&
+          selection.includes(item.category, item.category, item.region, item.city) &&
+          repository.sources.allowsArticle(selection.country, item.feedId, selection.imports)) {
+        available.add(item.category);
+      }
+    }
+    return configured.where(available.contains).toList();
+  }
 
   List<StoryCluster> section(String category) =>
       _sections.putIfAbsent(category, () => _computeSection(category));
 
   List<StoryCluster> _computeSection(String tab) {
+    final bookmarks = _savedIds;
     final List<StoryCluster> stories = clusterStories(
       _articles.values.where(
         (NewsArticle item) =>
             selection.accepts(item.feedId) && repository.sources.allowsArticle(selection.country, item.feedId,selection.imports) &&
             item.imageUrl != null &&
             !hidden.contains(item.id) &&
+            (!ranking.previouslyViewed(item.id) || bookmarks.contains(item.id)) &&
             selection.includes(
               tab,
               selection.scoped
@@ -115,30 +132,10 @@ class NewsController extends ChangeNotifier {
             ),
       ),
     );
-    final String? city = selection.city?.toLowerCase();
-    var ranked = tab == 'My Feed'
-        ? ranking.rank(stories, DateTime.now())
-        : tab == 'Local' && city != null
-        ? <StoryCluster>[
-            ...stories.where(
-              (StoryCluster story) => story.lead.city?.toLowerCase() == city,
-            ),
-            ...stories.where(
-              (StoryCluster story) => story.lead.city?.toLowerCase() != city,
-            ),
-          ]
-        : stories;
-    if(selection.scoped && tab=='My Feed'){
-      final buckets = List.generate(4, (_) => <StoryCluster>[]);
-      for(final story in ranked){
-        final article=story.lead;
-        final regional=article.region==selection.region && selection.region!=selection.country;
-        final local=regional && article.city?.isNotEmpty==true &&
-            (article.city?.toLowerCase()==city || selection.cities.contains(article.city));
-        buckets[local?0:regional?1:article.region==selection.country?2:3].add(story);
-      }
-      ranked=[for(final bucket in buckets)...bucket];
-    }
+    // clusterStories is newest-first. Only pin the part already read.
+    final ranked = selection.scoped || tab != 'My Feed'
+        ? stories
+        : ranking.rank(stories, DateTime.now());
     final List<String>? order = _readingOrder[tab];
     if (order == null) return ranked;
     final Map<String, StoryCluster> byId = {
@@ -287,9 +284,10 @@ class NewsController extends ChangeNotifier {
   void viewed(String category, int index) {
     final List<StoryCluster> stories = section(category);
     if (index < 0 || index >= stories.length) return;
-    _readingOrder[category] = stories
-        .map((StoryCluster story) => story.id)
-        .toList();
+    final prefix = _readingOrder.putIfAbsent(category, () => <String>[]);
+    for (var i = prefix.length; i <= index; i++) {
+      prefix.add(stories[i].id);
+    }
 
   }
 
@@ -321,6 +319,15 @@ class NewsController extends ChangeNotifier {
   }
 
   Future<void> prepareEditorial() => _configuration ??= _loadConfiguration();
+
+  void stopManualRefresh() {
+    _pending = false;
+    _preparationId++;
+    _preparing = false;
+    _quietUntil = DateTime.now().add(const Duration(minutes: 1));
+    _invalidate();
+    _flushIncoming();
+  }
 
   Future<void> prepareFeed(
     FeedProgress progress, {
@@ -365,8 +372,7 @@ class NewsController extends ChangeNotifier {
       if (!_disposed && generation != _generation) {
         throw StateError('Feed selection changed during preparation');
       }
-      _publish?.cancel();
-      _publish = null;
+      _flushIncoming();
       _updateState();
     } finally {
       if (id == _preparationId) {
@@ -420,7 +426,9 @@ class NewsController extends ChangeNotifier {
         existing: _articles.values,
         progress: progress,
         setupRevision: setupRevision,
-        onArticles: (articles) => _merge(articles, incremental: true),
+        onArticles: (articles) {
+          if (current()) _merge(articles, incremental: true);
+        },
         isCurrent: current,
         onStage: (NewsLoadStage value) {
           if (current() && value.index > (stage?.index ?? -1)) {
@@ -455,6 +463,7 @@ class NewsController extends ChangeNotifier {
         );
       }
     } finally {
+      _flushIncoming();
       refreshing = false;
       _idle = null;
       idle.complete();
@@ -576,7 +585,25 @@ class NewsController extends ChangeNotifier {
   }
 
   void _merge(Iterable<NewsArticle> articles, {bool incremental = false}) {
-    final hadVisibleStories = section(_active).isNotEmpty;
+    if (incremental && (_incoming.isNotEmpty || _articles.isNotEmpty)) {
+      _incoming.addAll(articles);
+      _publish ??= Timer(const Duration(milliseconds: 450), _flushIncoming);
+      return;
+    }
+    _applyArticles(articles);
+  }
+
+  final _incoming = <NewsArticle>[];
+  void _flushIncoming() {
+    _publish?.cancel();
+    _publish = null;
+    if (_disposed || _incoming.isEmpty) return;
+    final batch = _incoming.toList();
+    _incoming.clear();
+    _applyArticles(batch);
+  }
+
+  void _applyArticles(Iterable<NewsArticle> articles) {
     final affected = <String>{};
     for (final NewsArticle article in articles) {
       final key = NewsRepository.cacheKey(article);
@@ -597,25 +624,10 @@ class NewsController extends ChangeNotifier {
       );
     }
     for (final tab in affected) {
-      final existing = _sections.remove(tab);
-      if (existing != null && existing.isNotEmpty) {
-        _readingOrder.putIfAbsent(
-          tab,
-          () => existing.map((story) => story.id).toList(),
-        );
-      }
+      _sections.remove(tab);
     }
     _updateState();
-    if (!incremental || !hadVisibleStories) {
-      _publish?.cancel();
-      _publish = null;
-      _notify();
-    } else if (affected.isNotEmpty) {
-      _publish ??= Timer(const Duration(milliseconds: 120), () {
-        _publish = null;
-        _notify();
-      });
-    }
+    _notify();
   }
 
   void _updateState() {
@@ -649,6 +661,7 @@ class NewsController extends ChangeNotifier {
       await ranking.record(article, ReaderSignal.bookmark);
     }
     saved = await repository.bookmarks();
+    _sections.clear();
     _notify();
   }
 
@@ -667,6 +680,7 @@ class NewsController extends ChangeNotifier {
     _disposed = true;
     _retry?.cancel();
     _publish?.cancel();
+    _incoming.clear();
     super.dispose();
   }
 }

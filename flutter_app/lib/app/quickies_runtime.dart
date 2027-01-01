@@ -179,9 +179,22 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
 
   Future<QuickiesSession> _open() => tech.run(Op.startup, _initialize);
 
+  Future<T> _readStartup<T>(Op op, Future<T> Function() read) async {
+    for (var attempt = 1; ; attempt++) {
+      try {
+        return await read();
+      } on Object catch (error, stack) {
+        tech.event(op, source: Origin.cache, error: error, stack: stack, attempt: attempt);
+        if (attempt >= 2 || !RegExp('busy|locked', caseSensitive: false)
+            .hasMatch(error.toString())) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+      }
+    }
+  }
+
   Future<QuickiesSession> _initialize() async {
-    final QuickiesStore store = await widget.openStore()
-        .timeout(const Duration(seconds: 9));
+    final store = await _readStartup(Op.databaseOpen, () =>
+        widget.openStore().timeout(const Duration(seconds: 9)));
     final BoundedHttp network = BoundedHttp(_client);
     try {
       await LegacyImport(store, _platform).copyExistingData().timeout(const Duration(seconds: 10));
@@ -189,7 +202,9 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
       debugPrint('Legacy import deferred: ${error.runtimeType}');
     }
     final ReaderSettings settings = ReaderSettings(store);
-    await settings.load().timeout(const Duration(seconds: 6));
+    await _readStartup(Op.databaseRead, () =>
+        settings.load(newsOnly: true).timeout(const Duration(seconds: 12)));
+    final audioReady = settings.restoreAudio();
     final health = RssHealth(store, network)..country = settings.country;
     final NewsController news = NewsController(
       NewsRepository(store, network, NewsSources(network, rootBundle, store, health: health), imageDatabasePath: store.database.path),
@@ -236,16 +251,18 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
 
     final sources = news.repository.sources;
     sources.onCatalogue = settings.updateCatalogue;
-    if (settings.setupComplete) {
-      try {
-        settings.updateCatalogue(settings.country,
-            await sources.priorityRows(settings.country, localOnly: true)
-                .timeout(const Duration(seconds: 2)));
-      } on Object {
-        // Retain saved interests until a valid catalogue is available.
-      }
-    }
     if (!mounted) throw StateError('Reader closed');
+    if (settings.setupComplete) {
+      final country = settings.country;
+      final revision = settings.rssRevision;
+      unawaited(sources.priorityRows(country, localOnly: true).then<void>((rows) {
+        if (mounted && settings.country == country && settings.rssRevision == revision) {
+          settings.updateCatalogue(country, rows);
+        }
+      }).onError<Object>((error, stack) {
+        tech.event(Op.catalogue, source: Origin.cache, error: error, stack: stack);
+      }));
+    }
     configureNews();
     if (settings.feedPreparedAt case final DateTime prepared) {
       news.holdPreparedFeed(prepared);
@@ -286,8 +303,13 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
       audioConfig.setLocation(settings.audioChoices,settings.country,settings.audioCities,settings.regionLabel);
       if(!identical(before,audioConfig.loaded)) unawaited(audioConfig.loadRadioBlocks());
     }
-    syncAudio();
-    settings.addListener(syncAudio);
+    audioConfig.loaded = audioReady.then((_) async {
+      if (!mounted) return;
+      audioConfig.loaded = Future<void>.value();
+      syncAudio();
+      settings.addListener(syncAudio);
+      await audioConfig.loaded;
+    });
     final QuickiesSession session = QuickiesSession(
       store,
       settings,
@@ -567,6 +589,7 @@ class _ReaderState extends State<QuickiesReader> {
   final _messages = GlobalKey<ScaffoldMessengerState>();
   bool _showPreparation = true;
   bool _startingRefresh = false;
+  bool _manualIdle = false;
   bool _inAudio = false;
   late final SupportStore _billing;
   int? _manualRefreshId;
@@ -611,10 +634,6 @@ class _ReaderState extends State<QuickiesReader> {
 
   Future<void> _refreshFeed() async {
     if (_startingRefresh) return;
-    if (_preparation?.failed == true) {
-      _retryPreparation();
-      return;
-    }
     if (_preparation != null) {
       if (_showPreparation && _viewingSync) return;
       tech.event(Op.sync, stage: Stage.joined);
@@ -624,14 +643,50 @@ class _ReaderState extends State<QuickiesReader> {
       });
       return;
     }
-    _startingRefresh = true;
+    setState(() {
+      _manualIdle = true;
+      _showPreparation = true;
+      _preparation = ExperiencePreparation(widget.session.settings.categories.skip(1));
+    });
+  }
+
+  Future<void> _toggleRefresh() async {
+    if (_startingRefresh) return;
+    final previous = _preparation;
+    final running = _manualRefreshId;
+    setState(() => _startingRefresh = true);
     try {
+      if (running != null) {
+        previous?.cancel();
+        widget.session.news.stopManualRefresh();
+        await widget.session.settings.stopManualRefresh(running);
+        if (!mounted || _preparation != previous) return;
+        setState(() {
+          _manualRefreshId = null;
+          _viewingSync = false;
+          _manualIdle = true;
+          _preparation = ExperiencePreparation(widget.session.settings.categories.skip(1));
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) => previous?.dispose());
+        return;
+      }
       await widget.session.settings.beginManualRefresh();
       if (!mounted) return;
       final id = widget.session.settings.manualRefreshId;
-      if (id != null) setState(() => _startManual(id, show: true));
+      if (id != null) {
+        setState(() {
+          _manualIdle = false;
+          _startManual(id, show: true);
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) => previous?.dispose());
+      }
+    } on Object catch (error, stack) {
+      tech.event(Op.sync, error: error, stack: stack);
+      if (mounted) {
+        _messages.currentState?.showSnackBar(const SnackBar(content: Text('Could not save refresh status. Try again.')));
+      }
     } finally {
-      _startingRefresh = false;
+      if (mounted) setState(() => _startingRefresh = false);
     }
   }
 
@@ -649,12 +704,14 @@ class _ReaderState extends State<QuickiesReader> {
 
   void _closePreparation() {
     final progress = _preparation;
+    if (_startingRefresh) return;
     if ((_manualRefreshId != null || _viewingSync) && progress?.ready != true) {
       setState(() => _showPreparation = false);
       return;
     }
     setState(() {
       _preparation = null;
+      _manualIdle = false;
       _viewingSync = false;
       _manualRefreshId = null;
       _showPreparation = true;
@@ -767,7 +824,7 @@ class _ReaderState extends State<QuickiesReader> {
         session.news.repository.sources.health?.failure('rss_sync', 'reader', error);
         if (!mounted || _preparation != progress) return;
         progress.fail();
-        if (allowRetry && error is! BackgroundRefreshPending) {
+        if (allowRetry && _manualRefreshId == null && error is! BackgroundRefreshPending) {
           _scheduleRetry(progress);
         }
       }).whenComplete(() => earlyScan?.dispose()),
@@ -814,7 +871,10 @@ class _ReaderState extends State<QuickiesReader> {
             ? null
             : ExperienceScreen(
                 progress: _preparation!,
-                onBack: _manualRefreshId == null && !_viewingSync ? null : _closePreparation,
+                idle: _manualIdle,
+                onToggle: _startingRefresh ? null : _toggleRefresh,
+                canStop: _manualRefreshId != null,
+                onBack: _manualRefreshId == null && !_viewingSync && !_manualIdle ? null : _closePreparation,
                 onEnterEarly: _manualRefreshId == null ? _enterEarly : null,
                 radioPreview: _manualRefreshId != null ? null : SetupRadioPreview(
                   player: session.player, radio: session.radio,

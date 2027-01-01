@@ -409,7 +409,12 @@ class NewsScreenState extends State<NewsScreen> {
       if (slots.containsKey(slot) || index < 0 || index >= stories.length) {
         return;
       }
-      _lastStory = (category: category, id: stories[index].id);
+      final current = (category: category, id: stories[index].id);
+      if (_lastStory != current) {
+        unawaited(widget.controller.ranking.record(stories[index].lead, ReaderSignal.view));
+        widget.controller.viewed(category, index);
+      }
+      _lastStory = current;
     }
 
     if (index == _activeCategory && TickerMode.valuesOf(context).enabled) {
@@ -459,17 +464,10 @@ class NewsScreenState extends State<NewsScreen> {
           if (slots.containsKey(slot)) return;
           final int index = articleIndex(slot);
           if (index >= 0 && index < stories.length) {
-            unawaited(
-              widget.controller.ranking.record(
-                stories[index].lead,
-                ReaderSignal.view,
-              ),
-            );
             if (_homeDestination == null &&
                 TickerMode.valuesOf(context).enabled &&
                 category == widget.categories[_activeCategory]) {
               rememberStory(slot);
-              widget.controller.viewed(category, index);
               _prefetch(stories, index + 1);
             }
           }

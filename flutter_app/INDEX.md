@@ -1,5 +1,11 @@
 # Quickies Flutter index
 
+## 1 January 2027 · Opening saved data and RSS updates
+
+The startup recovery screen covers any initialization error. Restore preferences before decoding optional audio, preserve the stored references on failure, retry transient database locks once and load local source priorities asynchronously. No destructive reset. The physical failure still needs confirmation with a cold start after background work and a large saved directory.
+
+Reader refresh batches incremental arrivals and limits concurrent feed jobs. Scoped feeds use newest-first ordering after the viewed prefix. Prior-session views use existing bounded local signals, with bookmarks retained. Existing seven-day article pruning remains. Opening Refresh Feed is idle, the same button starts or stops a manual pass, and Back leaves work running. Cancellation stops scheduling and rejects stale results while outstanding requests unwind. Check reopening, offline startup, scroll position, manual stop and the dashboard hint on device.
+
 ## Content Sources and weather card follow-up
 
 New combined setup preselects eligible sources as the catalogue loads. The status above Continue reflects the current selection. Users can deselect sources or continue with an empty selection after consent. Existing saved choices and news-only management keep their behavior.

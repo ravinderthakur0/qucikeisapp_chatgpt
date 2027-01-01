@@ -103,9 +103,11 @@ class NewsRepository {
     images.open();
     final cache = <Uri?, bool>{};
     final ready = <NewsArticle>[];
+    final cutoff = DateTime.now().subtract(const Duration(days: 7));
     final db = store;
     void receive(List<StoredDocument> rows) {
       for (final article in _articles(rows, feed: true)) {
+        if (article.publishedAt.isBefore(cutoff)) continue;
         if (cache.putIfAbsent(article.imageUrl, () => images.has(article.imageUrl))) {
           ready.add(article);
         } else if (article.imageUrl != null) {
@@ -274,8 +276,8 @@ class NewsRepository {
   ) async {
     bool current() => selected();
     final pool = setupPool ?? FeedScanPool(
-      maximum: earlyScope != null || progress == null ? 8 : 50,
-      initial: progress == null ? 5 : 8,
+      maximum: earlyScope != null || progress == null ? 6 : 10,
+      initial: progress == null ? 4 : 6,
     );
     _activePools.update(pool, (consumers) => consumers + 1, ifAbsent: () => 1);
     try {
@@ -288,9 +290,17 @@ class NewsRepository {
       final DateTime now = DateTime.now();
       final DateTime cutoff = now.subtract(const Duration(days: 7));
       final List<NewsArticle> previous = existing?.toList() ?? await cached();
-      final Set<String> knownKeys = previous
-          .where((article) => selection.accepts(article.feedId) && images.has(article.imageUrl))
-          .map(cacheKey).toSet();
+      final knownKeys = <String>{};
+      for (var i = 0; i < previous.length; i++) {
+        if (i > 0 && i % 64 == 0) {
+          await Future<void>.delayed(Duration.zero);
+          if (!current()) return const RefreshReport(0, 0, 0);
+        }
+        final article = previous[i];
+        if (selection.accepts(article.feedId) && images.has(article.imageUrl)) {
+          knownKeys.add(cacheKey(article));
+        }
+      }
       final Set<String> counted = previous
           .where(
             (NewsArticle a) =>
@@ -299,6 +309,7 @@ class NewsRepository {
           .map((NewsArticle a) => a.id)
           .toSet();
       final List<String> scopes = selection.scopes(tab).toList();
+      final retainedImages = <Uri>{};
       final Set<Uri> forced = {};
       final List<String> topics =
           selection.categories
@@ -515,6 +526,7 @@ class NewsRepository {
                       knownKeys.removeAll(stored.map(cacheKey));
                       rethrow;
                     }
+                    retainedImages.addAll(stored.map((a) => a.imageUrl).whereType<Uri>());
                     accepted += stored.length;
                     added += stored.where((article) => counted.add(article.id)).length;
                     if (active()) onArticles?.call(stored);
@@ -714,9 +726,10 @@ class NewsRepository {
         if (_lastImagePrune == null ||
             now.difference(_lastImagePrune!) >= const Duration(days: 1)) {
           _lastImagePrune = now;
-          unawaited(cached().then((rows) => images.prune(
-            rows.map((article) => article.imageUrl).whereType<Uri>(),
-          )).onError<Object>((_, _) {}));
+          // Reuse the complete cache snapshot. Avoid a second DB scan and
+          // thousands of synchronous file checks at the end of every cold run.
+          retainedImages.addAll(previous.map((a) => a.imageUrl).whereType<Uri>());
+          unawaited(images.prune(retainedImages).onError<Object>((_, _) {}));
         }
       }
       return RefreshReport(added, completed, failed,

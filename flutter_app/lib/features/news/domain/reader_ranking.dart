@@ -22,12 +22,24 @@ class ReaderRanking {
 
   Future<void> flush() => _writes;
 
+  final _priorViews = <String>{};
+  bool _restored = false;
+  bool previouslyViewed(String id) => _priorViews.contains(id);
+
   Future<void> load() async {
+    if (_restored) return;
     final List<StoredDocument> entries = await store.read(Buckets.readerSignals, limit: 3000);
     for (final StoredDocument entry in entries) {
       final Object? values = entry.payload['signals'];
-      if (values is List<Object?>) _signals[entry.id] = values.whereType<String>().toSet();
+      if (values is List<Object?>) {
+        final signals = _signals.putIfAbsent(entry.id, () => <String>{});
+        if (values.contains(ReaderSignal.view.name) && !signals.contains(ReaderSignal.view.name)) {
+          _priorViews.add(entry.id);
+        }
+        signals.addAll(values.whereType<String>());
+      }
     }
+    _restored = true;
     for (final StoredDocument entry in await store.read(Buckets.readerInterests)) {
       final Object? score = entry.payload['score'];
       if (score is num) _interests[entry.id] = (score.toDouble(), entry.updatedAt);
@@ -61,6 +73,8 @@ class ReaderRanking {
     return interest.$1 * math.exp(-math.max(0, now.difference(interest.$2).inSeconds) / 604800);
   }
 
+  int _writesSincePrune = 0;
+
   Future<void> record(NewsArticle article, ReaderSignal signal) {
     final Set<String> events = _signals.putIfAbsent(article.id, () => <String>{});
     if (!events.add(signal.name)) return Future<void>.value();
@@ -75,7 +89,9 @@ class ReaderRanking {
     final Future<void> write = _writes.then((_) async {
       await store.put(Buckets.readerSignals, item);
       await store.put(Buckets.readerInterests, category);
-      await store.prune(Buckets.readerSignals, maxEntries: 3000, before: now.subtract(const Duration(days: 90)));
+      if (_writesSincePrune++ % 32 == 0) {
+        await store.prune(Buckets.readerSignals, maxEntries: 3000, before: now.subtract(const Duration(days: 90)));
+      }
     });
     _writes = write.onError<Object>((_, _) {});
     return _writes;

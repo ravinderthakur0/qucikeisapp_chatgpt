@@ -35,6 +35,8 @@ Set<String> _tokens(String title) => _normalize(title).split(' ')
 List<StoryCluster> clusterStories(Iterable<NewsArticle> articles) {
   final List<NewsArticle> ordered = articles.toList()
     ..sort((NewsArticle a, NewsArticle b) => b.publishedAt.compareTo(a.publishedAt));
+  final titles = <String>[];
+  final words = <Set<String>>[];
   final List<List<NewsArticle>> groups = <List<NewsArticle>>[];
   final Map<String, List<int>> inverted = <String, List<int>>{};
   final Set<String> urls = <String>{};
@@ -50,7 +52,7 @@ List<StoryCluster> clusterStories(Iterable<NewsArticle> articles) {
     for (final int i in indexes.take(80)) {
       final NewsArticle other = groups[i].first;
       if (other.publishedAt.difference(article.publishedAt).abs() > const Duration(hours: 48)) continue;
-      if (headline == _normalize(other.headline) || _nearMatch(article, other, tokens)) {
+      if (headline == titles[i] || _nearMatch(article, other, tokens, words[i])) {
         matched = i;
         break;
       }
@@ -63,6 +65,8 @@ List<StoryCluster> clusterStories(Iterable<NewsArticle> articles) {
         list.insert(0, groups.length);
         if (list.length > 18) list.removeLast();
       }
+      titles.add(headline);
+      words.add(tokens);
       groups.add(<NewsArticle>[article]);
     }
   }
@@ -70,11 +74,10 @@ List<StoryCluster> clusterStories(Iterable<NewsArticle> articles) {
     StoryCluster(group.first.id, group.first, group.skip(1).toList(growable: false))).toList(growable: false);
 }
 
-bool _nearMatch(NewsArticle a, NewsArticle b, Set<String> tokens) {
-  final Set<String> other = _tokens(b.headline);
+bool _nearMatch(NewsArticle a, NewsArticle b, Set<String> tokens, Set<String> other) {
   final int overlap = tokens.intersection(other).length;
   if (overlap < 5) return false;
-  if (overlap / tokens.union(other).length < .70 ||
+  if (overlap / (tokens.length + other.length - overlap) < .70 ||
       overlap / (tokens.length < other.length ? tokens.length : other.length) < .76) {
     return false;
   }
