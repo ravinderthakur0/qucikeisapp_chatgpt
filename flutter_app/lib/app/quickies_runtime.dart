@@ -303,6 +303,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     final audioReady = settings.restoreAudio();
     final PublishedAudio audioConfig = PublishedAudio(network, store);
     void syncAudio(){
+      if (settings.audioPending) return;
       final before=audioConfig.loaded;
       audioConfig.setLocation(settings.audioChoices,settings.country,settings.audioCities,settings.regionLabel);
       if(!identical(before,audioConfig.loaded)) unawaited(audioConfig.loadRadioBlocks());
@@ -313,6 +314,10 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
       syncAudio();
       settings.addListener(syncAudio);
       await audioConfig.loaded;
+      if (mounted && settings.audioPending) {
+        await Future<void>.delayed(const Duration(seconds: 3));
+        if (mounted) await _retryAudio(settings);
+      }
     });
     final QuickiesSession session = QuickiesSession(
       store,
@@ -346,7 +351,9 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     news.afterRefresh = () {
       if (!mounted || checking || _online == false || !settings.setupComplete ||
           settings.needsPreparation ||
-          lastCheck != null && DateTime.now().difference(lastCheck!) < const Duration(hours: 1)) return;
+          lastCheck != null && DateTime.now().difference(lastCheck!) < const Duration(hours: 1)) {
+        return;
+      }
       checking = true;
       lastCheck = DateTime.now();
       unawaited(CommunityCatalogue(network, store).synchronize(settings).then<void>((changed) {
@@ -382,6 +389,12 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
       }
     });
     return session;
+  }
+
+  Future<void> _retryAudio(ReaderSettings settings) async {
+    if (!settings.audioPending) return;
+    await settings.restoreAudio();
+    if (mounted && !settings.audioPending) settings.publishAudioRecovery();
   }
 
   void _maybeShowAnnouncement() {
@@ -484,6 +497,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
       unawaited(_rssSync?.resume().onError<Object>((_, _) {}));
       if (RssHealth.enabled) unawaited(_loaded?.news.repository.sources.health?.flush());
       _loaded?.news.refreshIfStale();
+      unawaited(_retryAudio(_loaded!.settings));
       unawaited(_detectLocation());
     }
   }
@@ -957,7 +971,7 @@ class _ReaderState extends State<QuickiesReader> {
         ),
         audio: QuickiesAudioScreen(
           newsCountry: settings.country, cities: settings.audioCities, province: settings.regionLabel,
-          key: ValueKey((settings.audioChoices['revision'],settings.country,settings.region,settings.audioCities.join('|'))),
+          key: ValueKey((settings.audioPending,settings.audioChoices['revision'],settings.country,settings.region,settings.audioCities.join('|'))),
           player: session.player,
           radio: session.radio,
           spoken: session.spoken,

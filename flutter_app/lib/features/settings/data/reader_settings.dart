@@ -106,8 +106,13 @@ class ReaderSettings extends ChangeNotifier {
   // Keep the persisted references intact until the complete restore succeeds.
   // Serialize with saves so no concurrent change can be lost.
   Future<void>? audioReady;
+  bool _restoringAudio = false;
+  bool get audioPending => audioChoices['parts'] is int || audioChoices['compressed'] is String;
+  void publishAudioRecovery() => notifyListeners();
   Future<void> restoreAudio() {
-    final work = _restoreAudio();
+    if (_restoringAudio) return audioReady!;
+    _restoringAudio = true;
+    final work = _restoreAudio().whenComplete(() => _restoringAudio = false);
     audioReady = work;
     return work;
   }
@@ -389,7 +394,9 @@ class ReaderSettings extends ChangeNotifier {
     var saved = false;
     await _serialize(() async {
       if (revision != rssRevision || audioRevision != audioChoices['revision'] ||
-          needsPreparation || manualRefreshId != null || !setupComplete) return;
+          needsPreparation || manualRefreshId != null || !setupComplete) {
+        return;
+      }
       final next = <String, Object?>{
         ..._data,
         if (feeds != null) ...{

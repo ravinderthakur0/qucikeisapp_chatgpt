@@ -149,8 +149,10 @@ class CommunityCatalogue {
   Future<bool> synchronize(ReaderSettings settings) async {
     await checkUpdates();
     await settings.audioReady;
-    if (settings.needsPreparation || settings.manualRefreshId != null ||
-        !settings.setupComplete) return false;
+    if (settings.audioPending || settings.needsPreparation || settings.manualRefreshId != null ||
+        !settings.setupComplete) {
+        return false;
+      }
     final state = await store.get(Buckets.providerCache, _state);
     if (state == null) return false;
     final files = asMap(state.payload['files']);
@@ -158,7 +160,10 @@ class CommunityCatalogue {
     final appliedKey = 'community:applied:$country';
     final prior = await store.get(Buckets.providerCache, appliedKey);
     if (prior?.payload['version'] == state.payload['version'] &&
-        (await store.get(Buckets.providerCache, 'community:applied:audio'))?.payload['version'] == state.payload['version']) return false;
+        (settings.audioChoices['imports'] is! List ||
+        (await store.get(Buckets.providerCache, 'community:applied:audio'))?.payload['version'] == state.payload['version'])) {
+        return false;
+      }
     final previous = asMap(prior?.payload['files']);
     final rev = settings.rssRevision;
     final audio = settings.audioChoices;
@@ -274,7 +279,9 @@ class CommunityCatalogue {
       }
     }
     if (settings.country != country || settings.rssRevision != rev ||
-        settings.audioChoices['revision'] != audioRev) return false;
+        settings.audioChoices['revision'] != audioRev) {
+        return false;
+      }
     if (nextFeeds != null || nextAudio != null) {
       if (!await settings.reconcileDirectory(rev, audioRev, nextFeeds, nextAudio)) return false;
     }
