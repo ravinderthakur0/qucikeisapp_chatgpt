@@ -62,10 +62,18 @@ class QuickiesStore implements DocumentStore {
     final Database database = await tech.run(Op.databaseOpen, () => backend.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        // Background engines close their own connection after each job.
-        singleInstance: !background,
+        // Never inherit another Flutter engine's native connection or pending
+        // transaction when Android recreates the activity after a long sleep.
+        singleInstance: false,
         onConfigure: (db) async {
           await db.rawQuery('PRAGMA busy_timeout = 4000');
+          if (!background && path != inMemoryDatabasePath) {
+            try {
+              await db.rawQuery('PRAGMA journal_mode = WAL');
+            } on DatabaseException catch (error) {
+              tech.event(Op.databaseOpen, error: error);
+            }
+          }
         },
         version: 1,
         onCreate: (Database db, int version) async {
@@ -157,6 +165,7 @@ class QuickiesStore implements DocumentStore {
       if (rows.length < size) return;
       time = rows.last['updated_at']! as int;
       rowId = rows.last['rowid']! as int;
+      await Future<void>.delayed(Duration.zero);
     }
   }
 

@@ -67,6 +67,7 @@ class NewsController extends ChangeNotifier {
   bool _pending = false;
   bool _readerVisible = true;
   bool refreshing = false;
+  void Function()? afterRefresh;
   bool identifyingRegion = false;
   NewsLoadStage? stage;
 
@@ -115,13 +116,13 @@ class NewsController extends ChangeNotifier {
 
   List<StoryCluster> _computeSection(String tab) {
     final bookmarks = _savedIds;
-    final List<StoryCluster> stories = clusterStories(
+    List<StoryCluster> matching(bool allowRead) => clusterStories(
       _articles.values.where(
         (NewsArticle item) =>
             selection.accepts(item.feedId) && repository.sources.allowsArticle(selection.country, item.feedId,selection.imports) &&
             item.imageUrl != null &&
             !hidden.contains(item.id) &&
-            (!ranking.previouslyViewed(item.id) || bookmarks.contains(item.id)) &&
+            (allowRead || !ranking.previouslyViewed(item.id) || bookmarks.contains(item.id)) &&
             selection.includes(
               tab,
               selection.scoped
@@ -132,6 +133,10 @@ class NewsController extends ChangeNotifier {
             ),
       ),
     );
+    final unread = matching(false);
+    // If every cached story has been read, keep the reader useful offline.
+    final stories = unread.isEmpty && tab == 'My Feed' && _articles.isNotEmpty
+        ? matching(true) : unread;
     // clusterStories is newest-first. Only pin the part already read.
     final ranked = selection.scoped || tab != 'My Feed'
         ? stories
@@ -164,7 +169,10 @@ class NewsController extends ChangeNotifier {
         if (group.length < 3 && !group.any((row) => row.id == article.id)) {
           group.add(article);
         }
-      }).onError<Object>((_, _) => <NewsArticle>[]),
+      }).onError<Object>((error, stack) async {
+        tech.event(Op.databaseRead, source: Origin.cache, error: error, stack: stack);
+        return repository.cached().onError<Object>((_, _) => <NewsArticle>[]);
+      }),
       repository.bookmarks().timeout(const Duration(seconds: 8))
           .onError<Object>((_, _) => saved),
       ranking.load().timeout(const Duration(seconds: 8)).onError<Object>((_, _) {}),
@@ -173,6 +181,10 @@ class NewsController extends ChangeNotifier {
     saved = results.$2;
     _sections.clear();
     _merge(results.$1);
+    if (selection.scoped && section('My Feed').isEmpty && !_preparing) {
+      _quietUntil = null;
+      _lastRefresh.clear();
+    }
   }
 
   Future<void> recoverFirstImages() async {
@@ -267,6 +279,11 @@ class NewsController extends ChangeNotifier {
 
   void refreshIfStale() {
     if (!_readerVisible || identifyingRegion || _disposed || _preparing || _quiet) return;
+    if (_articles.isEmpty && _restoring == null && !refreshing) {
+      unawaited(load().onError<Object>((error, stack) {
+        tech.event(Op.databaseRead, source: Origin.cache, error: error, stack: stack);
+      }));
+    }
     final DateTime? last = _lastRefresh[_active];
     if (last == null ||
         DateTime.now().difference(last) >= Duration(minutes: _refreshMinutes)) {
@@ -473,6 +490,7 @@ class NewsController extends ChangeNotifier {
       _feedAbort = null;
       _idle = null;
       idle.complete();
+      if (current() && plan.scoped && !preparingAll) afterRefresh?.call();
       stage = null;
       if (current()) {
         if (plan.scoped) {
@@ -486,7 +504,8 @@ class NewsController extends ChangeNotifier {
         unawaited(refresh());
       } else if (current() &&
           !_preparing &&
-          (!plan.scoped || report?.busy == true) &&
+          (!plan.scoped || report?.busy == true ||
+              _articles.isEmpty && _retryCount == 0 && report?.networkInterrupted != true) &&
           _retryCount < _retryDelays.length &&
           (section(tab).isEmpty ||
               report?.busy == true ||

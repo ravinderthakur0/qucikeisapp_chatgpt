@@ -1,4 +1,7 @@
 import 'source_fixtures.dart';
+import 'dart:convert';
+import 'package:quickies/features/settings/data/community_catalogue.dart' show CommunityCatalogue;
+import 'package:quickies/features/news/data/rss_decoder.dart' show likelyEnglishArticle;
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -141,7 +144,58 @@ class _Assets extends CachingAssetBundle {
       : '{}';
 }
 
+class _SlowParts extends _Store {
+  final part = Completer<StoredDocument?>();
+  @override
+  Future<StoredDocument?> get(String bucket, String id) =>
+      bucket == 'audio-selection-parts' ? part.future : super.get(bucket, id);
+}
+
 void main() {
+  test('a blocked audio read cannot stall a refresh or replace newer choices', () async {
+    final store = _SlowParts();
+    final prefs = ReaderSettings(store);
+    addTearDown(prefs.dispose);
+    await store.put(Buckets.preferences, StoredDocument('reader', {
+      'rssSetup': true, 'audioChoices': {'revision': 1, 'parts': 1},
+    }, DateTime.now()));
+    await prefs.load(newsOnly: true);
+    final restore = prefs.restoreAudio();
+    await prefs.beginManualRefresh().timeout(const Duration(seconds: 2));
+    expect(prefs.manualRefreshId, isNotNull);
+    await prefs.saveAudio({'revision': 2, 'imports': []});
+    store.part.complete(null);
+    await restore;
+    expect(prefs.audioChoices['revision'], 2);
+  });
+
+  test('directory stamp is shared and unchanged revisions skip the manifest', () async {
+    final store = _Store();
+    final calls = <String>[];
+    final client = MockClient((request) async {
+      calls.add(request.url.pathSegments.last);
+      if (calls.last == 'version.txt') return http.Response('1', 200);
+      return http.Response(jsonEncode({'version': 1, 'files': {
+        'catalogue.json': 'a' * 64, 'audio/catalogue.json': 'b' * 64,
+      }}), 200);
+    });
+    addTearDown(client.close);
+    final api = CommunityCatalogue(BoundedHttp(client), store);
+    await Future.wait([api.checkUpdates(), api.checkUpdates()]);
+    await api.checkUpdates();
+    expect(calls, ['version.txt', 'changes.json']);
+    final state = store.data.values.single;
+    await store.put(Buckets.providerCache, StoredDocument(state.id, state.payload,
+        DateTime.now().subtract(const Duration(days: 2))));
+    await api.checkUpdates();
+    expect(calls, ['version.txt', 'changes.json', 'version.txt']);
+  });
+
+  test('script filter preserves English articles with local names', () {
+    expect(likelyEnglishArticle('Heavy rain in കേരളം this evening'), isTrue);
+    expect(likelyEnglishArticle('കേരളത്തിൽ കനത്ത മഴ തുടരുന്നു'), isFalse);
+  });
+
   test('unavailable audio parts do not block reading or erase references', () async {
     final store = _Store();
     await store.put(Buckets.preferences, StoredDocument('reader', {
@@ -287,6 +341,8 @@ void main() {
     final client = MockClient((_) async => http.Response('', 503));
     addTearDown(client.close);
     final daily = DailyRepository(BoundedHttp(client), store, _Assets());
+    final local = await daily.cachedWeather(reopened.savedLocation!);
+    expect(local?.temperature, 8);
     final forecast = await daily.weather(reopened.savedLocation!);
     expect(forecast?.temperature, 8);
     expect(reopened.savedLocation?.city, 'Halifax');

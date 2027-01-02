@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:quickies/core/data/technical_log.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -306,6 +307,19 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
         if (current()) setState(() => _offset = offset);
       }),
     );
+    var finished = false;
+    if (_weather == null) {
+      unawaited(widget.repository.cachedWeather(position).then<void>((cached) {
+        if (current() && !finished && cached != null) {
+          setState(() {
+            _weather = cached;
+            _lastSuccess = DateTime.now();
+          });
+        }
+      }).onError<Object>((error, stack) {
+        tech.event(Op.weather, source: Origin.cache, error: error, stack: stack);
+      }));
+    }
     final forecastJob = widget.repository.weather(position, retry: retry);
     unawaited(
       widget.repository.weatherDetails(position).then((details) {
@@ -315,8 +329,10 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
     DailyForecast? forecast;
     try {
       forecast = await forecastJob;
-    } on Exception {
-      // Preserve a recent reading for the same location.
+    } on Object catch (error, stack) {
+      tech.event(Op.weather, error: error, stack: stack);
+    } finally {
+      finished = forecast != null;
     }
     if (!current()) return;
     setState(() {
@@ -505,7 +521,9 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
               child: design.DailyCard(
                 now: _now,
                 showWeather: prefs.dailyEnabled('Weather'),
-                weatherPrompt: Wrap(
+                weatherPrompt: _locating || prefs.savedLocation != null && !_weatherUnavailable
+                    ? Text(prefs.city ?? prefs.regionLabel ?? 'Loading forecast…')
+                    : Wrap(
                   alignment: WrapAlignment.center,
                   children: [
                     if (prefs.savedLocation case final LocationReading position
@@ -514,12 +532,13 @@ class _DailyCardState extends State<DailyCard> with WidgetsBindingObserver {
                         onPressed: () => _loadWeather(position, retry: true),
                         child: const Text('Retry forecast'),
                       ),
-                    if (prefs.country == 'CA')
+                    if (prefs.savedLocation == null && prefs.country == 'CA')
                       TextButton(
                         onPressed: _locating ? null : _chooseWeatherCity,
                         child: const Text('Choose city'),
                       ),
-                    TextButton(
+                    if (prefs.savedLocation == null)
+                      TextButton(
                       onPressed: _locating ? null : _enableLocation,
                       child: const Text('Use device location'),
                     ),

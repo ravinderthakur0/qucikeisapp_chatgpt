@@ -9,6 +9,7 @@ import '../../../core/data/quickies_store.dart';
 import '../../../core/data/technical_log.dart';
 import '../../../core/models/news_article.dart';
 import '../../news/data/news_sources.dart';
+import 'reader_settings.dart';
 
 typedef SourceRow = Map<String, Object?>;
 typedef PublisherPack = ({String id, String name});
@@ -107,6 +108,186 @@ class CommunityCatalogue {
     return [for (final pack in packs) ...?_coverage['$country/${pack.id}']];
   }
 
+  static const _state = 'community:directory:v1';
+  static final _checks = Expando<Future<void>>();
+  Future<void> checkUpdates() => _checks[store] ??=
+      _check().whenComplete(() => _checks[store] = null);
+
+  Future<void> _check() async {
+    try {
+      final now = DateTime.now();
+      final prior = await store.get(Buckets.providerCache, _state);
+      if (prior != null) {
+        final age = now.difference(prior.updatedAt);
+        if (!age.isNegative && age < const Duration(days: 1)) return;
+      }
+      final raw = await http.bytes(Uri.parse('${_root}packs/version.txt'),
+          limit: 16, deadline: const Duration(seconds: 4));
+      final version = int.tryParse(ascii.decode(raw).trim());
+      final previous = prior?.payload['version'] as int? ?? 0;
+      if (version == null || version < 1 || version < previous) return;
+      if (prior != null && version == previous) {
+        await store.put(Buckets.providerCache, StoredDocument(_state, prior.payload, now));
+        return;
+      }
+      final bytes = await http.bytes(Uri.parse('${_root}packs/changes.json?v=$version'),
+          limit: 65536, deadline: const Duration(seconds: 5));
+      final doc = asMap(jsonDecode(utf8.decode(bytes)));
+      final files = asMap(doc['files']);
+      if (doc['version'] != version || !files.containsKey('catalogue.json') ||
+          !files.containsKey('audio/catalogue.json') ||
+          files.values.any((v) => v is! String || !_digest.hasMatch(v))) {
+        throw const FormatException('Invalid directory manifest');
+      }
+      await store.put(Buckets.providerCache, StoredDocument(_state, doc, now));
+    } on Object catch (error, stack) {
+      tech.event(Op.catalogue, source: Origin.internet, error: error, stack: stack);
+    }
+  }
+
+  // Reconcile by URL, never by name. A replacement URL requires fresh consent.
+  Future<bool> synchronize(ReaderSettings settings) async {
+    await checkUpdates();
+    await settings.audioReady;
+    if (settings.needsPreparation || settings.manualRefreshId != null ||
+        !settings.setupComplete) return false;
+    final state = await store.get(Buckets.providerCache, _state);
+    if (state == null) return false;
+    final files = asMap(state.payload['files']);
+    final country = settings.country;
+    final appliedKey = 'community:applied:$country';
+    final prior = await store.get(Buckets.providerCache, appliedKey);
+    if (prior?.payload['version'] == state.payload['version'] &&
+        (await store.get(Buckets.providerCache, 'community:applied:audio'))?.payload['version'] == state.payload['version']) return false;
+    final previous = asMap(prior?.payload['files']);
+    final rev = settings.rssRevision;
+    final audio = settings.audioChoices;
+    final audioRev = audio['revision'];
+    final feeds = settings.importsFor(country);
+    List<SourceRow>? nextFeeds, nextAudio;
+    if (feeds.any((r) => r['pack'] != null) &&
+        ['catalogue.json', 'countries/$country/publishers.json', 'packs/$country.json']
+            .any((path) => files[path] != previous[path])) {
+      final packs = await publishers(country);
+      if (packs == null || offline) return false;
+      final ids = feeds.map((r) => r['pack']).toSet();
+      final updated = <Object?, SourceRow>{};
+      for (final pack in packs.where((p) => ids.contains(p.id))) {
+        final rows = await this.feeds(country, pack);
+        if (rows == null || offline) return false;
+        for (final row in rows) {
+          updated[row['url']] = row;
+        }
+      }
+      final result = <SourceRow>[];
+      for (final row in feeds) {
+        final fresh = updated[row['url']];
+        if (row['custom'] == true || row['pack'] == null) {
+          result.add(row);
+        } else if (fresh != null && fresh['pack'] == row['pack'] &&
+            fresh['category'] == row['category'] && fresh['province'] == row['province'] &&
+            fresh['city'] == row['city']) {
+          result.add({...row, ...fresh});
+        }
+      }
+      if (jsonEncode(result) != jsonEncode(feeds)) nextFeeds = result;
+    }
+
+    final backups = <String>[];
+    if (audio['imports'] case final List imports) {
+      final audioKey = 'community:applied:audio';
+      final last = await store.get(Buckets.providerCache, audioKey);
+      final before = asMap(last?.payload['files']);
+      final affected = <Object?>{};
+      var blocked = false;
+      final fresh = <Object?, SourceRow>{};
+      final paths = {...before.keys, ...files.keys};
+      for (final path in paths) {
+        if (!path.startsWith('audio/') || files[path] == before[path]) continue;
+        final parts = path.split('/');
+        final page = parts.length == 3;
+        final backup = 'community:pending:$path';
+        final pending = await store.get(Buckets.providerCache, backup);
+        final old = pending ?? await store.get(Buckets.providerCache,
+            page ? 'directory:$path' : 'community:v3:$path');
+        if (old == null && last == null) continue;
+        final hash = files[path] as String?;
+        if (page && pending == null && old != null && old.payload['hash'] == hash && last == null) continue;
+        if (old != null) {
+          if (pending == null) {
+            await store.put(Buckets.providerCache, StoredDocument(backup, old.payload, DateTime.now()));
+          }
+          backups.add(backup);
+        }
+        if (page) {
+          if (old != null) {
+            final bytes = base64Decode(old.payload['data']! as String);
+            for (final row in await _parsePage(bytes, parts[1])) {
+              affected.add(row['url']);
+            }
+          }
+          if (hash == null) continue;
+          final bytes = await _revision(path, hash);
+          if (bytes == null) return false;
+          for (final row in await _parsePage(bytes, parts[1])) {
+            fresh[row['url']] = row;
+          }
+        } else {
+          if (old != null) {
+            for (final row in _audioRows(old.payload)) {
+              affected.add(row['url']);
+            }
+          }
+          if (hash == null) continue;
+          final rows = await _load(path, (doc) {
+            if (path == 'audio/catalogue.json' && !_open(doc)) {
+              blocked = true;
+              affected.addAll(imports.whereType<SourceRow>().map((r) => r['url']));
+            }
+            return _audioRows(doc);
+          });
+          if (rows == null || offline) return false;
+          for (final row in rows) {
+            fresh[row['url']] = row;
+          }
+        }
+      }
+      if (affected.isNotEmpty || fresh.isNotEmpty) {
+        var changed = false;
+        final result = <SourceRow>[];
+        var i = 0;
+        for (final row in imports.whereType<SourceRow>()) {
+          if (++i % 1500 == 0) await Future<void>.delayed(Duration.zero);
+          final url = row['url'];
+          final item = fresh[url];
+          if (row['community'] != true || row['custom'] == true ||
+              !affected.contains(url) && item == null) {
+            result.add(row);
+          } else if (!blocked && item != null && item['kind'] == row['kind']) {
+            result.add(item);
+            if (jsonEncode(row) != jsonEncode(item)) changed = true;
+          } else {
+            changed = true;
+          }
+        }
+        if (changed) nextAudio = result;
+      }
+    }
+    if (settings.country != country || settings.rssRevision != rev ||
+        settings.audioChoices['revision'] != audioRev) return false;
+    if (nextFeeds != null || nextAudio != null) {
+      if (!await settings.reconcileDirectory(rev, audioRev, nextFeeds, nextAudio)) return false;
+    }
+    await store.put(Buckets.providerCache, StoredDocument(appliedKey, state.payload, DateTime.now()));
+    if (audio['imports'] is List) {
+      await store.put(Buckets.providerCache, StoredDocument('community:applied:audio', state.payload, DateTime.now()));
+      for (final backup in backups) {
+        await store.delete(Buckets.providerCache, backup);
+      }
+    }
+    return nextFeeds != null;
+  }
+
   Future<T?> _load<T>(String path, T Function(SourceRow) parse) async {
     final key = 'community:v3:$path';
     T decode(SourceRow doc) {
@@ -115,24 +296,34 @@ class CommunityCatalogue {
     }
 
     T? prior;
+    String? expected;
     try {
+      final state = await store.get(Buckets.providerCache, _state);
+      expected = asMap(state?.payload['files'])[path] as String?;
       final old = await store.get(Buckets.providerCache, key);
       if (old != null) {
-        prior = decode(old.payload);
         final age = DateTime.now().difference(old.updatedAt);
-        if (!age.isNegative && age < const Duration(hours: 6)) return prior;
+        if (expected == null || old.payload['_fileHash'] == expected ||
+            old.payload['_fileHash'] == null &&
+                sha256.convert(utf8.encode('${jsonEncode(old.payload)}\n')).toString() == expected) {
+          prior = decode(old.payload);
+          if (expected != null || !age.isNegative && age < const Duration(hours: 6)) return prior;
+        }
       }
     } on Object catch (error) {
       tech.event(Op.catalogue, source: Origin.cache, error: error);
     }
     try {
       final bytes = await http.bytes(
-        Uri.parse('$_root$path'),
+        Uri.parse('$_root$path').replace(queryParameters: expected == null ? null : {'v': expected}),
         limit: path.startsWith('audio/') ? 512 * 1024 : 128 * 1024,
         deadline: const Duration(seconds: 4),
       );
+      final digest = sha256.convert(bytes).toString();
+      if (expected != null && digest != expected) throw const FormatException('Directory mismatch');
       final doc = asMap(jsonDecode(utf8.decode(bytes)));
       final result = decode(doc);
+      doc['_fileHash'] = digest;
       try {
         await store.put(
           Buckets.providerCache,
@@ -145,7 +336,13 @@ class CommunityCatalogue {
     } on Object catch (error) {
       offline = true;
       tech.event(Op.catalogue, source: Origin.internet, error: error);
-      return prior;
+      if (prior != null) return prior;
+      try {
+        final old = await store.get(Buckets.providerCache, key);
+        return old == null ? null : decode(old.payload);
+      } on Object {
+        return null;
+      }
     }
   }
 

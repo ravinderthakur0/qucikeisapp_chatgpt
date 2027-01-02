@@ -37,6 +37,7 @@ import '../features/news/presentation/news_screen.dart';
 import '../features/research/data/research_prompt.dart';
 import '../features/research/presentation/research_button.dart';
 import '../features/settings/data/reader_settings.dart';
+import '../features/settings/data/community_catalogue.dart';
 import '../features/settings/data/source_choices.dart';
 import '../features/settings/presentation/profile_screen.dart';
 import '../features/settings/presentation/rss_setup.dart';
@@ -206,7 +207,7 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     final ReaderSettings settings = ReaderSettings(store);
     await _readStartup(Op.databaseRead, () =>
         settings.load(newsOnly: true).timeout(const Duration(seconds: 12)));
-    final audioReady = settings.restoreAudio();
+
     final health = RssHealth(store, network)..country = settings.country;
     final NewsController news = NewsController(
       NewsRepository(store, network, NewsSources(network, rootBundle, store, health: health), imageDatabasePath: store.database.path),
@@ -296,9 +297,10 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
     final player = QuickiesAudioHandler(store, beforePlay: _platform.stopReading, health: health);
     unawaited(player.connect());
     if (_online == false) unawaited(player.networkChanged(false));
-    final restored = news.load().onError<Object>((error, _) {
-      debugPrint('Reader cache deferred: ${error.runtimeType}');
+    final restored = news.load().onError<Object>((error, stack) {
+      tech.event(Op.databaseRead, source: Origin.cache, error: error, stack: stack);
     });
+    final audioReady = settings.restoreAudio();
     final PublishedAudio audioConfig = PublishedAudio(network, store);
     void syncAudio(){
       final before=audioConfig.loaded;
@@ -339,6 +341,20 @@ class _QuickiesRuntimeState extends State<QuickiesRuntime>
       audioFilters,
     );
 
+    bool checking = false;
+    DateTime? lastCheck;
+    news.afterRefresh = () {
+      if (!mounted || checking || _online == false || !settings.setupComplete ||
+          settings.needsPreparation ||
+          lastCheck != null && DateTime.now().difference(lastCheck!) < const Duration(hours: 1)) return;
+      checking = true;
+      lastCheck = DateTime.now();
+      unawaited(CommunityCatalogue(network, store).synchronize(settings).then<void>((changed) {
+        if (changed && mounted) news.catalogueChanged();
+      }).onError<Object>((error, stack) {
+        tech.event(Op.catalogue, error: error, stack: stack);
+      }).whenComplete(() => checking = false));
+    };
     _loaded = session;
     final rssSync = _rssSync = RssRevisionSync(settings, sources, news.catalogueChanged);
     unawaited(rssSync.start());
@@ -813,6 +829,7 @@ class _ReaderState extends State<QuickiesReader> {
         earlyScan: earlyScan,
         manualRefreshId: _manualRefreshId,
       )).then((_) {
+        if (mounted && _preparation == progress && progress.ready) session.news.afterRefresh?.call();
         if (mounted && _preparation == progress && !_showPreparation && progress.ready) {
           final manual = _manualRefreshId != null;
           _closePreparation();

@@ -138,7 +138,7 @@ class NewsRepository {
           final title = cleanFeedText(data['headline'] as String? ?? '');
           if (!validHeadline(title)) continue;
           final summary = newsSummary(data['summary'] as String? ?? '', title);
-          if (summary == null) continue;
+          if (summary == null || !likelyEnglishArticle(title) || !likelyEnglishArticle(summary)) continue;
           data = {...data, 'headline': title, 'summary': summary};
         }
         yield NewsArticle.fromJson(data);

@@ -21,6 +21,17 @@ final _boilerplate = RegExp(
   caseSensitive: false,
 );
 
+final _letters = RegExp(r'\p{L}', unicode: true);
+final _latin = RegExp(r'\p{Script=Latin}', unicode: true);
+bool likelyEnglishArticle(String text) {
+  var letters = 0, latin = 0;
+  for (final m in _letters.allMatches(text).take(140)) {
+    letters++;
+    if (_latin.hasMatch(m[0]!)) latin++;
+  }
+  return letters < 4 || latin * 2 >= letters;
+}
+
 bool validHeadline(String text) {
   final title = text.trim().toLowerCase();
   return !const {'untitled', 'no title', 'n/a', 'null', 'undefined', 'read more'}.contains(title) &&
@@ -128,7 +139,10 @@ class RssDecoder {
         _firstText(entry, <String>['title']),
       );
       final Uri? url = _articleLink(entry, source.url);
-      if (!validHeadline(headline)) {
+      final lang = entry.getAttribute('xml:lang') ?? document.rootElement.getAttribute('xml:lang');
+      if (lang != null && RegExp(r'^[a-z]{2}([-_]|$)', caseSensitive: false).hasMatch(lang) &&
+          !lang.toLowerCase().startsWith('en') ||
+          !validHeadline(headline) || !likelyEnglishArticle(headline)) {
         counts?.headlines++;
         continue;
       }
@@ -147,7 +161,7 @@ class RssDecoder {
       }
       final String id = articleId(url);
       final summary = _itemSummary(entry, headline);
-      if (summary == null) {
+      if (summary == null || !likelyEnglishArticle(summary)) {
         counts?.descriptions++;
         continue;
       }

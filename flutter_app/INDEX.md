@@ -1,5 +1,12 @@
 # Quickies Flutter index
 
+## Reopening and community revisions
+
+Android sessions open independent SQLite handles and request WAL so background tasks and the reader can overlap. Restore the first reader page independently of audio decoding. A blocked part read must not hold the settings writer. When every cached article has already been viewed, My Feed may reuse eligible cached articles until unread items arrive. Daily reads the selected location's cached forecast in parallel with a bounded provider request. Never clear preferences to recover.
+
+The foreground RSS completion hook checks Quickies-RSS-Community packs/version.txt at most once per successful 24-hour window. Only a new revision needs packs/changes.json. Compare cumulative SHA-256 hashes, reuse matching pages, and reconcile existing URLs without enabling new sources. A new or replacement URL needs user selection. The generator and publishing instructions live in the community repository. Language filtering uses explicit XML language and predominant script as hints, not a complete language classifier.
+
+
 ## 1 January 2027 · Opening saved data and RSS updates
 
 The startup recovery screen covers any initialization error. Restore preferences before decoding optional audio, preserve the stored references on failure, retry transient database locks once and load local source priorities asynchronously. No destructive reset. The physical failure still needs confirmation with a cold start after background work and a large saved directory.

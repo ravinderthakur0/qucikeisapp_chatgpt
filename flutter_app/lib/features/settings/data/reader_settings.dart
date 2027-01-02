@@ -1,5 +1,6 @@
 import 'package:quickies/core/data/technical_log.dart';
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show gzip;
 import 'dart:isolate';
@@ -111,15 +112,30 @@ class ReaderSettings extends ChangeNotifier {
     return work;
   }
 
-  Future<void> _restoreAudio() => _serialize(() async {
-    if (_data['audioChoices'] == null && _data['previousSetup'] == null) return;
-    try {
-      final restored = await _unpack(_data).timeout(const Duration(seconds: 45));
-      _data.addAll(restored);
-    } on Object catch (error, stack) {
-      tech.event(Op.catalogue, source: Origin.cache, error: error, stack: stack);
+  // Decode outside the settings writer. A slow part read must never queue
+  // Refresh Feed behind the entire audio catalogue. Merge only unchanged refs.
+  Future<void> _restoreAudio() async {
+    final snapshot = {..._data};
+    if (snapshot['audioChoices'] == null && snapshot['previousSetup'] == null) return;
+    for (var attempt = 1; attempt <= 2; attempt++) {
+      try {
+        final restored = await _unpack(snapshot).timeout(const Duration(seconds: 35));
+        for (final key in ['audioChoices', 'previousSetup']) {
+          if (snapshot.containsKey(key) && identical(_data[key], snapshot[key])) {
+            _data[key] = restored[key];
+          }
+        }
+        return;
+      } on Object catch (error, stack) {
+        tech.event(Op.catalogue, source: Origin.cache, error: error, stack: stack, attempt: attempt);
+        if (attempt == 1 && (error is DatabaseException || error is TimeoutException)) {
+          await Future<void>.delayed(const Duration(milliseconds: 400));
+        } else {
+          return;
+        }
+      }
     }
-  });
+  }
 
   T? _value<T>(String key) {
     final value = _data[key];
@@ -242,7 +258,7 @@ class ReaderSettings extends ChangeNotifier {
       final rev = ref['revision'] as int;
       final buffer = StringBuffer();
       for (var i = 0; i < count; i++) {
-        final row = await store.get(_parts, '$rev/$i');
+        final row = await store.get(_parts, '$rev/$i').timeout(const Duration(seconds: 5));
         buffer.write(row!.payload['part'] as String);
       }
       audio = await _decompress(buffer.toString());
@@ -366,6 +382,36 @@ class ReaderSettings extends ChangeNotifier {
   static const _termsVersion = 1;
   bool get sourceTermsAccepted => _data['sourceTermsVersion'] == _termsVersion;
   Future<void> acceptSourceTerms() => _change('sourceTermsVersion', _termsVersion);
+
+  // Commit only against the snapshot we read. A Settings save always wins.
+  Future<bool> reconcileDirectory(int revision, Object? audioRevision,
+      List<Map<String, Object?>>? feeds, List<Map<String, Object?>>? audio) async {
+    var saved = false;
+    await _serialize(() async {
+      if (revision != rssRevision || audioRevision != audioChoices['revision'] ||
+          needsPreparation || manualRefreshId != null || !setupComplete) return;
+      final next = <String, Object?>{
+        ..._data,
+        if (feeds != null) ...{
+          'newsChoices': {...asMap(_data['newsChoices']), country: {
+            ...sourcesFor(country), 'imports': feeds,
+            'urls': feeds.map((r) => r['url']).toList(),
+          }},
+          'rssRevision': revision + 1,
+        },
+        if (audio != null) 'audioChoices': {
+          ...audioChoices, 'imports': audio,
+          'revision': DateTime.now().microsecondsSinceEpoch,
+        },
+      };
+      await _persist(next);
+      _data.addAll(next);
+      if (feeds != null) updateCatalogue(country, feeds);
+      notifyListeners();
+      saved = true;
+    });
+    return saved;
+  }
 
   Future<void> saveAudio(Map<String, Object?> value) =>
       _change('audioChoices', value);

@@ -107,6 +107,14 @@ class DailyRepository {
   final DocumentStore store;
   final AssetBundle assets;
   Future<Object?>? _daily;
+  bool _cacheOnly = false;
+
+  // Parse the same location-specific records and require a valid hour now.
+  // Never wait on a provider before displaying a usable cached forecast.
+  Future<DailyForecast?> cachedWeather(LocationReading point) {
+    final cache = DailyRepository(http, store, assets).._cacheOnly = true;
+    return cache._weather(point).timeout(const Duration(seconds: 3));
+  }
   static const weatherProxy = String.fromEnvironment(
     'QUICKIES_MET_WEATHER_URL',
     defaultValue: 'https://terminal.quickies.online/v1/weather',
@@ -211,7 +219,7 @@ class DailyRepository {
     if (retry) _preparedWeather = null;
     return _weatherRequests.putIfAbsent(key, () async {
       try {
-        return await tech.run(Op.weather, () => _weather(point));
+        return await tech.run(Op.weather, () => _weather(point).timeout(const Duration(seconds: 25)));
       } finally {
         _weatherRequests.remove(key);
       }
@@ -669,6 +677,13 @@ class DailyRepository {
   }) async {
     final StoredDocument? previous = await store.get(Buckets.weather, key);
     final DateTime now = DateTime.now();
+    if (_cacheOnly) {
+      if (previous == null || now.isBefore(previous.updatedAt)) return null;
+      final maxAge = key.startsWith('us-alerts:') ? ttl :
+          key.startsWith('us-grid:') ? const Duration(days: 1) :
+          const Duration(hours: 18);
+      return now.difference(previous.updatedAt) < maxAge ? previous.payload['value'] : null;
+    }
     final expiry = previous?.payload['expires'] as int?;
     if (previous != null &&
         (useExpiry && expiry != null
