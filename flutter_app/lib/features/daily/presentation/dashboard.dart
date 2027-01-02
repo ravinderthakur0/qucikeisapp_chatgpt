@@ -6,6 +6,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../../../core/platform/platform_services.dart' show LocationReading;
 
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -994,7 +995,9 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
                                 ],
                               ),
                             ),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 12),
+                          _RainNowPanel(weather: w),
+                          const SizedBox(height: 12),
                         ],
                       ),
                       Column(
@@ -1272,6 +1275,143 @@ class _GlassOverGlassWeatherCardState extends State<_GlassOverGlassWeatherCard>
         'Explore sky map ›',
       ),
     ];
+  }
+}
+
+class _RainNowPanel extends StatefulWidget {
+  const _RainNowPanel({required this.weather});
+  final DailyWeatherSlot weather;
+  @override
+  State<_RainNowPanel> createState() => _RainNowPanelState();
+}
+
+class _RainNowPanelState extends State<_RainNowPanel> {
+  int _index = 0;
+  bool _playing = false;
+  Timer? _timer;
+
+  String _label(DailyHourSlot h) {
+    final t = h.time;
+    if (t == null) return '';
+    final hour = t.hour % 12 == 0 ? 12 : t.hour % 12;
+    return '$hour ${t.hour < 12 ? 'AM' : 'PM'}';
+  }
+
+  List<DailyHourSlot> get _hours => widget.weather.hourly.take(6).toList();
+
+  void _toggle() {
+    if (_hours.isEmpty) return;
+    setState(() => _playing = !_playing);
+    _timer?.cancel();
+    if (_playing) {
+      _timer = Timer.periodic(const Duration(milliseconds: 900), (_) {
+        if (!mounted) return;
+        setState(() => _index = (_index + 1) % _hours.length);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hours = _hours;
+    if (hours.isEmpty) return const SizedBox.shrink();
+    final selected = hours[_index.clamp(0, hours.length - 1)];
+    final chance = selected.precipitationChance ?? 0;
+    final wet = chance >= 40;
+    final firstWet = hours.indexWhere((h) => (h.precipitationChance ?? 0) >= 40);
+    final headline = wet
+        ? 'Rain likely at ${_label(selected)}'
+        : firstWet > 0
+        ? 'Dry until ${_label(hours[firstWet])}'
+        : 'No rain in next ${hours.length} hours';
+    final advice = wet
+        ? 'Take umbrella. Leave after this hour if you can.'
+        : firstWet > 0
+        ? 'Best time to go out is before ${_label(hours[firstWet])}.'
+        : 'Good time to go out. No umbrella needed.';
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: .28),
+            border: Border.all(color: Colors.white.withValues(alpha: .22)),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    wet ? Icons.umbrella_rounded : Icons.wb_sunny_rounded,
+                    color: wet ? const Color(0xff8fd3ff) : const Color(0xffffd166),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      headline,
+                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, height: 1.05),
+                    ),
+                  ),
+                  IconButton.filled(
+                    tooltip: _playing ? 'Pause rain timeline' : 'Play rain timeline',
+                    onPressed: _toggle,
+                    style: IconButton.styleFrom(backgroundColor: QuickiesColors.red),
+                    icon: Icon(_playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(advice, style: const TextStyle(fontSize: 13, color: Color(0xd9ffffff))),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  for (var i = 0; i < hours.length; i++)
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => setState(() => _index = i),
+                        child: Column(
+                          children: [
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 250),
+                              height: 34,
+                              margin: const EdgeInsets.symmetric(horizontal: 2),
+                              alignment: Alignment.bottomCenter,
+                              child: FractionallySizedBox(
+                                heightFactor: ((hours[i].precipitationChance ?? 0) / 100).clamp(.08, 1),
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: i == _index
+                                        ? const Color(0xff57b6ff)
+                                        : Colors.white.withValues(alpha: .28),
+                                    borderRadius: BorderRadius.circular(99),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(_label(hours[i]), maxLines: 1, style: TextStyle(fontSize: 10, fontWeight: i == _index ? FontWeight.w800 : FontWeight.w500)),
+                            Text('${hours[i].precipitationChance ?? 0}%', style: const TextStyle(fontSize: 10, color: Color(0xffb7ddff))),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
